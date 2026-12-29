@@ -33,6 +33,8 @@ import org.junit.jupiter.api.Test;
 class HeldIslandCapturesTest {
     /** The captures were saved on the compound list before the amines: on the list of today a load drops their state, and with it the held pass. */
     private static final MaterialCatalog SAVED_ON=FluidTestSupport.beforeTheAmines();
+    /** The crude outlet of the captures' desalter, unit 24. */
+    private static final long CRUDE=DesalterCut.identity(24,DesalterCut.Nozzle.OIL,true);
     @BeforeEach void theDataOfTheSaves(){MaterialRuntime.publish(SAVED_ON);}
     @AfterEach void reset(){EventPathWorld.time=SimulationTime.ONLINE;MaterialRuntime.reset();}
 
@@ -90,7 +92,7 @@ class HeldIslandCapturesTest {
         // saved with, and an outlet gives at most what leaves a quarter of a cycle behind (batch 2026-12-23-desalter-rest; the
         // whole account, 161.0 kg/s, before). A capture without the desalter's facts or its nozzle logs fed 0 or 338.7 kg/s and
         // committed too.
-        assertEquals(161.009/1.25,flow(after,-72057594037927740L,13),.129,"the feed runs at the desalter's planned outlet rate");
+        assertEquals(161.009/1.25,flow(after,CRUDE,13),.129,"the feed runs at the desalter's planned outlet rate");
     }
 
     /** Island 1808, probe run 1's fired heater (FEED_STOP_REVIEW.md section 10): its first pass started with both coil inlets
@@ -119,7 +121,7 @@ class HeldIslandCapturesTest {
         // The cut desalter's plan, read back on the logs as the cut holds them, sets the feed valve's target at 77.61 kg/s: the logs
         // hold no credit, so the account of 155.213 kg/s over a cycle leaves over two (batch 2026-12-23-desalter-rest; over one
         // before, at which the held pass regulated too).
-        assertEquals(155.213/2,flow(after,-72057594037927740L,13),.078,"the feed runs at the feed valve's target");
+        assertEquals(155.213/2,flow(after,CRUDE,13),.078,"the feed runs at the feed valve's target");
         assertTrue(flow(after,-715,19)>0&&flow(after,-717,22)>0,"both coils run forward");
     }
 

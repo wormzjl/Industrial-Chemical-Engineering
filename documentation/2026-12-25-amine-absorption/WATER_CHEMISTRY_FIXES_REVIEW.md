@@ -83,3 +83,23 @@ U-600 has no absorber of its own in the code. The sheets take the lean solvent a
 Both game runs passed with no job cut off and none held: `review-reaction-build`, and `review-reaction-world` to tick 15,537 (before 16,759). The three units and U-600 reach every mark within 6,301 ticks (before 6,457).
 
 Open: ammonia still meets the gas film alone (S51), 0.95 a tray, though it too passes a proton both ways. Not in the ruling, not built.
+
+## Open after the proof (2026-12-29, STORAGE_CUT_PLAN.md section 10)
+
+**Written, not run: an absorber's warm start settles in its own job.** It took one pass on the trays of the state before and read 23 % off after an outage. It now goes on
+for up to five passes, as a first solve does (`V3AbsorberEfficiencies.solveOn`). The bound of `theGasOfAnOutageIsSolvedFromAnyStart` goes from "follow it until it stands, 10 %" to 2.7 % of the
+job's own answer: what 756 steps left on trays within 0.005. To watch at the proof: the longest job, five warm solves in one.
+
+**Open, not built: the table reads up to 119 ppm too clean near the solvent's limit.** A table is one solve: each compound's share at the top is fixed, and past the limit loading the rest of the
+gas goes by. The trays pinch gradually before that.
+
+| Gas, share of the solved | 0.8 | 1.0 | 1.1 | 1.2 | 1.3 | 1.5 |
+|---|---|---|---|---|---|---|
+| Table of 1.0, ppm of hydrogen sulfide | 8.4 | 8.4 | 8.4 | 8.4 | 397 | 1,116 |
+| A fresh solve | 3.7 | 8.4 | 25 | 128 | 400 | 1,036 |
+
+It shows for 160 to 280 s of process time, until the new state's own table applies. The form for a later batch: a table of two solves, the second on more gas (0.95 of the limit loading, at most 1.2
+times the gas); between them the logarithm of each acid gas's share at the top runs straight in the rich loading, past the second the bypass starts from it. *Computed* on the numbers above: 33 ppm
+at 1.1, 128 at 1.2, so about 10 ppm too dirty at the worst. It costs one more warm solve a table and a state field.
+
+**Open, not built: a desalter's contents get no water chemistry.** Its table flashes them; its ions stay as they arrived (*read*: only `SoluteExchange`, the sheets and the columns ask the law).

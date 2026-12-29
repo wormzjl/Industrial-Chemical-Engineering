@@ -343,13 +343,9 @@ class ColumnSolveAbsorberTest {
             }
             var outcome = c.solve(SolventFoaming.Dirt.NONE, before.lagged());
             var warm = assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString);
-            // On the values of the state before it goes on until it stands, as a running column asks again: its first solve still has that state's efficiencies.
-            for (int further = 1; !warm.settled(); further++) {
-                assertTrue(further < 5, "settles");
-                outcome = c.solve(SolventFoaming.Dirt.NONE, warm.lagged());
-                warm = assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString);
-            }
-            assertEquals(ppm, 1e6 * share(cycle(c, warm).products().get(0), H2S), .1 * ppm);
+            // On the values of the state before the job goes on until its trays stand: one pass alone read 23 % off.
+            assertTrue(warm.settled(), "settles in its job");
+            assertEquals(ppm, 1e6 * share(cycle(c, warm).products().get(0), H2S), .027 * ppm);
         }
     }
 

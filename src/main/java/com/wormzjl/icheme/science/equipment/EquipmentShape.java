@@ -542,7 +542,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         OXIDANT(PortClass.BULK), WATER(PortClass.BULK), CUTTING_WATER(PortClass.BULK), BLOWDOWN(PortClass.BULK), SOLIDS_INLET(PortClass.BULK), FEEDWATER(PortClass.BULK),
         VENT(PortClass.VAPOUR), EXHAUST(PortClass.VAPOUR), FLUE_GAS(PortClass.VAPOUR), RELIEF(PortClass.VAPOUR), SYNGAS(PortClass.VAPOUR),
         DRAIN(PortClass.LIQUID), CONDENSATE(PortClass.LIQUID), CATALYST_OUTLET(PortClass.LIQUID), SOLIDS_OUTLET(PortClass.LIQUID),
-        // A floating-roof tank: centered front/back bottom nozzles, and the front overflow at the fill height.
+        // A liquid converter's process nozzle, and a floating-roof tank's front overflow at the fill height (its bottom nozzles are FEED and LIQUID_OUTLET).
         BOTTOM(PortClass.LIQUID), OVERFLOW(PortClass.OVERFLOW), HOT_WATER_INLET(PortClass.BULK), COLD_WATER_OUTLET(PortClass.LIQUID),
         // A flare stack's vent gas inlet (batch 2026-11-09-flare-stack): all it receives goes to the tip.
         FLARE_GAS(PortClass.BULK),

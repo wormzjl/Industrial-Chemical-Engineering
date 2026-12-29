@@ -124,7 +124,7 @@ public final class CrudeUnit {
         b.actor(Actors.box("ground", new double[]{-6, -.1, -10}, new double[]{56, 0, 12}, Mesh.Material.SUPPORT));
         double y = RACK;
         // The crude's way: converter, crude tank, P-101, the loop's cooler, E-101's tubes, H-101, V-101, the tower's feed.
-        double[] cOut = converter.face(Role.BOTTOM), tIn = crudeTank.face(Role.BOTTOM, 0, 0), tOut = crudeTank.face(Role.BOTTOM, 1, 0), pIn = p101.face(Role.SUCTION),
+        double[] cOut = converter.face(Role.BOTTOM), tIn = crudeTank.face(Role.FEED, 3, 0), tOut = crudeTank.face(Role.LIQUID_OUTLET, 1, 0), pIn = p101.face(Role.SUCTION),
                 pOut = p101.face(Role.DISCHARGE), lIn = loop.face(Role.TUBE_INLET), lOut = loop.face(Role.TUBE_OUTLET), eIn = e101.face(Role.TUBE_INLET),
                 eOut = e101.face(Role.TUBE_OUTLET), hIn = h101.face(Role.CONVECTION_INLET), hOut = h101.face(Role.RADIANT_OUTLET), feed = t101.face(Role.FEED);
         double[] valve = {34, y, 0};

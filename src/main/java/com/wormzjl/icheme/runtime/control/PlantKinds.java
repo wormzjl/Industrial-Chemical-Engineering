@@ -109,7 +109,7 @@ public final class PlantKinds {
     /**
      * The params a structure's model needs to show its physical ports. A COMPLETE column's door comes from its assembly. A built
      * nozzle's port carries its direction from its role ({@link EquipmentShape.Role#inlet}); a role that leaves it to the plant (a
-     * drum's side nozzle, a tank's bottom nozzle) is marked free and takes the direction of the stream drawn on it ({@link #used}),
+     * drum's side nozzle) is marked free and takes the direction of the stream drawn on it ({@link #used}),
      * else, unconnected, its role's phase rule: a nozzle that draws a phase first is an outlet, a bulk nozzle an inlet.
      */
     public static Params params(EquipmentShape shape) {
@@ -238,7 +238,8 @@ public final class PlantKinds {
         if (kind.placeholder()) return placeholder(role, ordinal);
         if (shape.kind() == EquipmentShape.Kind.DRUM && role == EquipmentShape.Role.SIDE) return "side/" + ordinal;
         if (shape.kind() == EquipmentShape.Kind.TANK) {
-            if (role == EquipmentShape.Role.BOTTOM) return "bottom/" + ordinal;
+            if (role == EquipmentShape.Role.FEED) return "in/" + ordinal;
+            if (role == EquipmentShape.Role.LIQUID_OUTLET) return "out/" + ordinal;
             if (role == EquipmentShape.Role.OVERFLOW) return "overflow";
         }
         return port(kind.type(), role, ordinal);

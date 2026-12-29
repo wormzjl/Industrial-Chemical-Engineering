@@ -176,7 +176,31 @@ public final class PassiveStepSolver {
     /** The interval at work, counted ({@link #startInterval}). */
     private long interval;
     /** An interval begins: a curve sampled in an earlier one serves only the state it was sampled at ({@link #standsFor}). */
-    void startInterval(){interval++;phasesRefused.clear();startsAnew();}
+    void startInterval(){interval++;phasesRefused.clear();startsAnew();answers=Map.of();}
+    /** The ports of this interval asked how their line answers ({@link PortPlan#asked}), and what the interval's last step told of them. */
+    private Set<Long> asked=Set.of();
+    private Map<Long,PortAnswer> answers=Map.of();
+    void ask(Map<Long,PortPlan> plans) {
+        Set<Long> ports=null;
+        for(var plan:plans.values())if(plan.asked()){if(ports==null)ports=new HashSet<>();ports.add(plan.node());}
+        asked=ports==null?Set.of():ports;
+    }
+    /** Reads {@link #answers} off the last solve, whose accepted {@code result} ends the interval. */
+    void answer(Result result,Runnable checkpoint) {
+        if(asked.isEmpty()||lastSolve==null)return;
+        var equations=lastSolve.equations();var graph=equations.graph;var found=new HashMap<Long,PortAnswer>();
+        double[] flows=result.massFlows(),heads=result.devicePressureChanges();
+        for(int e=0;e<graph.pipes().size();e++) {
+            var pipe=graph.pipes().get(e);if(!(pipe.control() instanceof FlowControl.Valve))continue;
+            for(int end=0;end<2;end++) {
+                long port=graph.reservoirs().get(end==0?pipe.first():pipe.second()).id();
+                if(asked.contains(port))found.put(port,equations.answer(e,end,lastSolve.variables(),result.modes().get(e),flows[e],heads[e],new SparseNewton.Settings(SparseNewton.ITERATIONS,NEWTON_TOLERANCE,1e-6,24),checkpoint,lastSolve.workspace()));
+            }
+        }
+        answers=Map.copyOf(found);
+    }
+    /** By port id; empty where the interval solved no step: nothing moved, and what was last told stands. */
+    Map<Long,PortAnswer> answers(){return answers;}
     /** The step loop starts again from another state of the same time ({@link JunctionCrystals#settle}): what a second start failed at was of the state before. */
     void startsAnew(){shutFailed=Double.POSITIVE_INFINITY;}
     /** The nodes in which this interval refused a phase its pass's check had proposed: the next step asks what such a fitting holds, however
@@ -439,7 +463,7 @@ public final class PassiveStepSolver {
         return true;
     }
     /** The last successful solve, for the block Jacobian check; see {@link #acceptedEquations}. */
-    record LastSolve(StepEquations equations,double[] variables) {}
+    record LastSolve(StepEquations equations,double[] variables,SparseNewton.Workspace workspace) {}
     private LastSolve lastSolve;
     /** The pass whose node bundles ({@code StepEquations.cachedPrepared}) the next pass takes over (P-18); null at rest. */
     StepEquations preparedPass;
@@ -1237,7 +1261,7 @@ public final class PassiveStepSolver {
             for(int edge=0;edge<flows.length;edge++)if(boundaryClosed[edge]&&graph.pipes().get(edge).control() instanceof FlowControl.Passive)acceptedModes.set(edge,FlowControl.Mode.CLOSED);
             if(SolverDiagnostics.ENABLED)SolverDiagnostics.count(SolverDiagnostics.solidMomentProjectionsAtAcceptedPoints,
                     equations.negativeSolidUnknowns(x)+equations.negativeSolidUnknowns(reconstructed));
-            lastSolve=new LastSolve(equations,x);if(!rateOnly)fillsFirst=filledLine;
+            lastSolve=new LastSolve(equations,x,workspace);if(!rateOnly)fillsFirst=filledLine;
             // A vessel that ran dry within the step, or an open one that vented all it held (owner rule of 2026-10-21), holds
             // nothing at its end and shows the ambient outside its own wall (decision D54; an open vessel's surface, C1 B).
             var endStates=projection.states();List<FluidThermodynamics.State> shown=null;

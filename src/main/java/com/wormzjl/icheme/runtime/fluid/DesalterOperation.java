@@ -10,13 +10,10 @@ import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.plant.column.ColumnCycle.Account;
 import com.wormzjl.icheme.science.plant.port.PortAccounts;
 import com.wormzjl.icheme.science.solute.Desalting;
-import com.wormzjl.icheme.science.solute.TagKind;
 import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
 import com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator;
 import java.util.*;
-import java.util.function.Consumer;
-import java.util.function.LongFunction;
 
 /**
  * The desalter units' cycles (batch 2026-11-26-desalter-unit, {@code DESALTER_UNIT_PLAN.md} sections 3 and 6). A unit's
@@ -40,13 +37,9 @@ import java.util.function.LongFunction;
  * </ol>
  * Mass, components, tags and energy move between the contents and the accounts, or are booked from the store: exact by
  * construction. The table's two cycles of lag show only in the contents' temperature and phase split. The server thread
- * never runs a flash.
+ * never runs a flash. The schedule, the asking and the waiting are {@link HoldupCycles}'.
  */
-public final class DesalterOperation implements LoggedUnitCut.Cycles {
-    /** A cycle each 5 s of online time, the column's (option O-h (h1)). */
-    public static final int CYCLE_TICKS=PortAccounts.CYCLE_TICKS;
-    /** A table applies at the second cycle after it was asked, as a column's solve does. */
-    public static final int APPLY_TICKS=2*CYCLE_TICKS;
+public final class DesalterOperation extends HoldupCycles<DesalterTable.Job,DesalterTable.Outcome,DesalterOperation.Run> {
     /** The share of a store's content a cycle's field may take, as {@code Separators}' slice did. */
     static final double STORE_SHARE=1-1e-12;
     /** A vessel within this share of its capacity is full. */
@@ -56,66 +49,42 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
     /** The notices a unit's status names. */
     public static final String NO_SET="NO SET PRESSURE",TABLE_REFUSED="TABLE REFUSED",BRINE_HELD="BRINE HELD",OVERFULL="OVERFULL",SET_REFUSED="SET PRESSURE REFUSED";
 
-    /** Where the tables are solved: on a worker, the outcome handed back on the server thread (null: the worker did not finish it). */
-    public interface Solves {
-        /** Submits {@code job} on {@code model} (the contents' own list) for unit {@code unit}; false where the service refuses it now. */
-        boolean submit(long unit,FluidThermodynamics model,DesalterTable.Job job,Consumer<DesalterTable.Outcome> done);
-    }
     /** Solves each table at once on the calling thread: a test world's, or a world with no worker service. */
-    public static final Solves INLINE=(unit,model,job,done)->{done.accept(DesalterTable.solve(model,job,()->{}));return true;};
+    public static final Solves<DesalterTable.Job,DesalterTable.Outcome> INLINE=(unit,model,job,done)->{done.accept(DesalterTable.solve(model,job,()->{}));return true;};
 
     private final DesalterCut cut;
     private final WorldTopologyLedger topology;
-    private final IslandCoordinator coordinator;
-    private final LongFunction<Long> owner;
     private final FluidThermodynamics world;
     private final List<String> axis;private final double[] weights;private final TagModel tags;
     private final int water;
-    private Solves solves=INLINE;
     private ElectricStores electric;
     private Integrity integrity;
 
-    /** A table asked at {@code tick}, applying at {@code applyAt}, on {@code model}, the contents' own list then. */
-    static final class Pending {
-        final long tick,applyAt;final FluidThermodynamics model;final DesalterTable.Job job;
-        DesalterTable.Outcome outcome;boolean submitted,retried,answered;
-        Pending(long tick,long applyAt,FluidThermodynamics model,DesalterTable.Job job){this.tick=tick;this.applyAt=applyAt;this.model=model;this.job=job;}
-    }
-    /**
-     * A table in force on the world list: per phase (gas, oil, aqueous) and component the share of the component in the phase,
-     * its price (J/mol) and its volume per mole (m³/mol); each phase's density; the field, the carry-over, the salt law; the
-     * moles it was asked on.
-     */
-    record Priced(Pending from,FluidThermodynamics.State state,double temperature,double pressure,double[][] share,double[][] enthalpy,double[][] volume,double[] density,
-                  double fieldPower,Separation.Carried carried,Desalting.Removal removal,double[] asked,double pH) {
-        /** The shares of {@code moles} in each phase by this table ({@link DesalterTable#split}). */
-        double[][] split(double[] moles){return DesalterTable.split(share,asked,moles);}
-        boolean holds(int phase){return density[phase]>0;}
+    /** A table in force on the world list: its phases and prices ({@link HoldupPrices}), the field, the carry-over, the salt law. */
+    record Priced(Pending<DesalterTable.Job,DesalterTable.Outcome> from,FluidThermodynamics.State state,double temperature,double pressure,HoldupPrices prices,
+                  double fieldPower,Separation.Carried carried,Desalting.Removal removal,double pH) {
+        double[][] split(double[] moles){return prices.split(moles);}
+        boolean holds(int phase){return prices.holds(phase);}
+        double phaseVolume(double[][] split,double[] moles,int q){return prices.phaseVolume(split,moles,q);}
+        double density(int q){return prices.density()[q];}
     }
     /** One unit's run (state). */
-    static final class Run {
-        final long unit;long nextCycle;Priced table;
-        final ArrayDeque<Pending> pending=new ArrayDeque<>();
+    static final class Run extends HoldupCycles.Run<DesalterTable.Job,DesalterTable.Outcome> {
+        Priced table;
         DesalterUnit.Sample sample;
         /** The last cycle's flows, for the next job: each liquid's volume in and out, m³/s, and the wash ratio, kg/kg. */
         double oilIn,oilOut,waterIn,waterOut,wash;
         SaltEntry.Reading reading=SaltEntry.Reading.NONE;
-        List<String> notices=List.of();
         /** The field's mean power over the last cycle, W; the heat it gave since the run was made, J (a counter, not saved). */
         double field,heat;
-        Run(long unit,long nextCycle){this.unit=unit;this.nextCycle=nextCycle;}
+        Run(long unit,long nextCycle){super(unit,nextCycle);}
     }
-    private final Map<Long,Run> runs=new TreeMap<>();
-    /** A port island booked since the last decision point: a cycle may now be through. */
-    private boolean booked;
-    private boolean cycling;
 
-    DesalterOperation(DesalterCut cut,WorldTopologyLedger topology,IslandCoordinator coordinator,LongFunction<Long> owner,FluidThermodynamics world) {
-        this.cut=cut;this.topology=topology;this.coordinator=coordinator;this.owner=owner;this.world=world;
+    DesalterOperation(DesalterCut cut,WorldTopologyLedger topology,IslandCoordinator coordinator,FluidThermodynamics world) {
+        super(cut,coordinator,IslandScheduler.Kind.DESALTER_CYCLE,INLINE);
+        this.cut=cut;this.topology=topology;this.world=world;
         axis=List.copyOf(world.components());weights=world.molecularWeights();tags=world.tagModel();water=axis.indexOf(CubicPhaseEvaluator.WATER);
     }
-    /** Where this world's tables are solved (by default at once, on the calling thread). */
-    public void solves(Solves value){solves=Objects.requireNonNull(value);}
     /** Where this world's fields draw their power; null: they run free. */
     public void electric(ElectricStores value){electric=value;}
     /** Where the units' walls wear (option O-j (j1)); null: they do not. */
@@ -126,31 +95,13 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
 
     // ---------------- runs ----------------
 
-    /** Unit {@code desalter}'s run, made where it has none: from its saved state where it holds one this world can use. */
-    @Override public Run unit(long desalter) {
-        var r=runs.get(desalter);if(r!=null)return r;
-        r=restore(desalter);runs.put(desalter,r);schedule();
-        return r;
-    }
-    /** Whether every cycle of unit {@code desalter} at or before {@code tick} has run (a unit not yet seen gets its run). */
-    @Override public boolean cycledThrough(long desalter,long tick){return unit(desalter).nextCycle>tick;}
-    /** Unit {@code desalter}'s next cycle's tick, or {@link Long#MAX_VALUE} for none. */
-    @Override public long nextCycle(long desalter){var r=runs.get(desalter);return r==null?Long.MAX_VALUE:r.nextCycle;}
-    /**
-     * Unit {@code desalter}'s next cycle's tick for a replay's bound (DesalterCut#replayThrough), read without restoring its
-     * run: the run's, else its saved state's (what a restore gives), else none. A certified port island has one of them (a
-     * slice restores the run first), and the value moves only at a cycle, which re-weighs the port islands.
-     */
-    @Override public long cycleDue(long desalter){var r=runs.get(desalter);if(r!=null)return r.nextCycle;var u=topology.desalter(desalter);var s=u==null?null:u.state();return s==null?Long.MAX_VALUE:s.nextCycle();}
-    /** A unit gone: its run forgotten. */
-    @Override public void forget(long desalter){runs.remove(desalter);}
-    /** A unit's first cycle: its first cycle tick after now. */
+    @Override Long savedCycle(long desalter){var u=topology.desalter(desalter);var s=u==null?null:u.state();return s==null?null:(Long)s.nextCycle();}
     /**
      * The run of a unit from its saved state (plan section 5): its next cycle, its interface sample, its accounts' logs, and
      * each table it had asked for, asked again (a table is a pure function of its job) to apply at the tick it was to apply.
      * A job on a list this world does not carry is dropped: the cycle runs on without that table, and asks the next.
      */
-    private Run restore(long desalter) {
+    @Override Run restore(long desalter) {
         var u=topology.desalter(desalter);var s=u==null?null:u.state();
         if(s==null)return new Run(desalter,PortAccounts.cycleAfter(coordinator.now()));
         var r=new Run(desalter,PortAccounts.cycleAt(s.nextCycle()));
@@ -163,135 +114,43 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
         }
         return r;
     }
-    private Pending pending(DesalterUnit.Saved s,WorldTopologyLedger.Registration reg) {
+    private Pending<DesalterTable.Job,DesalterTable.Outcome> pending(DesalterUnit.Saved s,WorldTopologyLedger.Registration reg) {
         try {
             var model=world.on(s.compounds().stream().filter(c->!c.equals(CubicPhaseEvaluator.WATER)).toList());
             if(!model.components().equals(s.compounds()))return null;
             var job=new DesalterTable.Job(s.moles(),s.energy(),s.solids(),AccountTags.onAxis(s.tags(),model.tagModel()),s.pressure(),s.temperatureGuess(),
                     reg.spec().geometry(),reg.spec().gridArea(),s.powered(),s.oilIn(),s.oilOut(),s.waterIn(),s.waterOut(),s.wash());
-            return new Pending(s.tick(),s.applyAt(),model,job);
+            return new Pending<>(s.tick(),s.applyAt(),model,job);
         } catch(IllegalArgumentException refused){return null;}
     }
-    private static DesalterUnit.Saved saved(Pending p) {
+    private static DesalterUnit.Saved saved(Pending<DesalterTable.Job,DesalterTable.Outcome> p) {
         var j=p.job;
         return new DesalterUnit.Saved(p.tick,p.applyAt,p.model.components(),j.moles(),j.energy(),j.solids(),j.tags()==null?null:AccountTags.of(j.tags(),null,p.model.tagModel()),
                 j.pressure(),j.temperatureGuess(),j.powered(),j.oilIn(),j.oilOut(),j.waterIn(),j.waterOut(),j.wash());
     }
     /** A unit's state into the ledger after each cycle, so a save carries it. */
-    private void save(Run r) {
+    @Override void save(Run r) {
         var pending=new ArrayList<DesalterUnit.Saved>();for(var p:r.pending)pending.add(saved(p));
         var inForce=r.table==null?null:saved(r.table.from);
         topology.desalter(cut.unit(r.unit).withState(new DesalterUnit.State(r.nextCycle,inForce,pending,r.sample,cut.logs(r.unit))));
     }
 
-    // ---------------- the schedule (plan section 6) ----------------
+    // ---------------- the tables ----------------
 
-    /** The next cycle deadline: the earliest cycle still ahead; one already due waits for its ports' bookings or its table. */
-    private void schedule() {
-        long now=coordinator.now(),next=Long.MAX_VALUE;
-        for(var r:runs.values())next=Math.min(next,r.nextCycle>now?r.nextCycle:now+CYCLE_TICKS);
-        coordinator.schedule(IslandScheduler.Kind.DESALTER_CYCLE,next,this::due);
-    }
-    /** A port island booked: at the next decision point a cycle may be through. */
-    @Override public void booked(){booked=true;}
-    /** The decision point: the tables the service refused are asked again; a cycle a booking let through runs. */
-    @Override public void decide() {
-        if(cycling)return;
-        resend();
-        if(booked){booked=false;due();}
-    }
-    /** Runs every cycle that is due, whose ports have booked through its tick and whose table is in, then schedules the next. */
-    private void due() {
-        if(cycling)return;cycling=true;
-        try {
-            long now=coordinator.now();
-            for(var r:List.copyOf(runs.values())) {
-                if(runs.get(r.unit)!=r)continue;
-                while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&applied(r,r.nextCycle)){long tick=r.nextCycle;cycle(r,tick);r.nextCycle+=CYCLE_TICKS;save(r);cut.cycled(r.unit,tick);}
-            }
-        } finally{cycling=false;}
-        schedule();
-    }
-    /** Whether every port island of {@code r} has booked through {@code tick} (inlets and outlets alike: a fence of 0). */
-    private boolean portsThrough(Run r,long tick) {
-        for(var n:DesalterCut.Nozzle.values()){Long island=owner.apply(DesalterCut.identity(r.unit,n,true));if(island!=null&&!coordinator.through(island,tick))return false;}
-        return true;
-    }
-    /**
-     * Whether the cycle at {@code tick} may run: no table applies there, or its outcome is in. Each outcome applying at or
-     * before the tick is installed in order; a refused one keeps the table in force (with a notice), an empty one installs none.
-     */
-    private boolean applied(Run r,long tick) {
-        while(!r.pending.isEmpty()&&r.pending.peekFirst().applyAt<=tick) {
-            var p=r.pending.peekFirst();
-            if(!p.submitted)submit(r,p);
-            if(!p.answered)return false;
-            r.pending.removeFirst();
-            switch(p.outcome) {
-                case DesalterTable.Table t->{r.table=priced(p,t);r.notices=without(r.notices,TABLE_REFUSED);}
-                case DesalterTable.Refused refused->{if(!DesalterTable.EMPTY.equals(refused.reason()))r.notices=with(r.notices,TABLE_REFUSED,TABLE_REFUSED+": "+refused.reason()+"; the last table kept");}
-            }
+    /** A table that applies comes in force; a refused one keeps the table in force (with a notice), an empty one installs none. */
+    @Override void install(Run r,Pending<DesalterTable.Job,DesalterTable.Outcome> p,DesalterTable.Outcome outcome) {
+        switch(outcome) {
+            case DesalterTable.Table t->{r.table=priced(p,t);r.notices=without(r.notices,TABLE_REFUSED);}
+            case DesalterTable.Refused refused->{if(!DesalterTable.EMPTY.equals(refused.reason()))r.notices=with(r.notices,TABLE_REFUSED,TABLE_REFUSED+": "+refused.reason()+"; the last table kept");}
         }
-        return true;
     }
-    private void submit(Run r,Pending p) {
-        p.submitted=solves.submit(r.unit,p.model,p.job,outcome->done(r,p,outcome));
-    }
-    /** Asks again for each table the service refused (R-ST4), until it is taken. */
-    private void resend() {
-        for(var r:List.copyOf(runs.values()))for(var p:List.copyOf(r.pending))if(!p.submitted)submit(r,p);
-    }
-    /**
-     * A table's outcome, on the server thread. One the worker did not finish is asked once more; a second is a refusal, so
-     * the table in force stays. A cycle that waits for it runs now.
-     */
-    private void done(Run r,Pending p,DesalterTable.Outcome outcome) {
-        if(runs.get(r.unit)!=r||p.answered)return;
-        if(outcome==null&&!p.retried){p.retried=true;p.submitted=false;return;}
-        p.outcome=outcome==null?new DesalterTable.Refused("worker did not finish"):outcome;p.answered=true;
-        if(!cycling&&r.nextCycle<=coordinator.now()&&r.nextCycle>=p.applyAt)due();
-    }
-    private static List<String> with(List<String> notices,String word,String notice){var out=new ArrayList<>(without(notices,word));out.add(notice);return List.copyOf(out);}
-    private static List<String> without(List<String> notices,String word){return notices.stream().filter(n->!n.startsWith(word)).toList();}
-
-    // ---------------- the table on the world list ----------------
+    @Override DesalterTable.Outcome unfinished(){return new DesalterTable.Refused("worker did not finish");}
 
     private static final int GAS=FluidThermodynamics.GAS,OIL=FluidThermodynamics.OIL,AQ=FluidThermodynamics.AQUEOUS;
 
-    /**
-     * Table {@code t} of {@code p} on the world list by compound id. A compound off its list (it first arrived after the job)
-     * takes each held phase's per-kg values (plan section 9). A component the table held none of (off its list, or water where
-     * the job held none) is wholly in its home phase, the aqueous for water and the oil else, or in the first phase the table
-     * holds (oil, aqueous, gas).
-     */
-    private Priced priced(Pending p,DesalterTable.Table t) {
-        int n=axis.size();var list=p.model.components();
-        double[][] share=new double[3][n],h=new double[3][n],v=new double[3][n];
-        boolean[] on=new boolean[n];double[] moles=p.job.moles(),asked=new double[n];
-        for(int k=0;k<list.size();k++) {
-            int w=axis.indexOf(list.get(k));if(w<0)continue;on[w]=true;asked[w]=moles[k];
-            for(int q=0;q<3;q++){share[q][w]=t.share()[q][k];h[q][w]=t.enthalpy()[q][k];v[q][w]=t.volume()[q][k];}
-        }
-        double[] mw=p.model.molecularWeights();
-        for(int q=0;q<3;q++) {
-            if(!(t.density()[q]>0))continue;
-            double hk=Double.NaN,vk=Double.NaN;
-            for(int k=0;k<list.size();k++)if(mw[k]>0){hk=t.enthalpy()[q][k]/mw[k];vk=t.volume()[q][k]/mw[k];break;}
-            if(Double.isNaN(vk))continue;
-            for(int w=0;w<n;w++)if(!on[w]){h[q][w]=hk*weights[w];v[q][w]=vk*weights[w];}
-        }
-        for(int w=0;w<n;w++) {
-            if(share[GAS][w]+share[OIL][w]+share[AQ][w]>0)continue;
-            int home=w==water?AQ:OIL;
-            if(!(t.density()[home]>0))home=t.density()[OIL]>0?OIL:t.density()[AQ]>0?AQ:GAS;
-            share[home][w]=1;
-        }
-        return new Priced(p,t.state(),t.temperature(),t.pressure(),share,h,v,t.density().clone(),t.fieldPower(),t.carried(),t.removal(),asked,t.pH());
-    }
-    /** The volume of phase {@code q} of {@code moles} by table {@code t} at the shares {@code split} ({@link Priced#split}), m³. */
-    private static double phaseVolume(Priced t,double[][] split,double[] moles,int q) {
-        double v=0;for(int w=0;w<moles.length;w++)if(moles[w]>0)v+=moles[w]*split[q][w]*t.volume[q][w];
-        return v;
+    /** Table {@code t} of {@code p} on the world list. */
+    private Priced priced(Pending<DesalterTable.Job,DesalterTable.Outcome> p,DesalterTable.Table t) {
+        return new Priced(p,t.state(),t.temperature(),t.pressure(),HoldupPrices.of(axis,weights,water,p.model,p.job.moles(),t.phases()),t.fieldPower(),t.carried(),t.removal(),t.pH());
     }
     /** The mass of phase {@code q} of {@code moles} at the shares {@code split}, kg. */
     private double phaseMass(double[][] split,double[] moles,int q) {
@@ -305,7 +164,7 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
     private record Take(double[] moles,double energy,SolidInventory solids,TagSet tags) {}
 
     /** One cycle at online tick {@code tick}. */
-    private void cycle(Run r,long tick) {
+    @Override void cycle(Run r,long tick) {
         var reg=topology.active().get(r.unit);
         if(!DesalterCut.cut(reg))return;
         var spec=reg.spec();var geometry=spec.geometry();double capacity=geometry.capacity(),set=cut.pressureSet(r.unit,spec),C=time().seconds(CYCLE_TICKS);
@@ -346,7 +205,7 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
         var reading=SaltEntry.Reading.NONE;
         if(takenTags!=null) {
             var kg=takenTags.kg();
-            if(t!=null&&t.removal!=Desalting.Removal.NONE&&water>=0&&phaseVolume(t,t.split(n),n,AQ)>0) {
+            if(t!=null&&t.removal!=Desalting.Removal.NONE&&water>=0&&t.phaseVolume(t.split(n),n,AQ)>0) {
                 int salt=tags.indexOf("salt"),hyd=tags.indexOf("hydrolysable_chloride");
                 double saltIn=0,hydIn=0;for(int i=0;i<water;i++){if(salt>=0)saltIn+=kg[salt][i];if(hyd>=0)hydIn+=kg[hyd][i];}
                 var landing=Desalting.land(salt,hyd,water,t.removal.salt(),t.removal.hydrolysable(),kg);
@@ -375,7 +234,7 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
             // volume it holds is the one that stands between cycles, before this cycle's take (a correction at the build: held
             // after the take, the standing layer sat one cycle's water below the set, 0.0063 m³ of 1.047 on 1.25 kg/s of water
             // in, measured).
-            double vw=phaseVolume(t,split,n,AQ),vo=phaseVolume(t,split,n,OIL),vg=phaseVolume(t,split,n,GAS),standing=phaseVolume(t,t.split(c.account().moles()),c.account().moles(),AQ);
+            double vw=t.phaseVolume(split,n,AQ),vo=t.phaseVolume(split,n,OIL),vg=t.phaseVolume(split,n,GAS),standing=t.phaseVolume(t.split(c.account().moles()),c.account().moles(),AQ);
             double desired=geometry.volumeAt(cut.interfaceSet(r.unit,spec));
             var before=r.sample;
             double previous=Double.NaN,elapsed=C,mean=0;
@@ -383,11 +242,11 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
             double decision=InventoryControl.target(standing,desired,mean,previous,elapsed,InventoryControl.horizon(C,elapsed,2*C),true);
             double draw=Math.min(decision*C,vw);
             brineDraw[AQ]=vw>0?draw/vw:0;
-            if(draw>0&&vo>0&&t.density[AQ]>0&&t.density[OIL]>0) {
+            if(draw>0&&vo>0&&t.density(AQ)>0&&t.density(OIL)>0) {
                 // The oil the brine carries, by the carried draw's law: its mass share of what the brine outlet draws.
-                double ms=Separation.Carried.massShare(t.carried.oilInWater(),t.density[AQ],t.density[OIL]);
-                double oilMass=ms<1?draw*t.density[AQ]*ms/(1-ms):vo*t.density[OIL];
-                brineDraw[OIL]=Math.min(1,oilMass/(vo*t.density[OIL]));
+                double ms=Separation.Carried.massShare(t.carried.oilInWater(),t.density(AQ),t.density(OIL));
+                double oilMass=ms<1?draw*t.density(AQ)*ms/(1-ms):vo*t.density(OIL);
+                brineDraw[OIL]=Math.min(1,oilMass/(vo*t.density(OIL)));
             }
             r.sample=new DesalterUnit.Sample(tick,standing,decision,draw);
             if(draw>0&&cut.room(r.unit,DesalterCut.Nozzle.BRINE,tick)<=0)notices.add(BRINE_HELD+": the brine line takes nothing; its account fills");
@@ -400,8 +259,8 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
                 double gas=Math.min(vg,excess);oilDraw[GAS]=vg>0?gas/vg:0;excess-=gas;
                 if(excess>0&&oilLeft>0) {
                     // The water's volume per m³ of oil drawn, from its mass share of the oil outlet's draw.
-                    double ms=t.density[OIL]>0&&t.density[AQ]>0?Separation.Carried.massShare(t.carried.waterInOil(),t.density[OIL],t.density[AQ]):0;
-                    double waterPerOil=ms>0&&ms<1?ms/(1-ms)*t.density[OIL]/t.density[AQ]:0;
+                    double ms=t.density(OIL)>0&&t.density(AQ)>0?Separation.Carried.massShare(t.carried.waterInOil(),t.density(OIL),t.density(AQ)):0;
+                    double waterPerOil=ms>0&&ms<1?ms/(1-ms)*t.density(OIL)/t.density(AQ):0;
                     double xo=Math.min(oilLeft,excess/(1+waterPerOil)),xw=Math.min(waterLeft,xo*waterPerOil);
                     oilDraw[OIL]=xo/vo;oilDraw[AQ]=vw>0?xw/vw:0;excess-=xo+xw;
                 }
@@ -410,7 +269,7 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
                 if(excess>FULL*capacity)notices.add(OVERFULL+": the contents stand above the vessel's capacity");
             }
             r.oilOut=(oilDraw[GAS]*vg+(oilDraw[OIL]+brineDraw[OIL])*vo)/C;r.waterOut=(brineDraw[AQ]+oilDraw[AQ])*vw/C;
-            r.oilIn=phaseVolume(t,split,taken,OIL)/C;r.waterIn=phaseVolume(t,split,taken,AQ)/C;
+            r.oilIn=t.phaseVolume(split,taken,OIL)/C;r.waterIn=t.phaseVolume(split,taken,AQ)/C;
             double oilMassIn=phaseMass(split,taken,OIL);r.wash=oilMassIn>0?phaseMass(split,taken,AQ)/oilMassIn:0;
         } else {
             // No table yet: the contents fill, priced and drawn from the first table on.
@@ -431,7 +290,7 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
             double[] part=new double[n.length],price=new double[n.length];
             for(int w=0;w<n.length;w++) {
                 if(!(n[w]>0))continue;
-                for(int q=0;q<3;q++){double f=fractions[q]*split[q][w];part[w]+=f;price[w]+=f*t.enthalpy[q][w];}
+                for(int q=0;q<3;q++){double f=fractions[q]*split[q][w];part[w]+=f;price[w]+=f*t.prices.enthalpy()[q][w];}
             }
             var draw=draw(before,n,part,fractions[AQ],drawn[AQ]);
             for(int q=0;q<3;q++)drawn[q]+=fractions[q];
@@ -443,16 +302,8 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
             if(!s.empty())joule+=s.moments().enthalpy(t.temperature,t.pressure);
             TagSet tg=null;
             if(held!=null) {
-                var kg=held.kg();
                 // Free water at this point of the loop: the nozzle takes the share draw.ions() of the water's ions standing.
-                boolean free=water>=0&&t.holds(AQ)&&n[water]>0&&split[AQ][water]>0;
-                double aqueous=draw.ions();
-                for(int q=0;q<kg.length;q++) {
-                    var row=kg[q];var cls=tags.tags().get(q).tagClass();
-                    boolean ion=free&&cls!=TagKind.TagClass.BOUND;
-                    for(int w=0;w<row.length;w++)row[w]=ion&&w==water?row[w]*aqueous:n[w]>0?row[w]*Math.min(1,moles[w]/n[w]):0;
-                }
-                tg=tags.adopt(kg);
+                tg=HoldupPrices.drawn(tags,held,n,moles,water,water>=0&&t.holds(AQ)&&n[water]>0&&split[AQ][water]>0,draw.ions());
             }
             cut.moved(r.unit,nozzle,tick,true,moles,joule,s,tg);
             for(int w=0;w<n.length;w++)n[w]=Math.max(0,n[w]-moles[w]);
@@ -500,8 +351,7 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
         double guess=r.table!=null?r.table.temperature:GUESS;
         boolean powered=electric==null||electric.powered(r.unit);
         var job=new DesalterTable.Job(moles,contents.account().energy(),contents.solids(),jobTags,set,guess,spec.geometry(),spec.gridArea(),powered,r.oilIn,r.oilOut,r.waterIn,r.waterOut,r.wash);
-        var p=new Pending(tick,tick+APPLY_TICKS,model,job);r.pending.addLast(p);
-        submit(r,p);
+        ask(r,tick,model,job);
     }
 
     // ---------------- reads ----------------
@@ -515,7 +365,7 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
         var r=runs.get(unit);if(r==null)return null;
         var u=topology.desalter(unit);var t=r.table;
         double[] volumes=null;
-        if(t!=null&&u!=null){var n=u.contents().account().moles();var s=t.split(n);volumes=new double[]{phaseVolume(t,s,n,GAS),phaseVolume(t,s,n,OIL),phaseVolume(t,s,n,AQ)};}
+        if(t!=null&&u!=null){var n=u.contents().account().moles();var s=t.split(n);volumes=new double[]{t.phaseVolume(s,n,GAS),t.phaseVolume(s,n,OIL),t.phaseVolume(s,n,AQ)};}
         return new Reading(t==null?Double.NaN:t.temperature,t==null?Double.NaN:t.pressure,volumes,r.field,r.notices,r.reading);
     }
     /**
@@ -539,7 +389,7 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
         if(!(total>0))return new Shown(tick,null,null,null,Double.NaN);
         int[] rows={OIL,AQ,GAS};
         double[][] moles=new double[3][n.length],split=t.split(n);double[] volumes=new double[3];double mass=0;
-        for(int k=0;k<3;k++){for(int w=0;w<n.length;w++)if(n[w]>0)moles[k][w]=n[w]*split[rows[k]][w];volumes[k]=phaseVolume(t,split,n,rows[k]);}
+        for(int k=0;k<3;k++){for(int w=0;w<n.length;w++)if(n[w]>0)moles[k][w]=n[w]*split[rows[k]][w];volumes[k]=t.phaseVolume(split,n,rows[k]);}
         for(int w=0;w<n.length;w++)if(n[w]>0)mass+=n[w]*weights[w];
         var state=new FluidView.State(t.pressure,t.temperature,volumes[0]+volumes[1]+volumes[2],mass,volumes,moles,held.solids(),capacity);
         var carried=new FluidView.CarryOver(t.carried.waterInOil(),t.carried.oilInWater(),null);

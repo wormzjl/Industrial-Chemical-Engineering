@@ -101,6 +101,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     final BoilerCut boilers;
     final ReactorCut reactors;
     final PurifierCut purifiers;
+    final StorageCut storages;
     /** The boilers' heat sources (steam generation batch, WP4): their stacks' read for the flue display and the noise watch. */
     final BoilerHeaters boilerHeaters;
     /** The cooling towers' makeup and blowdown units (steam generation batch, WP7). */
@@ -290,8 +291,17 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var request=new com.wormzjl.icheme.runtime.ProcessSolveServices.PurifierRequest(com.wormzjl.icheme.runtime.ProcessSolveServices.nextRequestId(),new com.wormzjl.icheme.runtime.ProcessSolveServices.PurifierTarget(dimension(at.device().position().dimension()),unit),0,done);
             return com.wormzjl.icheme.runtime.ProcessSolveServices.submitPurifier(server,request,new com.wormzjl.icheme.runtime.ProcessSolveJobs.PurifierCommand(job,unitModel)).accepted();
         });
+        // The storage tanks: their port nodes share the port hooks; their tables on the workers.
+        storages=new StorageCut(topology,runtime.coordinator(),registry::portOwner,model);
+        storages.operation().solves((unit,unitModel,job,done)->{
+            var at=registrations().get(unit);if(at==null)return false;
+            var request=new com.wormzjl.icheme.runtime.ProcessSolveServices.StorageRequest(com.wormzjl.icheme.runtime.ProcessSolveServices.nextRequestId(),new com.wormzjl.icheme.runtime.ProcessSolveServices.StorageTarget(dimension(at.device().position().dimension()),unit),0,done);
+            return com.wormzjl.icheme.runtime.ProcessSolveServices.submitStorage(server,request,new com.wormzjl.icheme.runtime.ProcessSolveJobs.StorageCommand(job,unitModel)).accepted();
+        });
+        // What a tank's cycle lets out of the world reaches the air and the ground as an open vessel's vent and spill do.
+        storages.operation().losses((tank,spill,out,kilograms)->{if(releases!=null)releases.tank(tank,spill,out.moles(),out.solids().massKg(),model.tagModel(),out.tags());});
         towers=new TowerCut(topology,runtime.coordinator(),registry::owner,model);
-        stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,IslandCoordinator.Ports.both(desalters,IslandCoordinator.Ports.both(boilers,IslandCoordinator.Ports.both(reactors,IslandCoordinator.Ports.both(purifiers,IslandCoordinator.Ports.both(towers,new Separators(runtime.coordinator())))))))))));
+        stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,IslandCoordinator.Ports.both(desalters,IslandCoordinator.Ports.both(boilers,IslandCoordinator.Ports.both(reactors,IslandCoordinator.Ports.both(purifiers,IslandCoordinator.Ports.both(storages,IslandCoordinator.Ports.both(towers,new Separators(runtime.coordinator()))))))))))));
         stills.solves((pot,island,job,done)->{
             var at=registrations().get(pot);if(at==null)return false;
             var dimension=net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,net.minecraft.resources.ResourceLocation.parse(at.device().position().dimension()));
@@ -469,6 +479,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public ReactorCut reactors(){owned();return reactors;}
     /** The gas purifier units' line side and cycles. */
     public PurifierCut purifiers(){owned();return purifiers;}
+    /** The storage tanks' line side and cycles. */
+    public StorageCut storages(){owned();return storages;}
     /** The cooling towers' makeup and blowdown units (WP7). */
     public TowerCut towers(){owned();return towers;}
     /** The island holding device {@code id}'s node, or null for none (a cut unit's vessel has none). */
@@ -480,7 +492,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         for(var cut:unitCuts())if(cut.operation().nextCycle(id)!=Long.MAX_VALUE)return cut.fedByHeld(id);
         return false;
     }
-    private List<LoggedUnitCut<?,?,?>> unitCuts(){return List.of(boilers,reactors,purifiers,desalters);}
+    private List<LoggedUnitCut<?,?,?>> unitCuts(){return List.of(boilers,reactors,purifiers,storages,desalters);}
     /** The tick of cut unit {@code id}'s last cycle, whose values its page and its channels read; the online tick for a device with no cycle. */
     public long cycleTick(long id) {
         owned();
@@ -620,6 +632,13 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var p=r.device().position();var pos=cell(r);
             boolean heard=false;for(var s:stands)heard|=s.serverLevel().dimension().location().toString().equals(p.dimension())&&s.position().distanceToSqr(pos.getCenter())<=Noise.RANGE*Noise.RANGE;
             if(heard)boilerNoise(gears.computeIfAbsent(p.dimension(),d->new ArrayList<>()),pos,r.spec().boiler().heater(),r.spec().boiler().rating(),boilers.operation().reading(id));
+        }
+        // The storage tanks near a watcher that vent, from their last cycle: a free jet through their roof, as an open vessel's.
+        for(long id:topology.storages().keySet()) {
+            var r=registrations().get(id);var vent=storages.operation().vent(id);if(r==null||vent==null)continue;
+            var p=r.device().position();var pos=cell(r).above((int)Math.ceil(r.spec().levelHeight()));
+            boolean heard=false;for(var s:stands)heard|=s.serverLevel().dimension().location().toString().equals(p.dimension())&&s.position().distanceToSqr(pos.getCenter())<=Noise.RANGE*Noise.RANGE;
+            if(heard)Noise.add(gears.computeIfAbsent(p.dimension(),d->new ArrayList<>()),pos,Noise.Kind.VENT,Noise.vent(vent[0],vent[1],r.spec().volume()/r.spec().levelHeight()),.8);
         }
         // The adsorber sets near a watcher (batch 2026-12-25-pressure-swing-adsorption), cut units too: a set whose bed cycle came to
         // another step since the last publication opened a bed to its tail gas header. Without feed the phase stands, and it is silent.
@@ -1632,6 +1651,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private ReleasedStock contents(WorldTopologyLedger.Registration r,PassiveNetwork.Reservoir aligned) {
         if(closed||releases==null)return null;
         long id=r.device().id();
+        // A storage tank is no node: what its unit holds, as its last table splits it.
+        if(StorageCut.cut(r)){var held=storages.operation().held(id);return released(r,held[0],held[1],new double[model.componentCount()]);}
         Long owner=registry.owner(id);
         var snapshot=aligned!=null||owner==null?null:storedIsland(owner);
         if(aligned==null&&snapshot==null)return null;
@@ -1659,6 +1680,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 break;
             }
         }
+        return released(r,gas,liquid,dense);
+    }
+    /** What {@code r} lets go of {@code gas} and {@code liquid}, {@code dense} of it a dense fluid's, on the world list; null for nothing. */
+    private ReleasedStock released(WorldTopologyLedger.Registration r,double[] gas,double[] liquid,double[] dense) {
         // A dense fluid's liquid-like part reaches the air by its volatile share, as any spill's does; what reaches the air is
         // what the burst is heard as (dense carbon dioxide flashes whole: gas; a dense heavy cut stays on the ground: liquid).
         // Every other liquid is heard as before (DenseReadings.heard).
@@ -1769,6 +1794,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public WorldTopologyLedger.Registration placeReactor(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Reactor reactor){owned();return placement.placeReactor(node,ports,volume,levelHeight,geometry,reactor);}
     /** A gas purifier (an adsorber set) with its purifier facts {@code purifier}: a purifier unit off every island. */
     public WorldTopologyLedger.Registration placePurifier(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Purifier purifier){owned();return placement.placePurifier(node,ports,volume,levelHeight,geometry,purifier);}
+    /** A storage tank placed holding {@code charge} (null: empty): a storage unit off every island. */
+    public WorldTopologyLedger.Registration placeStorage(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,@org.jetbrains.annotations.Nullable StartingCharge charge){owned();return placement.placeStorage(node,ports,volume,levelHeight,geometry,charge);}
     /** A shell boiler's drum with its boiler facts {@code boiler} (steam generation batch, WP4): a boiler unit off every island. */
     public WorldTopologyLedger.Registration placeBoiler(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Boiler boiler){owned();return placement.placeBoiler(node,ports,volume,levelHeight,geometry,boiler);}
     /**
@@ -2562,6 +2589,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         boilers.grow(this::engineEdit);
         reactors.grow(this::engineEdit);
         purifiers.grow(this::engineEdit);
+        storages.grow(this::engineEdit);
         // So does a tower's generator whose account holds a compound its island lacks (WP7).
         towers.grow(this::engineEdit);
         // So does a vessel holding the ions of an acid or base its island does not list (WP4b-2, Reactions.ions).
@@ -3425,6 +3453,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 if(DesalterCut.cut(unit))return desalters==null?Set.of():desalters.compoundsOf(port);
                 if(ReactorCut.cut(unit))return reactors==null?Set.of():reactors.compoundsOf(port);
                 if(PurifierCut.cut(unit))return purifiers==null?Set.of():purifiers.compoundsOf(port);
+                if(StorageCut.cut(unit))return storages==null?Set.of():storages.compoundsOf(port);
                 return Set.of();
             }
             var column=columns==null?Set.<String>of():columns.compounds(port);var still=stills==null?Set.<String>of():stills.compounds(port);
@@ -3492,6 +3521,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         for(long unit:topology.desalters().keySet())for(var nozzle:DesalterCut.Nozzle.values()){Long port=registry.portOwner(DesalterCut.port(unit,nozzle).id());if(port!=null&&ids.contains(port)){presentation.markIfLoaded(unit);break;}}
         for(long unit:topology.boilers().keySet())for(var nozzle:BoilerCut.Nozzle.values()){Long port=registry.portOwner(BoilerCut.identity(unit,nozzle,true));if(port!=null&&ids.contains(port)){presentation.markIfLoaded(unit);break;}}
         for(long unit:topology.purifiers().keySet())for(var nozzle:PurifierCut.Nozzle.values()){Long port=registry.portOwner(PurifierCut.identity(unit,nozzle,true));if(port!=null&&ids.contains(port)){presentation.markIfLoaded(unit);break;}}
+        for(long unit:topology.storages().keySet())for(var nozzle:StorageCut.Nozzle.values()){Long port=registry.portOwner(StorageCut.identity(unit,nozzle,true));if(port!=null&&ids.contains(port)){presentation.markIfLoaded(unit);break;}}
         for(long unit:topology.reactors().keySet())for(var nozzle:ReactorCut.Nozzle.values()){Long port=registry.portOwner(ReactorCut.identity(unit,nozzle,true));if(port!=null&&ids.contains(port)){presentation.markIfLoaded(unit);break;}}
         if(options.debugChat()&&(lastDebugChat==Long.MIN_VALUE||topology.onlineTick()-lastDebugChat>=20)) {
             changed.stream().filter(s->s.status().startsWith("HELD")).findFirst().ifPresent(s->{

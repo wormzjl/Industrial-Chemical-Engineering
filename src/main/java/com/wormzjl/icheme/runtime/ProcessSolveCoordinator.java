@@ -72,6 +72,7 @@ public final class ProcessSolveCoordinator {
                 case ProcessSolveServices.DesalterCompletion desalter -> desalter.request().handler().accept(desalter.outcome());
                 case ProcessSolveServices.ReactorCompletion reactor -> reactor.request().handler().accept(reactor.outcome());
                 case ProcessSolveServices.PurifierCompletion purifier -> purifier.request().handler().accept(purifier.outcome());
+                case ProcessSolveServices.StorageCompletion storage -> storage.request().handler().accept(storage.outcome());
                 case ProcessSolveServices.PollutionCompletion pollution -> pollution.request().handler().accept(pollution.result());
             }
         }
@@ -85,6 +86,7 @@ public final class ProcessSolveCoordinator {
             case ProcessSolveServices.DesalterRequest desalter -> desalter.handler().accept(null);
             case ProcessSolveServices.ReactorRequest reactor -> reactor.handler().accept(null);
             case ProcessSolveServices.PurifierRequest purifier -> purifier.handler().accept(null);
+            case ProcessSolveServices.StorageRequest storage -> storage.handler().accept(null);
             case ProcessSolveServices.PollutionRequest pollution -> pollution.handler().accept(new ProcessSolveJobs.PollutionSolveResult(java.util.Optional.empty(),"SERVER_SHUTDOWN"));
         }
     }

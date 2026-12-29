@@ -245,6 +245,8 @@ final class ViewBuilder {
         // A desalter unit's vessel is no node: its contents as its last cycle's table states them (DesalterOperation.shown).
         if(owner==null&&authority.topology.desalter(id)!=null){var shown=authority.desalters.operation().shown(id,registration.spec().geometry().capacity());
             return shown==null?null:new LevelRead(shown.state(),registration.spec().geometry());}
+        if(owner==null&&StorageCut.cut(registration)){var shown=authority.storages.operation().shown(id,registration.spec().geometry().capacity());
+            return shown==null?null:new LevelRead(shown.state(),registration.spec().geometry());}
         if(owner==null)return null;
         var reservoirs=authority.presentation(owner).graph().reservoirs();
         int at=-1;for(int i=reservoirs.size()-1;i>=0;i--)if(reservoirs.get(i).id()==id){at=i;break;}
@@ -309,6 +311,7 @@ final class ViewBuilder {
         if(owner==null&&BoilerCut.cut(registration))return boilerView(id,registration,islands);
         if(owner==null&&ReactorCut.cut(registration))return reactorView(id,registration,islands);
         if(owner==null&&PurifierCut.cut(registration))return purifierView(id,registration,islands);
+        if(owner==null&&StorageCut.cut(registration))return storageView(id,registration,islands);
         if (owner == null) {
             var view = new FluidView(id,registration.revision(),0,authority.topology.onlineTick(),heldClause(id)+islandless(registration.device(),id),null,0,List.of());
             var drive=drive(id);
@@ -691,6 +694,10 @@ final class ViewBuilder {
 
     /** Samples a unit's declared {@code port} from the island its port node {@code node} ends (0: none) into {@code nozzles}; what its line passes, or null where none is known. */
     private FluidView.Outlet unitNozzle(PhysicalFluidTopology.Device device,PhysicalFluidTopology.Port port,long node,Map<Long,IslandCoordinator.Snapshot> islands,double[] weights,List<FluidView.VesselNozzle> nozzles) {
+        return unitNozzle(device,port,node,islands,weights,nozzles,0);
+    }
+    /** {@link #unitNozzle(PhysicalFluidTopology.Device,PhysicalFluidTopology.Port,long,Map,double[],List)} of a vessel with the liquid head {@code head} at its foot, Pa. */
+    private FluidView.Outlet unitNozzle(PhysicalFluidTopology.Device device,PhysicalFluidTopology.Port port,long node,Map<Long,IslandCoordinator.Snapshot> islands,double[] weights,List<FluidView.VesselNozzle> nozzles,double head) {
         var contact=new PhysicalFluidTopology.Contact(port.cell(),port.face());
         Long island=node==0?null:authority.registry.portOwner(node);
         FluidWorldAuthority.ViewIndex ix=island==null?null:index(island,islands);
@@ -699,7 +706,35 @@ final class ViewBuilder {
         if(at!=null)for(int i:ix.incident(at)){line=ix.snapshot.graph().pipes().get(i);end=line.first()==at?0:1;break;}
         if(line==null){nozzles.add(TankOutlets.unavailable(contact,authority.registry.nozzleAttached(device,contact)));return null;}
         nozzles.add(TankOutlets.nozzleSample(contact,true,end==0?line.firstPort():line.secondPort(),at,ix,line,true,authority.contentsAxis,authority.componentNames));
-        return TankOutlets.outlet(line,end,ix.snapshot.lastResult().orElse(null),weights,0,port.face());
+        return TankOutlets.outlet(line,end,ix.snapshot.lastResult().orElse(null),weights,head,port.face());
+    }
+
+    /**
+     * A storage tank's view (batch 2026-12-25-amine-absorption): its contents, its level and what it vents and spills as its last cycle left them
+     * ({@link StorageOperation#shown}), its nozzles from their port islands. A read of cached data: nothing here solves.
+     */
+    private FluidView storageView(long id,WorldTopologyLedger.Registration registration,Map<Long,IslandCoordinator.Snapshot> islands) {
+        var spec=registration.spec();var geometry=spec.geometry();var device=registration.device();
+        var shown=authority.storages.operation().shown(id,geometry.capacity());var state=shown==null?null:shown.state();
+        String status=shown==null?"WAITING: the tank's first cycle":"RUNNING";
+        if(shown!=null)for(var notice:shown.notices())status=notice+" / "+status;
+        if(authority.storages.unit(id).contents().empty())status="EMPTY: holds nothing / "+status;
+        var nozzles=new ArrayList<FluidView.VesselNozzle>();var outlets=new ArrayList<FluidView.Outlet>();
+        double[] weights=authority.model.molecularWeights();double head=shown==null?0:shown.head(),flow=0;
+        var seen=new HashMap<PassiveNetwork.PhasePort,Integer>();
+        for(var port:device.ports()) {
+            int index=seen.merge(port.port(),1,Integer::sum)-1;
+            var nozzle=StorageCut.Nozzle.of(port.port(),index);
+            var outlet=unitNozzle(device,port,nozzle==null?0:StorageCut.identity(id,nozzle,true),islands,weights,nozzles,head);
+            if(outlet!=null){outlets.add(outlet);flow+=outlet.massFlow();}
+        }
+        double seconds=authority.model.time().seconds(StorageOperation.CYCLE_TICKS);
+        var view=new FluidView(id,registration.revision(),shown==null?0:shown.tick(),authority.topology.onlineTick(),clauses(id,registration,status,""),state,flow,List.of(),null,seconds,List.of(),null);
+        Double top=state==null?null:state.pressure();
+        var tank=new FluidView.Tank(spec.levelHeight(),spec.vented(),shown==null?0:shown.vented(),shown==null?0:shown.spilled(),geometry.capacity(),top,top==null?null:top+head,geometry,null,List.copyOf(nozzles),null);
+        view=view.withOutlets(List.copyOf(outlets)).withTank(tank);
+        view=view.withStatus(withVesselReleases(view.status(),tank));
+        return state==null?view:view.withContents(TankOutlets.contents(authority.contentsAxis,state,shown.tags(),shown.pH(),authority.componentNames));
     }
 
     /**

@@ -1858,6 +1858,47 @@ final class StepEquations implements SparseNewton.Equations {
         }
         return limit;
     }
+    /** The density (kg/m3) of the static column a connection without a mover weighs: this pass's end of it at the states {@code st}. */
+    private double column(int edge,FluidThermodynamics.State[] st) {
+        var pipe=graph.pipes().get(edge);
+        return columnEnds[edge]==0?PortStreams.columnDensity(model,st[pipe.first()],PortEnd.first(graph,pipe),oilShares[edge][0]):PortStreams.columnDensity(model,st[pipe.second()],PortEnd.second(graph,pipe),oilShares[edge][1]);
+    }
+    /** What drives a connection from its first end to its second before its control and its loss, Pa: the two end pressures and the {@code column} between them. */
+    private double standing(int edge,FluidThermodynamics.State[] st,double column) {
+        var pipe=graph.pipes().get(edge);int a=pipe.first(),b=pipe.second();
+        double dz=graph.reservoirs().get(b).elevation()-graph.reservoirs().get(a).elevation();
+        return PortStreams.columnEndPressure(model,graph.reservoirs().get(a),pipe.firstPort(),st[a],column)-PortStreams.columnEndPressure(model,graph.reservoirs().get(b),pipe.secondPort(),st[b],column)-column*GRAVITY*dz;
+    }
+    /**
+     * How the line answers at the port that is end {@code end} of the valve connection {@code edge}, at the root {@code x} the pass on {@code workspace}
+     * found ({@link PortAnswer}). Wide open, the port's pressure is moved, which only this connection's hydraulic row reads, and the flow answers;
+     * regulating, the flow asked for is moved, which only its actuator row reads, and the valve's drop answers. What the port's own fluid changes with its
+     * pressure is left out: under the line's loss over its pressure.
+     */
+    PortAnswer answer(int edge,int end,double[] x,FlowControl.Mode mode,double massFlow,double head,SparseNewton.Settings settings,Runnable checkpoint,SparseNewton.Workspace workspace) {
+        decode(x);
+        var pipe=graph.pipes().get(edge);double port=graph.reservoirs().get(end==0?pipe.first():pipe.second()).state().pressure();int sign=end==0?1:-1;
+        double still=port-sign*standing(edge,cachedStates,column(edge,cachedStates)),pressure=port-sign*head,flow=Math.abs(massFlow),slope=Double.NaN;
+        if(flow>0&&!boundaryClosed[edge]) {
+            var change=new double[size];
+            if(mode==FlowControl.Mode.VALVE_OPEN) {
+                double carried=saturationSlope(x[edgeOffset+edge],cap(edge,x[edgeOffset+edge],cachedTransport));
+                change[edgeOffset+edge]=sign/pressureScales[edge];
+                var moved=respond(x,change,settings,checkpoint,workspace);
+                if(moved!=null)slope=1/Math.abs(moved[edgeOffset+edge]*carried);
+            }
+            else if(mode==FlowControl.Mode.VALVE_REGULATING&&pipe.control() instanceof FlowControl.Valve valve&&!valve.pressureControl()&&!mixed(edge)) {
+                change[controlOffsets[edge]]=-1/Math.max(.001,flow);
+                var moved=respond(x,change,settings,checkpoint,workspace);
+                if(moved!=null)slope=Math.abs(moved[controlOffsets[edge]])*1e5;
+            }
+        }
+        return new PortAnswer(flow,pressure,still,slope);
+    }
+    private double[] respond(double[] x,double[] change,SparseNewton.Settings settings,Runnable checkpoint,SparseNewton.Workspace workspace) {
+        SolverDiagnostics.count(SolverDiagnostics.portAnswers);
+        return SparseNewton.response(this,x,change,settings,checkpoint,workspace);
+    }
     /** The hydraulic row of one edge and its actuator row, from the two endpoint states alone. */
     private void edgeRows(int edge,double[] x,FluidThermodynamics.State[] st,Transport[] tr,double[] f) {
         // The edge unknown is the law's flow; what the connection carries is its saturation at the velocity cap of the
@@ -1866,7 +1907,6 @@ final class StepEquations implements SparseNewton.Equations {
         var pipe=graph.pipes().get(edge);int a=pipe.first(),b=pipe.second();double law=x[edgeOffset+edge],flow=flowAt(edge,x,tr);
         int donor=flow>=0?a:b;var transport=donorAt(edge,tr,flow);double rho=transport.density;
         var suction=suctionAt(edge,tr,flow);
-        double dz=graph.reservoirs().get(b).elevation()-graph.reservoirs().get(a).elevation();
         double loss=pipe.pressureDrop(law,rho,transport.viscosity);
         if(pipe.filter()!=null){
             // The cake is loaded, and its resistance scaled, per kilogram of the drawn stream: its fluid volume, its
@@ -1885,8 +1925,8 @@ final class StepEquations implements SparseNewton.Equations {
         // read), never the destination's (decision D6). The column end is the pass's; its density is the trial's, the
         // column that end's port stands in the connection ({@link PortStreams#columnDensity}, owner decision D34).
         double column=pipe.control() instanceof FlowControl.Mover?suction.density
-                :columnEnds[edge]==0?PortStreams.columnDensity(model,st[a],PortEnd.first(graph,pipe),oilShares[edge][0]):PortStreams.columnDensity(model,st[b],PortEnd.second(graph,pipe),oilShares[edge][1]);
-        double driving=PortStreams.columnEndPressure(model,graph.reservoirs().get(a),pipe.firstPort(),st[a],column)-PortStreams.columnEndPressure(model,graph.reservoirs().get(b),pipe.secondPort(),st[b],column)-column*GRAVITY*dz+signedHead;
+                :column(edge,st);
+        double driving=standing(edge,st,column)+signedHead;
         // Every pressure-dimensioned row of this edge is stated in the island's own pressure,
         // never in a fixed 1e5 Pa unit; see {@link #pressureScales}. The throttled-inlet row
         // below and the closed-edge row are mass flows and keep their own flow scale.

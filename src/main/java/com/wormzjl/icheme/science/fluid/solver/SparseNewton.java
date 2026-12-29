@@ -182,6 +182,8 @@ public final class SparseNewton {
         private void owned(){ownership.check("Newton workspace belongs to the worker holding its solver latch");}
         /** The point the current factorization was differenced at ({@link Equations#linearisationHolds}). */
         private double[] jacobianPoint;
+        /** Whether the factorization was built by the timestep this one was forked from: the same structure, another step or state. */
+        private boolean inherited;
         public void invalidate(){owned();matrix=null;factorization=null;jacobianPoint=null;}
         /** Reuse immutable sparsity/coloring/order for another timestep, with fresh numeric factors. */
         public Workspace forkStructure(){owned();var fork=new Workspace(this);fork.pattern=pattern;return fork;}
@@ -189,7 +191,7 @@ public final class SparseNewton {
          * on this worker; poor contraction, a failed line search or a sibling's refactorization
          * refreshes from current equations. The current nonlinear residual, not this approximation,
          * decides convergence. */
-        public Workspace forkPreconditioner(){owned();var fork=forkStructure();fork.matrix=matrix;fork.factorization=factorization;fork.jacobianPoint=jacobianPoint;return fork;}
+        public Workspace forkPreconditioner(){owned();var fork=forkStructure();fork.matrix=matrix;fork.factorization=factorization;fork.jacobianPoint=jacobianPoint;fork.inherited=factorization!=null;return fork;}
         /** A usable preconditioner: built, and not superseded by a sibling timestep's refresh. */
         private boolean preconditioned() {
             if(factorization==null)return false;
@@ -350,6 +352,28 @@ public final class SparseNewton {
         workspace.invalidate();
         throw new Nonconvergence("Newton iteration limit at residual "+norm,x,hold);
     }
+    /**
+     * How the root {@code x} moves with a quantity the equations hold fixed, {@code change} the rows' own slope in it: one solution on the
+     * factors {@code workspace} was left with by the solve that found the root. A new Jacobian is built at the root only where those factors are gone, were
+     * built by another timestep, or no longer describe the equations there ({@link Equations#linearisationHolds}). Null where neither gives an answer.
+     * Nothing but the workspace's factors is written.
+     */
+    public static double[] response(Equations equations,double[] x,double[] change,Settings settings,Runnable checkpoint,Workspace workspace) {
+        Objects.requireNonNull(workspace).owned();
+        if(equations.size()!=x.length||change.length!=x.length||workspace.pattern==null)throw new IllegalArgumentException("A response needs the solve it is asked of");
+        double[] rhs=new double[x.length];for(int row=0;row<rhs.length;row++)rhs[row]=-change[row];
+        boolean stands=!workspace.inherited&&workspace.preconditioned();
+        try{stands=stands&&equations.linearisationHolds(workspace.jacobianPoint,x);}catch(IllegalArgumentException outsideDomain){return null;}
+        for(boolean fresh=!stands;;fresh=true) {
+            if(fresh) {
+                SolverDiagnostics.count(SolverDiagnostics.portAnswerJacobians);
+                try{differentiate(equations,x,evaluate(equations,x,x.length),settings.differenceStep(),checkpoint,workspace);}
+                catch(Nonconvergence|IllegalArgumentException none){return null;}
+            }
+            try{return workspace.factorization.solve(rhs,SparseLuSolver.Verification.EACH);}
+            catch(SparseLuSolver.SolveFailure failure){if(fresh)return null;}
+        }
+    }
     private static int differentiate(Equations equations,double[] x,double[] f,double differenceStep,Runnable checkpoint,Workspace workspace) {
         if(!SolverDiagnostics.ENABLED)return differentiate0(equations,x,f,differenceStep,checkpoint,workspace);
         boolean outer=SolverDiagnostics.enterJacobian();
@@ -398,7 +422,7 @@ public final class SparseNewton {
         // The pattern is fixed and valid, so the values are all the matrix can refuse.
         try{numeric=pattern.numericMatrix(derivatives);}
         catch(IllegalArgumentException nonFinite){workspace.invalidate();throw new Nonconvergence("Non-finite Newton Jacobian",x);}
-        try{workspace.factorization=workspace.shared.factors(pattern).factor(numeric,pattern.ordering());workspace.matrix=numeric;workspace.jacobianPoint=x.clone();}
+        try{workspace.factorization=workspace.shared.factors(pattern).factor(numeric,pattern.ordering());workspace.matrix=numeric;workspace.jacobianPoint=x.clone();workspace.inherited=false;}
         catch(SparseLuSolver.SolveFailure failure){workspace.invalidate();throw new Nonconvergence("Singular Newton Jacobian: "+failure.getMessage(),x);}
         return calls;
     }

@@ -38,7 +38,9 @@ public final class IslandScheduler {
         /** The trickle-bed reactor units' next cycle (batch 2026-12-11-catalyst-trickle-bed, W2.7): then appended last. */
         REACTOR_CYCLE,
         /** The gas purifier units' next cycle (batch 2026-12-23-test-world-hydroprocessing, PG): appended last. */
-        PURIFIER_CYCLE
+        PURIFIER_CYCLE,
+        /** The storage tanks' next cycle (batch 2026-12-25-amine-absorption): appended last. */
+        STORAGE_CYCLE
         // Presentation buckets are not entries here: FluidPresentation keeps its one next-bucket tick, checked in
         // O(1) at the end of the world tick so that a bucket sees the events applied in its own tick.
     }

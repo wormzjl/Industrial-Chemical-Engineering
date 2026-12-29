@@ -160,6 +160,9 @@ final class StructureRegistration {
                     ? world.placePurifier(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(), FluidDeviceSpec.Purifier.NONE)
                     : shape.kind() == EquipmentShape.Kind.SHELL_BOILER
                     ? world.placeBoiler(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(), com.wormzjl.icheme.runtime.fluid.ShellBoilers.boiler(shape))
+                    // A storage tank is a unit off every island: its lines end at its nozzles.
+                    : shape.kind() == EquipmentShape.Kind.TANK
+                    ? world.placeStorage(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(), charge)
                     : world.placeVessel(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(),
                     open(vessel), shape.fluidGeometry(), tower, shape.gridArea(), shape.operatingPressure(), shape.feedRate(), shape.washRatio(), charge);
             if (level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity) {
@@ -852,7 +855,8 @@ final class StructureRegistration {
                         .withBoiler(vessel.shape().kind() == EquipmentShape.Kind.SHELL_BOILER ? com.wormzjl.icheme.runtime.fluid.ShellBoilers.boiler(spec.boiler(), vessel.shape()) : spec.boiler())
                         // A trickle-bed reactor (W2.1) keeps its design, sets and pressure steps, its layout the drawing's.
                         .withReactor(vessel.shape().kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR ? com.wormzjl.icheme.runtime.fluid.ShellReactors.reactor(spec.reactor(), vessel.shape()) : spec.reactor())
-                        .withPurifier(spec.purifier()));
+                        .withPurifier(spec.purifier())
+                        .withStorage(spec.storage()));
         if (oldNode != null && !oldNode.equals(node) && level.getBlockEntity(oldNode) instanceof EquipmentShellBlockEntity old && old.fluidIdentity() == device.id()) old.releaseIdentity();
         if (level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity && entity.fluidIdentity() != device.id()) entity.bindIdentity(device.id());
         ShaftParts.structure(level, vessel.origin(), vessel.shape(), device.id());

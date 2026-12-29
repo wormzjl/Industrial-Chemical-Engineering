@@ -1154,19 +1154,35 @@ class ShapeRasterizerTest {
     @Test
     void storagePortsStandWhereThePlanPutsThem() {
         for (var heading : Heading.values()) for (var dimensions : new int[][]{{4, 4}, {20, 12}}) {
-            // A tank: centered front/back bottom nozzles on the lowest row; front overflow above the fill height.
+            // A tank: centered front/back outlets on the lowest row; its inlets on the sides; front overflow above the fill height.
             var tank = EquipmentShape.storage(Kind.TANK, dimensions[0], dimensions[1], heading, 0);
             var ports = ShapeRasterizer.ports(tank);
-            assertEquals(List.of(EquipmentShape.Role.BOTTOM, EquipmentShape.Role.BOTTOM, EquipmentShape.Role.OVERFLOW), tank.nozzles().stream().map(EquipmentShape.Nozzle::role).toList());
-            assertEquals(List.of(EquipmentShape.PortClass.LIQUID, EquipmentShape.PortClass.LIQUID, EquipmentShape.PortClass.OVERFLOW),
-                    ports.stream().map(ShapeRasterizer.Port::port).toList(), tank.toString());
+            boolean wide = dimensions[0] >= 6;
+            int outlets = wide ? 4 : 2, inlets = wide ? 4 : 2;
+            var roles = new java.util.ArrayList<EquipmentShape.Role>(java.util.Collections.nCopies(outlets, EquipmentShape.Role.LIQUID_OUTLET));
+            roles.addAll(java.util.Collections.nCopies(inlets, EquipmentShape.Role.FEED));
+            roles.add(EquipmentShape.Role.OVERFLOW);
+            assertEquals(roles, tank.nozzles().stream().map(EquipmentShape.Nozzle::role).toList());
+            assertEquals(roles.stream().map(r -> r.port).toList(), ports.stream().map(ShapeRasterizer.Port::port).toList(), tank.toString());
             for (int i = 0; i < ports.size(); i++) {
-                var port = ports.get(i);int sign = i == 1 ? -1 : 1;
+                var port = ports.get(i);
+                if (roles.get(i) == EquipmentShape.Role.FEED) {
+                    // Three on one side and the fourth, or both of a small tank's on one side: square to the front.
+                    assertEquals(0, port.dx() * heading.dx + port.dz() * heading.dz, tank.toString());
+                    assertEquals(0, port.cell().y(), tank.toString());
+                    continue;
+                }
+                int sign = i == 0 || i == ports.size() - 1 ? 1 : -1;
                 assertArrayEquals(new int[]{sign * heading.dx, 0, sign * heading.dz}, new int[]{port.dx(), port.dy(), port.dz()}, tank.toString());
             }
+            var sides = ports.subList(outlets, outlets + inlets).stream().collect(java.util.stream.Collectors.groupingBy(p -> List.of(p.dx(), p.dz()), java.util.stream.Collectors.counting()));
+            assertEquals(wide ? Set.of(3L, 1L) : Set.of(2L), Set.copyOf(sides.values()), tank.toString());
+            // Two nozzles on a side leave a block free between their pipes.
+            for (var p : ports) for (var q : ports) if (p != q && p.cell().y() == q.cell().y() && p.dx() == q.dx() && p.dz() == q.dz())
+                assertTrue(Math.abs(p.cell().x() - q.cell().x()) + Math.abs(p.cell().z() - q.cell().z()) >= 2, tank.toString());
             var a = ports.get(0).cell();
             var b = ports.get(1).cell();
-            var overflow = ports.get(2).cell();
+            var overflow = ports.getLast().cell();
             assertEquals(List.of(0, 0, dimensions[1] - 1), List.of(a.y(), b.y(), overflow.y()), tank.toString());
             // Both bottom ports share the overflow's centerline; the second ends at the opposite side of the tank.
             assertEquals(heading.dx != 0 ? overflow.z() : overflow.x(), heading.dx != 0 ? a.z() : a.x(), tank.toString());

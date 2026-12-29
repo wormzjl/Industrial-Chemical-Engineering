@@ -47,6 +47,17 @@ abstract class UnitCut implements IslandCoordinator.Ports {
     /** The cycles of its credit an outlet's account holds after one, at least and at most ({@link #outflow}). */
     static final double LEAST_HELD = 1.25, MOST_HELD = 2;
 
+    /**
+     * How far a unit's level may move a port's head before its node follows, Pa: 2 cm of water. A level that moves by millimetres a cycle would
+     * otherwise wake every line on it each time.
+     */
+    static final double HEAD_STEP = 200;
+
+    /** The pressure port node {@code node} moves to for {@code pascal}, its unit's own there; NaN, where it stands, within {@link #HEAD_STEP} of it. */
+    static double stepped(PassiveNetwork.Reservoir node, double pascal) {
+        return Math.abs(node.state().pressure() - pascal) > HEAD_STEP ? pascal : Double.NaN;
+    }
+
     /** Whether {@code now} is past the deadband, and {@code trace} in the value's unit, from the value {@code was} a plan read. */
     static boolean moved(double was, double now, double trace) {
         return Math.abs(now - was) > DEADBAND * Math.max(Math.abs(now), Math.abs(was)) + trace;
@@ -307,7 +318,7 @@ abstract class UnitCut implements IslandCoordinator.Ports {
     }
 
     /** Account {@code c} less {@code share} of {@code part}, which came into it, no part below none. */
-    private Contents less(Contents c, Contents part, double share) {
+    final Contents less(Contents c, Contents part, double share) {
         var moles = c.moles.clone();
         for (int i = 0; i < moles.length; i++) moles[i] = Math.max(0, moles[i] - share * part.moles[i]);
         return new Contents(moles, c.energy - share * part.energy, c.solids.less(part.solids.scale(share)), c.tags == null || part.tags == null ? c.tags : less(c.tags, times(part.tags, share)));

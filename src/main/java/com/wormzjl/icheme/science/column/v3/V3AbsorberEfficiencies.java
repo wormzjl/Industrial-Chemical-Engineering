@@ -24,7 +24,7 @@ import java.util.stream.IntStream;
  * 2026-12-25-amine-absorption; for any water since S54): {@link TrayRateLaw} on every tray of a profile. An absorber's solves are here, a
  * boiled column's in {@link V3RatedTrays}. They are inputs of a solve, never its unknowns:
  * {@link #solve} takes them from the seed, solves, takes them from that profile and solves again until the treated gas stands. A
- * running column brings those of its last profile ({@link Solved#implied}) and solves once ({@link #solveOn}); both run
+ * running column brings those of its last profile ({@link Solved#implied}) and solves until its trays stand on their own ({@link #solveOn}); both run
  * through {@link V3AbsorberRun}.
  *
  * <p>A request that states its foaming ({@link V3Foaming}) rides on the same solves: each takes the oil that condenses on its
@@ -43,7 +43,7 @@ final class V3AbsorberEfficiencies {
     static final double SETTLED = 0.05;
     static final int MAXIMUM_PASSES = 5;
     /**
-     * A single solve of a running column stands on its efficiencies where none is this far from the one its own profile implies. Over
+     * A running column's solve stands on its efficiencies where none is this far from the one its own profile implies. Over
      * 756 steps of the solvent or the gas (47 to 145 bar without and 5 to 70 bar with carbon dioxide, three amines, 6 to 20 trays) one 0.0075 off
      * left the treated gas's acid gas up to 5 % from its end, and one 0.005 off up to 2.7 %.
      */
@@ -113,21 +113,23 @@ final class V3AbsorberEfficiencies {
     }
 
     /**
-     * One solve of {@code input}, which has no efficiencies, on those that the accepted profile {@code last} of a like request
-     * implies; the foaming of {@code input} holds that profile's condensing oil and carry-over. It starts warm from the profile. An unsettled
-     * answer is no fault here and gets no notice: {@link Solved#settled} says it. The change of the treated gas is here also that of the request and
-     * says nothing of the answer, so it is settled where the efficiencies it took are those its profile implies ({@link #SETTLED_EFFICIENCY}) and its
+     * Solves {@code input}, which has no efficiencies, from those that the accepted profile {@code last} of a like request
+     * implies; the foaming of {@code input} holds that profile's condensing oil and carry-over. It starts warm from the profile and goes on, each
+     * pass on the efficiencies of the one before, until it is settled or {@link #MAXIMUM_PASSES} are taken: the first pass alone still has the trays
+     * of the state before, and read 23 % off after an outage (batch 2026-12-25-amine-absorption). A small drift takes one. An unsettled
+     * answer is no fault here and gets no notice: {@link Solved#settled} says it. The change of the treated gas is in the first pass also that of the request
+     * and says nothing of the answer, so it is settled where the efficiencies it took are those its profile implies ({@link #SETTLED_EFFICIENCY}) and its
      * foaming stands; one whose profile the rate law refuses is not.
      */
     static V3ColumnOutcome solveOn(V3ColumnInput input, V3NeuralSeed last, V3TrayEfficiencies efficiencies, V3SolveControl control, AtomicReference<Solved> solved) {
-        return solveOn(input, last, efficiencies, control, solved, V3AbsorberEfficiencies::of);
+        return solveOn(input, last, efficiencies, control, solved, V3AbsorberEfficiencies::of, MAXIMUM_PASSES);
     }
 
-    /** {@link #solveOn(V3ColumnInput, V3NeuralSeed, V3TrayEfficiencies, V3SolveControl, AtomicReference)} on the caller's reading of the accepted profile. */
+    /** {@link #solveOn(V3ColumnInput, V3NeuralSeed, V3TrayEfficiencies, V3SolveControl, AtomicReference)} on the caller's reading of the accepted profile, in {@code most} passes at the most. */
     static V3ColumnOutcome solveOn(V3ColumnInput input, V3NeuralSeed last, V3TrayEfficiencies efficiencies, V3SolveControl control, AtomicReference<Solved> solved,
-            Function<Profile, V3TrayEfficiencies> implied) {
+            Function<Profile, V3TrayEfficiencies> implied, int most) {
         return MaterialRuntime.pinned(input.packageId(), () -> solveInCatalog(input, control, solved, implied, V3AqueousProperties::oilFromGas,
-                last, efficiencies, 1));
+                last, efficiencies, most));
     }
 
     private static V3ColumnOutcome solveInCatalog(V3ColumnInput input, V3SolveControl control, AtomicReference<Solved> solved,
