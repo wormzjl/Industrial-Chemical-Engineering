@@ -62,6 +62,9 @@ public final class CheckCut extends UnitCut {
         long nextCycle;
         CheckLaw.@Nullable State law;
         final Line up = new Line(), down = new Line();
+        /** Whether the cycles ran past the downstream line, which was held, and the tick through which that line, certified again, may replay on the plan it has ({@link #caughtUp}). */
+        boolean behind;
+        long asked;
 
         Run(long unit, PhysicalFluidTopology.Direction facing, long nextCycle) {
             this.unit = unit;
@@ -74,6 +77,8 @@ public final class CheckCut extends UnitCut {
     private long crossed;
     /** The valves whose mark was taken off, asked every tick whether they hold nothing more. */
     private final Set<Long> joining = new TreeSet<>();
+    /** The speed of water in the valve's pipe, m/s, whose flow is the most it lets in before the line behind it has shown what it takes: under what lines are sized for, so little stands in it where that line takes less. */
+    private static final double FIRST = .3;
 
     public CheckCut(WorldTopologyLedger topology, IslandCoordinator coordinator, LongFunction<Long> owner, FluidThermodynamics world) {
         super("check", topology, coordinator, owner, world);
@@ -274,6 +279,7 @@ public final class CheckCut extends UnitCut {
             r.down.kilograms = s.given();
             r.down.told = s.down();
         }
+        if (saved) r.behind = behind(r, r.nextCycle - CYCLE_TICKS);
         runs.put(id, r);
         return r;
     }
@@ -297,6 +303,16 @@ public final class CheckCut extends UnitCut {
 
     @Override long cycleDue(long unit) {
         return run(unit).nextCycle;
+    }
+
+    /** A certified downstream line that the valve's cycles ran past replays no further than {@link #caughtUp} has asked: one held for thirty cycles once replayed them all on one plan, 210 kg out of 10. */
+    @Override public long replayThrough(long island, PassiveNetwork graph, long committed) {
+        long through = super.replayThrough(island, graph, committed);
+        for (var node : graph.reservoirs()) {
+            long id = unitAt(node.id());
+            if (id != 0 && !inlet(node.id()) && run(id).behind) through = Math.min(through, Math.max(committed, run(id).asked));
+        }
+        return through;
     }
 
     @Override PortPlan plan(long island, PassiveNetwork graph, PassiveNetwork.Reservoir node, IslandClock.Slice slice) {
@@ -395,6 +411,7 @@ public final class CheckCut extends UnitCut {
                 cycle(r);
                 r.nextCycle += CYCLE_TICKS;
                 save(r);
+                r.behind |= behind(r, tick);
                 moved(r, tick);
             }
         }
@@ -405,8 +422,34 @@ public final class CheckCut extends UnitCut {
     private boolean through(long id, long tick) {
         for (boolean in : new boolean[] {true, false}) {
             Long island = owner.apply(port(id, in));
-            if (island != null && !coordinator.held(island) && !coordinator.through(island, tick)) return false;
+            if (island != null && !coordinator.held(island) && !(in ? coordinator.through(island, tick) : caughtUp(run(id), island, tick))) return false;
         }
+        return true;
+    }
+
+    /** Whether {@code r}'s downstream line has not come to {@code tick}. */
+    private boolean behind(Run r, long tick) {
+        Long island = owner.apply(port(r.unit, false));
+        return island != null && coordinator.committedTick(island) < tick;
+    }
+
+    /**
+     * Whether valve {@code r}'s downstream line {@code island} has booked through {@code tick}. The account did not wait for one that the valve's cycles ran past while it was held: certified, it goes
+     * a cycle at a time and is asked at each whether its plan still stands, as after a cycle that runs ({@link #moved}).
+     */
+    private boolean caughtUp(Run r, long island, long tick) {
+        double seconds = time.seconds(CYCLE_TICKS);
+        while (r.behind && coordinator.certified(island)) {
+            long at = coordinator.committedTick(island);
+            if (at >= tick) break;
+            coordinator.portPlanned(island, port(r.unit, false), false, at, n -> planned(island, n, seconds));
+            coordinator.flushPortWakes();
+            r.asked = Math.min(tick, PortAccounts.cycleAfter(at));
+            if (!coordinator.through(island, r.asked)) return false;
+            if (coordinator.committedTick(island) <= at) return true;
+        }
+        if (!coordinator.through(island, tick)) return false;
+        r.behind = coordinator.committedTick(island) < tick;
         return true;
     }
 
@@ -416,10 +459,16 @@ public final class CheckCut extends UnitCut {
             // An upstream line that is gone tells no pressure at all: the stock leaves at its own. So it does from a valve whose mark is off.
             var up = above && r.up.told != null && !joining(topology.active().get(r.unit)) ? side(r.up) : new CheckLaw.Side(0, 0, LEAST_PASCAL, 0, Double.NaN);
             var down = side(r.down);
-            r.law = r.law == null ? CheckLaw.State.start(side(r.up).still(), down.still())
-                    : CheckLaw.cycle(r.law, time.seconds(CYCLE_TICKS), mass(unit(r.unit).stock().account().moles()), up, down);
+            r.law = r.law == null ? CheckLaw.State.start(side(r.up).still(), down.still(), first(r.unit))
+                    : CheckLaw.cycle(r.law, time.seconds(CYCLE_TICKS), mass(unit(r.unit).stock().account().moles()), up, down, first(r.unit));
         }
         r.up.kilograms = r.down.kilograms = 0;
+    }
+
+    /** The most valve {@code id} lets in before the line behind it has shown what it takes, kg/s: what its pipe carries of water at {@link #FIRST} m/s. */
+    private double first(long id) {
+        double bore = topology.active().get(id).device().geometry().diameter();
+        return FIRST * 1000 * Math.PI / 4 * bore * bore;
     }
 
     private static CheckLaw.Side side(Line line) {

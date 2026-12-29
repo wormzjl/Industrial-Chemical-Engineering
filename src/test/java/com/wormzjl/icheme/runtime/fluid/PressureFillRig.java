@@ -122,6 +122,8 @@ public final class PressureFillRig {
         if (!w.registry.installPipeValve(pipe, EAST, PhysicalFluidTopology.Cutoff.CHECK)) throw new IllegalStateException("No check valve");
         w.unitBoundary(pipe, true);
         cadence();
+        // The line behind a check valve commits a tick after the one before it: a loop reads both at one tick from here on.
+        w.runTo(w.ledger.onlineTick() + 1);
         return this;
     }
 

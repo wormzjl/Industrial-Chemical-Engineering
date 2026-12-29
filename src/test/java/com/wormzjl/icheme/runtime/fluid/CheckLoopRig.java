@@ -21,7 +21,7 @@ public final class CheckLoopRig {
     /** The feed's valve, the drum, the pipe between the drum and its pump, which carries a meter, the first check valve and the control valve behind them. */
     public final long feed, drum, meter, check, valve;
 
-    /** {@code checks} valves in a row; the drum holds {@code water} m³ of 10 and is 2 m high. */
+    /** {@code checks} valves in a row; the drum holds {@code water} m³ of 10 under nitrogen at 1 bar and is 2 m high. */
     public CheckLoopRig(int checks, double water) {
         w.coordinator.controls(this::planned);
         w.runTo(100);
@@ -30,7 +30,7 @@ public final class CheckLoopRig {
         feed = valve(2, 0);
         pipe(3);
         drum = w.placeCharged(at(4), List.of(new PhysicalFluidTopology.Port(at(4), WEST, PassiveNetwork.PhasePort.BULK), new PhysicalFluidTopology.Port(at(4), EAST, PassiveNetwork.PhasePort.LIQUID)),
-                10, 2, true, new StartingCharge(Map.of("Water", water * 997 / .018015), 298.15));
+                10, 2, false, new StartingCharge(Map.of("Water", water * 997 / .018015, "Nitrogen", (10 - water) * 1e5 / (8.314462618 * 298.15)), 298.15));
         meter = pipe(5);
         w.place(6, Y, 0, Kind.PUMP, EAST, new FlowControl.Pump(.006, 500_000), null, BORE);
         pipe(7);
@@ -96,6 +96,9 @@ public final class CheckLoopRig {
     /** The check valves between two devices' networks, step by step; empty where none alone lead from the one to the other. */
     public List<List<Long>> steps(long sensor, long output) { var reach = w.registry.reach(sensor, output); return reach == null ? List.of() : reach.steps(); }
 
-    /** No hold, and every network keeps up. */
-    public void sound(String what) { w.assertKeptUp(what); }
+    /** No hold, and every network keeps up: the one behind a check valve commits a tick after the one before it. */
+    public void sound(String what) {
+        w.runTo(w.ledger.onlineTick() + 2);
+        w.assertKeptUp(what);
+    }
 }

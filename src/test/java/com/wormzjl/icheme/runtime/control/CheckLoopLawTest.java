@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
  * 1.5 bar, and between two check valves in a row one of .02 bar. Water at 1000 kg/m³. Each loop comes to rest at its set, at three loads one after another.
  */
 class CheckLoopLawTest {
-    private static final double CYCLE = 20, BAR = 1e5, DENSITY = 1000;
+    private static final double CYCLE = 20, FIRST = 2, BAR = 1e5, DENSITY = 1000;
     private static final long SENSOR = 3, OUTPUT = 5, TICKS = 100;
 
     // ---------------- two lines and the valves between them ----------------
@@ -79,7 +79,7 @@ class CheckLoopLawTest {
             }
             for (int i = 0; i < n; i++) {
                 stock[i] += up[i].mass() - down[i].mass();
-                states[i] = states[i] == null ? CheckLaw.State.start(up[i].still(), down[i].still()) : CheckLaw.cycle(states[i], CYCLE, stock[i], up[i], down[i]);
+                states[i] = states[i] == null ? CheckLaw.State.start(up[i].still(), down[i].still(), FIRST) : CheckLaw.cycle(states[i], CYCLE, stock[i], up[i], down[i], FIRST);
             }
         }
 
@@ -221,6 +221,33 @@ class CheckLoopLawTest {
     @Test void aLevelValveBehindTwoCheckValvesComesToRest() {
         level(2, true, 150);
         level(2, false, 150);
+    }
+
+    // ---------------- rows ----------------
+
+    /**
+     * One, two and three check valves in a row between a pump at a fixed speed and an open line, whose resistance moves, come to rest at the flow the joined line would have; three in a row may go on swinging about it. Two in a row once swung for good
+     * where the line behind them lost more than the one before: each saw the other's port and not the line behind it.
+     */
+    @Test void valvesInARowComeToRest() {
+        for (int valves = 1; valves <= 3; valves++) for (double[] loads : new double[][] {{.4, .1, .8}, {2, .3, 5}, {.15, 3, .4}}) {
+            var line = new Valves(valves);
+            for (double load : loads) {
+                double loses = load * BAR, mean = 0, least = Double.MAX_VALUE, most = 0;
+                for (int n = 0; n < 140; n++) {
+                    line.cycle(pump(.9, .004 * BAR), p -> root((p - 2 * BAR) / loses));
+                    if (n < 100) continue;
+                    mean += line.behind() / 40;
+                    least = Math.min(least, line.behind());
+                    most = Math.max(most, line.behind());
+                }
+                double low = 0, high = 15, before = .004 * BAR + (valves - 1) * .02 * BAR;
+                for (int i = 0; i < 60; i++) { double q = (low + high) / 2; if (discharge(.9, q) - before * q * q > 2 * BAR + loses * q * q) low = q; else high = q; }
+                String what = valves + " in a row, " + load + " bar at 1 kg/s, " + least + " to " + most + " kg/s, joined " + low;
+                assertEquals(low, mean, (valves < 3 ? .01 : .05) * low, what);
+                assertTrue(valves == 3 || most - least < .01 * low, what);
+            }
+        }
     }
 
     // ---------------- pressure ----------------

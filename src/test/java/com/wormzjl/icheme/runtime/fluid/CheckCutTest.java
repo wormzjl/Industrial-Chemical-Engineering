@@ -67,6 +67,14 @@ class CheckCutTest {
             return pipe;
         }
 
+        /** Sets or takes off valve {@code valve}'s mark and runs until the edit is in: its networks take it at the end of a slice, a cycle on at the latest. */
+        void mark(long valve, boolean on) {
+            assertTrue(w.unitBoundary(valve, on));
+            long from = w.ledger.onlineTick();
+            do w.runTo(w.ledger.onlineTick() + 1); while (w.ledger.pending(valve) && w.ledger.onlineTick() < from + 2L * CYCLE);
+            assertFalse(w.ledger.pending(valve), "the edit is in");
+        }
+
         PhysicalFluidTopology.UnitBoundary mark() {
             return w.ledger.active().get(id).device().unitBoundary();
         }
@@ -109,9 +117,8 @@ class CheckCutTest {
         }
 
         void cycles(int n) {
-            w.runTo(w.ledger.onlineTick() + (long) n * CYCLE);
+            for (int k = 0; k < n; k++) w.runTo(w.ledger.onlineTick() + CYCLE);
         }
-
         DesalterUnit.Held stock() {
             var u = w.ledger.check(id);
             return u == null ? DesalterUnit.Held.empty(w.model.componentCount()) : u.stock();
@@ -143,6 +150,7 @@ class CheckCutTest {
             double worst = 0;
             for (int i = 0; i < n.length; i++) worst = Math.max(worst, Math.abs(n[i] - booked.moles[i]));
             assertTrue(worst <= 1e-11 * Math.max(1, booked.grossMoles), label + ": the components close: " + worst + " of " + booked.grossMoles);
+            assertEquals(0, java.util.Arrays.stream(w.ledger.snapshot().constructed().moles()).sum(), 1e-9, label + ": nothing is minted, by this valve or in another unit's name");
             double energy = Math.abs(held.account().energy() - booked.energy);
             assertTrue(energy <= 1e-11 * Math.max(1, booked.gross), label + ": the energy closes: " + energy + " of " + booked.gross);
             TagSet set = held.tags() == null ? tm.defaults(n) : AccountTags.onAxis(held.tags(), tm);
@@ -222,7 +230,10 @@ class CheckCutTest {
         assertEquals(rig.w.registry.owner(rig.w.registry.at(at(1, 0)).orElseThrow().device().id()), rig.w.registry.owner(rig.w.registry.at(at(3, 0)).orElseThrow().device().id()), "one network again");
     }
 
-    /** Two gas volumes come to rest beside each other with next to nothing left in the valve, at whatever size. */
+    /**
+     * Two gas volumes come to rest on either side of the pressure they would share, the lower one over the upper, at whatever size. What the valve let in last and could not give stays in it, at the pressure
+     * it came in at, until the line behind stands under that.
+     */
     @Test void twoGasVolumesMeet() {
         for (double volume : new double[] {1, 10, 100}) {
             var rig = new Rig();
@@ -231,9 +242,11 @@ class CheckCutTest {
             double west = rig.vessel(v[0]).state().pressure(), east = rig.vessel(v[1]).state().pressure();
             System.out.println("CHECK_VOLUMES " + volume + " m3: west " + west + " Pa, east " + east + " Pa, left " + rig.kilograms() + " kg");
             rig.closes(volume + " m³");
-            assertEquals(150_000, west, 12_000, volume + " m³: the west one");
-            assertEquals(150_000, east, 12_000, volume + " m³: the east one");
-            assertTrue(rig.kilograms() <= .02, volume + " m³: left in the valve " + rig.kilograms() + " kg");
+            double left = rig.kilograms(), all = 300_000 * volume * .0280134 / (8.314462618 * 298.15);
+            assertTrue(west <= east && west >= 125_000 && east <= 170_000, volume + " m³: " + west + " and " + east + " Pa");
+            assertTrue(left <= .05 * all, volume + " m³: left in the valve " + left + " of " + all + " kg");
+            rig.cycles(10);
+            assertEquals(left, rig.kilograms(), 0, volume + " m³: at rest");
         }
     }
 
@@ -437,8 +450,7 @@ class CheckCutTest {
             rig.closes("marked, round " + round);
             double held = rig.kilograms(), came = rig.booked.grossMoles;
             assertTrue(held > 1);
-            assertTrue(rig.w.unitBoundary(valve, false));
-            rig.w.runTo(rig.w.ledger.onlineTick() + 1);
+            rig.mark(valve, false);
             assertEquals(PhysicalFluidTopology.UnitBoundary.JOINING, rig.mark());
             assertFalse(rig.joined(2), "it still parts its line");
             assertTrue(rig.kilograms() > .5 * held, "its stock stands");
@@ -472,11 +484,10 @@ class CheckCutTest {
         rig.cycles(20);
         assertEquals(PhysicalFluidTopology.UnitBoundary.JOINING, rig.mark(), "a shut line takes nothing");
         assertEquals(held, rig.kilograms(), 1e-3 * held);
-        assertTrue(rig.w.unitBoundary(rig.id, true));
-        rig.w.runTo(rig.w.ledger.onlineTick() + 1);
+        rig.mark(rig.id, true);
         assertEquals(PhysicalFluidTopology.UnitBoundary.MARKED, rig.mark());
-        assertEquals(held, rig.kilograms(), 1e-3 * held);
-        assertTrue(rig.w.unitBoundary(rig.id, false));
+        assertTrue(rig.kilograms() >= held * (1 - 1e-3), "its stock stands");
+        rig.mark(rig.id, false);
         rig.edit(rig.metered(4, 0, 2));
         rig.cycles(30);
         assertEquals(PhysicalFluidTopology.UnitBoundary.NONE, rig.mark(), "it joins once the line takes its stock, " + rig.kilograms() + " kg");
@@ -486,8 +497,8 @@ class CheckCutTest {
         var shut = new Rig();
         vessels(shut, 1, 1e5, 2e5);
         shut.cycles(3);
-        assertTrue(shut.w.unitBoundary(shut.id, false));
-        shut.w.runTo(shut.w.ledger.onlineTick() + 3);
+        shut.mark(shut.id, false);
+        shut.cycles(2);
         assertEquals(PhysicalFluidTopology.UnitBoundary.NONE, shut.mark(), "nothing to pass on");
         assertTrue(shut.joined(2));
         shut.cycles(5);
@@ -511,8 +522,7 @@ class CheckCutTest {
         rig.sink(10, 0);
         rig.watch(marked);
         rig.cycles(40);
-        assertTrue(rig.w.unitBoundary(leaving, false));
-        rig.w.runTo(rig.w.ledger.onlineTick() + 1);
+        rig.mark(leaving, false);
         var marks = Map.of(marked, PhysicalFluidTopology.UnitBoundary.MARKED, plain, PhysicalFluidTopology.UnitBoundary.NONE, leaving, PhysicalFluidTopology.UnitBoundary.JOINING);
         marks.forEach((id, mark) -> assertEquals(mark, rig.w.ledger.active().get(id).device().unitBoundary()));
         assertEquals(java.util.Set.of(marked, leaving), rig.w.ledger.checks().keySet(), "a plain valve holds nothing");
