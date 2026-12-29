@@ -1,0 +1,275 @@
+# The check valve as a cut: facts and a proposal
+
+2026-12-29. For the main thread, which rules and writes the build order. Nothing built, nothing run but a hand model.
+
+**In short**
+- A check valve can end one network and start the next with the units' own machinery: a void, a generator, one account. The registry needs one new way to part a pipe.
+- **Neither the plain lag nor the secant is enough.** Each hands the flow down and the pressure up. That fails where the *downstream* side holds the flow, and four of the plant's nine check valves stand so: the three make-up valves' and the hydrogen import's.
+- **The proposal: the side that holds its flow the harder hands the flow over, the other hands the pressure over.** Each side's stiffness is read from its own last solve, one more solution on factors it already has. In the hand model all eight steady placements give the right flow downstream by the sixth cycle, within 3 %. No generator stands over the pressure the upstream side could reach.
+- It costs 1.25 to 2 cycles of flow standing in every check valve, a small change in the solver, and two placements it does badly: small gas volumes that equalise within a cycle, and four pumps side by side that one line throttles to under half their flow.
+- For U-700's join alone the plain lag would do: its waters need four more check valves, each behind a regulating level valve.
+
+**Marks.** *Read*: in the code. *Computed*: by hand or by the hand model from stated values. *Inferred*: follows from what was read, not seen to happen.
+**Where.** The plant thread's tree at `4756f6aca`; lines marked † in this branch at `f620e411d`. Paths are under `src/main/java/com/wormzjl/icheme/`; a class name alone is unique there. Sections 6.1, 6.2, 6.4 and 6.5 of `HOLD_CONTAINMENT_PLAN.md` and `STORAGE_CUT_PLAN.md` are taken as known.
+
+## 1. Today
+
+**What it is** *(read)*
+| | |
+|---|---|
+| Item, registration | `PIPELINE_CHECK_VALVE` (`ModItems` 113) on a straight pipe. `PhysicalRegistry.installPipeValve` 254 sets `Cutoff.CHECK` and the facing on the pipe's own registration. It is an attribute of the pipe, not a device, and has the pipe's identity. One accessory a pipe |
+| Reversed | with empty hands: `togglePipeCutoff` 387 turns the facing |
+| In the compile | the pipe keeps its pressure node (`PhysicalFluidTopology` 844), as a pipe under a safety valve does. Each run that meets it gets a direction mask (`checkRestrictions` 1163, `Pipe.forbiddenDirections`, `PassiveNetwork` 387) |
+| In the solve | no device row, no loss of its own: a one-way pipe |
+| On a screen | the pipe's page: flow, state, routes. Nothing names the check valve |
+
+**Where they stand** *(read)*
+| Place | Count | Upstream, downstream of it |
+|---|---|---|
+| `MAKE-UP CHECK`, `HydroUnitRig` 472, U-300, U-400, U-500 | 3 | the train's discharge with its spillback's tee; then the **make-up flow valve** |
+| Wash pumps P-302, P-404, P-503, P-504, `washed` 800 | 4 | a plunger pump; the tee on the effluent |
+| P-403, `HydroResidueRig` 271 | 1 | a centrifugal pump on its boot's level; the sour water header |
+| Hydrogen import, `HydrogenRig` 82 | 1 | a supply at 21.5 bar; the header into the **trains' suctions** |
+| Column test world, control examples, tutorials | 0 | |
+
+**Tests that place one**: `PipelineFittingTest` (five tests), `PipeLineResizeTest`, `AccessoryInstallGameTests`, `RegistryFirstGameTests`. The make-up's cut-off is `UnitRun.Outage.hydrogen` (40): the supply off for 600 ticks, the loop keeps its gas. `HydroReviewWorld`, `HydroResidueReviewWorld` and `HydroCrackerReviewWorld` use it.
+
+The direction mask also serves a failed heat side, a flare's line and a relief outlet. It stays in the solver.
+
+## 2. The cut by existing machinery
+
+| Part | Serves as it is | New |
+|---|---|---|
+| `UnitCut`: schedule, `transfers`, `settle`, `grow`, `makeup` | yes *(read)* | |
+| `PortAccounts`: grid of 100 ticks, `give`, `melt`, `idle` | yes | |
+| `PortPlan`, `PassiveStepSolver.ports` 2569 | yes: target, `at(pressure)`, enthalpy, tags, solids | |
+| `LoggedUnitCut` (dated logs, a controller's plans, `room`) | not needed | the pattern is `TowerCut`: sums on the server thread |
+| `UnitPorts` | the identities: slot 0 the void, slot 1 the generator of the pipe's own id, so `portOwner` and `portCompounds` find them | no `Kind`: it reads a vessel's ports |
+| Worker job | none | |
+
+**Who states the stream at the downstream pressure** *(read)*: the worker. The plan carries moles, enthalpy, solids and tags. `ports` states the generator at that enthalpy and its own pressure (`enthalpyTemperature`), so what flashes on the way down flashes there. Crystals melt into the account, as in every unit's.
+
+**How the registry parts the pipe**
+1. `PhysicalFluidTopology.compile`: a pipe with `CHECK` gets no node. Each of its two contacts ends at its port node, at the pipe's own cell. `cutConnection` 599 answers for it with the port valve's law, as for a unit's nozzle.
+2. The link must keep the check pipe's own half length and a middle junction. Today's cut branch (809) makes one link of the *neighbour's* half. Beside a unit's nozzle or a second check valve that is a link between two fixed nodes, which never connects.
+3. `PhysicalRegistry.divides` 414 says yes for it: an edit beyond it ends there. Its device then belongs to two networks. `islandsOf` allows that for a boundary today.
+4. `splitAtFixedBoundaries` (`NetworkReduction` 61) then parts the networks with no change.
+5. Some three nodes more a check valve *(computed: one less, two ports, a middle junction each side)*.
+
+**The account** is a saved fact, one `DesalterUnit.Held` a check valve, written only where it is not empty.
+
+## 3. The pressure
+
+### 3.1 What is known at the cycle *(read)*
+- **The pressure at each port with its flow.** `PassiveIntervalSolver.Result.endpointHeads` holds the head of the port's valve. Where it regulates, the line stands at the generator's pressure less that head, or at the void's plus it. Wide open, at the port's.
+- **The pressure without flow**: the node at the other end of the port's run, less the run's own column.
+- **No static head between the ends.** Both stand in one cell.
+- **Not in the result: how a side's flow answers to its pressure.** The step solver has it. One more solution on its last factors, for the port's row, gives it (`SparseLuSolver.Factorization.solve` 220). If a later factorisation has taken the storage (`superseded` 215), one Jacobian more.
+
+### 3.2 Why the brief's rule is not enough
+Gain = (downstream pressure's answer to flow) × (upstream flow's answer to pressure). The hand model (`tmp/check-valve/cut.mjs`) runs both sides for a cycle of 20 s, gives only what the account holds, and lets the answer to a pressure shown come back two cycles later. In the brief's model it comes back after one.
+
+| *Computed* | Joined, kg/s | Plain lag | Secant | Proposal: given in cycles 2, 3, 4, 6, 11 |
+|---|---|---|---|---|
+| Level valve, long line, drum | 1.82 | right | right; blocked line not seen | 1.82, 1.59, 1.65, 1.82, 1.82 |
+| Plunger pump, reactor line that swings by tens of bar | 0.72 | right | right | 0.72, 0.63, 0.65, 0.72, 0.72 |
+| Pump of 12 bar, long line (the brief's) | 6.67 | swings 0 to 20 | 6.74 after 29 cycles | 5.34, 6.67, 6.67, 6.67, 6.67 |
+| The engine's centrifugal pump, long line | 5.12 | swings 0 to 13 | none after 29 | 4.12, 5.10, 5.09, 5.11, 5.12 |
+| Centrifugal pump, check valve, **flow valve** | 4.00 | swings 0 to 13 | dies out | 4.00 from the first |
+| Make-up train on its spillback, **flow valve** | 0.63 | swings, 0 to 3.2 | dies out | 0.63 from the first |
+| Import, header into two **suctions** | 1.40 | swings, 0 to 46 | dies out | 0.77, 1.40, 1.40, 1.40, 1.40 |
+| Drum to drum by gravity, 3 kPa | 5.00 | swings 0 to 12 | runs away | 5.48, 5.00, 5.00, 5.00, 5.00 |
+
+- **A flow valve behind the check valve** has no gain a secant can find: the pressure jumps between two values as the flow crosses the valve's set. Pump, check valve, control valve is the usual order in a real plant, and three of ours stand so.
+- **A generator that must give a set flow has no pressure of its own.** Unbounded, the brief's rule put 146 bar behind a 12 bar pump, and the generator's own limit behind a 10 bar one.
+
+### 3.3 The proposal
+At each cycle, from the two sides' last solves:
+1. **Each side's local law**: P = E ∓ r q². r from the slope, E the pressure it would stand at without flow. A side whose r q² is over ten times its pressure holds its flow and has no r. A side that stands still shows E itself, on the r it last had.
+2. **Where the two laws meet** is the flow and the pressure of the joined line. For turbulent lines and pump curves that is right in one step.
+3. **Who hands what over.** The larger r holds its flow the harder.
+   - *Upstream larger*: the void shows the pressure, wide open. The generator gives the flow, at up to a tenth over the shown pressure and never over E upstream.
+   - *Downstream larger*: the generator stands at the pressure, wide open, and gives what the line draws. The void takes that flow, down to a tenth under the pressure.
+   - It changes over at 1.5 times, so it does not flutter. Either way the first error shrinks by the smaller of gain and 1/gain.
+4. **Six tenths of the way each cycle**, where both sides flow. Side by side, several valves answer at once and would overshoot.
+5. **The flow's correction** brings the account back to 1.5 cycles from outside 1.25 to 2, by at most half of the flow.
+6. **Shut by itself** where E upstream is not over E downstream. The void shows E downstream, so the next flow starts when the pressure is there. What the account holds goes out at the pressure it came in at.
+7. **Over three cycles in the account, the void shuts**: a blocked line.
+
+State: which way it hands over, the two r, the last pressure and flow, the pressure its stock came in at. The player sets nothing.
+
+**The slope from past cycles instead of the solve** needs no change in the solver. It holds while nothing else moves and fails with 1 % of noise in the upstream flow *(computed)*: 49 % off behind a level valve, 100 % behind a plunger pump, for a move of the flow by itself is read as an answer to the pressure. From the solve the worst is 0.6 %.
+
+### 3.4 After a disturbance *(computed)*
+| | True after | Given in cycles 1, 2, 3, 5, 8 after it |
+|---|---|---|
+| Line resistance doubled | 4.85 | 4.71, 4.80, 4.83, 4.85, 4.85 |
+| The flow valve from 4 to 2 kg/s | 2.00 | 2.00 at once. Taken from the pump: 4.0, 1.4, 1.2, 1.0, 1.5, then 2.0 |
+| The lower drum rises by 2 of 3 kPa | 2.89 | 2.24, 2.65, 2.79, 2.87, 2.89 |
+| The line is shut | 0 | 0. Taken two cycles more: 120 kg in the account, then nothing |
+| The pump stops | 0 | 5.1, 5.0, then 0: what stood in the valve goes out |
+
+**The start is rough.** The first flow goes against a line that does not flow yet: 13 and then 9 kg/s for 5.1 over the first two cycles, with 362 kg at most in the account for 203 at rest. That is the pump's run-out, not more.
+
+### 3.5 Where it does badly *(computed)*
+- **Two gas volumes that equalise within a cycle.** 1 m³ each, 2 and 1 bar: right is 1.50 bar in both. The first pressure half way between the two gives 1.46 and 1.50. With 10 m³: 1.29 and 1.42, 3.2 kg left in the valve. With 100 m³: 1.48 and 1.48. If the valve stood shut and showed the lower pressure, 1 m³ empties into it and 1.16 kg stay there.
+- **Pumps side by side**, each behind its own check valve: two settle on every line tried. Four settle where the line lets each pump its rated 5 kg/s and swing for ever where it throttles them to 2. Smaller steps do not cure it. The cure is the answer of every port to every other, from the same factors: one small solve for all check valves of a network. Proposed only if a plant needs it.
+
+## 4. The gain by placement *(computed)*
+
+| Placement | Gain | What the rule does |
+|---|---|---|
+| Regulating level or flow valve, any line | 0 | flow down; right at once |
+| The same, wide open, 46.5 to 1.85 bar, line of 0.21 bar | 0.005 | the same |
+| Plunger pump, 0.72 and 1.08 kg/s to 49 and 143.5 bar | 7e-6 | the same |
+| Piston, 0.63 kg/s of hydrogen into a loop of 50 to 300 m³ (assumed) at 152 bar | 9e-5 to 2e-5 | the same. A cycle at the make-up's flow moves the closed loop by 3.4 to 0.6 bar |
+| P-403, 14.5 m, line of 0.1 bar | 0.4 | flow down |
+| P-702's size, 40 m, line of 0.07 bar | 0.1 | flow down |
+| The same, line of 3 bar | 4.3 | flow up, pressure down |
+| Gravity, two drums, check valve after a sixth of the way | 5 | flow up, pressure down |
+| Gas, two volumes of 1 m³ | 10 | flow up, pressure down; section 3.5 |
+| Import before the suctions | 540 | flow up, pressure down |
+| Make-up check valve before its flow valve | without bound | flow up, pressure down |
+
+The piston's compressor work reads its outlet pressure, so the shown pressure must be right to a per cent even where the flow does not see it.
+
+## 5. The stock in transit
+
+| Line | kg/s | At rest, 1.25 to 2 cycles, kg | At most, 3 cycles, kg |
+|---|---|---|---|
+| P-302, D-301 | 0.72 | 18 to 29 | 43 |
+| P-404, P-503, D-402, D-501 | 1.80 | 45 to 72 | 108 |
+| P-504, D-503 | 1.08 | 27 to 43 | 65 |
+| Two of U-500's as one | 2.88 | 72 to 115 | 173 |
+| Sour water trunk | 6.43 | 161 to 257 | 386 |
+| Make-up U-300 / U-400 / U-500 | 0.052 / 0.63 / 0.67 | 1.3 to 2.1 / 16 to 25 / 17 to 27 | 3 / 38 / 40 |
+
+- **`outflow`'s law** (`UnitCut` 258) is right for handing the flow down: the rate is the last credit while the account holds 1.25 to 2 cycles. Handing the flow up needs its mirror: the void takes what the line drew.
+- **It cannot be under one cycle** *(read)*: what arrives is booked as the slice ends, and the generator's slice starts at the same tick. The quarter over it covers the valves' deadband at rest, a thousandth of a cycle's flow each cycle: 750 cycles from 1.25 to 2.
+- **A line's start**: the first flow reaches the line one cycle late, 5 s of play. A pump behind a shut check valve starts against the downstream pressure without flow, as a real one.
+
+## 6. Held and slow networks
+
+**Held.** A unit waits for a held network while it is retried (N1, `IslandCoordinator.through` 851†). A check valve that waits hands the hold on, which is what it is meant to stop. So it runs past, as the tank: `held(island) || through(…)` (`StorageCut` 117†).
+| | |
+|---|---|
+| Downstream held | its side keeps its last law. The account fills from 2 to 3 cycles, the void shuts. The upstream side stands as behind a blocked line, after one or two cycles |
+| It comes back | its slices start at its own older ticks and take what the account holds. Later ones find little until the upstream side has filled it again |
+| Upstream held | the generator gives what is there, one to two cycles, then stands. The line behind it runs dry of new flow until the retry passes |
+| Why it is safe | one line takes from the account, so a late booking cannot meet another's |
+
+**Slow.** The cycle needs both sides through its tick, so the two are paced alike, as the networks of a unit are. Letting one run ahead of a job that merely runs long would make results hang on when workers finish; the engine rules that out. It is no worse than today: what is one job now becomes several side by side. In the joined world everything is chained by its units already. What changes is the size of the largest job, not the pace of the chain.
+
+## 7. Rest
+
+| | |
+|---|---|
+| Void wide open | `portPlanned`'s rule for a wide-open inlet serves *(read)* |
+| Generator wide open (flow up) | needs the tank's rule: an outlet stands while its valve is wide open and its line takes less than the new rate (`686b3310c`) |
+| Generator or void at a set flow | the units' deadband of a thousandth |
+| **The shown pressure** | the tank's step of 200 Pa does not serve. It is 40 % of a line that loses 500 Pa, and nothing at 150 bar. Instead the pressure stands while the move would change the side's flow by less than a thousandth, by its own law, and is under 1 % of the pressure |
+
+A loop whose pressure creeps so wakes its wash line once for each 0.5 to 1.4 bar. Two sides at rest solve nothing; the cycle is sums.
+
+## 8. What moves
+
+**The hydrogen network of 136 nodes** *(inferred from the rigs' lines)* falls into two:
+1. the header: the adsorbers' product, the three trains with their spillbacks, the import behind its own check valve;
+2. the raw gas with the three purges, and through them the lines of all three loops, with U-500's cracking side.
+
+The purges have no check valve, so the loops stay joined through them. One behind each purge's flow valve would part U-300, U-400 and U-500 from each other: three more, all of gain 0. The four wash lines part from the loops at once. The nodes of each part are not known; no log lists them.
+
+**U-700's join**: the wash side is parted by the four check valves that stand, P-403's too. Missing are four, behind the level valves of D-301, D-402, D-501 and D-503.
+
+| Test | What changes |
+|---|---|
+| `PipelineFittingTest.allSixDirectionsPassForwardAndBlockReverse…` | one graph with masks becomes two networks: rewritten on the world's cycles |
+| `….reopeningSolidClosuresCannotOpenTheCheckValve…`, `….checkNodesRetainPressure…` | read the mask on the graph: premise gone. The solver's half goes to a test of the mask itself |
+| `….reversingComposesWithPending…`, `….wrenchRemoval…` | stand, plus the account |
+| `PipeLineResizeTest`, `AccessoryInstallGameTests`, `RegistryFirstGameTests` | stand *(inferred)* |
+| `FluidFactsCompatTest` | one more image |
+| The four unit reviews and `ReactionReviewWorld` | other networks and counters. `Outage.hydrogen` must still pass: the loop keeps its gas and gets one or two cycles more. `HydroUnitRig.accounts` 1869 and its balance must count the check valves' stock |
+| `CoupledSetsTest`, `MachineMoverTest`, `TwoPhaseMoverTest`, `FixedBoundarySplitTest`, `LevelGroundTest` | stand: the solver's mask and the item stay |
+
+**What a player sees**: a pump's flow reaches the far side 5 s later. A pump that starts runs out for a cycle. A line stopped behind a check valve goes on for one or two cycles. A check valve holds fluid, so its page must say how much. Edits on one side no longer disturb the other.
+
+## 9. Books
+
+| Move | Line's side | Valve's side |
+|---|---|---|
+| Upstream line to the valve; the valve to the line | the island's `EXCHANGE` record at the port | `settle` from that record: moles, joules, solids, tags |
+| Back flow, overdraft | the same | `settle`: minted, logged; 0 in a sound run |
+| First fill of a line behind it | `MINT` at each fitting when flow first reaches it, as behind a unit's outlet | none |
+| The check pipe's own junction, gone when it becomes a cut | what `LineCarry` books for a fitting no network has | none |
+| Reversed | the lines are compiled again | the account stays and goes on the other way |
+| Removed, broken | the same | the stock booked as destroyed, as a removed unit's: 18 to 260 kg |
+| A pump's work | against the shown pressure, booked upstream | none. At rest both pressures are one; in a change the difference is some work done at the wrong pressure, never a missing joule |
+
+**Formats**: a section `CheckFacts` appended to `FactsSection.ALL`, schema 37; its cycle's state in the topology state, number 63 after the tank's 62. An older save has no account: its check valves start empty and its networks are compiled anew. No fact is lost.
+
+## 10. From the tank's commits
+
+| | |
+|---|---|
+| Needed | of `686b3310c` its change in `IslandCoordinator`: a wide-open outlet's rest rule. Its hooks in `LoggedUnitCut` and its `HEAD_STEP` are not |
+| Harmless | `e5cc99bfd`, 16 slots: a check valve uses 2. It renames port nodes in the saved state, so it wants a state number of its own, as the tank's 62 |
+| Not needed | the table, `HoldupCycles`, everything `Storage…` |
+| Independent | `d80571040`, the absorber's five passes: column files only |
+
+The owner keeps the tank (ruling of 10:15), so nothing need be picked apart: prove and merge the tank, then build this on top. If this must come first: a branch from the plant's tip with `d80571040` picked, and the one file of `686b3310c`. The whole commit does not pick cleanly: it edits a method that `36b792472` moved into `LoggedUnitCut`.
+
+## 11. The build
+
+| Step | Files | What |
+|---|---|---|
+| 1 | `PassiveStepSolver`, `StepEquations`, `SparseNewton`, `PassiveIntervalSolver` | the answer at each port asked for: head and slope; one solution on the last factors; in the result, not saved |
+| 2 | new `science/plant/port/CheckLaw` | section 3.3, pure: two sides' readings and the state in, two plans' numbers and the state out |
+| 3 | `UnitPorts`, `PhysicalFluidTopology` | the two nodes; two links with middle junctions |
+| 4 | `PhysicalRegistry`, `Placement`, `ViewBuilder` | boundaries, `divides`, owner, the page in two networks |
+| 5 | new `CheckCut` on `UnitCut`; `IslandCoordinator` | plans, bookings, cycle, run past a held network, the pressure's rest rule |
+| 6 | `WorldTopologyLedger`, new `CheckFacts`, `FluidFacts`, `FluidCheckpointCodec`, `FluidWorldAuthority`, `FORMATS.md` | account, state 63, wiring, retire |
+| 7 | the pipe's page, `en_us.json`, `HydroUnitRig.accounts` | the stock shown and counted |
+| 8 | the rigs | four check valves on the sour waters; on the purges if ruled |
+
+**Tests**
+| Test | Proves |
+|---|---|
+| `CheckLawTest` | the tables of 3.2 and 3.4 in the law's own numbers: every placement within 3 % by the sixth cycle, no pressure over the upstream's own, a blocked line shut within 3 cycles |
+| `PortSlopeTest` | the slope from the factors against two solves with the port's pressure moved, for a pipe, a pump, a regulating valve, a vessel |
+| `CheckCutTest`: `theBooksClose` | every mole, joule, solid and tag once, over a start, a stop and a reversal |
+| `….nothingComesBack` | the upstream vessel's contents to the bit while the downstream one stands higher |
+| `….twoSidesAreTwoNetworks` | also beside a unit's nozzle and beside a second check valve |
+| `….aPumpIntoALongLineSettles`, `….aFlowValveBehindItHoldsItsFlow`, `….twoPumpsSideBySideSettle` | the engine does what the hand model says |
+| `….aHeldLineStopsWhatFeedsItAndNothingElse` | section 6 |
+| `….aSteadyLineRests` | no solve over 50 cycles |
+| `….aSaveKeepsItsStock`, a corpus image | facts and state |
+| the units' hydrogen outages, by name | the make-up's cut-off as before |
+
+**Only a run proves**: that the last factors still stand when the slope is asked; that a wide-open valve at the edge of its set does not flutter between its two modes; the rest at 150 bar; the large network's counters after the cut.
+
+**Size**: some 900 to 1,100 lines of main code and 500 to 700 of tests *(estimated from the tank's commits)*. Steps 1 and 2 stand alone and can be proved before anything is parted.
+
+## 12. What speaks against it, and which I would take
+
+- **It changes every line with a check valve**, good or not: a cycle of delay, a stock, a start with run-out. The joined solve has none of these and is exact.
+- **It is a law of its own**, the first cut whose pressure is not somebody's set. If its slope is wrong, the line swings and no unit's stock hides it.
+- **Section 3.5's two placements.** Nothing warns the player.
+- **Heat still crosses**: exchangers keep coupling networks both ways, as today.
+
+| Form | Costs | For it |
+|---|---|---|
+| **A. Every check valve, always, by section 3** | all of the above; the solver's slope | one rule. Works where players put one. The owner's choice as he said it |
+| B. Every check valve, plain lag or secant | the three make-ups and the import break | nothing: ruled out |
+| C. Only where a flow or level valve or a displacement pump stands in the same run, without a branch between. Else the mask of today | two check valves that look alike act differently. P-403 and the make-ups stay joined | half the size; no solver change; no joining again, since it asks what is built and not what a valve does. A wide-open valve there still has a gain of 0.005. Enough for U-700 |
+
+**I would take A**, in this order: steps 1 and 2 with their tests first. If the slope cannot be had cheaply or proves unsteady, C is what is left, on the same steps 3 to 8 with a law of a few lines.
+
+**Open points, with my pick**
+1. A or C: **A**.
+2. A held network: run past both ways, or wait upstream of it as a unit does: **run past**.
+3. Stock of 1.25 to 2 cycles, blocked at 3: **as given**.
+4. A removed check valve's stock: destroyed with a line in the ledger, or pressed into the downstream line first: **destroyed**.
+5. Four or more pumps side by side on a stiff line: build the joint answer now, or state the limit: **state it**; none of our plants has one.
+6. Check valves on the three purges, which part the loops from each other: **yes**, with the four on the sour waters.
+7. The valve's page: how much it holds and whether it passes: **both**, two lines.
+8. Order with the tank: **the tank first**, for its rest rule, its slots and state 62.
