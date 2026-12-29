@@ -254,7 +254,9 @@ class V3SteamFeedContractTest {
 
         @Override
         public V3FlashResult flashTP(double t, double p, double[] z, V3ThermoWorkspace workspace) {
-            throw new UnsupportedOperationException("The zero-enthalpy steam test model does not implement a flash");
+            // One fluid whatever the composition, a gas by its compressibility of 1.
+            double total = java.util.Arrays.stream(z).sum();
+            return new V3FlashResult(com.wormzjl.icheme.science.column.v3.thermo.V3FeedPhase.VAPOR, 0, 1.0, new double[0], java.util.Arrays.stream(z).map(n -> n / total).toArray(), 0.0, "one fluid");
         }
     }
 
