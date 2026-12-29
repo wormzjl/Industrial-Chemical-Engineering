@@ -179,7 +179,7 @@ enum Service {
 
     /** What U-800's line {@code name} carries, and the hydrogen's lines between it and the loops. */
     static @Nullable Service hydrogen(String name) {
-        return name.equals(HydrogenUnit.TAIL) ? FUEL_GAS : HYDROGEN;
+        return name.equals(HydrogenUnit.TAIL) || name.equals(HydrogenRig.PURGE_RELIEF) ? FUEL_GAS : HYDROGEN;
     }
 
     /** What U-600's line {@code name} carries, and the solvent's lines between it and the absorbers. Its column's reflux is sour water. */
