@@ -430,11 +430,31 @@ final class HydroControlsTest {
         assertEquals(.15, box.scan(kind, 1).value(), 1e-12);
         assertEquals(1.6, box.with(tag(22), 720).scan(kind, 2).value(), 1e-12, "the valve's most");
         trim[0] = -.05;
-        assertEquals(0, box.with(tag(22), 640).scan(kind, 2).value(), 1e-12, "a cool bed");
+        assertEquals(1.6 - 20 * .8 / 200, box.with(tag(22), 640).scan(kind, 2).value(), 1e-12, "a cool bed: the valve closes slowly, its set in 200 s");
+        for (int i = 0; i < 60; i++) box.scan(kind, 2);
+        assertEquals(0, box.scan(kind, 2).value(), 1e-12, "and shuts");
         trim[0] = 0;
         assertFalse(box.with(tag(22), Double.NaN).scan(kind, 2).good(), "the bed above has no reading");
         assertTrue(box.with(tag(22), 680).scan(kind, 2).good());
         for (var node : box.draft.nodes()) if (node.block() instanceof Block.Handle handle) assertEquals(Block.Handle.Fail.HOLD, handle.fail());
+    }
+
+    /**
+     * A bed above that swings by itself, two cycles up and two down, against a valve that sees it two cycles late: the bed under it never comes out hotter than the swing itself. A valve that closed as it
+     * opens passed least when the bed came hottest, and the swing doubled.
+     */
+    @Test
+    void aSwingDoesNotGrowOverAQuench() {
+        var kind = ControlOutput.Kind.REACTOR_QUENCH;
+        var box = new Box(HydroControls.quench(VALVE, List.of(tag(19)), List.of(tag(20)), List.of(new HydroControls.Quench(new HydroControls.Ahead(660, .5, .02, .25), 650, 1)))).with(tag(20), 650);
+        box.regulator = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(0, block.out()));
+        double hottest = 0;
+        for (int cycle = 0; cycle < 40; cycle++) {
+            double comes = cycle / 2 % 2 == 0 ? 10 : -10, seen = cycle < 2 ? 0 : (cycle - 2) / 2 % 2 == 0 ? 10 : -10;
+            double under = comes - (box.with(tag(19), 660 + seen).scan(kind, 1).value() - .5) / .02;
+            if (cycle >= 12) hottest = Math.max(hottest, under);
+        }
+        assertTrue(hottest <= 10, "the bed under it at " + hottest + " K over its rest, for a swing of 10 K");
     }
 
     /** A bed that grows hot at its bottom is cooled whatever its top reads: the valve passes the larger of the two; at rest the bottom asks nothing. The first valve may stand in a line ahead of the reactor. */
