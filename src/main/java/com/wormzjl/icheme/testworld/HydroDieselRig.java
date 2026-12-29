@@ -354,6 +354,11 @@ public final class HydroDieselRig extends HydroUnitRig {
     private final Map<String, FlowStream> streams = sheet("U-300", HydroUnit.simulatorCase());
 
     @Override
+    String columnTag() {
+        return HydroUnit.STRIPPER;
+    }
+
+    @Override
     UnitSheet sheet() {
         return UnitSheet.diesel();
     }

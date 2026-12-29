@@ -547,6 +547,7 @@ public final class PlantBuilder {
      */
     Way ride(BlockPos from, BlockPos to, Set<BlockPos> joins, double bore, List<PipeRack> racks, List<String> names) {
         if (racks.isEmpty() || racks.size() != names.size()) throw new IllegalArgumentException(racks.size() + " racks and " + names.size() + " names");
+        IllegalStateException first = null;
         try {
             for (int turn = 1; ; turn++) {
                 var taken = new ArrayList<PipeRack.Run>();
@@ -558,9 +559,10 @@ public final class PlantBuilder {
                 } catch (IllegalStateException none) {
                     for (int k = 0; k < taken.size(); k++) racks.get(k).release(taken.get(k));
                     uncross(kept);
-                    if (way[0] == null || turn == STATIONS) throw none;
+                    if (first == null) first = none;
+                    if (taken.isEmpty() || turn == STATIONS) throw first;
                     var rack = racks.get(taken.size() - 1);
-                    if (!rack.shun(Math.clamp(rack.station(way[0]), rack.first, rack.last))) throw none;
+                    if (!rack.shun(Math.clamp(rack.station(way[0]), rack.first, rack.last))) throw first;
                 }
             }
         } finally {
@@ -580,7 +582,12 @@ public final class PlantBuilder {
             // Off this rack towards the next one, or towards the line's end.
             var run = rack.ride(names.get(k), bore, at, k + 1 < racks.size() ? racks.get(k + 1).nearest(at) : to);
             taken.add(run);
-            tried[0] = run.before();
+            // The pipes beside the rack: a search takes its own two ends as free.
+            for (var beside : List.of(run.after(), run.before())) {
+                tried[0] = beside;
+                if (!beside.equals(from) && !beside.equals(to) && (devices.contains(beside) || reserved.contains(beside) || kept.contains(beside) || !level.getBlockState(beside).isAir()))
+                    throw new IllegalStateException("The place beside the rack is taken at " + beside.toShortString());
+            }
             for (int i = 0; i < run.cells().size(); i++) {
                 var cell = run.cells().get(i);
                 if (rack.station(cell) != rack.station(run.before())) tried[0] = run.after();

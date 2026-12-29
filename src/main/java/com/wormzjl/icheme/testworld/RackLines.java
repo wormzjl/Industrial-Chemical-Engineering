@@ -280,7 +280,7 @@ final class RackLines {
 
     /** What the main rack of {@code plot} carries: the lines that go along it, by their names. */
     static List<RackTiers.Load> loads(RefineryPlot plot) {
-        return planned(plot, racks(plot)).stream().filter(Route::along).map(route -> new RackTiers.Load(route.line(), route.header().kind, route.bore(), route.legs(plot))).toList();
+        return planned(plot, racks(plot)).stream().filter(Route::along).map(route -> new RackTiers.Load(route.line(), route.header().kind, route.bore(), route.legs(plot), false)).toList();
     }
 
     /** Whether every line between {@code plot}'s units finds its lanes on the racks it takes, one after the other, and a fifth of each tier of the main rack stays empty. */
@@ -337,6 +337,8 @@ final class RackLines {
         for (var unit : units.values()) {
             for (Collection<BlockPos> cells : List.of(unit.plant.devices, unit.plant.reserved)) for (var at : cells) if (plant.inside(at)) plant.reserved.add(at);
             for (var at : unit.plant.kept) if (plant.inside(at)) plant.kept.add(at);
+            // The unit kept the block before each open end free for the line that comes to it here.
+            for (var end : unit.joins.values()) plant.reserved.remove(end.at().relative(end.out()));
         }
         for (var road : plot.roads()) {
             int x0 = Math.max(road.x0(), plant.low.getX()), x1 = Math.min(road.x1(), plant.high.getX()), z0 = Math.max(road.z0(), plant.low.getZ()), z1 = Math.min(road.z1(), plant.high.getZ());

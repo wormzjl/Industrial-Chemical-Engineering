@@ -279,6 +279,11 @@ public final class TreatingRig extends HydroUnitRig {
     }
 
     @Override
+    String columnTag() {
+        return TreatingUnit.REGENERATOR;
+    }
+
+    @Override
     UnitSheet sheet() {
         return UnitSheet.treating();
     }

@@ -119,7 +119,7 @@ public final class ReactionTestWorld {
     public static final List<Unit<?>> UNITS = List.of(
             new Unit<HydroDieselRig>("U-300", MESSAGES + "u300", HydroDieselRig.BELOW, HydroDieselRig.ABOVE, (level, base) -> HydroDieselRig.of(level, base, true), HydroDieselRig::build,
                     HydroDieselRig::status, HydroUnit::simulatorCase,
-                    List.of(HydroUnit.HP_SEPARATOR + " pressure", HydroUnit.COMPRESSOR + " flow", HydroUnit.MAKEUP, HydroUnit.WASH_WATER, HydroUnit.HP_SEPARATOR + " level",
+                    List.of(HydroUnit.HP_SEPARATOR + " pressure", HydroUnit.CHARGE_PUMP + " hydrogen", HydroUnit.MAKEUP, HydroUnit.WASH_WATER, HydroUnit.HP_SEPARATOR + " level",
                             HydroUnit.HP_SEPARATOR + " boot", HydroUnit.LP_SEPARATOR + " level")).racked(HydroDieselRig::racked),
             new Unit<HydroResidueRig>("U-400", MESSAGES + "u400", HydroResidueRig.BELOW, HydroResidueRig.ABOVE, (level, base) -> HydroResidueRig.of(level, base, List.of()), HydroResidueRig::build,
                     HydroResidueRig::status, HydroResidueUnit::simulatorCase,
@@ -127,7 +127,7 @@ public final class ReactionTestWorld {
                             HydroResidueUnit.COLD_SEPARATOR + " level", HydroResidueUnit.STEAM_FLASH + " level", HydroResidueUnit.OVERHEAD_DRUM + " level")),
             new Unit<HydroCrackerRig>("U-500", MESSAGES + "u500", HydroCrackerRig.BELOW, HydroCrackerRig.ABOVE, (level, base) -> HydroCrackerRig.of(level, base, true, List.of(), List.of()), HydroCrackerRig::build,
                     HydroCrackerRig::status, HydroCrackerUnit::simulatorCase,
-                    List.of(HydroCrackerUnit.TREATER_SEPARATOR + " pressure", HydroCrackerUnit.BLEED_VALVE, HydroCrackerUnit.TREATER_COMPRESSOR + " flow", HydroCrackerUnit.MAKEUP,
+                    List.of(HydroCrackerUnit.TREATER_SEPARATOR + " pressure", HydroCrackerUnit.BLEED_VALVE, HydroCrackerUnit.CHARGE_PUMP + " hydrogen", HydroCrackerUnit.MAKEUP,
                             HydroCrackerUnit.TREATER_SEPARATOR + " level", HydroCrackerUnit.GAS_DRUM + " level", HydroCrackerUnit.CRACKER_SEPARATOR + " level", HydroCrackerUnit.FLASH_DRUM + " level")),
             new Unit<SourWaterRig>("U-700", MESSAGES + "u700", SourWaterRig.BELOW, SourWaterRig.ABOVE, SourWaterRig::of, SourWaterRig::build, SourWaterRig::status, SourWaterUnit::simulatorCase,
                     List.of(SourWaterUnit.DRUM + " level", SourWaterUnit.STORED, SourWaterUnit.CONDENSATE, SourWaterUnit.WASH_DRUM + " level", SourWaterUnit.SOFT_WATER, SourWaterUnit.WASH, SourWaterUnit.STRIPPED)).served().racked(SourWaterRig::racked),

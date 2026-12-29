@@ -1669,12 +1669,18 @@ public abstract class HydroUnitRig {
         return null;
     }
 
+    /** The tag of the plant's column on the unit's sheet; null: it has none. */
+    @Nullable String columnTag() {
+        return null;
+    }
+
     /** The places of its station's tiles by {@link #sheet}; null where it has none. */
     @Nullable Map<String, com.wormzjl.icheme.runtime.control.ControlFacts.Place> tiles() {
         var sheet = sheet();
         if (sheet == null) return null;
         var at = new LinkedHashMap<String, BlockPos>();
         units.forEach((tag, vessel) -> at.put(tag, vessel.origin()));
+        if (plant.column != null && columnTag() != null) at.put(columnTag(), plant.column.origin());
         var driven = new LinkedHashMap<String, BlockPos>();
         motors.forEach((machine, motor) -> driven.put(machine, motor.origin()));
         return sheet.places(at, driven);

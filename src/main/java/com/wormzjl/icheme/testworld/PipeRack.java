@@ -260,27 +260,35 @@ final class PipeRack {
     }
 
     /**
-     * The same for the line {@code line} on its own tier: as near to its ends as the places kept for the other lines let it, in its own lane where that is free there; where they leave it none, in its own place, which
-     * no other has taken.
+     * The same for the line {@code line} on its own tier: as near to its ends as the places kept for the other lines let it, in its own lane where that is free there; where they leave it none nearer, in its own
+     * place, which no other has taken.
      */
     Run ride(String line, double bore, BlockPos a, BlockPos b) {
         int tier = tier(line), wide = positions(bore), middle = Math.clamp((station(a) + station(b)) / 2, first, last);
         var places = held.getOrDefault(line, List.of());
         var own = places.stream().min(java.util.Comparator.comparingInt(place -> Math.abs((place.lane().from() + place.lane().to()) / 2 - middle))).orElse(null);
         if (own == null) return ride(tier, line, null, wide, a, b);
-        held.put(line, places.stream().filter(place -> place != own).toList());
+        var others = places.stream().filter(place -> place != own).toList();
+        held.put(line, others);
+        boolean blocked = shunned.contains(own.lane().from()) || shunned.contains(own.lane().to());
+        int sa = Math.clamp(station(a), first, last), sb = Math.clamp(station(b), first, last), low = own.lane().from(), high = own.lane().to();
+        boolean up = Math.abs(low - sa) + Math.abs(high - sb) <= Math.abs(high - sa) + Math.abs(low - sb);
+        int far = up ? Math.abs(low - sa) + Math.abs(high - sb) : Math.abs(high - sa) + Math.abs(low - sb);
         try {
-            return ride(tier, line, own, wide, a, b);
+            var run = ride(tier, line, own, wide, a, b);
+            // Its own place, where the free ones are no nearer.
+            if (blocked || Math.min(Math.abs(run.lane().from() - sa) + Math.abs(run.lane().to() - sb), Math.abs(run.lane().to() - sa) + Math.abs(run.lane().from() - sb)) < far) return run;
+            release(run);
+            held.put(line, others);
         } catch (IllegalStateException none) {
-            if (shunned.contains(own.lane().from()) || shunned.contains(own.lane().to())) {
+            if (blocked) {
                 held.put(line, places);
                 throw none;
             }
-            boolean up = Math.abs(own.lane().from() - station(a)) + Math.abs(own.lane().to() - station(b)) <= Math.abs(own.lane().to() - station(a)) + Math.abs(own.lane().from() - station(b));
-            var low = new Gate(own.lane().from(), own.low(), 2 * column(up ? a : b) >= width);
-            var high = new Gate(own.lane().to(), own.high(), 2 * column(up ? b : a) >= width);
-            return up ? lay(own.lane(), low, high, line, own) : lay(own.lane(), high, low, line, own);
         }
+        var in = new Gate(low, own.low(), 2 * column(up ? a : b) >= width);
+        var out = new Gate(high, own.high(), 2 * column(up ? b : a) >= width);
+        return up ? lay(own.lane(), in, out, line, own) : lay(own.lane(), out, in, line, own);
     }
 
     private Run ride(int tier, @Nullable String line, @Nullable Held own, int wide, BlockPos a, BlockPos b) {

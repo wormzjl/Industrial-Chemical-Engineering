@@ -190,7 +190,7 @@ final class UnitPlan {
         var out = new ArrayList<RackTiers.Load>();
         for (var line : lines) {
             int a = line.over() ? -RefineryPlot.CLEAR : station(line.from()), b = line.over() ? first - 2 : station(line.to());
-            if (line.over() || Math.abs(a - b) > DIRECT - CLOSE) out.add(new RackTiers.Load(line.onRack(), line.kind(), line.bore(), List.of(new RackTiers.Leg(new BlockPos(a, 0, 0), new BlockPos(b, 0, 0)))));
+            if (line.over() || Math.abs(a - b) > DIRECT - CLOSE) out.add(new RackTiers.Load(line.onRack(), line.kind(), line.bore(), List.of(new RackTiers.Leg(new BlockPos(a, 0, 0), new BlockPos(b, 0, 0))), line.over()));
         }
         return out;
     }

@@ -28,8 +28,11 @@ final class RackTiers {
     record Leg(BlockPos from, BlockPos to) {
     }
 
-    /** A line on the rack by its name, what it carries, its bore, m, and its ways along the rack: a header comes down at each tee and goes up again. */
-    record Load(String line, int kind, double bore, List<Leg> legs) {
+    /**
+     * A line on the rack by its name, what it carries, its bore, m, and its ways along the rack: a header comes down at each tee and goes up again. {@code near}: it cannot reach far along the rack for a station, as
+     * a line that comes over the corridor to its unit's limit cannot.
+     */
+    record Load(String line, int kind, double bore, List<Leg> legs, boolean near) {
     }
 
     /** A lane's place across a tier and between two stations of the rack the tiers were worked out on; {@code low} and {@code high}: it passes the rack's end there. */
@@ -59,7 +62,24 @@ final class RackTiers {
                 most = tried;
             }
         }
-        return best;
+        return seated(probe, sorted, best);
+    }
+
+    /** The lines on the tiers {@code piled} gives them, those that cannot reach far along the rack seated first; {@code piled} where that leaves another none. */
+    private static Map<String, Seat> seated(PipeRack rack, List<Load> sorted, Map<String, Seat> piled) {
+        var empty = rack.mark();
+        try {
+            var out = new LinkedHashMap<String, Seat>();
+            for (boolean near : new boolean[]{true, false}) for (var load : sorted) {
+                if (load.near() != near) continue;
+                var seat = put(rack, piled.get(load.line()).tier(), load, Integer.MAX_VALUE);
+                if (seat == null) return piled;
+                out.put(load.line(), seat);
+            }
+            return out;
+        } finally {
+            rack.back(empty);
+        }
     }
 
     /** How many tiers {@code lines} take. */

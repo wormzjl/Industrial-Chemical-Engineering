@@ -260,6 +260,11 @@ public final class SourWaterRig extends HydroUnitRig {
     }
 
     @Override
+    String columnTag() {
+        return SourWaterUnit.STRIPPER;
+    }
+
+    @Override
     UnitSheet sheet() {
         return UnitSheet.sourWater();
     }

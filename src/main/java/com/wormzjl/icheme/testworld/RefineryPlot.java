@@ -308,7 +308,7 @@ final class RefineryPlot {
      */
     Box corridor(int height) {
         var rack = mainRack();
-        return new Box(spawn.getX() - CORRIDOR / 2 - UnitPlan.LIMIT, spawn.getY(), rack.first - 1, spawn.getX() + CORRIDOR / 2 - 1 + UnitPlan.LIMIT, spawn.getY() + height, room + ROOM_DEPTH - 1);
+        return new Box(spawn.getX() - CORRIDOR / 2 - UnitPlan.LIMIT, spawn.getY(), Math.min(rack.first - 1, north), spawn.getX() + CORRIDOR / 2 - 1 + UnitPlan.LIMIT, spawn.getY() + height, room + ROOM_DEPTH - 1);
     }
 
     /** All the ground the world takes, {@code height} blocks high: the units, the roads, the control room and the spawn. */
