@@ -145,4 +145,21 @@ After A, and only then: the two tests, `V3StripperStartTest`, `V3VacuumStartupTe
 
 So the runaway is older than A; trays of one fluid hid it at 250 kPa. Most chains start at 4 trays. The literature preset's warm start begins at 15: 280 band factorizations for 204 *(the old figure from a run before later column commits, so A as its cause is a candidate)*.
 
-**Options, not ruled:** (A) keep the seed's K and bound the inside flow in the search of the seed's traffic; the bound is an assumption, to be proposed after a probe of good seeds; (B) keep it and restate the three pins; (C) take it out. Proposed: A, and the third pin restated as solved, two-phase and accepted.
+**Options** (ruled: A, the mechanism and a probe first, section 9): (A) keep the seed's K and bound the inside flow in the search of the seed's traffic; the bound is an assumption, to be proposed after a probe of good seeds; (B) keep it and restate the three pins; (C) take it out. Proposed: A, and the third pin restated as solved, two-phase and accepted.
+
+## 9. The runaway: a sweep that stops too early
+
+**Mechanism** *(measured, medium crude at 110 kPa on 30 trays, before section 7's cure)*. The seed starts on a straight line of temperatures, 323 to 638 K, with constant overflow. On that line one cut has K V/L under 1 above tray 9 and over 1 below it: it rises from below, falls from above and leaves at neither end. The tray balances then hold only with a circulation: 94.5 mol/s fed, 3.4e7 on tray 9. The balances are right; the temperatures are not.
+The seed's sweeps move each tray to its bubble point. They end at sweep 0: the energy balance on these first compositions gives a negative vapour product, no candidate is left, and the first guess stands. A tray of one fluid has K = 1 and traps nothing, which hid it at 250 kPa.
+
+**Probe** *(measured in scratch copies, with section 7's cure)*: the largest inside flow over the feed.
+
+| Seed | First guess | As it ends now | Sweeps carried on |
+|---|---|---|---|
+| presets, medium crude and methane, 4 trays | 1.8 to 7.2 | 1.8 to 10 | 1.1 to 3.5 |
+| the residue unit's columns, 4 trays | 1.1 to 1.5 | the same | 1.2 to 1.5 |
+| medium crude, 250 kPa, 30 trays | 9.1e4 | 9.1e4 | 1.0 |
+| medium crude, 110 kPa, 30 trays | 6.1e4 | 6.1e4 | 1.5 |
+
+**Proposed, not ruled**: where the energy balance gives no traffic, the sweep searches the constant-overflow grid again with the present K and goes on (`refinePartialCondenserTraffic`). No bound and no new number; total reflux keeps its rule. With it all 36 columns tried solve, and the worst balance row is 2.3e-13 mol/s. Without section 7's cure the fractionator solves and the stripper still fails, so both stay. Cost: up to 100 sweeps, about 7,000 property calls for a seed of 4 trays *(computed from the code)*.
+**The pins**: 1 should pass as it is. 2 needs less steam in its fixture. 3: the path lives, the four 40-tray presets take it; the 110 kPa column starts two-phase now, so the event moves to the medium crude.

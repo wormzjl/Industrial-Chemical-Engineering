@@ -550,12 +550,12 @@ With both, the last stock leaves and the ends are up to 5 % off 1.50, the downst
 
 ## 18. The plain check valve that holds its network: cause and proposal (2026-12-29)
 
-By reading. Option A is approved and written, not compiled and not run; the table is the search before it (`d1fbfae77`). The line is section 17's: water at 150 kPa, a pump of 0.01 m³/s and 500 kPa at no flow, the check valve pointing back, a flow valve set to 2 kg/s, an end at 95 kPa.
+Option A is approved and written; section 18.3 has the runs. The table is the search before it (`d1fbfae77`). The line is section 17's: water at 150 kPa, a pump of 0.01 m³/s and 500 kPa at no flow, the check valve pointing back, a flow valve set to 2 kg/s, an end at 95 kPa.
 
 **At rest, in the plant.** The pump runs at its shutoff head, 650 kPa before the check valve, and moves nothing. The check valve is shut by 555 kPa. The line behind is still, at 95 kPa. The flow valve stands wide open: it gets less than its set.
 The solver has a set for this: pump on its law at no flow, check valve shut, flow valve open. Each device's own test accepts it *(read, `DeviceModes.nextMode`)*. So no rule of the plant is missing; **the search does not get there**.
 
-**What the search does** *(each rule read; that the passes follow one another so is a candidate, for no pass of this case was traced)*
+**What the search does** *(read, then confirmed by a trace; pass 3 is undone before it is solved)*
 
 | Pass | Pump | Check valve | Flow valve | What its point says | The change |
 |---|---|---|---|---|---|
@@ -603,7 +603,7 @@ It is not the check valve's alone: any one-way end behind a pump and a flow valv
 
 **Who reads it**: the pressure gauge, and every pressure sensor on a pipe (`Sensor.read`), so **a control loop reads it too**. A flowmeter's sample has the same number.
 
-**The cure, written, not compiled and not run**: a row of a shut line says which of its ends is shut (`PassiveStepSolver.shutEnd`), and each place on it reads the other end's side, in that end's own column (`PipeObservation.partedAt`). It covers a solved step and a line at rest. The pressures at the two ends themselves stay, for vessels and stream pages read those. The solver reads none of it.
+**The cure**: a row of a shut line says which of its ends is shut (`PassiveStepSolver.shutEnd`), and each place on it reads the other end's side, in that end's own column (`PipeObservation.partedAt`). It covers a solved step and a line at rest. The pressures at the two ends themselves stay, for vessels and stream pages read those. The solver reads none of it.
 `ShutValveReadingTest`: a reversed check valve with and without meters (fails before), a shut flow valve and an open check valve (as before).
 
 ### 18.2 The pipe between a pump and its check valve
@@ -627,7 +627,7 @@ The drives on a discharge pressure are the crude unit's charge pump and wash pum
 | a permissive "discharge pressure stands", pump at rest | on by the header | off |
 | an alarm on a high discharge pressure, pump running against the shut valve | the header's pressure | the pressure at no flow |
 
-**The cure, written, not compiled and not run**: a closed mover's row before a plain check valve starts at the mover's own discharge (`PipeObservation.onItsMover`), in a step and at rest, where the valve refuses the difference or the line behind it is shut too (its node then says nothing). The solver reads none of it.
+**The cure**: a closed mover's row before a plain check valve starts at the mover's own discharge (`PipeObservation.onItsMover`), in a step and at rest, where the valve refuses the difference or the line behind it is shut too (its node then says nothing). The solver reads none of it.
 **The drive's own figure moves with it** (`ShaftTrains.Duty.own`): a loop asks for the machine's discharge pressure plus what its sensor lacks of the set. The sensor alone on the pump's side, the machine's still the header's, and the order swings: header + set - own, then own again. Both read one side now. A frame's drive on its own set pressure measures by the same figure. The pump's page shows the rise of its own side.
 
 **Tests**: `ShutValveReadingTest` (a standing and a running pump under a higher header, with a meter) and `DriveOrderTest` (a pressure loop before the shut valve settles).
@@ -635,3 +635,22 @@ The drives on a discharge pressure are the crude unit's charge pump and wash pum
 **Left as it was**: a valve and a check valve on one line (a pipe between two shut valves has no pressure of its own to show), and a pump before a void or a generator.
 
 **`ReversedCheckValveTest` before this cure**: its last assertion, 95 kPa behind the valve, may fail by the reading alone, also at 12 kg/s. What the baseline has to say is whether the network is held.
+
+### 18.3 As run, 2026-12-29: the readings are right, the network is still held
+
+| Tree | Tests | Failed beside the known Chinese text |
+|---|---|---|
+| `d1fbfae77`, before | the class alone, traced | held at 2 kg/s, turned round, on the tee; at 12 kg/s only the reading |
+| `c60a28d85`, option A | 2,302 | the same three held, for another reason; at 12 kg/s only the reading |
+| `330b489b9`, the readings | 2,365 | the three held; 12 kg/s passes |
+| `e362c5fd3`, the pump's side | 2,328 | the three held, and `aPressureLoopOnAPumpBeforeItsShutCheckValveSettles` |
+
+No case that passed before fails. No printed figure moved by more than 1e-12 of itself *(compared: 38 classes for A, 200 for the two readings; closures at rounding level apart)*.
+
+**The second fault** *(measured by trace)*. Both lines beside the check valve carry the same forbidden flow, and the solver shuts the one with the larger: rounding decides.
+- The pump's own line: shutting it stands the pump closed, as if switched off. The next step finds a closed pump whose head beats the line, opens it, and has to push water into the empty line behind. Newton stalls there but at 0.004 s a step, and the interval ends on its substep limit.
+- The plain line behind: the pump stays at its shutoff head, the closure lasts from step to step, the line stands still.
+
+**Proposed, not ruled**: where the forbidden flow crosses a device's own line and a plain line meets it at the same junction with the same forbidden flow, to 1e-6 of it, the plain line is shut. In a scratch copy the passes are the ones predicted above, all four tests pass with the readings, and the class takes 136 solves for 188,817. `SealedDischargeTest`, `DrySuctionTest`, `PumpAheadOfFlowValveTest`, `RestGaugeTest`, `DeadHeadedLineIslandTest` and `PlainCheckValveTest` pass there too and never use the rule.
+
+**The drive test's fault was the reading's own**: for a pump that draws straight from a generator, the generator's end was asked before the check valve's. Cured in the commit after the runs; it passes on the compiled classes and has not run through Gradle.
