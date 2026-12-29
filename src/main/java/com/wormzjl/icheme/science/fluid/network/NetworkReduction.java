@@ -130,6 +130,7 @@ public final class NetworkReduction {
      * such nodes, each connection on it crossed once, drives above it ({@link #pathDriven}), no loop of connections has a net drive above it ({@link #loopDriven}),
      * and, when the state is a step's end, no connection carries more than the flow the resolution drives through it
      * ({@link #resolutionFlow}). The state itself is never rounded; it is only no longer stepped.</li>
+     * <li>An island with gas under liquid at the two ends of an open line is not at rest: they change places ({@link RisingGas}).</li>
      * </ul>
      *
      * @param flows   the mass flows of the step that ended in this state, or null at an interval start (flows are not state)
@@ -166,7 +167,8 @@ public final class NetworkReduction {
             var scratch=new MixtureViscosity.Workspace();
             for(int i=0;i<flows.length;i++)if(Math.abs(flows[i])>resolutionFlow(graph,model,i,scratch))return false;
         }
-        return true;
+        // Gas under liquid in a line at rest changes places with it, whatever no pressure drives.
+        return !RisingGas.due(graph,model);
     }
     /**
      * Whether the interval {@code solved} from {@code start} moved nothing a gauge reads, so that it was a rest interval (main ruling of

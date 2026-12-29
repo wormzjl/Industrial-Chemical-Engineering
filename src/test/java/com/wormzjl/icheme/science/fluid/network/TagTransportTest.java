@@ -96,6 +96,25 @@ class TagTransportTest {
         assertEquals(of(graph.reservoirs().getFirst(), tags).get(t, pc05) / before[pc05], of(line, tags).get(t, pc05) / held[pc05], 1e-9 * of(graph.reservoirs().getFirst(), tags).get(t, pc05) / before[pc05], "at the drum's content");
     }
 
+    /**
+     * Gas that rises through a line at rest and the liquid that comes down for it carry contents ({@link RisingGas}): the oil of a drum brings its sulfur down into the leg
+     * under it in an interval that knows of no flow before it, where {@link StillLines} does nothing, and none is made or lost.
+     */
+    @Test
+    void theOilThatComesDownForRisingGasBringsItsContents() {
+        var drum = vessel(298.15, 2e5, .5, 0); var gas = MODEL.initialNitrogenCharge(1, 298.15, 2e5, NOOP);
+        var graph = PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(List.of(tank(1, drum, scaled(com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(drum), "sulfur", 2)),
+                new PassiveNetwork.Reservoir(2, -5, gas, PassiveNetwork.NodeKind.JUNCTION)),
+                List.of(new PassiveNetwork.Pipe(10, 0, 1, List.of(LINE), new FlowControl.Passive(), 0, null, PassiveNetwork.PhasePort.LIQUID, PassiveNetwork.PhasePort.BULK))), MODEL);
+        var result = solve(graph, 5);
+        assertBalanced(tags, graph, result);
+        var line = result.graph().reservoirs().get(1); int t = tag("sulfur");
+        double came = 0; for (var transfer : result.pipeTransfers()) came += transfer.forward().phaseMoles()[0][pc05];
+        double content = of(graph.reservoirs().getFirst(), tags).get(t, pc05) / graph.reservoirs().getFirst().inventory().moles()[pc05];
+        assertTrue(came > 0, "oil came down");
+        assertEquals(content * line.inventory().moles()[pc05], of(line, tags).get(t, pc05), 1e-9 * content * line.inventory().moles()[pc05], "at the drum's content");
+    }
+
     private static long[] counted(Runnable run) {
         boolean enabled = SolverDiagnostics.ENABLED;
         SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;

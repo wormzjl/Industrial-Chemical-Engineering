@@ -197,7 +197,12 @@ public record ColumnTrays(int trays, int feed, List<Integer> draws, List<Integer
      * the low and the high level, over the cross-section of a column of {@code diameter} m.
      */
     public static double sumpVolume(double diameter) {
-        return (LOW_LEVEL + LEVEL_SPAN / 2) * Math.PI * diameter * diameter / 4;
+        return sumpLevel() * Math.PI * diameter * diameter / 4;
+    }
+
+    /** The sump's normal level over the bottom tangent, m: the low level plus half the span between the low and the high level. */
+    public static double sumpLevel() {
+        return LOW_LEVEL + LEVEL_SPAN / 2;
     }
 
     /** Tangent-to-tangent length, whole metres: the trays, the space above them and the sump. */

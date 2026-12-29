@@ -272,6 +272,7 @@ All under `src/test/java/com/wormzjl/icheme/`, `science/column/v3/` unless named
 | Request refused before any solve | `V3Admission`, `V3LiquidSupplyScreen`, `V3HeatFeasibility` | `V3LiquidSupplyScreenTest`, `V3PathDependentInfeasibilityTest`, `V3PumparoundContractTest` |
 | Input limits | `V3ColumnInput`, `V3ColumnProblemResolver` | `V3ColumnInputTest`, `V3SideDrawContractTest`, `V3SteamFeedContractTest`, `V3PotColumnTest`, `V3ColumnFeedAndDrawLimitsTest`, `ColumnWireTest` |
 | Continuation, ramp, recovery | `V3ContinuationLadder`, `V3FeatureRamp`, `calculateBranch` | `V3StageContinuationTest`, `V3ContinuationSeedTest`, `V3BoundedSolvePathTest`, `V3LearnedRecoveryTest`, `V3PumparoundSteamCalculatorTest` |
+| The drum's own flash where liquid and vapour start as one fluid (a naphtha with no light ends): the plain flash says whether it splits | `V3AcceptanceAuditor.flashAtWaterMoleFraction` | `V3HeavyFeedStartTest.aFractionatorOfAStrippedOilGivesNoGas` |
 | The rise in pressure, a trivial root on a tray | `V3ContinuationLadder.solvePressureRise`, `V3ColumnCalculator`, `V3AcceptanceAuditor.interiorPhaseIdentity` | `V3StripperStartTest`; the ladder of duties before it `ColumnSolveTest.theDutiesRiseInPressureOnceAndOnlyAfterAllOfThemFailed` |
 | Condenser phase | `V3AttemptLoop.correctCondenserPhase`, `preferredCondenserBranch` | `V3CondenserPhaseAuditTest`, `V3CondenserPhaseTransitionTest` |
 | Zero reflux, dry top, false interior phase | resolver, initializer, calculator, auditor | `V3VacuumStartupTest`, `V3ExactWarmStartSweepTest` |

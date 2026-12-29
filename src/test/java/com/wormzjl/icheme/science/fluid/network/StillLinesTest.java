@@ -60,8 +60,8 @@ final class StillLinesTest extends PortFixture {
     @Test
     void aPumpOnGasUnderItsDrumsLiquidLifts() {
         var first=run(plant(drum(.04),nitrogenAt(2e5),1),null);
-        // Nothing is known of the lines' flows before the first interval.
-        assertEquals(FlowControl.Mode.CLOSED,first.endpointModes().get(1));assertTrue(density(first.graph(),LINE)<5);
+        // Nothing is known of the lines' flows before the first interval: no trade, only the gas that rises in its seconds (RisingGas), 0.3 of the fitting's 0.56 kg.
+        assertEquals(FlowControl.Mode.CLOSED,first.endpointModes().get(1));assertTrue(density(first.graph(),LINE)<10,density(first.graph(),LINE)+" kg/m3");
         var graph=first.graph();var flows=first.endpointFlows();
         var swap=StillLines.exchange(graph,graph,model,new boolean[3],flows,NOOP);assertTrue(swap.moved());
         double[] a=owned(graph),b=owned(swap.graph());

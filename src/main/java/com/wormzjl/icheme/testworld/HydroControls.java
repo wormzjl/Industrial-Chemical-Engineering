@@ -315,23 +315,37 @@ public final class HydroControls {
     }
 
     /**
+     * The gas the quench valves share with the reactors' tops, by its compressor's own reading {@code flow} and its density on the sheet, kg/m³, that the valves' sets are stated for. A
+     * compressor moves a volume, so its gas is a share of that volume: fresh hydrogen weighs half of what the loop's gas weighs once light gas has built up in it, and sets in kilograms then
+     * took nearly all of it from the first bed (U-400 on its way up: R-401's hydrogen from 2.48 to 0.64 kg/s, R-402 at 546 °C).
+     */
+    record Loop(UUID flow, double density) {
+        Loop {
+            if (!(density > 0)) throw new IllegalArgumentException("A gas of " + density + " kg/m3");
+        }
+    }
+
+    /**
      * The quench valves of reactor {@code reactor}, from the top: each holds the temperature {@code inlets} reads at the top of the bed under it. What it has to pass is the heat the bed above
      * comes out with ({@code outlets}, its last thermowell) over what the gas takes up, so it follows that by itself, and the loop only trims it: a loop alone waits for the answer to each move
      * while the bed runs away (U-400 on its way up: 446 °C). A bed above that is still cool gets no quench. Where a thermowell reads nothing the valve stands as it last stood: shut, it would take
      * the cooling off a hot bed.
      */
     static ProgramDraft quench(long reactor, List<UUID> outlets, List<UUID> inlets, List<Quench> valves) {
-        return quench(IntStream.rangeClosed(1, valves.size()).mapToObj(i -> ControlOutput.of(reactor, ControlOutput.Kind.REACTOR_QUENCH, i)).toList(), outlets, inlets, List.of(), valves);
+        return quench(IntStream.rangeClosed(1, valves.size()).mapToObj(i -> ControlOutput.of(reactor, ControlOutput.Kind.REACTOR_QUENCH, i)).toList(), outlets, inlets, List.of(), valves, null);
     }
 
     /**
      * The same for the valves {@code outs}, one of which may stand in a line ahead of the reactor. {@code own}: the last thermowell of the bed under each valve, read where a valve has a temperature it
-     * cools that bed from ({@link Quench#over}). A bed that runs away grows hot from its bottom, and its top says nothing of it: the valve then passes the larger of what its loop asks and what the bottom's
-     * excess takes up.
+     * cools that bed from ({@link Quench#over}). A valve opens at once and closes slowly ({@link #QUENCH_CLOSES}). A bed that runs away grows hot from its bottom, and its top says nothing of it: the valve then passes the larger of what its loop asks and what the bottom's
+     * excess takes up. {@code loop}: the gas they draw on, by whose density each set is corrected (null: none).
      */
-    static ProgramDraft quench(List<ControlOutput> outs, List<UUID> outlets, List<UUID> inlets, List<UUID> own, List<Quench> valves) {
+    static ProgramDraft quench(List<ControlOutput> outs, List<UUID> outlets, List<UUID> inlets, List<UUID> own, List<Quench> valves, @Nullable Loop loop) {
         if (inlets.size() != valves.size() || outlets.size() != valves.size() || outs.size() != valves.size()) throw new IllegalArgumentException(outlets.size() + " and " + inlets.size() + " beds, " + valves.size() + " valves");
-        var s = new Sheet();
+        var s = new Sheet().add(new Block.Toggle("never", false), 0, -135);
+        if (loop != null) s.add(new Block.Tag("gas_mass", loop.flow(), Dimension.MASS_FLOW), 0, -90).add(new Block.Tag("gas_volume", loop.flow(), Dimension.VOLUME_FLOW), 0, -45)
+                .add(new Block.Divide("gas_density"), 200, -75, "gas_mass", "gas_volume").add(new Block.Linear("gas_weight", 1 / loop.density(), 0, Dimension.NUMBER), 320, -75, "gas_density")
+                .add(new Block.Limit("gas_weight_range", LIGHTEST, HEAVIEST), 440, -75, "gas_weight");
         for (int i = 0; i < valves.size(); i++) {
             String valve = "quench_" + (i + 1);
             var v = valves.get(i);
@@ -344,11 +358,27 @@ public final class HydroControls {
             s.add(new Block.Tag(valve + "_above", outlets.get(i), Dimension.TEMPERATURE), 0, y).add(new Block.Linear(valve + "_ahead", a.perKelvin(), a.flow() - a.perKelvin() * a.kelvin(), Dimension.MASS_FLOW), 200, y, valve + "_above")
                     .add(new Block.Tag(valve + "_bed", inlets.get(i), Dimension.TEMPERATURE), 0, y + 45).add(new Block.Entry(valve + "_set", Dimension.TEMPERATURE, v.kelvin()), 0, y + 90)
                     .add(new Block.Hold(valve + "_trim", -a.trim(), a.trim(), Block.Hold.Action.REVERSE, Dimension.MASS_FLOW), 200, y + 55, valve + "_bed", valve + "_set")
-                    .add(new Block.Add(valve + "_asked"), 440, y, valve + "_ahead", valve + "_trim").add(new Block.Limit(valve + "_range", 0, v.most()), 560, y, v.over() == null ? valve + "_asked" : valve + "_larger")
-                    .add(new ProgramDraft.Node(new Block.Handle(valve, out.id(), Block.Handle.Fail.HOLD, 0), 680, y + 10, out), valve + "_range");
+                    .add(new Block.Add(valve + "_asked"), 440, y, valve + "_ahead", valve + "_trim").add(new Block.Limit(valve + "_range", 0, v.most()), 560, y, v.over() == null ? valve + "_asked" : valve + "_larger");
+            s.add(new Block.Subtract(valve + "_over"), 560, y + 50, valve + "_range", valve + "_memory").add(new Block.Linear(valve + "_rate", 1 / QUENCH_OPENS, 0, Dimension.MASS_FLOW), 640, y + 50, valve + "_over")
+                    .add(new Block.Limit(valve + "_rates", -QUENCH_CLOSES * a.flow(), v.most()), 720, y + 50, valve + "_rate").add(new Block.Totalizer(valve + "_memory"), 800, y + 50, valve + "_rates", "never")
+                    .add(new Block.Max(valve + "_held"), 800, y, valve + "_range", valve + "_memory");
+            if (loop != null) s.add(new Block.Multiply(valve + "_weighed"), 920, y + 5, valve + "_held", "gas_weight_range");
+            s.add(new ProgramDraft.Node(new Block.Handle(valve, out.id(), Block.Handle.Fail.HOLD, 0), loop == null ? 920 : 1040, y + 10, out), valve + (loop == null ? "_held" : "_weighed"));
         }
         return s.draft();
     }
+
+    /**
+     * How fast a quench falls to what is asked of it, its set in a process second: all of it in 200 s, ten cycles. A thermowell's reading comes a cycle or two late and the bed answers at once, so a valve
+     * that closed as fast as it opens took a swing of four cycles twice as large to the next bed, and that bed half as large again to the one after it (U-400 at 373 to 469 °C, all five valves
+     * between shut and wide open).
+     */
+    static final double QUENCH_CLOSES = 1 / 200.;
+    /** The process time a valve's memory takes up what it passes in, s: two scans. The valve itself passes at once what is asked. */
+    static final double QUENCH_OPENS = 40;
+
+    /** What a loop's gas may weigh over its weight on the sheet: from pure hydrogen in a heavy loop up to a loop that no purge keeps clean. */
+    private static final double LIGHTEST = .25, HEAVIEST = 2;
 
     /** The pressures, as shares of a loop's set, a purge opens at and passes its most at: well under the safety valve, some 11 % over the set. */
     static final double VENT_OPENS = 1.02, VENT_WIDE = 1.05;

@@ -604,6 +604,14 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: a left-out junction test is held since `86ed2d3fc` (section 18.5): a standing fitting whose two statements send the gas opposite ways; cured the same day, nothing flows past it in such a step (`PhaseActiveSet.turned`), and the test is back in the lane
 - 2026-12-29: a trace of a cut too heavy to move no longer stops a gas's line (T3 of `ABSORBER_EQUIPMENT_REVIEW.md`): the gas leaves a vessel or a source alone and the liquid stays; a fitting keeps the old rule
 - 2026-12-29: three compressors in a row before a flow valve are no longer held: a mover on its law starts a pass at the rise its law gives, no longer at none ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 29)
+- 2026-12-29: gas rises out of a leg under or level with a line of liquid, and a pump on that leg starts ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 32); a vessel gives liquid to such a line, never its gas
+- 2026-12-29: two held cases traced, nothing built: the spillback under its header, and the pump on gas when the water arrives ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), sections 33 and 34)
+- 2026-12-29: a machine before an empty line is not asked for what stands past the next machine (`228a97703`); the plant thread's case of three compressors on motors is a left-out test for the column thread.
+- 2026-12-29: a bed's pressure drop is its own law at the flow it takes now, and none at rest; all inlets of a bed stand on one flow, and the page reads the same drop.
+- 2026-12-29: quench sets are shares of the volume the loop's compressor moves, and a quench opens at once and closes in 200 s of process; U-400 comes to its rest with both reactors under 415 C.
+- 2026-12-29: a column's bottoms outlet stands under the liquid in its sump and skirt (the sump's normal level down to the outlet's cell, at the density the solve found); none before the first solve and none under a kettle.
+- 2026-12-29: U-500's feed loop had never worked: a motor's power cable had replaced a cell of its data cable. The motors' cable ends are kept free, a cable replaces nothing, and a rig refuses a data cable that no longer joins its sockets. D-504 holds its level, T-501 runs on its table and gives every product; P-502's suction leg stays full of gas (open).
+- 2026-12-29: the column audit's own flash of a drum asks the plain flash where liquid and vapour start as one fluid: a fractionator whose naphtha has no light ends is accepted (COLUMN_FAULTS_REVIEW, section 8).
 
 ## Open items
 
@@ -625,5 +633,6 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   until the next interval, and a part leaves with the oil. Seen at U-500's D-502 with a sixth of D-501's wash water carried over. Not built.
 - Refusals older than this batch that name no remedy, not touched: `Refusal`'s, `ColumnDesign.misfit` ("has no free row"), `V3ColumnProblemResolver.STEAM_WITH_WATER_ON_AXIS` and `ColumnSolve`'s "no feed" and "the feed's / the steam's enthalpy has no temperature".
 - Table II of Weiland 1993 prints no ion size for a protonated amine; the script takes the carbamate's.
-- A mover with any line round it that passes no vessel is switched off by the layout, check valve, shut valve or machine in parallel alike ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 30: traced, a form proposed, nothing built).
-- Gas stays for good in a leg under or level with a line of liquid, and a pump on that leg never starts ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 31: an exchange tried in a scratch copy, nothing built). U-500's P-502 needs T-501's outlet free of vapour besides.
+- A mover with any line round it that passes no vessel is switched off by the layout, check valve, shut valve or machine in parallel alike ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 30: traced, a form proposed, nothing built). First the held spillback (section 33: a line into a void over its pressure is opened as a way on), and a compressor that turns its gas round without a cooler heats it to 6,000 K, for the mod has no trip on the discharge temperature.
+- A pump that passes gas is held when the liquid arrives: its suction limit is read at the volume of the gas too ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 34: a cure tried, nothing built).
+- U-500's P-502 needs T-501's outlet free of vapour ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 31). Liquid in a line over a vessel's gas nozzle does not run down into it (section 32).

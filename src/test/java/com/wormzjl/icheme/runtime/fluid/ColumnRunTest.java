@@ -2207,6 +2207,23 @@ class ColumnRunTest {
         assertEquals(com.wormzjl.icheme.science.machine.VacuumPump.MAXIMUM_DISCHARGE,ProductDelivery.pressure(10_000,vacuum,Double.NaN),0);
     }
     /**
+     * A column's bottoms stand under the liquid in its sump and skirt: a leg of its own density from the sump's normal level down to the outlet's cell. None with no liquid known, none where the
+     * outlet stands at that level, and none under a kettle, which the bottoms leave from.
+     */
+    @Test void theBottomsStandUnderTheLiquidInTheSkirt() {
+        var trays=com.wormzjl.icheme.science.equipment.ColumnTrays.simple(20,10);
+        var tall=com.wormzjl.icheme.science.equipment.EquipmentShape.column(2,trays,com.wormzjl.icheme.science.equipment.EquipmentShape.Heading.NORTH,10);
+        double level=tall.sumpLevel();
+        assertTrue(level>10,"a 10 m skirt: "+level);
+        assertEquals(620*9.80665*(level-.5),ProductDelivery.sumpHead(tall,0,620),1e-6);
+        assertEquals(620*9.80665*(level-3.5),ProductDelivery.sumpHead(tall,3,620),1e-6,"three blocks up");
+        assertEquals(0,ProductDelivery.sumpHead(tall,(int)Math.ceil(level),620),0,"at the level");
+        assertEquals(0,ProductDelivery.sumpHead(tall,0,Double.NaN),0,"no liquid yet");
+        var kettle=com.wormzjl.icheme.science.equipment.ColumnComponents.named("exchanger","standard",List.of(),false,true);
+        var boiled=com.wormzjl.icheme.science.equipment.EquipmentShape.column(2,trays.withComponents(kettle),com.wormzjl.icheme.science.equipment.EquipmentShape.Heading.NORTH,10);
+        assertEquals(0,ProductDelivery.sumpHead(boiled,0,620),0,"a kettle");
+    }
+    /**
      * D6 A of the Codex GUI/runtime review: n casings in parallel on one loop each book 1/n of the loop's modeled flow, so
      * their flows sum to the loop's; a single casing carries the whole loop; with no estimate each gets none (NaN), and the
      * power then reads its own rating (ColumnPower.pump). Each pumps the loop's liquid: its density reaches every casing whole

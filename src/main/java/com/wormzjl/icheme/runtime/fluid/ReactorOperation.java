@@ -174,11 +174,9 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
     /** The table in force: its job, the layout it was solved on, the table, and each of its components' index on the world list. */
     record InForce(ReactorUnit.Job job, FluidDeviceSpec.Reactor layout, BedTable table, int[] world, FluidThermodynamics model,
                    @org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir wall, Wearing wearing) {
-        /** The feed, the hydrogen and the quench it was solved on, kg/s. */
-        double intake() {
-            double kg = mass(job.feed()) + mass(job.hydrogen());
-            for (var q : job.quench()) kg += mass(q);
-            return kg;
+        /** What it was solved on. */
+        BedTable.Intake intake() {
+            return new BedTable.Intake(mass(job.feed()), mass(job.hydrogen()), job.quench().stream().mapToDouble(this::mass).toArray());
         }
 
         private double mass(ReactorUnit.Flow flow) {
@@ -235,6 +233,8 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         /** Why the last table asked was refused; null once one is in force on the intake again. */
         String refusal;
         Shown shown;
+        /** What the bed took when its ports last moved, on the table in force; null before the first cycle on it ({@link #stand}). */
+        BedTable.Intake stood;
 
         Run(long unit, long nextCycle) {
             this.unit = unit;
@@ -293,6 +293,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         var r = runs.get(reactor);
         if (r != null) {
             r.table = null;
+            r.stood = null;
             r.refusal = null;
             r.pending.clear();
             unsent.remove(r);
@@ -520,6 +521,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             r.pending.removeFirst();
             switch (p.outcome) {
                 case BedSolve.Solved solved when solved.table().zones().size() == p.layout.zones() -> {
+                    r.stood = null;
                     r.table = new InForce(p.job, p.layout, solved.table(), worldIndex(solved.table().axis().components()), p.model, wall(r.unit, p),
                             wearing(p, solved));
                     r.refusal = null;
@@ -621,37 +623,32 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
     /**
      * The pressure drop, Pa, between unit {@code reactor}'s inlet ports and its outlet by the table in force: the whole bed's
      * for the feed and the hydrogen, for the {@code quench} what lies below the first distributor that injects (0 for none).
-     * NaN with no table, or before the first cycle of a loaded one.
+     * NaN with no table, or before the first cycle on it.
      *
-     * <p>It follows what the last cycle took, against what the table was solved on ({@link #loading}): friction, so a bed that takes
-     * nothing has none. Nor has one on gas alone: Ergun's drop of the recycle gas over the hydroprocessing units' beds is 0.1 bar at the
-     * most, under the {@link ReactorCut#STEP} the inlets move by. A bed stopped on the drop of an oil surge kept its inlet above the reactor before it, and since only oil asks a
-     * table, nothing ever flowed again (batch 2026-12-25-amine-absorption).
+     * <p>It is the bed's own law at what its cycles take ({@link BedTable#dropBelow(int, BedTable.Intake, BedTable.Intake)}), not the
+     * table's own number: a bed that takes nothing has none. A bed stopped on the drop of an oil surge kept its inlet above the reactor
+     * before it, and since only oil asks a table, nothing ever flowed again (batch 2026-12-25-amine-absorption).
      */
     double drop(long reactor, boolean quench, FluidDeviceSpec.Reactor x) {
         var r = runs.get(reactor);
-        if (r == null || r.table == null) return Double.NaN;
-        if (r.shown == null) return Double.NaN;
+        if (r == null || r.table == null || r.stood == null) return Double.NaN;
         int first = -1;
         if (quench) {
             first = 0;
             while (first < x.zones() - 1 && !x.injects(first)) first++;
             if (first >= x.zones() - 1) return 0;
         }
-        return loading(r) * r.table.table().dropBelow(first);
+        return r.table.table().dropBelow(first, r.table.intake(), r.stood);
     }
 
     /**
-     * What the last cycle took over what the table in force was solved on, by mass, at most 1, and 0 with no oil on the table: a trickle bed's drop rises about in step
-     * with its flows taken together (Larachi's friction factor, {@link com.wormzjl.icheme.science.reactor.BedHydraulics#trickle}). More
-     * than the table's flow asks a new table and is not extrapolated.
+     * After a cycle of {@code r} that took {@code now}: its ports stand on that flow from here on where the bed's drop moved by more than {@link ReactorCut#STEP}, where nothing flows any
+     * more, and on a new table. One flow for all of a bed's inlets, so they move together.
      */
-    private static double loading(Run r) {
-        var s = r.shown;
-        if (!s.converting()) return 0;
-        double taken = s.feedKilogramsPerSecond() + s.hydrogenKilogramsPerSecond();
-        for (double v : s.quenchKilogramsPerSecond()) taken += v;
-        return Math.min(1, taken / r.table.intake());
+    private static void stand(Run r, BedTable.Intake now) {
+        if (r.table == null) return;
+        double drop = r.table.table().dropBelow(-1, r.table.intake(), now);
+        if (r.stood == null || drop == 0 || Math.abs(drop - r.table.table().dropBelow(-1, r.table.intake(), r.stood)) > ReactorCut.STEP) r.stood = now;
     }
 
     // ---------------- the cycle ----------------
@@ -879,6 +876,9 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         double[][] zoneRead = r.table == null ? new double[][]{new double[0], new double[0]} : zoneReadings(r.table, cut.unit(r.unit));
         double perFeed = result != null ? result.hydrogen().consumed() / (feedMass + carried) : Double.NaN;
         var readings = result != null ? result.readings() : heated != null ? heated.readings(x, unit, b.valves()) : null;
+        var took = new BedTable.Intake(feedFlow, hydrogenFlow, valves);
+        stand(r, took);
+        if (readings != null && r.table != null) readings = readings.withPressureDrop(r.table.table().dropBelow(-1, r.table.intake(), took));
         Set<BedTable.Notice> table = result != null ? result.notices() : heated != null && heated.excursion ? EnumSet.of(BedTable.Notice.EXCURSION) : Set.of();
         r.shown = new Shown(tick, readings, BedTable.enums(conditions, BedCycle.Condition.class), BedTable.enums(table, BedTable.Notice.class), List.copyOf(notices), feedFlow,
                 hydrogenFlow, converts, zoneRead[0], zoneRead[1], perFeed, valves);

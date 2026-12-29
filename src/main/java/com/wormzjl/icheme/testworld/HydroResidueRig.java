@@ -393,9 +393,9 @@ public final class HydroResidueRig extends HydroUnitRig {
         double oil = streams.get(CHARGE).mass(), first = streams.get(HYDROGEN).mass() + streams.get(QUENCH).mass();
         List<Double> outlets = aged ? COKED_OUTLETS_1 : OUTLETS_1, outlets2 = aged ? COKED_OUTLETS_2 : OUTLETS_2;
         desk = desk(REACTOR, 15, 14);
-        quenches(REACTOR, null, null, oil, first, QUENCH_FLOWS, outlets.subList(0, 2), aged ? COKED_INLETS_1 : INLETS_1, over(outlets.subList(1, 3)), desk.getX(), desk.getZ());
+        quenches(REACTOR, COMPRESSOR, streams.get(TREAT_GAS), null, null, oil, first, QUENCH_FLOWS, outlets.subList(0, 2), aged ? COKED_INLETS_1 : INLETS_1, over(outlets.subList(1, 3)), desk.getX(), desk.getZ());
         desk = desk(SECOND_REACTOR, 33, 14);
-        quenches(SECOND_REACTOR, REACTOR, INTERSTAGE, oil, first + streams.get(INTERSTAGE).mass(), SECOND_FLOWS, List.of(outlets.get(2), outlets2.get(0), outlets2.get(1)),
+        quenches(SECOND_REACTOR, COMPRESSOR, streams.get(TREAT_GAS), REACTOR, INTERSTAGE, oil, first + streams.get(INTERSTAGE).mass(), SECOND_FLOWS, List.of(outlets.get(2), outlets2.get(0), outlets2.get(1)),
                 aged ? COKED_INLETS_2 : INLETS_2, over(outlets2), desk.getX(), desk.getZ());
         // The steam strips the oil that comes: without oil it would only fill D-405, and A-402 and D-406 behind it, with water.
         desk = desk(STEAM_FLASH, 131, 14);
@@ -559,6 +559,10 @@ public final class HydroResidueRig extends HydroUnitRig {
         return streams.get(FEED).mass();
     }
 
+    private static String kilograms(double[] flows) {
+        return Arrays.stream(flows).mapToObj(f -> String.format(Locale.ROOT, "%.3f", f)).toList().toString();
+    }
+
     /** The unit in one line, from the published readings: bar, degrees C, kg/s, percent. */
     public String status() {
         var out = new StringBuilder();
@@ -571,6 +575,12 @@ public final class HydroResidueRig extends HydroUnitRig {
         out.append(String.format(Locale.ROOT, "boots %.1f %.1f %%; K-401 %.4f m3/s %s; P-401 %.4f m3/s %s; P-402 %.5f m3/s %s; feed 2 %.0f C charge %.0f C hydrogen 2 %.0f C; R-401 feed %.2f hydrogen %.3f converting %s wells %s %s", levelPercent(COLD_SEPARATOR, true),
                 levelPercent(OVERHEAD_DRUM, true), driven(COMPRESSOR), duty(COMPRESSOR), driven(CHARGE_PUMP), duty(CHARGE_PUMP), driven(DISTILLATE_PUMP), duty(DISTILLATE_PUMP), temperature("feed 2") - 273.15, temperature(CHARGE) - 273.15, temperature(HYDROGEN) - 273.15, charged(), hydrogenIn(),
                 shown != null && shown.converting(), wells, shown == null ? "none" : shown.conditions() + " " + shown.notices()));
+        var second = cycle(SECOND_REACTOR);
+        var secondWells = second == null || second.readings() == null ? "none" : Arrays.stream(second.readings().wellKelvin()).mapToObj(k -> String.format(Locale.ROOT, "%.0f", k - 273.15)).toList().toString();
+        var valves1 = shown == null ? new double[0] : shown.quenchKilogramsPerSecond();
+        var valves2 = second == null ? new double[0] : second.quenchKilogramsPerSecond();
+        out.append(String.format(Locale.ROOT, " quench %s; R-402 feed %.2f hydrogen %.3f wells %s %s cold gas %.3f quench %s", kilograms(valves1), second == null ? 0 : second.feedKilogramsPerSecond(), second == null ? 0 : second.hydrogenKilogramsPerSecond(),
+                secondWells, second == null ? "none" : second.conditions(), passing(valves.get(INTERSTAGE).at()), kilograms(valves2)));
         out.append(String.format(Locale.ROOT, "; buffers %.1f kg accounts %.1f kg; bypass %.2f; D-402 H2 %.2f%% C1-C3 %.3f%%; recycle line %.2f bar; kg/s feed %.2f wash %.3f makeup %.4f steam %.3f", buffers(), accounts(REACTOR), passing(valves.get(BYPASS).at()), 100 * gasShare(COLD_SEPARATOR, "Hydrogen"), 100 * lightShare(),
                 linePressure(RECYCLE) / 1e5, crossing(FEED), crossing(WASH_WATER), crossing(MAKEUP), crossing(STEAM)));
         for (var line : List.of("effluent 5", "hot gas 1", "hot gas 3")) {

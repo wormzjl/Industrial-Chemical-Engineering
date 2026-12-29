@@ -417,10 +417,10 @@ public final class HydroCrackerRig extends HydroUnitRig {
         permissive(OIL_PUMP, CRACKER_HYDROGEN, GAS_STANDS * hydrogen(CRACKER_HYDROGEN), GAS_GONE * hydrogen(CRACKER_HYDROGEN), TREATER_SEPARATOR, CRACKER,
                 new Bottoms(RECYCLE_SHARE, recycle, recycle / cubicMetres(RECYCLE_OIL), BOTTOMS_STAND * recycle, BOTTOMS_GONE * recycle), desk.getX(), desk.getZ());
         desk = desk(TREATER, -131, TREATING + 14);
-        quenches(TREATER, mass(FEED), mass("hydrogen 1") + mass(TREATER_QUENCH), TREATER_QUENCH_FLOWS, aged ? COKED_TREATER_OUTLETS : TREATER_OUTLETS,
+        quenches(TREATER, TREATER_COMPRESSOR, streams.get(TREAT_GAS), mass(FEED), mass("hydrogen 1") + mass(TREATER_QUENCH), TREATER_QUENCH_FLOWS, aged ? COKED_TREATER_OUTLETS : TREATER_OUTLETS,
                 aged ? COKED_TREATER_INLETS : TREATER_INLETS, desk.getX(), desk.getZ());
         desk = desk(CRACKER, -127, 14);
-        quenches(CRACKER, recycle, mass("hydrogen 3") + mass(CRACKER_QUENCH), CRACKER_QUENCH_FLOWS, aged ? COKED_CRACKER_OUTLETS : CRACKER_OUTLETS,
+        quenches(CRACKER, TREATER_COMPRESSOR, streams.get(TREAT_GAS), recycle, mass("hydrogen 3") + mass(CRACKER_QUENCH), CRACKER_QUENCH_FLOWS, aged ? COKED_CRACKER_OUTLETS : CRACKER_OUTLETS,
                 aged ? COKED_CRACKER_INLETS : CRACKER_INLETS, desk.getX(), desk.getZ());
         // The wash water follows the fresh feed, which brings all the nitrogen.
         desk = desk(WASH_PUMP, -66, TREATING - 28);
@@ -429,9 +429,9 @@ public final class HydroCrackerRig extends HydroUnitRig {
         fuel(GAS_HEATER, FUEL_SHUTOFF, "recycle oil 2", FUEL_ON * recycle, FUEL_OFF * recycle, desk.getX(), desk.getZ());
     }
 
-    /** What the bleed's valve holds in P-502's suction line, Pa: T-501's sump and most of the head down to the valve, over the oil's own boiling. */
+    /** What the bleed's valve holds in P-502's suction line, Pa: T-501's sump and most of the head of its liquid down to the valve, over the oil's own boiling. */
     private double bleedPressure() {
-        double metres = CrudeUnitPlant.front(plant.column, Role.BOTTOMS, 0).getY() - lines.get(UNCONVERTED).getFirst().getY();
+        double metres = plant.column.origin().getY() + plant.column.shape().sumpLevel() - lines.get(UNCONVERTED).getFirst().getY() - .5;
         return streams.get(BOTTOMS).pressure() + HELD_HEAD * mass(BOTTOMS) / cubicMetres(BOTTOMS) * 9.80665 * Math.max(0, metres);
     }
 
