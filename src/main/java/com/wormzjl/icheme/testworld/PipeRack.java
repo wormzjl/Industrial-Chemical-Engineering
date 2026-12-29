@@ -173,6 +173,16 @@ final class PipeRack {
         return run(lane, on, off, in, out);
     }
 
+    /** Gives the lane of {@code run} back, for a line that found no way beside the rack. */
+    void release(Run run) {
+        var lane = run.lane();
+        lanes.get(lane.tier()).remove(lane);
+        for (int s : new int[]{lane.from(), lane.to()}) {
+            turns.get(lane.tier()).remove((Integer) s);
+            ends.remove(at(s, lane.column(), lane.tier()));
+        }
+    }
+
     /** Whether a line passes the rack's end at {@code station} by the bay in {@code column} or by one beside it: the pipes past the end keep a block between them. */
     private boolean crowded(int station, int column, int tier) {
         for (int c = column - 1; c <= column + 1; c++) if (ends.contains(at(station, c, tier))) return true;

@@ -67,15 +67,17 @@ final class RefineryPlot {
 
         /** The block {@code d} out from the battery limit and {@code across} from the centre line, on the ground. */
         BlockPos at(int d, int across) {
-            return new BlockPos(lot.side() == Side.WEST ? x - d : x + d, spawn.getY(), z + across);
+            return limit().offset(UnitPlan.at(lot.side(), d, across));
         }
 
         /** Where {@code tag}'s origin stands: its blocks are then those of its place in the plan. */
         BlockPos origin(String tag) {
-            var item = lot.plan().item(tag);
-            var foot = item.foot();
-            int ground = lot.side() == Side.WEST ? x - item.d1() - foot.x0() : x + item.d0() - foot.x0();
-            return new BlockPos(ground, spawn.getY(), z + item.z0() - foot.z0());
+            return limit().offset(lot.plan().origin(lot.side(), tag));
+        }
+
+        /** The block at the battery limit on the centre line. */
+        BlockPos limit() {
+            return new BlockPos(x, spawn.getY(), z);
         }
 
         /** The unit's ground, one block high. */
@@ -90,9 +92,8 @@ final class RefineryPlot {
 
         /** The unit's own rack: from a block beside the main rack over the corridor's road to its far end. */
         PipeRack rack() {
-            int a = at(UnitPlan.RACK_FIRST, 0).getX(), b = at(lot.plan().rack(), 0).getX(), near = at(-CLEAR - 1, 0).getX(), far = at(-CLEAR - ROAD, 0).getX();
-            return new PipeRack(true, Math.min(a, b), Math.max(a, b), z + UnitPlan.RACK_NORTH, UnitPlan.RACK_SOUTH - UnitPlan.RACK_NORTH + 1, spawn.getY(), List.of(new Span(Math.min(near, far), Math.max(near, far))),
-                    spawn.getY() + UnitPlan.LOWER, spawn.getY() + UnitPlan.UPPER);
+            int near = at(-CLEAR - 1, 0).getX(), far = at(-CLEAR - ROAD, 0).getX();
+            return lot.plan().rack(lot.side(), limit(), UnitPlan.RACK_FIRST, List.of(new Span(Math.min(near, far), Math.max(near, far))));
         }
 
         /** Its Control station in the control room, before its own big screen or beside another's, its panel to the operator south of it. */

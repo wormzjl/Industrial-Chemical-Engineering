@@ -571,6 +571,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - - 2026-12-29: The layout's unit notes (`TEST_WORLD_LAYOUT_PLAN.md` section 8): every item's place in U-300 to U-800, checked by script against the spacing rules; four points for a ruling. U-400's two-reactor sheet settles fresh, 84 K over six beds (`HYDROPROCESSING_REALISM_PLAN.md` 6.14).
 - - 2026-12-29: the layout's first steps written, unbuilt: racks with lanes, the plot with the control room, each unit's places from its sizes, U-300's arrangement on the screens; a hanging rack bay loses its concrete feet.
 - - 2026-12-29: U-400's rig with two reactors, the gas between them and the quench override from each bed's own bottom, unbuilt; its oil stop watches both reactors.
+- - 2026-12-29: The screens of U-600, U-700 and U-800 arranged, and the three rigs able to stand beside their racks by their plans, unbuilt; the world still builds the row.
 
 ## Open items
 

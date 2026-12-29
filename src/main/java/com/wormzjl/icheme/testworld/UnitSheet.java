@@ -59,6 +59,35 @@ record UnitSheet(Map<String, Cell> cells) {
         return s.driven("K-302", "K-303", HydroUnit.COMPRESSOR, HydroUnit.CHARGE_PUMP, HydroUnit.WASH_PUMP);
     }
 
+    /** U-600: the rich solvent runs to the regenerator; the lean one comes back under it, from E-601's other side through its cooler and its drum to the pumps, a pump for each absorber. */
+    static UnitSheet treating() {
+        var s = new Rows();
+        s.right(0, 0, TreatingUnit.FLASH_DRUM);
+        s.right(0, 2, TreatingUnit.EXCHANGER);
+        s.right(0, 4, TreatingUnit.REGENERATOR);
+        s.right(2, 2, TreatingUnit.LEAN_COOLER, TreatingUnit.MAKEUP_MIXER, TreatingUnit.SURGE_DRUM, TreatingUnit.LEAN_SPLIT);
+        var pumps = TreatingUnit.LEAN_PUMPS.stream().map(TreatingUnit.LeanPump::tag).toArray(String[]::new);
+        s.right(2, 6, pumps);
+        return s.driven(pumps);
+    }
+
+    /** U-700, as U-600: the sour water to the stripper, the stripped water back under it to the wash pump. */
+    static UnitSheet sourWater() {
+        var s = new Rows();
+        s.right(0, 0, SourWaterUnit.DRUM, SourWaterUnit.FEED_PUMP, SourWaterUnit.EXCHANGER);
+        s.right(0, 4, SourWaterUnit.STRIPPER);
+        s.right(2, 2, SourWaterUnit.WASH_COOLER, SourWaterUnit.WASH_DRUM, SourWaterUnit.WASH_SPLIT, SourWaterUnit.WASH_PUMP);
+        return s.driven(SourWaterUnit.FEED_PUMP, SourWaterUnit.WASH_PUMP);
+    }
+
+    /** U-800: one row; the adsorbers have a cell free beside them. */
+    static UnitSheet hydrogen() {
+        var s = new Rows();
+        s.right(0, 0, HydrogenUnit.FEED_MIXER, HydrogenUnit.ADSORBERS);
+        s.right(0, 3, HydrogenUnit.HEADER_SPLIT);
+        return s.driven();
+    }
+
     private static final class Rows {
         private final Map<String, Cell> cells = new LinkedHashMap<>();
 

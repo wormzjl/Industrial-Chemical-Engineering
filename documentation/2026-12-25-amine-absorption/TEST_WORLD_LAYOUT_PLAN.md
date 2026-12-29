@@ -267,8 +267,8 @@ puts them between the reactors and the compressors and moves the make-up train 2
 
 `UnitPlan` takes each unit's order and works the places out of the sizes and the distances above; `UnitPlans` holds the six orders, `RefineryPlot` the plot. No
 coordinate is typed, so a unit sized again moves by itself. The `d` in the tables above are the notes' first places. The same rules in a script, on
-today's sizes with 6 blocks allowed for a compressor's shaft and motor *(computed; the Java has not run)*: U-500 176 x 94, U-400 145 x 79, U-300 112 x 71, U-600 54 x 61,
-U-700 61 x 61, U-800 25 x 43; the west side 284 long, the east 205. The distances hold with every piece up to 3 blocks larger.
+today's sizes with 6 blocks allowed for a compressor's shaft and motor *(computed; the Java has not run)*: U-500 183 x 97, U-400 145 x 79, U-300 115 x 73, U-600 68 x 63,
+U-700 67 x 63, U-800 25 x 43; the west side 289 long, the east 209 (with the columns' real ground, section 10). The distances hold with every piece up to 3 blocks larger.
 
 - The notes had left out the motors: they make each compressor's place longer, and U-500's rack 157 instead of 146.
 - H-502 stands 46 off the centre, not 32: 15 from A-503 behind K-503.
@@ -314,3 +314,29 @@ its own box. The six trunks lie side by side on top of the main rack's upper tie
 - Today each block's place on the simulator's sheet is typed beside its settings (`HydroUnitSheets`, `Sheet.unit(tag, type, x, y, settings)`) and saved in the stored case. The station's tiles
   are the plot at 12 px a block (`YardKit.arrange`). L7 makes both read `UnitSheet`; the cases are then made again, and a test holds every number.
 - A column with its condenser, drum and pump is one tile on a station; a motor is a tile of its own and stands below its machine.
+
+**The three small units' sheets** (unbuilt): U-600 and U-700 read alike, the solvent or water to the column in the top row, what comes back from it in the third, each exchanger over its cooler,
+the pumps' motors below them; 9 and 6 columns, 4 rows. U-800 is one row of 3.
+
+## 10. L3 for U-800, U-700 and U-600 (2026-12-29, unbuilt)
+
+Each of the three rigs can now be built beside its rack (`HydrogenRig.racked`, `SourWaterRig.racked`, `TreatingRig.racked`) from its plan in `UnitPlans`. **The world still builds the row**, from
+the same rigs, until all six stand by their racks and L4's lines are written: the row's lines between the units cannot reach ends on the battery limits. The row's coordinates go then.
+
+- **A column with its own items takes more ground than the notes gave it** *(read from the rigs' logs)*: U-600's 34 x 22, U-700's 30 x 21, with 4 blocks round them for the runs out, against the
+  28 x 28 noted. The plans hold the real ground, and a test asks the rigs' own layouts. U-500 is then 183 long.
+- **What looks to the rack:** a pump's suction, a cooler's inlet, a drum's liquid outlet, the adsorbers' headers. An exchanger's channel looks away from it. A pump stands 2 off the rack, not 1:
+  its nozzles' straight run would end in a leg.
+- **Which lines ride:** a line whose ends lie more than 12 apart along the rack, two spans between legs. Shorter ones run beside it or under it. Section 3 says "longer than 6"; for a line of 7 to 12
+  the way up to the rack and down again is longer than the line. Pump suctions never ride: no high point.
+- **Tees need ground**, as a lane takes none: 6 blocks are kept beside D-602 and D-702. By the rack P-602's and P-604's spillbacks join P-603's, which goes back to D-602 alone.
+- **U-800's tail gas** (0.6 m, the widest line) leaves straight out behind the set, 3 pipes to the unit's north edge, and does not ride the rack to the far end as section 8 has it.
+- **Acid gas and sour gas** now leave by the rack to the far end; until now each went into a void over its receiver.
+
+| Unit | At the battery limit | Past the rack's far end |
+|---|---|---|
+| U-800 | header, import with its check valve, purges | raw gas |
+| U-700 | sour water, stored water, D-701's gas and nitrogen; wash water, stripped water left over, soft water, D-702's vent and nitrogen | steam, condensate, sour gas |
+| U-600 | rich solvent, skimmed oil, flash gas and its nitrogen; the three lean lines | steam, condensate, acid gas, D-602's vent and nitrogen, both make-ups |
+
+**To see it build:** `runReviewWorldServer`'s batches `review-rack-u800`, `review-rack-u700`, `review-rack-u600` (`RackReviewWorld`): each unit alone, joined and cabled, nothing set.

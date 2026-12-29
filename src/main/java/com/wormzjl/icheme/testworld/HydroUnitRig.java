@@ -331,6 +331,100 @@ public abstract class HydroUnitRig {
         return e;
     }
 
+    // ---- beside its rack -----------------------------------------------------------------------------------------------
+
+    /** The unit's places beside its rack; null: it stands in the row, at the places its rig writes down. */
+    @Nullable UnitPlan plan;
+    /** The side of the main rack it stands on, and from the plant's base the battery limit on the rack's centre line. */
+    private RefineryPlot.Side side = RefineryPlot.Side.EAST;
+    private BlockPos limit = BlockPos.ZERO;
+    /** The rack's tiers by what they carry: liquids on the lower, gases on the upper. */
+    static final int LIQUIDS = 0, GASES = 1;
+
+    /** A plant for a unit on {@code side} of the main rack by {@code plan}, {@code limit} its battery limit on its rack's centre line; its base is the origin of {@code column}, or the limit where that is null. */
+    static PlantBuilder racked(net.minecraft.server.level.ServerLevel level, UnitPlan plan, RefineryPlot.Side side, BlockPos limit, @Nullable String column) {
+        var origin = column == null ? BlockPos.ZERO : plan.origin(side, column);
+        return ColumnTestWorld.refineryBuilder(level, limit.offset(origin), plan.low(side).subtract(origin), plan.high(side).subtract(origin).above(TALL));
+    }
+
+    /** Over the ground, the height of a unit's box. */
+    static final int TALL = 44;
+
+    /** The unit stands by {@code plan}, whose piece {@code column} is the plant's base ({@link #racked(net.minecraft.server.level.ServerLevel, UnitPlan, RefineryPlot.Side, BlockPos, String)}). Told before the build. */
+    void stands(UnitPlan plan, RefineryPlot.Side side, @Nullable String column) {
+        this.plan = plan;
+        this.side = side;
+        limit = column == null ? BlockPos.ZERO : BlockPos.ZERO.subtract(plan.origin(side, column));
+    }
+
+    /** The rack over the unit's own ground, before anything else is built; nothing in the row. */
+    void rack() {
+        if (plan == null) return;
+        rack = plan.rack(side, plant.base.offset(limit), 0, List.of());
+        plant.rack(rack);
+    }
+
+    /** Whether the unit stands beside its rack. */
+    boolean racked() {
+        return plan != null;
+    }
+
+    /** Away from the main rack; in the row to the east. */
+    Direction outward() {
+        return side == RefineryPlot.Side.WEST ? Direction.WEST : Direction.EAST;
+    }
+
+    /** The way {@code tag}'s front looks: a drum's head, an exchanger's channel. */
+    Direction front(String tag) {
+        return Direction.valueOf(unit(tag).shape().front().name());
+    }
+
+    /** What places a piece at the offset ({@code x}, 0, {@code z}), its front to {@code front}. */
+    interface Placing {
+        void at(Heading front, int x, int z);
+    }
+
+    /** {@code tag} at its place in the plan, turned as the plan has it. */
+    void byPlan(String tag, Placing piece) {
+        var plan = Objects.requireNonNull(this.plan, "a unit in the row");
+        var at = limit.offset(plan.origin(side, tag));
+        piece.at(UnitPlans.front(sized.shape(tag), plan.item(tag).z1() < 0 ? UnitPlan.Row.NORTH : UnitPlan.Row.SOUTH), at.getX(), at.getZ());
+    }
+
+    /** The end of the line {@code stream} at the battery limit, {@code across} blocks from the rack's centre line, on the ground: {@link #edge}, or {@code open} between units ({@link #openEdge}). */
+    Lead atLimit(String stream, BlockState end, int across, boolean open) {
+        var at = limit.offset(UnitPlan.at(side, 1, across));
+        return open ? openEdge(stream, end, at, outward(), UnitPlan.LIMIT - 2) : edge(stream, end, at.getX(), 0, at.getZ(), outward(), UnitPlan.LIMIT - 2);
+    }
+
+    /** The end of the line {@code stream} at the unit's far edge, past its rack's end. */
+    Lead atFarEnd(String stream, BlockState end, int across) {
+        var at = limit.offset(UnitPlan.at(side, Objects.requireNonNull(plan).rack() + UnitPlan.VERGE, across));
+        return edge(stream, end, at.getX(), 0, at.getZ(), outward().getOpposite(), 2);
+    }
+
+    /** The end of the line {@code stream} straight ahead of the run {@code from}, a pipe between them, where the unit's ground ends there. */
+    Lead ahead(String stream, BlockState end, Lead from) {
+        var last = from.cells().getLast();
+        var way = PlantBuilder.toward(from.meets(), from.cells().getFirst());
+        var at = last.relative(way, 2).subtract(plant.base);
+        return edge(stream, end, at.getX(), at.getY(), at.getZ(), way.getOpposite(), 1);
+    }
+
+    /** From the plant's base, where a controller box of {@code tag} stands: in the row at ({@code x}, 0, {@code z}); beside a rack the free cell nearest to its middle on the side away from the rack. */
+    BlockPos desk(String tag, int x, int z) {
+        if (plan == null) return new BlockPos(x, 0, z);
+        var item = plan.item(tag);
+        boolean north = item.z1() < 0;
+        int middle = (item.d0() + item.d1()) / 2;
+        for (int back = 2; back <= UnitPlan.VERGE; back++) for (int k = 0; k <= UnitPlan.DIRECT; k++) for (int d : new int[]{middle + k, middle - k}) {
+            var at = limit.offset(UnitPlan.at(side, d, north ? item.z0() - back : item.z1() + back));
+            var cell = plant.base.offset(at);
+            if (plant.free(cell, Set.of()) && !plant.kept.contains(cell)) return at;
+        }
+        throw new IllegalStateException("No room for a controller box by " + tag);
+    }
+
     /** An exchanger with its channel to {@code channel}, high enough that a line leaves its bottom nozzles straight down; beyond its channel the ground its bundle is drawn over stays clear. */
     public Vessel exchanger(String tag, Heading channel, int x, int z) {
         var built = sized.shape(tag);
@@ -616,6 +710,19 @@ public abstract class HydroUnitRig {
         lay(name, between(name, from.cells().getLast(), to.cells().getLast(), Set.of(from.meets(), to.meets()), from, to), from.meets(), to.meets(), bore);
     }
 
+    /**
+     * The same, by the unit's rack on its tier {@code tier} where the two ends lie farther than {@link UnitPlan#DIRECT} apart along it; beside the rack, and in a unit that has none, as {@link #line(String, Lead,
+     * Lead, double)}.
+     */
+    void line(String name, Lead from, Lead to, double bore, int tier) {
+        if (rides(from.cells().getLast(), to.cells().getLast())) racked(name, from, to, bore, tier);
+        else line(name, from, to, bore);
+    }
+
+    private boolean rides(BlockPos a, BlockPos b) {
+        return rack != null && Math.abs(rack.station(a) - rack.station(b)) > UnitPlan.DIRECT;
+    }
+
     /** The unit's own pipe rack, which stands before any line is laid; null in a unit that has none. */
     @Nullable PipeRack rack;
 
@@ -692,17 +799,22 @@ public abstract class HydroUnitRig {
      * would keep its gas, and no pump primes itself on it ({@link #trapped}).
      */
     public void suction(String name, String host, Lead to, boolean first, double bore) {
-        onto(name, to, host, first, bore, lines.get(host).getFirst().getY());
+        onto(name, to, host, first, bore, lines.get(host).getFirst().getY(), null);
         lines.put(name, lines.get(name).reversed());
     }
 
     /** Lays the line {@code name} from its far end {@code from} to a tee on {@code host}. */
     private void onto(String name, Lead from, String host, boolean first, double bore) {
-        onto(name, from, host, first, bore, Integer.MAX_VALUE);
+        onto(name, from, host, first, bore, Integer.MAX_VALUE, null);
     }
 
-    /** The same, no pipe of the route over the height {@code top}. */
-    private void onto(String name, Lead from, String host, boolean first, double bore, int top) {
+    /** {@link #tee(String, Lead, String, boolean, double)} by the unit's rack on its tier {@code tier}, where the way is long enough ({@link #line(String, Lead, Lead, double, int)}). */
+    void tee(String name, Lead from, String host, boolean first, double bore, int tier) {
+        onto(name, from, host, first, bore, Integer.MAX_VALUE, tier);
+    }
+
+    /** The same, no pipe of the route over the height {@code top}; {@code tier}: the rack's a long way takes, null: none. */
+    private void onto(String name, Lead from, String host, boolean first, double bore, int top, @Nullable Integer tier) {
         var path = lines.get(host);
         for (int k = RUN; k < path.size() - RUN; k++) {
             int i = first ? k : path.size() - 1 - k;
@@ -712,15 +824,19 @@ public abstract class HydroUnitRig {
             for (var side : Direction.values()) {
                 var t = at.relative(side);
                 if (side.getAxis() == along || t.getY() > top || !plant.free(t, PlantBuilder.around(at))) continue;
-                List<BlockPos> route;
+                PlantBuilder.Way route;
                 try {
-                    route = plant.path(from.cells().getLast(), t, Set.of(from.meets(), at), true, top);
+                    var start = from.cells().getLast();
+                    route = tier != null && rides(start, t) ? plant.ride(start, t, Set.of(from.meets(), at), bore, List.of(rack), List.of(rack.tiers().get(tier)))
+                            : PlantBuilder.Way.of(plant.path(start, t, Set.of(from.meets(), at), true, top));
                 } catch (IllegalStateException none) {
                     continue;
                 }
                 var cells = new ArrayList<>(from.cells().subList(0, from.cells().size() - 1));
-                cells.addAll(route);
-                lay(name, cells, from.meets(), at, bore);
+                var options = new ArrayList<>(Collections.nCopies(cells.size(), -1));
+                cells.addAll(route.cells());
+                options.addAll(route.options());
+                lay(name, new PlantBuilder.Way(cells, options), from.meets(), at, bore);
                 tees.add(at);
                 return;
             }
@@ -785,7 +901,7 @@ public abstract class HydroUnitRig {
         return rise == null ? Double.NaN : rise;
     }
 
-    /** The same, its tee no later than the pipe {@code last} of the inlet's line, or the first after it that has room. */
+    /** The same, a long one by the rack's lower tier; its tee no later than the pipe {@code last} of the inlet's line, or the first after it that has room. */
     public BlockPos link(String name, String inlet, String outlet, double bore, int last) {
         var from = lines.get(inlet);
         int end = from.size() - 1 - RUN, near = Math.min(last, end);
@@ -805,7 +921,7 @@ public abstract class HydroUnitRig {
                 }
                 if (!free || !open(cells, 1)) continue;
                 try {
-                    tee(name, new Lead(at, cells), outlet, true, bore);
+                    tee(name, new Lead(at, cells), outlet, true, bore, LIQUIDS);
                 } catch (IllegalStateException none) {
                     continue;
                 }

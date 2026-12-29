@@ -530,6 +530,16 @@ public final class PlantBuilder {
      */
     Way ride(BlockPos from, BlockPos to, Set<BlockPos> joins, double bore, List<PipeRack> racks, List<Integer> tiers) {
         if (racks.isEmpty() || racks.size() != tiers.size()) throw new IllegalArgumentException(racks.size() + " racks and " + tiers.size() + " tiers");
+        var taken = new ArrayList<PipeRack.Run>();
+        try {
+            return ride(from, to, joins, bore, racks, tiers, taken);
+        } catch (IllegalStateException none) {
+            for (int k = 0; k < taken.size(); k++) racks.get(k).release(taken.get(k));
+            throw none;
+        }
+    }
+
+    private Way ride(BlockPos from, BlockPos to, Set<BlockPos> joins, double bore, List<PipeRack> racks, List<Integer> tiers, List<PipeRack.Run> taken) {
         var cells = new ArrayList<BlockPos>();
         var options = new ArrayList<Integer>();
         var at = from;
@@ -537,6 +547,7 @@ public final class PlantBuilder {
             var rack = racks.get(k);
             // Off this rack towards the next one, or towards the line's end.
             var run = rack.ride(tiers.get(k), bore, at, k + 1 < racks.size() ? racks.get(k + 1).nearest(at) : to);
+            taken.add(run);
             for (var bay : run.cells()) bay(bay);
             plain(cells, options, path(at, run.before(), k == 0 ? joins : Set.of(), true, Math.max(at.getY(), run.before().getY())));
             cells.addAll(run.cells());

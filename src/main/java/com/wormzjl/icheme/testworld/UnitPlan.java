@@ -4,10 +4,12 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
+import net.minecraft.core.BlockPos;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -25,10 +27,14 @@ final class UnitPlan {
     static final int RACK_FIRST = -12;
     /** Its tiers over the ground: process on the lower, gas and utilities on the upper. */
     static final int LOWER = 5, UPPER = 7;
-    /** Free blocks between the rack and what stands beside it; a pump stands closer, under the rack's edge. */
-    static final int OFF_RACK = 3, PUMP_OFF_RACK = 1;
+    /** Free blocks between the rack and what stands beside it; a pump stands closer, by the straight run out of its nozzles alone. */
+    static final int OFF_RACK = 3, PUMP_OFF_RACK = HydroUnitRig.RUN;
     /** The ground of the lines' valves, meters and tees at the battery limit, and the free ground round the unit. */
     static final int LIMIT = 6, VERGE = 4;
+    /** How far apart along the rack a line's two ends may lie and the line still run beside it: two spans between legs. A longer one goes by the rack. */
+    static final int DIRECT = 2 * PipeRack.LEGS;
+    /** Free blocks kept beside a piece for a line that others join or leave by a tee, as no tee stands on a rack. */
+    static final int TEES = 6;
     /** Free blocks round a fired heater: from anything, from a compressor, from the column it feeds. */
     static final int HEATER = 15, HEATER_COMPRESSOR = 22, HEATER_COLUMN = 10;
     /** Free blocks round a compressor, between two vessels, round a pump. */
@@ -137,6 +143,34 @@ final class UnitPlan {
 
     int south() {
         return Math.max(RACK_SOUTH, items.values().stream().mapToInt(Item::z1).max().orElseThrow()) + VERGE;
+    }
+
+    // ---- the places on a side of the main rack ----------------------------------------------------------------------------
+
+    /** The block {@code d} out from the limit and {@code across} from the centre line, from where those are 0, on the ground of a unit on {@code side}. */
+    static BlockPos at(RefineryPlot.Side side, int d, int across) {
+        return new BlockPos(side == RefineryPlot.Side.WEST ? -d : d, 0, across);
+    }
+
+    /** Where {@code tag}'s origin stands from there: its blocks are then those of its place here. */
+    BlockPos origin(RefineryPlot.Side side, String tag) {
+        var item = item(tag);
+        return new BlockPos((side == RefineryPlot.Side.WEST ? -item.d1() : item.d0()) - item.foot().x0(), 0, item.z0() - item.foot().z0());
+    }
+
+    /** The low and the high corner of the unit's ground from there. */
+    BlockPos low(RefineryPlot.Side side) {
+        return new BlockPos(side == RefineryPlot.Side.WEST ? 1 - deep() : 0, 0, north());
+    }
+
+    BlockPos high(RefineryPlot.Side side) {
+        return new BlockPos(side == RefineryPlot.Side.WEST ? 0 : deep() - 1, 0, south());
+    }
+
+    /** The unit's rack from its bay {@code from} out, in the world, {@code limit} the block at the limit on the centre line; {@code roads} pass under it. */
+    PipeRack rack(RefineryPlot.Side side, BlockPos limit, int from, List<PipeRack.Span> roads) {
+        int a = limit.getX() + at(side, from, 0).getX(), b = limit.getX() + at(side, rack, 0).getX(), ground = limit.getY();
+        return new PipeRack(true, Math.min(a, b), Math.max(a, b), limit.getZ() + RACK_NORTH, RACK_SOUTH - RACK_NORTH + 1, ground, roads, ground + LOWER, ground + UPPER);
     }
 
     // ---- the order ---------------------------------------------------------------------------------------------------------

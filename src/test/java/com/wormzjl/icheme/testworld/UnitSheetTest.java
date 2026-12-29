@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.testworld;
 
+import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
@@ -9,14 +10,58 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** A unit's arrangement on its screens: every piece of its sheet has a cell of its own, the flow reads from left to right, and it fits. */
 final class UnitSheetTest {
+    /** Every piece of {@code sheet} has its cell in {@code arranged}, and nothing else but the motors has one. */
+    private static void holds(Flowsheet sheet, UnitSheet arranged) {
+        var pieces = new HashSet<String>();
+        for (var unit : sheet.units()) pieces.add(unit.id());
+        var tags = new HashSet<>(arranged.cells().keySet());
+        tags.removeIf(tag -> tag.endsWith(" motor"));
+        assertEquals(pieces, tags);
+    }
+
+    /** {@code tags} stand in one row from left to right. */
+    private static void flows(UnitSheet sheet, String... tags) {
+        for (int i = 1; i < tags.length; i++) {
+            assertEquals(sheet.cell(tags[0]).row(), sheet.cell(tags[i]).row(), tags[i]);
+            assertTrue(sheet.cell(tags[i]).column() > sheet.cell(tags[i - 1]).column(), tags[i]);
+        }
+    }
+
+    /** The cell under {@code tag}, which its tile reaches into, is free. */
+    private static void stands(UnitSheet sheet, String tag) {
+        var cell = sheet.cell(tag);
+        assertFalse(sheet.cells().containsValue(new UnitSheet.Cell(cell.column(), cell.row() + 1)), "under " + tag);
+    }
+
+    /** The two strippers read alike: what goes to the column over what comes back from it, its exchanger over the cooler. */
+    @Test
+    void theStrippersReadAsTheirFlow() {
+        var amine = UnitSheet.treating();
+        holds(TreatingUnitSheets.treating(HydroSizing.CATALOG), amine);
+        flows(amine, "D-601", "E-601", "T-601");
+        flows(amine, "A-601", "M-601", "D-602", "S-601", "P-602", "P-603", "P-604");
+        assertEquals(amine.cell("E-601").column(), amine.cell("A-601").column());
+        stands(amine, "T-601");
+        var water = UnitSheet.sourWater();
+        holds(SourWaterUnitSheets.stripping(HydroSizing.CATALOG), water);
+        flows(water, "D-701", "P-701", "E-701", "T-701");
+        flows(water, "A-701", "D-702", "S-701", "P-702");
+        assertEquals(water.cell("E-701").column(), water.cell("A-701").column());
+        stands(water, "T-701");
+    }
+
+    @Test
+    void theHydrogenUnitIsOneRow() {
+        var sheet = UnitSheet.hydrogen();
+        holds(HydrogenUnitSheets.hydrogen(HydroSizing.CATALOG), sheet);
+        flows(sheet, "M-801", "X-801", "S-801");
+        stands(sheet, "X-801");
+    }
+
     @Test
     void theDieselUnitReadsAsItsFlow() {
         var sheet = UnitSheet.diesel();
-        var pieces = new HashSet<String>();
-        for (var unit : HydroUnitSheets.diesel(HydroSizing.CATALOG, HydroUnitSheets.DIESEL, 0, HydroUnit.MAKEUP_FLOW).units()) pieces.add(unit.id());
-        var arranged = new HashSet<>(sheet.cells().keySet());
-        arranged.removeIf(tag -> tag.endsWith(" motor"));
-        assertEquals(pieces, arranged);
+        holds(HydroUnitSheets.diesel(HydroSizing.CATALOG, HydroUnitSheets.DIESEL, 0, HydroUnit.MAKEUP_FLOW), sheet);
         var train = List.of("P-301", "E-301", "H-301", "R-301", "E-302", "E-303", "M-301", "A-301", "D-301");
         for (int i = 0; i < train.size(); i++) assertEquals(new UnitSheet.Cell(i, 2), sheet.cell(train.get(i)));
         // The gas comes back from right to left above it.

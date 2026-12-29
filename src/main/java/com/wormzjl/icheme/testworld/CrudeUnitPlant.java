@@ -1390,6 +1390,10 @@ public final class CrudeUnitPlant {
         public BlockPos feedLine;
         /** The kettle's product line's last pipe where the caller's units take it ({@link #layout(boolean, boolean, boolean)}), else null. */
         public @Nullable BlockPos kettleLine;
+        /** Whether the receiver's gas leaves by a pipe ({@link #offgasLine}) for the caller to pipe on, not to a void over the receiver: set before the layout, of a column at pressure. */
+        public boolean openOffgas;
+        /** That pipe, the line's last; null without one. */
+        public @Nullable BlockPos offgasLine;
         /** Whether the bottoms of a column without a kettle leave by a pipe ({@link #bottomsLine}) for the caller to pipe on, not to a void: set before the layout. */
         public boolean openBottoms;
         /** That line's last pipe, else null. */
@@ -1607,7 +1611,8 @@ public final class CrudeUnitPlant {
             else if (openBottoms) this.bottomsLine = line(column, Role.BOTTOMS, 0, true, null, BOTTOMS);
             else if (preheat == null && vacuum == null) sinks.add(kettle == null ? line(column, Role.BOTTOMS, 0, true, sink, "bottoms") : line(kettle, Role.LIQUID_OUTLET, 0, true, sink, "bottoms"));
             if (vacuum == null) {
-                sinks.add(line(drum, Role.VAPOUR_OUTLET, 0, true, sink, "offgas"));
+                if (openOffgas) offgasLine = line(drum, Role.VAPOUR_OUTLET, 0, true, null, "offgas");
+                else sinks.add(line(drum, Role.VAPOUR_OUTLET, 0, true, sink, "offgas"));
                 if (parts) sinks.add(line(drum, Role.BOOT_DRAIN, 0, true, sink, "water"));
             }
             // The condenser's water: a generator into its tubes, out into a void (the trim's, with air then water).
@@ -1959,6 +1964,10 @@ public final class CrudeUnitPlant {
                 if (kettleLine != null && line.getKey().equals(BOTTOMS)) {
                     for (int k : options.shutoffs() ? new int[]{0, 2, 4} : new int[]{0, 2})
                         resizeLine(front(kettle, Role.LIQUID_OUTLET, 0).relative(out(kettle, Role.LIQUID_OUTLET, 0), k), line.getValue());
+                    continue;
+                }
+                if (offgasLine != null && line.getKey().equals("offgas")) {
+                    for (int k : options.shutoffs() ? new int[]{0, 2, 4} : new int[]{0, 2}) resizeLine(front(plant.drum, Role.VAPOUR_OUTLET, 0).relative(out(plant.drum, Role.VAPOUR_OUTLET, 0), k), line.getValue());
                     continue;
                 }
                 if (openBottoms && line.getKey().equals(BOTTOMS)) {

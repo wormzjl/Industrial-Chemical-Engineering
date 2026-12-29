@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.science.control.WallShapes;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
 import com.wormzjl.icheme.testworld.ControlYard.Box;
 import com.wormzjl.icheme.testworld.RefineryPlot.Lot;
 import com.wormzjl.icheme.testworld.RefineryPlot.Side;
@@ -14,7 +15,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -33,10 +33,10 @@ final class ReactionLayoutTest {
                 new Lot("U-600", Side.EAST, UnitPlans.treating(grown(TreatingUnit.SIZED, more))), new Lot("U-700", Side.EAST, UnitPlans.sourWater(grown(SourWaterUnit.SIZED, more))));
     }
 
-    private static Function<String, Foot> grown(HydroUnit.Sized sized, int more) {
+    private static UnitPlans.Feet grown(HydroUnit.Sized sized, int more) {
         var feet = UnitPlans.feet(sized);
-        return tag -> {
-            var foot = feet.apply(tag);
+        return (tag, row) -> {
+            var foot = feet.of(tag, row);
             return new Foot(foot.x0(), foot.x1() + more, foot.z0(), foot.z1() + more);
         };
     }
@@ -130,6 +130,38 @@ final class ReactionLayoutTest {
             var ground = place.ground();
             assertTrue(ground.contains(place.ground(item).low()) && ground.contains(place.ground(item).high()), item.tag() + " is off its unit's ground");
         }
+    }
+
+    /** The ground written down for a column holds its rig's own units, by the rig's layout, and four blocks round them. */
+    @Test
+    void aColumnsGroundHoldsItsRig() {
+        var catalog = HydroSizing.CATALOG;
+        holds(UnitPlans.DIESEL_STRIPPER, HydroUnit.options(catalog, HydroUnit.SIZED));
+        holds(UnitPlans.CRACKER_COLUMN, HydroCrackerUnit.options(catalog, HydroCrackerUnit.SIZED));
+        holds(UnitPlans.REGENERATOR, TreatingUnit.options(catalog, TreatingUnit.SIZED));
+        holds(UnitPlans.WATER_STRIPPER, SourWaterUnit.options(catalog, SourWaterUnit.SIZED));
+    }
+
+    private static void holds(Foot foot, CrudeUnitPlant.Options options) {
+        // The layout's box is 16 blocks round the units.
+        BlockPos low = options.layout().below(), high = options.layout().above();
+        assertTrue(foot.x0() <= low.getX() + 12 && foot.x1() >= high.getX() - 12 && foot.z0() <= low.getZ() + 12 && foot.z1() >= high.getZ() - 12, foot + " for " + low + " to " + high);
+    }
+
+    /** What a pump draws by, a cooler takes in by and a drum gives its liquid by looks to the rack; an exchanger's bundle comes out away from it, and a pump's motor stands there. */
+    @Test
+    void thePiecesLookToTheRack() {
+        for (var row : UnitPlan.Row.values()) {
+            var rack = row == UnitPlan.Row.NORTH ? Heading.SOUTH : Heading.NORTH;
+            assertEquals(rack, UnitPlans.front(SourWaterUnit.SIZED.shape(SourWaterUnit.DRUM), row));
+            assertEquals(rack, UnitPlans.front(SourWaterUnit.SIZED.shape(SourWaterUnit.WASH_PUMP), row));
+            assertEquals(rack, UnitPlans.front(TreatingUnit.SIZED.shape(TreatingUnit.LEAN_COOLER), row));
+            assertEquals(rack, UnitPlans.front(HydrogenUnit.SIZED.shape(HydrogenUnit.ADSORBERS), row));
+            assertNotEquals(rack, UnitPlans.front(TreatingUnit.SIZED.shape(TreatingUnit.EXCHANGER), row));
+        }
+        // The motor behind the pump: its foot reaches back from its origin's row, not to the rack.
+        var feet = UnitPlans.feet(SourWaterUnit.SIZED);
+        assertTrue(feet.of(SourWaterUnit.FEED_PUMP, UnitPlan.Row.NORTH).z0() < 0 && feet.of(SourWaterUnit.WASH_PUMP, UnitPlan.Row.SOUTH).z0() == 0);
     }
 
     /** Each piece of a unit's sizes stands, but those the ground of a column holds and U-500's that its one loop has no more. */

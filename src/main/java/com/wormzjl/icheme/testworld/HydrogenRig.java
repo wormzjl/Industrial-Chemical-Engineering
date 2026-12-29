@@ -55,26 +55,41 @@ public final class HydrogenRig extends HydroUnitRig {
         return new HydrogenRig(plant);
     }
 
+    /** The unit beside its rack, east of the main rack, its battery limit on the rack's centre line at {@code limit}; nothing is placed yet. The set's headers look to the rack. */
+    public static HydrogenRig racked(ServerLevel level, BlockPos limit) {
+        var side = RefineryPlot.Side.EAST;
+        var plan = UnitPlans.hydrogen(UnitPlans.feet(HydrogenUnit.SIZED));
+        var plant = racked(level, plan, side, limit, null);
+        plant.services = Service::hydrogen;
+        var rig = new HydrogenRig(plant);
+        rig.stands(plan, side, null);
+        return rig;
+    }
+
     /** The units, the lines and the valves' bodies. */
     public void build() {
         plant.hold();
-        purifier(HydrogenUnit.ADSORBERS, Heading.NORTH, 0, 0);
+        rack();
+        if (racked()) byPlan(HydrogenUnit.ADSORBERS, (front, x, z) -> purifier(HydrogenUnit.ADSORBERS, front, x, z));
+        else purifier(HydrogenUnit.ADSORBERS, Heading.NORTH, 0, 0);
         lines();
         install();
     }
 
     private void lines() {
         // Every run out of a nozzle and off the edge first, so no line takes another's.
-        var raw = edge(HydrogenUnit.RAW, generator(), -10, 0, 40, NORTH, 4);
-        var tail = edge(HydrogenUnit.TAIL, sink(), 0, 0, 40, NORTH, 4);
-        var purges = openEdge(HydrogenUnit.PURGES, generator(), PURGES_END, SOUTH, 4);
-        var header = openEdge(HydrogenUnit.HEADER, sink(), HEADER_END, SOUTH, 4);
-        var imported = edge(HydrogenUnit.IMPORT, generator(), 38, 0, -27, SOUTH, 4);
+        // Beside the rack the raw gas comes from the far end, and the tail gas leaves straight out behind the set, the shortest way for the widest line; what goes to the other units and comes from them, and
+        // the import, stand at the battery limit.
+        var raw = racked() ? atFarEnd(HydrogenUnit.RAW, generator(), 0) : edge(HydrogenUnit.RAW, generator(), -10, 0, 40, NORTH, 4);
+        var purges = racked() ? atLimit(HydrogenUnit.PURGES, generator(), -8, true) : openEdge(HydrogenUnit.PURGES, generator(), PURGES_END, SOUTH, 4);
+        var header = racked() ? atLimit(HydrogenUnit.HEADER, sink(), 6, true) : openEdge(HydrogenUnit.HEADER, sink(), HEADER_END, SOUTH, 4);
+        var imported = racked() ? atLimit(HydrogenUnit.IMPORT, generator(), 10, false) : edge(HydrogenUnit.IMPORT, generator(), 38, 0, -27, SOUTH, 4);
         var feed = lead(HydrogenUnit.ADSORBERS, Role.FEED);
         var product = lead(HydrogenUnit.ADSORBERS, Role.PRODUCT);
         var regeneration = lead(HydrogenUnit.ADSORBERS, Role.REGENERATION_OUTLET);
+        var tail = racked() ? ahead(HydrogenUnit.TAIL, sink(), regeneration) : edge(HydrogenUnit.TAIL, sink(), 0, 0, 40, NORTH, 4);
 
-        line(HydrogenUnit.RAW, raw, feed, sized.bore(HydrogenUnit.FEED));
+        line(HydrogenUnit.RAW, raw, feed, sized.bore(HydrogenUnit.FEED), GASES);
         tee(HydrogenUnit.PURGES, purges, HydrogenUnit.RAW, false, PURGES_BORE);
         line(HydrogenUnit.TAIL, regeneration, tail, sized.bore(HydrogenUnit.TAIL));
         line(HydrogenUnit.HEADER, product, header, sized.bore(HydrogenUnit.HEADER));

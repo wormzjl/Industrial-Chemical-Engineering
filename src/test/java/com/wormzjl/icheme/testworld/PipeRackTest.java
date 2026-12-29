@@ -145,6 +145,16 @@ class PipeRackTest {
         assertThrows(IllegalStateException.class, () -> rack.ride(5, .1, new BlockPos(30, 2, -9), new BlockPos(80, 5, 0)));
     }
 
+    /** A lane given back is free again, its stations and its place at the rack's end too. */
+    @Test
+    void aLaneGivenBackIsFree() {
+        var rack = rack(true);
+        var run = rack.ride(5, .1, new BlockPos(20, 0, 6), new BlockPos(64, 0, 0));
+        rack.release(run);
+        assertEquals(List.of(), rack.lanes(5));
+        assertEquals(run, rack.ride(5, .1, new BlockPos(20, 0, 6), new BlockPos(64, 0, 0)));
+    }
+
     /** A full tier refuses a line; the other tier has its own lanes. */
     @Test
     void aFullTierRefuses() {
