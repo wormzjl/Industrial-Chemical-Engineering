@@ -773,6 +773,8 @@ public final class PassiveStepSolver {
         // Owner decision of 2026-11-10 (option A, batch 2026-11-10-custom-shader-system): the connections at a void or generator
         // end this solve has restarted in their allowed direction ({@link OneWayClosures#allowedRestart}), and how many restarts it took.
         boolean[] restarted=new boolean[graph.pipes().size()];int restarts=0;
+        // What ran back into each supply when full fittings were last told to keep it ({@link PhaseActiveSet#untaken}).
+        double[] ranBack=new double[graph.pipes().size()];Arrays.fill(ranBack,Double.POSITIVE_INFINITY);
         // The one-way ends a converged point of this solve shut, each with the mode it had: a new statement of the step takes them back.
         var shutHere=new FlowControl.Mode[graph.pipes().size()];
         // The flow valves a failed pass has opened in this solve ({@link DeviceModes#openFailedRegulators}).
@@ -1057,6 +1059,12 @@ public final class PassiveStepSolver {
                 // the check added the gas again: a cycle at every step size (cold seed 431, batch 2026-11-11-aqueous-solvents,
                 // FINAL_LANE_2_REVIEW.md).
                 if(corrected!=null){PhaseActiveSet.givenBack(corrected,struck,standing);proposal=Proposal.of(states,corrected);seeds=corrected;continue;}
+                // What full fittings displace and no end takes stays in them; the end is not shut for it ({@link PhaseActiveSet#untaken}).
+                var taking=phaseSet.untaken(graph,states,flows,full,illegalDirection,ranBack[illegalDirection]);
+                if(taking!=null) {
+                    ranBack[illegalDirection]=Math.abs(flows[illegalDirection]);full=taking;restarts++;seeds=states;
+                    carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
+                }
                 // Owner decision of 2026-11-10 (option A): a converged point can flow the way a void or generator end forbids
                 // where the network has a second root. A rigid kettle shell boiling at 101.6 kPa into a void at 1 atm converged
                 // from rest on 29 kg/s drawn from the void at 101.320 kPa; the closure held its vapour line shut for the step,
@@ -2937,19 +2945,20 @@ public final class PassiveStepSolver {
      * it restates is kept there as it stood before, from which the step's ledger is read. {@code into} itself where
      * {@code seeded} restates nothing; {@code from} is the graph the stage read, the pass's own where a vessel empties
      * ({@link PhaseActiveSet#emptyingGraph}). Each junction it restates is marked in {@code taken} (non-null where the
-     * graph is).
+     * graph is), and what the movers read of their suctions is read again there ({@link MoverSuction#filled}).
      */
-    private static PassiveNetwork adopt(PassiveNetwork into,PassiveNetwork from,Seeded seeded,List<FluidThermodynamics.State> inputStates,boolean[] taken,TakeLedger takes) {
+    private PassiveNetwork adopt(PassiveNetwork into,PassiveNetwork from,Seeded seeded,List<FluidThermodynamics.State> inputStates,boolean[] taken,TakeLedger takes) {
         var laid=seeded.graph();if(laid==null)return into;
-        List<PassiveNetwork.Reservoir> nodes=null;
+        List<PassiveNetwork.Reservoir> nodes=null;var filled=new BitSet();
         for(int i=0;i<laid.reservoirs().size();i++) {
             var node=laid.reservoirs().get(i);if(node==from.reservoirs().get(i)||!node.junction())continue;
             if(nodes==null)nodes=new ArrayList<>(into.reservoirs());
             if(takes.before[i]==null)takes.before[i]=into.reservoirs().get(i);
-            nodes.set(i,node);inputStates.set(i,node.state());taken[i]=true;
+            nodes.set(i,node);inputStates.set(i,node.state());taken[i]=true;filled.set(i);
         }
         takes.records.addAll(seeded.takeRecords());
-        return nodes==null?into:new PassiveNetwork(nodes,into.pipes(),into.scheduledTransfers());
+        if(nodes==null)return into;
+        var result=new PassiveNetwork(nodes,into.pipes(),into.scheduledTransfers());suctions.filled(result,inputStates,constants,filled);return result;
     }
     /** The balances the mint takes again at most as its flow valves are held to their sets ({@link #balanceStarts}). */
     private static final int MINT_ROUNDS=4;

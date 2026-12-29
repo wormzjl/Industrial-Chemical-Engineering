@@ -138,17 +138,19 @@ public final class ConservativeTransport {
      * {@code volume}, m3, of what it then holds, and with what it was {@code over} that as the step began in the share the arrivals leave of its
      * stock ({@link PhaseActiveSet#full}). One that {@link #stands} is full of a liquid that what arrives is too slow to carry along: it passes on
      * exactly what arrives, unmixed, and ends with the stock it began with. {@code passed} is then the fluid that last went over that liquid, which is
-     * all its rows read of it where less than {@code least}, kg/s, arrives; null for a fitting that does not stand.
+     * all its rows read of it where less than {@code least}, kg/s, arrives; null for a fitting that does not stand. {@code taken}: the most, kg/s, that
+     * the ends take of what a full fitting displaces ({@link PhaseActiveSet#untaken}); the rest stays its stock.
      */
-    public record Emptying(double stock,double work,double volume,double over,double seconds,FluidThermodynamics.@org.jetbrains.annotations.Nullable State passed,double least) {
-        Emptying(double stock,double work,double volume,double over,double seconds){this(stock,work,volume,over,seconds,null,0);}
+    public record Emptying(double stock,double work,double volume,double over,double seconds,FluidThermodynamics.@org.jetbrains.annotations.Nullable State passed,double least,double taken) {
+        Emptying(double stock,double work,double volume,double over,double seconds){this(stock,work,volume,over,seconds,null,0,Double.POSITIVE_INFINITY);}
         static Emptying dry(double stock,double work,double seconds){return new Emptying(stock,work,0,0,seconds);}
-        Emptying standing(FluidThermodynamics.State passed,double least){return new Emptying(stock,work,volume,over,seconds,passed,least);}
+        Emptying standing(FluidThermodynamics.State passed,double least){return new Emptying(stock,work,volume,over,seconds,passed,least,Double.POSITIVE_INFINITY);}
+        Emptying taken(double most){return new Emptying(stock,work,volume,over,seconds,passed,least,most);}
         boolean stands(){return passed!=null;}
         /** The volume, m3, a full fitting that takes {@code arriving} kg/s ends the step with. */
         double ends(double arriving){return volume+over*stock/(stock+arriving*seconds);}
         /** Never less than 0: a fitting is not filled up, one full of a gas in one pass mixes the liquid a later pass brings in the mass it has. */
-        double passes(FluidThermodynamics.State end,double arriving){return stands()?0:(volume>0?Math.max(0,stock-ends(arriving)*end.mass()/end.volume()):stock)/seconds;}
+        double passes(FluidThermodynamics.State end,double arriving){return stands()?0:Math.min(taken,(volume>0?Math.max(0,stock-ends(arriving)*end.mass()/end.volume()):stock)/seconds);}
         /** Whether {@code node} is a vessel of {@code all} that ends the step with nothing. */
         static boolean empties(Emptying[] all,int node){return all!=null&&all[node]!=null&&!(all[node].volume>0);}
         /** Whether {@code node} is a fitting of {@code all} whose stock stands while what arrives goes on. */

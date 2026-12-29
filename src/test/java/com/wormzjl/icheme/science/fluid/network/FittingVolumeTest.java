@@ -450,4 +450,56 @@ class FittingVolumeTest {
         assertEquals(mass(line, 1), mass(first.graph(), 1), 1e-9 * mass(line, 1));
         assertNull(solver.implicit.phaseSet.full(first.graph(), first.graph().reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList(), first.endpointFlows(), null, 1, NOOP));
     }
+
+    /** Hydrogen with {@code nitrogen} of nitrogen, by moles. */
+    private static FluidThermodynamics.State hydrogen(double nitrogen, double pressure) {
+        var n = new double[MODEL.componentCount()];
+        n[MODEL.components().indexOf("Nitrogen")] = nitrogen;
+        n[MODEL.components().indexOf("Hydrogen")] = 1 - nitrogen;
+        var once = MODEL.flashTP(WARM, pressure, n, NOOP);
+        for (int c = 0; c < n.length; c++) n[c] /= once.volume();
+        return MODEL.flashTP(WARM, pressure, n, NOOP);
+    }
+
+    /**
+     * A make-up ring, from the loop of U-500 as it was held: a supply at 43 bar, its suction header, a compressor, and the discharge, which gives its user 0.67 kg/s and spills
+     * the rest back to the header at 120 bar. The discharge still holds {@code nitrogen} from its first fill.
+     */
+    private static PassiveNetwork makeUpRing(double nitrogen) {
+        java.util.function.BiFunction<Double, Double, PipeResistance.Geometry> run = (length, bore) -> new PipeResistance.Geometry(length, bore, .000045, 0);
+        return PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1, 0, hydrogen(0, 43.06e5), NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(2, 0, hydrogen(0, 43.05e5), NodeKind.JUNCTION), new PassiveNetwork.Reservoir(3, 0, hydrogen(nitrogen, 120e5), NodeKind.JUNCTION),
+                new PassiveNetwork.Reservoir(4, 0, hydrogen(nitrogen, 120e5), NodeKind.JUNCTION), new PassiveNetwork.Reservoir(5, 0, hydrogen(0, 110e5), NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(10, 0, 1, run.apply(4., .2)), new PassiveNetwork.Pipe(11, 1, 2, run.apply(33., .1), new FlowControl.Compressor(.3, 3, true, .3, 0, 0)),
+                        new PassiveNetwork.Pipe(12, 2, 4, run.apply(10., .1), set(.67)), new PassiveNetwork.Pipe(13, 2, 3, run.apply(2., .2)),
+                        new PassiveNetwork.Pipe(14, 3, 1, run.apply(170., .2), new FlowControl.ControlValve(FlowControl.ValveSource.PRESSURE, 120e5, new java.util.UUID(5, 3), 1)))), MODEL);
+    }
+
+    /**
+     * What a full fitting displaces and no end takes stays in it (batch 2026-12-25-amine-absorption): the hydrogen that comes pushes the old gas out of the discharge, more than
+     * the user takes, and it would come round by the spillback into the supply, which takes nothing. The supply stands, the user has its set, and the discharge keeps the rest.
+     */
+    @ParameterizedTest
+    @CsvSource({".1, .4", ".2, 1", ".4, 4"})
+    void whatNoEndTakesStaysInTheFitting(double nitrogen, double seconds) {
+        var ring = makeUpRing(nitrogen);
+        var result = new PassiveIntervalSolver(MODEL).solve(ring, seconds, new PassiveIntervalSolver.Settings(seconds, seconds, 64), NOOP);
+        var flows = result.averageMassFlows();
+        assertEquals(0, result.rejectedSubsteps());
+        assertEquals(0, flows[0], 1e-5, "the supply stands");
+        assertEquals(.67, flows[2], 1e-6, "the user has its set");
+        assertEquals(flows[1], flows[4], 1e-5, "the header passes on what comes round");
+        assertEquals(mass(ring, 2) + (flows[1] - flows[2] - flows[3]) * seconds, mass(result.graph(), 2), 1e-6 * mass(ring, 2), "the discharge keeps what is not taken");
+        for (int node = 1; node <= 3; node++) assertTrue(mass(result.graph(), node) > 0);
+        assertTrue(result.boundaries().stream().noneMatch(b -> b.kind() == ConservativeTransport.BoundaryTransfer.Kind.MINT), "nothing is minted");
+    }
+
+    /** The old gas leaves with what the user takes, and the supply comes back to the user's set. */
+    @Test
+    void theSupplyComesBackOnceTheOldGasIsGone() {
+        var result = new PassiveIntervalSolver(MODEL).solve(makeUpRing(.2), 120, new PassiveIntervalSolver.Settings(4, 8, 256), NOOP);
+        assertEquals(0, result.rejectedSubsteps());
+        assertEquals(.67, result.endpointFlows()[0], .01);
+        assertEquals(.67, result.endpointFlows()[2], 1e-6);
+    }
 }
