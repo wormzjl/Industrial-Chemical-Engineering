@@ -430,11 +430,32 @@ final class HydroControlsTest {
         assertEquals(.15, box.scan(kind, 1).value(), 1e-12);
         assertEquals(1.6, box.with(tag(22), 720).scan(kind, 2).value(), 1e-12, "the valve's most");
         trim[0] = -.05;
-        assertEquals(0, box.with(tag(22), 640).scan(kind, 2).value(), 1e-12, "a cool bed");
+        for (int i = 0; i < 12; i++) box.with(tag(22), 720).scan(kind, 2);
+        assertEquals(1.6 - 20 * .8 / 200, box.with(tag(22), 640).scan(kind, 2).value(), 1e-3, "a cool bed: the valve closes slowly, its set in 200 s");
+        for (int i = 0; i < 60; i++) box.scan(kind, 2);
+        assertEquals(0, box.scan(kind, 2).value(), 1e-12, "and shuts");
         trim[0] = 0;
         assertFalse(box.with(tag(22), Double.NaN).scan(kind, 2).good(), "the bed above has no reading");
         assertTrue(box.with(tag(22), 680).scan(kind, 2).good());
         for (var node : box.draft.nodes()) if (node.block() instanceof Block.Handle handle) assertEquals(Block.Handle.Fail.HOLD, handle.fail());
+    }
+
+    /**
+     * A bed above that swings by itself, two cycles up and two down, against a valve that sees it two cycles late: the bed under it never comes out hotter than the swing itself. A valve that closed as it
+     * opens passed least when the bed came hottest, and the swing doubled.
+     */
+    @Test
+    void aSwingDoesNotGrowOverAQuench() {
+        var kind = ControlOutput.Kind.REACTOR_QUENCH;
+        var box = new Box(HydroControls.quench(VALVE, List.of(tag(19)), List.of(tag(20)), List.of(new HydroControls.Quench(new HydroControls.Ahead(660, .5, .02, .25), 650, 1)))).with(tag(20), 650);
+        box.regulator = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(0, block.out()));
+        double hottest = 0;
+        for (int cycle = 0; cycle < 40; cycle++) {
+            double comes = cycle / 2 % 2 == 0 ? 10 : -10, seen = cycle < 2 ? 0 : (cycle - 2) / 2 % 2 == 0 ? 10 : -10;
+            double under = comes - (box.with(tag(19), 660 + seen).scan(kind, 1).value() - .5) / .02;
+            if (cycle >= 12) hottest = Math.max(hottest, under);
+        }
+        assertTrue(hottest <= 10, "the bed under it at " + hottest + " K over its rest, for a swing of 10 K");
     }
 
     /** A bed that grows hot at its bottom is cooled whatever its top reads: the valve passes the larger of the two; at rest the bottom asks nothing. The first valve may stand in a line ahead of the reactor. */
@@ -443,7 +464,7 @@ final class HydroControlsTest {
         var kind = ControlOutput.Kind.REACTOR_QUENCH;
         var outs = List.of(ControlOutput.of(VALVE + 1, ControlOutput.Kind.VALVE_MASS_FLOW), ControlOutput.of(VALVE, kind, 1));
         var box = new Box(HydroControls.quench(outs, List.of(tag(19), tag(22)), List.of(tag(20), tag(23)), List.of(tag(22), tag(25)),
-                List.of(new HydroControls.Quench(new HydroControls.Ahead(662, .4, .02, .2), 651, .8, 680.0), new HydroControls.Quench(new HydroControls.Ahead(670, .5, .03, .25), 661, 1, 683.0))))
+                List.of(new HydroControls.Quench(new HydroControls.Ahead(662, .4, .02, .2), 651, .8, 680.0), new HydroControls.Quench(new HydroControls.Ahead(670, .5, .03, .25), 661, 1, 683.0)), null))
                 .with(tag(19), 662).with(tag(20), 651).with(tag(22), 670).with(tag(23), 661).with(tag(25), 673);
         box.regulator = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(0, block.out()));
         assertEquals(.5, box.scan(kind, 1).value(), 1e-12, "at rest");
@@ -451,6 +472,20 @@ final class HydroControlsTest {
         assertEquals(.9, box.with(tag(25), 713).scan(kind, 1).value(), 1e-9, "30 K over");
         assertEquals(1, box.with(tag(25), 740).scan(kind, 1).value(), 1e-12, "the valve's most");
         assertThrows(IllegalArgumentException.class, () -> new HydroControls.Quench(new HydroControls.Ahead(662, .4, .02, .2), 651, .8, 650.0));
+    }
+
+    /** The quench is a share of the volume its compressor moves: on a gas half as heavy as the sheet's each valve passes half its kilograms; with no reading of the gas it stands as it stood. */
+    @Test
+    void theQuenchWeighsWhatItsGasWeighs() {
+        var kind = ControlOutput.Kind.REACTOR_QUENCH;
+        // The box reads one number on both of the compressor's channels, so the gas weighs 1 kg/m³: half of the sheet's 2.
+        var box = new Box(HydroControls.quench(List.of(ControlOutput.of(VALVE, kind, 1)), List.of(tag(19)), List.of(tag(20)), List.of(),
+                List.of(new HydroControls.Quench(new HydroControls.Ahead(645, .1, .02, .05), 640, .25)), new HydroControls.Loop(FLOW, 2)))
+                .with(tag(19), 645).with(tag(20), 640).with(FLOW, 3);
+        box.regulator = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(0, block.out()));
+        assertEquals(.05, box.scan(kind, 1).value(), 1e-12);
+        assertEquals(.125, box.with(tag(19), 700).scan(kind, 1).value(), 1e-12, "the valve's most");
+        assertFalse(box.with(FLOW, 0).scan(kind, 1).good(), "the compressor stands");
     }
 
     /** A separator's safety valve stands so far over its working pressure that this is nine tenths of its set over the air's. */
@@ -483,6 +518,9 @@ final class HydroControlsTest {
         var ahead = new HydroControls.Ahead(655, .8, .03, .4);
         drafts.put("quench", HydroControls.quench(VALVE, List.of(tag(19), tag(22), tag(25)), List.of(tag(20), tag(23), tag(26)),
                 List.of(new HydroControls.Quench(ahead, 613, .4), new HydroControls.Quench(ahead, 641, 1.6), new HydroControls.Quench(ahead, 646, 3))));
+        var outs = java.util.stream.IntStream.rangeClosed(1, 3).mapToObj(i -> ControlOutput.of(VALVE, ControlOutput.Kind.REACTOR_QUENCH, i)).toList();
+        drafts.put("quench on a compressor", HydroControls.quench(outs, List.of(tag(19), tag(22), tag(25)), List.of(tag(20), tag(23), tag(26)), List.of(tag(22), tag(25), tag(28)),
+                List.of(new HydroControls.Quench(ahead, 613, .4, 690.), new HydroControls.Quench(ahead, 641, 1.6, 690.), new HydroControls.Quench(ahead, 646, 3, 690.)), new HydroControls.Loop(FLOW, 28)));
         drafts.put("make-up", HydroControls.fill(tag(8), VALVE, 138e5, .755, null));
         drafts.put("make-up and purge", HydroControls.fill(tag(8), VALVE, 138e5, .755, new HydroControls.Vent(VALVE + 1, .0368, .755)));
         drafts.put("board", HydroControls.board(java.util.stream.IntStream.range(0, 5).mapToObj(i -> new HydroControls.Drum("D-50" + i, tag(40 + i))).toList(), List.of(twelve, new HydroControls.Bed("R-502", twelve.wells(), HydroControls.TREATING)), List.of(new HydroControls.Treated("T-502", tag(50)))));

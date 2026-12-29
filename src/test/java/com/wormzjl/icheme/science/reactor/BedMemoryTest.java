@@ -82,8 +82,8 @@ class BedMemoryTest {
             var e = zone.entries();
             // the zone's numbers: its 11 scalars (the quench's price left with W2: the quench enters at its own energy; its inlet's
             // enthalpy, hydrogen, hydrogen's molar enthalpy and heat capacity per kg of feed), its wells, and
-            // its entries (the mask, the values, the solve temperature); no deposit (the cycle's)
-            assertEquals(11 + zone.wellKelvin().length + e.mask().length + e.values().length + 1, k[0], "a zone keeps its scalars and its entries only");
+            // its entries (the mask, the values, the solve temperature), and the ten its pressure drop follows the flows by; no deposit (the cycle's)
+            assertEquals(11 + 10 + zone.wellKelvin().length + e.mask().length + e.values().length + 1, k[0], "a zone keeps its scalars and its entries only");
             assertEquals(records.size() * words, e.mask().length, "a bit per record and component");
             assertTrue(e.values().length <= 2 * classes * cuts + saturations * cuts + 3 + cracking * cuts, "at most an entry per record and cut, got " + e.values().length);
             total += k[0]; arrays += k[1]; objects += k[2];

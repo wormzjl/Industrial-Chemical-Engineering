@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.InlineMovers;
 import com.wormzjl.icheme.science.machine.SteamEjector;
@@ -36,6 +37,17 @@ public final class ProductDelivery {
             default -> stage;
         };
         return pressure(drawn, pump(members.lifting(port, index), movers), density);
+    }
+
+    /**
+     * What the liquid over a column's bottoms outlet adds to its sump's gas space, Pa: the leg of a liquid of {@code density} kg/m³ from the normal level in the sump of {@code shape} down to an
+     * outlet whose cell stands {@code cell} m over the column's origin, inside the column and its skirt, which the network does not see. That head is why a column stands on a skirt: its bottoms boil,
+     * and a pump beside it would else draw gas. The sump holds its normal level in this model, so no level is read. 0 with no liquid known yet (a density that is not over 0), and under a kettle
+     * reboiler, which the bottoms leave from: its own level stands beside its outlet.
+     */
+    public static double sumpHead(EquipmentShape shape, int cell, double density) {
+        if (!(density > 0) || !Double.isFinite(density) || shape.trays() == null || shape.trays().components() != null && shape.trays().components().kettle()) return 0;
+        return density * GRAVITY * Math.max(0, shape.sumpLevel() - cell - .5);
     }
 
     private static FlowControl.@Nullable Mover pump(List<Long> lifting, LongFunction<FlowControl.@Nullable Mover> movers) {

@@ -982,6 +982,18 @@ final class V3AcceptanceAuditor {
                     liquid, Root.LIQUID, workspace);
             V3FugacityResult vaporFugacity = thermo.fugacity(state.temperatureKelvin(condenser), totalPressure,
                     vapor, Root.VAPOR, workspace);
+            // One composition on one root says nothing of a vapour, though every ratio below would be 1/vaporScale. Whether this
+            // fluid splits is the plain flash's to say, at the hydrocarbons' own pressure, as on a tray (interiorPhaseIdentity).
+            if (iteration == 0 && apart(liquid, vapor, 1.0) <= ONE_FLUID && oneRoot(liquidFugacity, vaporFugacity, ONE_FLUID)) {
+                V3FlashResult own = thermo.flashTP(state.temperatureKelvin(condenser), totalPressure * vaporScale, overall, workspace);
+                if (own.phase() != V3FeedPhase.TWO_PHASE) {
+                    return new IndependentCondenserFlash(own.phase(), own.vaporFraction(), own.liquidComposition(), own.vaporComposition(), true);
+                }
+                liquid = normalized(own.liquidComposition());
+                vapor = normalized(own.vaporComposition());
+                if (liquid == null || vapor == null) return IndependentCondenserFlash.unavailable(overall.length);
+                continue;
+            }
             double[] kValues = new double[overall.length];
             for (int component = 0; component < kValues.length; component++) {
                 kValues[component] = DeterministicMath.exp(liquidFugacity.logFugacityCoefficient(component)

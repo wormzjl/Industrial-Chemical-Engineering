@@ -173,3 +173,18 @@ the tower's stock, at the tower's pressure.
 
 **Tests.** `AbsorberRunTest.aFullAccountGivesWhatItsLineAsksAgain` and `aFullAccountGivesWhatItsCompressorAsksAgain` are new; the class's 21 others stand with no stored number moved, `aLineThatTakesLessReachesTheGasLine` and the shut outlet's among them. `ColumnRunTest` and `ColumnTagsTest` 108,
 `AmineColumnRunTest`, `SourWaterColumnRunTest`, `ColumnFeedLevelLoopTest`, `ColumnProbeTest`, `SimulationTimeTest` and `VacuumUnitPlantTest` pass. All by direct call. The plant thread's saves were not loaded: they need a server's level. **Waits for Gradle:** U-500 alone, which is the proof.
+
+## 8. A total condenser that the audit refused (2026-12-29, U-400's fractionator)
+
+**Expected.** Naphtha with no light ends, cooled to 45 °C at 1.6 bar, is all liquid. The drum gives no gas: an ordinary total condenser.
+
+**What the code did** (*measured*). The column solved (residual 1e-14) with a liquid-only drum, and the audit refused it: "outlet TP flash requires a vapor phase". So at 35 to 65 °C and at 1.3 to 2.2 bar, with a draw and without. `liquidCondenserPhase` starts the audit's own flash with the
+liquid's composition for both phases. This cold naphtha has one root of the equation of state, so both are one fluid and every K is 1/(1 - water share) = 1.0638. All K over 1 read as "all vapour". It is the trap that `b169223c9` cured in the seed.
+
+**The cure** (`V3AcceptanceAuditor.flashAtWaterMoleFraction`). In its first pass, where the two starts are one fluid (`apart`, `oneRoot`, `ONE_FLUID`), the plain flash says at the hydrocarbons' own pressure whether this fluid splits, as the tray check does. No split: that is the phase. A split: its two compositions are the
+start. No new number. Starting from Wilson's K alone does not do it: there is no vapour root to land on (*measured*).
+
+- *How the one fluid is named* (*read*, `V3FeedFlash`): Wilson's K puts it outside its two-phase bracket, under the bubble point a liquid and over the dew point a gas, and the stability test confirms that it is one phase. A gas where the drum must give liquid is still refused, with the same message.
+- *Calls of the audit's own flash* (*counted*, before and after): medium crude preset 18 audits, 16 fugacities, no plain flash, both; the fractionator of the raw oils 17, 18, none, both; the fractionator of the stripped oil 66 audits and refused, now 10 audits, 20 fugacities, 10 plain flashes and accepted.
+
+**Tests.** `V3HeavyFeedStartTest.aFractionatorOfAStrippedOilGivesNoGas`: six settings, no gas, the oil out as liquid the 29.85 kg/s that came in. The picks (186 classes): no accepted column moves and no reference moves. `V3SteamFeedContractTest`'s stand-in property model had no flash and got one, one phase whatever the composition.

@@ -606,6 +606,12 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: three compressors in a row before a flow valve are no longer held: a mover on its law starts a pass at the rise its law gives, no longer at none ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 29)
 - 2026-12-29: gas rises out of a leg under or level with a line of liquid, and a pump on that leg starts ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 32); a vessel gives liquid to such a line, never its gas
 - 2026-12-29: two held cases traced, nothing built: the spillback under its header, and the pump on gas when the water arrives ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), sections 33 and 34)
+- 2026-12-29: a machine before an empty line is not asked for what stands past the next machine (`228a97703`); the plant thread's case of three compressors on motors is a left-out test for the column thread.
+- 2026-12-29: a bed's pressure drop is its own law at the flow it takes now, and none at rest; all inlets of a bed stand on one flow, and the page reads the same drop.
+- 2026-12-29: quench sets are shares of the volume the loop's compressor moves, and a quench opens at once and closes in 200 s of process; U-400 comes to its rest with both reactors under 415 C.
+- 2026-12-29: a column's bottoms outlet stands under the liquid in its sump and skirt (the sump's normal level down to the outlet's cell, at the density the solve found); none before the first solve and none under a kettle.
+- 2026-12-29: U-500's feed loop had never worked: a motor's power cable had replaced a cell of its data cable. The motors' cable ends are kept free, a cable replaces nothing, and a rig refuses a data cable that no longer joins its sockets. D-504 holds its level, T-501 runs on its table and gives every product; P-502's suction leg stays full of gas (open).
+- 2026-12-29: the column audit's own flash of a drum asks the plain flash where liquid and vapour start as one fluid: a fractionator whose naphtha has no light ends is accepted (COLUMN_FAULTS_REVIEW, section 8).
 
 ## Open items
 

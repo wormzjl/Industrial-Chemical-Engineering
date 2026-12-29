@@ -1137,7 +1137,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * start"): each port of {@code u} is to stand at its stage pressure, the table's drop at its own feed shared over the
      * trays ({@link PortConditions#pressure}); a port more than {@link #MOVE_PASCAL} off it waits in {@link Run#moves}.
      * Nothing where the table has no hydraulics, the unit no design or one tray: the ports keep the start's estimate. A product
-     * a column under vacuum pumps out stands behind its pump, on the liquid {@code inspection} solved ({@link ProductDelivery}).
+     * a column under vacuum pumps out stands behind its pump, on the liquid {@code inspection} solved ({@link ProductDelivery}). The bottoms
+     * stand under the liquid in the column's sump and skirt too ({@link ProductDelivery#sumpHead}); the start's estimate has none, for no liquid stands there yet.
      */
     private void firstTable(Run r,ColumnUnit u,SplitTable table,@Nullable V3ColumnInspection inspection) {
         var design=solves.design(u);var flood=table.flood();
@@ -1147,7 +1148,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(var s:u.stations()) {
             if(s.device()==0)continue;
             var registration=topology.latest().get(s.device());if(registration==null)continue;
-            double target=ProductDelivery.pressure(u.members(),this::mover,s.port(),s.index(),PortConditions.pressure(design,interval,s.port(),s.index()),productDensity(inspection,s.port(),s.index()));
+            double density=productDensity(inspection,s.port(),s.index()),stage=PortConditions.pressure(design,interval,s.port(),s.index());
+            if(s.port()==Port.BOTTOMS&&topology.structure(u.master()) instanceof WorldTopologyLedger.Structure built)stage+=ProductDelivery.sumpHead(built.shape(),registration.device().position().y()-u.master().y(),density);
+            double target=ProductDelivery.pressure(u.members(),this::mover,s.port(),s.index(),stage,density);
             if(target>0&&Double.isFinite(target)&&Math.abs(target-registration.spec().pressure())>MOVE_PASCAL)r.moves.put(s.device(),target);
         }
     }
