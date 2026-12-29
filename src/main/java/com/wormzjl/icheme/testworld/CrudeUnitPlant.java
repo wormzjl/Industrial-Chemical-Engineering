@@ -1853,6 +1853,12 @@ public final class CrudeUnitPlant {
             throw new IllegalStateException("No free cell near " + near.toShortString());
         }
 
+        /** The cells the motors' power cables will end in ({@link #motorsWired}), which no data cable may take; null until every socket is bound. */
+        java.util.@org.jetbrains.annotations.Nullable List<BlockPos> powerEnds() {
+            var ends = YardKit.powerEnds(plant, cabled);
+            return ends.contains(null) ? null : ends;
+        }
+
         /** {@code vessel}'s own power source nearby, a power cable to its socket laid once both are bound ({@link #motorsWired}). */
         void cabled(Vessel vessel) {
             cabled.add(vessel);

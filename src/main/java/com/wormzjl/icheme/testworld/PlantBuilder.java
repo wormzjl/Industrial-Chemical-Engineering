@@ -128,6 +128,8 @@ public final class PlantBuilder {
     public int bendCost;
     /** What the plant's vessels and units are made of; null, each as its shape says. */
     public @Nullable Metallurgy material;
+    /** The data cables by what they carry ({@link YardKit#cable}). */
+    final Map<String, YardKit.Cabling> cables = new LinkedHashMap<>();
     public Vessel column, drum;
     public BlockPos offgasEnd;
     /** An exchanger plant's bypass valve and the bypass pipe before it (W8). */
@@ -1065,6 +1067,8 @@ public final class PlantBuilder {
     public static void place(PlantBuilder plant, DataBus.Cable cable, Block block) {
         var level = plant.level;
         var at = cable.site().cell();
+        var there = level.getBlockState(at);
+        if (!there.isAir() && !there.is(block)) throw new IllegalStateException("A cable of " + cable.geometry().medium() + " would replace " + there.getBlock() + " at " + at.toShortString());
         level.setBlock(at, block.defaultBlockState(), Block.UPDATE_ALL);
         if (!(level.getBlockEntity(at) instanceof ConduitBlockEntity conduit)) throw new IllegalStateException("No cable at " + at.toShortString());
         conduit.configure(cable);

@@ -1496,6 +1496,10 @@ public abstract class HydroUnitRig {
      */
     public boolean fitted() {
         if (!installed()) return false;
+        // The motors' power cables come last and end in their sockets' cells: the data cables go round those.
+        var ends = tools.powerEnds();
+        if (ends == null) return false;
+        plant.reserved.addAll(ends);
         if (!fitted) {
             for (var l : levels) sensor(l.reading(), l.drum(), l.boot() ? "level_boot" : "level_body");
             for (var l : feeds) {

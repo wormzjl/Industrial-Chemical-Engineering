@@ -286,6 +286,8 @@ public final class YardKit {
         if (order.size() + far < 2) return 0;
         var cells = lay(plant, order, plan.links());
         IChemE.LOGGER.info("control_yard cable={} sockets={} cells={}", what, order.size(), cells.size());
+        plant.cables.put(what, new Cabling(List.copyOf(order), List.copyOf(cells)));
+        severed(plant, "after " + what);
         return order.size();
     }
 
@@ -348,6 +350,30 @@ public final class YardKit {
                     String.join(", ", unbound));
         }
         return new Cabled(cable(site, bound, trunk, what), List.copyOf(unbound));
+    }
+
+    /** A data cable as laid: the sockets it joined and its cells. */
+    record Cabling(List<DataPort> sockets, List<BlockPos> cells) {
+    }
+
+    /**
+     * Refuses a plant one of whose data cables no longer joins every socket it was laid through: what was built or laid since has cut it. Read off the cable blocks by the law the controllers' own bus goes by.
+     */
+    static void severed(PlantBuilder plant, String when) {
+        var cables = new HashMap<BlockPos, DataBus.Cable>();
+        var ports = new HashMap<UUID, DataPort>();
+        for (var c : plant.cables.values()) {
+            for (var p : c.sockets()) ports.put(p.id(), p);
+            for (var at : c.cells()) if (plant.level.getBlockEntity(at) instanceof ConduitBlockEntity cable && cable.geometry().medium() == CableMedium.DATA) cables.put(at, cable.cable());
+        }
+        var bus = new DataBus(cables.values(), ports);
+        plant.cables.forEach((what, c) -> {
+            var first = c.sockets().getFirst();
+            for (var p : c.sockets()) if (!bus.connected(first.id(), p.id())) {
+                var gone = c.cells().stream().filter(at -> !cables.containsKey(at)).map(at -> at.toShortString() + " holds " + plant.level.getBlockState(at).getBlock()).toList();
+                throw new IllegalStateException("The data cable of " + what + " is cut between " + first.cell().toShortString() + " and " + p.cell().toShortString() + ", " + when + ": " + gone);
+            }
+        });
     }
 
     /** The joints of the data cable block at {@code cell}; none where there is none. */
