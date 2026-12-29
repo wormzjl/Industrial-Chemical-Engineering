@@ -98,7 +98,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var request=pending.get(reply.command());
             if(request==null||reply.state()==com.wormzjl.icheme.runtime.fluid.FluidPresentation.ReplyState.QUEUED)continue;
             pending.remove(reply.command());
-            if(request.action().startsWith("boiler_switch."))rebuildNext=true;
+            if(request.action().startsWith("boiler_switch.")||request.action().startsWith("unit_boundary."))rebuildNext=true;
             if(request.action().equals("analyser.apply")){analyser.answered();rebuildNext=true;}
             var draft=request.draft();
             if(draft!=null&&draft.latest==reply.command()&&draft.version==request.version()
@@ -237,7 +237,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** Which of a desalter's set points a controller held at the last rebuild (brief 17), as {@link #desalterHeld} says. */
     private String desalterHeldShown="";
     /** Whether a boiler's page and which of its set points a controller held at the last rebuild (WP8). */
-    private String boilerHeldShown="";
+    private String boilerHeldShown="",checkShown="";
     /** Which of a reactor's quench valves a controller held at the last rebuild (W4.3). */
     private String reactorHeldShown="";
     /** Which rows the adsorber set's Controls page had at the last rebuild: its beds, what a controller holds, what waits for the next bed cycle. */
@@ -764,6 +764,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var boiler=boilerPage();var boilerHold=boiler==null?null:boiler.held();
         String boilerShown=boiler==null?"":"boiler/"+(boilerHold!=null&&boilerHold.pressure()!=null)+"/"+(boilerHold!=null&&boilerHold.tds()!=null)+"/"+boiler.on()+"/"+boilerSwitching()+"/"+(boiler.supply()==null?"":boiler.supply().fuel());
         if(!boilerShown.equals(boilerHeldShown)){boilerHeldShown=boilerShown;rebuildNext=true;}
+        // A check valve's mark, set or taken off by any player or gone once it has joined its two lines, turns its switch and adds or takes rows.
+        var check=data.view().pipeInfo()==null?null:data.view().pipeInfo().check();String checkNow=check==null?"":check.boundary()+"/"+switching("unit_boundary.");
+        if(!checkNow.equals(checkShown)){checkShown=checkNow;rebuildNext=true;}
         // The valve's Sensor group follows both the direct choices and the controller's linked input.
         if(data!=sensorsData){
             var dataValve=data.valve();
@@ -2108,9 +2111,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         return new FluidNetwork.BoilerSets(fields.get(BoilerColumn.SET).si(),tds,s.on());
     }
     /** The state the latest queued switch of the boiler asks (boiler revision), or null while none is queued. */
-    private @Nullable Boolean boilerSwitching(){
+    private @Nullable Boolean boilerSwitching(){return switching("boiler_switch.");}
+    /** The state the latest queued switch whose actions are {@code keys} with "on" or "off" asks, or null while none is queued. */
+    private @Nullable Boolean switching(String keys){
         long latest=Long.MIN_VALUE;Boolean asked=null;
-        for(var e:pending.entrySet())if(e.getValue().action().startsWith("boiler_switch.")&&e.getKey()>latest){latest=e.getKey();asked=e.getValue().action().endsWith(".on");}
+        for(var e:pending.entrySet())if(e.getValue().action().startsWith(keys)&&e.getKey()>latest){latest=e.getKey();asked=e.getValue().action().endsWith(".on");}
         return asked;
     }
     /**
@@ -2514,7 +2519,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             // A pipe's check valve (batch 2026-12-25-amine-absorption).
             var pipeInfo = menu.clientData().view().pipeInfo();
             if (pipe() && pipeInfo != null && pipeInfo.check() != null)
-                extra.add(DeviceColumn.checkValve(value(pipeInfo.check().kilograms()), pipeInfo.check().passes(), pipeInfo.check().settled(), FluidDeviceScreen::tr));
+                extra.add(DeviceColumn.checkValve(pipeInfo.check().boundary(), switching("unit_boundary."), canEdit(), value(pipeInfo.check().kilograms()), pipeInfo.check().passes(), pipeInfo.check().settled(), FluidDeviceScreen::tr));
             var filter = menu.clientData().view().filter();
             if (filter != null && !filter.captured().empty()) {
                 var sizes = new ArrayList<Column.Row>();
@@ -2618,7 +2623,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** General Apply sends the switches with the device settings. */
     private boolean settingsPending(){
         if (exchanger() && page == Page.OVERVIEW && pending.containsKey(exchangerDraft.latest)) return true;
-        return pending.values().stream().anyMatch(request -> request.draft() == generalDraft || request.draft() == driverDraft);
+        return switching("unit_boundary.") != null || pending.values().stream().anyMatch(request -> request.draft() == generalDraft || request.draft() == driverDraft);
     }
     /**
      * A device's page's action (DeviceColumn's keys): the other side's screen; the solids' recovery, sent at once; the
@@ -2627,6 +2632,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private void deviceAction(String action){
         if(action.startsWith("side:"))FluidNetwork.openPartner(menu);
         else if(action.equals("open_driver"))com.wormzjl.icheme.network.MachineNetwork.openDriver(menu.containerId,menu.position(),menu.identity());
+        // A check valve's unit boundary: sent at once, shown as pending until the engine's reply.
+        else if(action.equals(DeviceColumn.BOUNDARY_ON)||action.equals(DeviceColumn.BOUNDARY_OFF)){
+            submit(action,null,command->FluidNetwork.unitBoundary(menu,command,action.equals(DeviceColumn.BOUNDARY_ON)));rebuild();
+        }
         else if(action.equals("recover"))submit("recover",null,command->FluidNetwork.recoverSolids(menu,revision,command));
         // A solid fire's Fuel group (D8): the feeder's own screen replaces the page; its slots move items at once.
         else if(action.equals(StillDoor.OPEN_FEEDER))com.wormzjl.icheme.network.FeederNetwork.open(menu.containerId);
