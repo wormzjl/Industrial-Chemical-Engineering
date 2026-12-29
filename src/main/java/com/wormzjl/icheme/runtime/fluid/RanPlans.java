@@ -64,7 +64,7 @@ final class RanPlans {
         for (var node : built.reservoirs()) {
             var ran = ports.get(node.id());
             changed |= ran != null;
-            nodes.add(ran == null ? node : new PassiveNetwork.Reservoir(node.id(), node.elevation(), ran.state(), node.kind(), ran.inventory(), ran.pH()));
+            nodes.add(ran == null ? node : new PassiveNetwork.Reservoir(node.id(), node.elevation(), ran.state(), node.kind(), ran.inventory(), ran.water()));
         }
         var seen = lawsAsRan(built, originals, edited);
         return changed ? new PassiveNetwork(nodes, seen.pipes(), built.scheduledTransfers()) : seen;

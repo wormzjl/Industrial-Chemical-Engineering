@@ -3,7 +3,7 @@
   "id": "hydrogen_chloride_acid",
   "revision": "hydrogen_chloride_acid-r1",
   "type": "constant",
-  "source": "The constant of the record hydrogen_chloride_ionisation: hydrogen chloride's fugacity, atm, to chloride and the hydrogen ion, (mol/kg)^2/atm at 298.15 K, and its slope, K; read from R. Sander's compilation of Henry's law constants (after Clegg and Brimblecombe), which prints no range.",
+  "source": "Hydrogen chloride's fugacity, atm, to chloride and the hydrogen ion, (mol/kg)^2/atm at 298.15 K, and its slope, K; read from R. Sander's compilation of Henry's law constants (after Clegg and Brimblecombe), which prints no range.",
   "value_at_reference": 2030000,
   "reference_kelvin": 298.15,
   "slope_kelvin": 9000

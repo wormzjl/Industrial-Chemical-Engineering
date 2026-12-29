@@ -133,7 +133,7 @@ class AqueousSolventDataTest {
         }
         // W6: ethanol's main record (icheme:chemsep_ethanol) carries Dortmund counts: 34 before it.
         assertEquals(45,counts,"the 33 defined compounds of the world list, ethanol, the three amines and their six bound-gas compounds, the cubic water and argon (batch 2026-11-15-fluid-interfaces, W1: its E-PPR78 count)");
-        assertEquals(15,henry,"the eight gases, the five rare gases (batch 2026-11-15-fluid-interfaces, W1), hydrogen chloride (WP4b-1 of batch 2026-11-16-solute-reaction-system) and ammonia (S38 of batch 2026-12-25-amine-absorption)");
+        assertEquals(18,henry,"the eight gases, the five rare gases (batch 2026-11-15-fluid-interfaces, W1), hydrogen chloride (WP4b-1 of batch 2026-11-16-solute-reaction-system) and ammonia, sulfur dioxide and the two mercaptans (batch 2026-12-25-amine-absorption)");
         resources.remove(ROOT+TABLE);resources.remove(ROOT+"group_interactions/eppr78_2022.json");
         var without=MaterialCatalog.parse(resources);
         var edited=MaterialCatalog.parse(changed(HEXANE,o->{var d=o.getAsJsonObject("group_counts").getAsJsonObject(ModifiedUnifac.SCHEME);

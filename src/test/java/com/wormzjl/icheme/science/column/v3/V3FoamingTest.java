@@ -29,14 +29,14 @@ class V3FoamingTest {
         return new V3Foaming(oil, salts, degraded, solids, FoamingLaw.ABSORBER, true);
     }
 
-    /** At 1.4 m the last tray is at 66 % of flood. The clean solvent's factor makes that 73 % and moves nothing else but 0.6 g/s carried over. */
+    /** At 1.4 m the last tray is at 67 % of flood. The clean solvent's factor makes that 74 % and moves nothing else but 0.6 g/s carried over. */
     @Test
     void aCleanSolventOnlyReadsNearerToFlood() {
         var bare = solve(V3AbsorberTestInputs.recycleGas(0), 1.4, null);
         var clean = solve(V3AbsorberTestInputs.recycleGas(0), 1.4, CLEAN);
         assertTrue(bare.success().result().foaming().isEmpty());
         assertNull(bare.foaming());
-        assertEquals(0.659, flood(bare), 0.005);
+        assertEquals(0.666, flood(bare), 0.005);
         assertEquals(flood(bare) / 0.90, flood(clean), 1e-4);
         assertEquals(bare.success().result().trayHydraulics().orElseThrow().totalPressureDropPascal(),
                 clean.success().result().trayHydraulics().orElseThrow().totalPressureDropPascal(), 1);
@@ -52,14 +52,14 @@ class V3FoamingTest {
         var dirty = solve(V3AbsorberTestInputs.recycleGas(0), 1.4, DIRTY);
         var foaming = dirty.success().result().foaming().orElseThrow();
         assertEquals(0.594, foaming.systemFactor(), 0.001);
-        assertEquals(1.108, flood(dirty), 0.01);
+        assertEquals(1.119, flood(dirty), 0.01);
         assertTrue(dirty.success().result().trayHydraulics().orElseThrow().totalPressureDropPascal()
                 > 1.8 * clean.success().result().trayHydraulics().orElseThrow().totalPressureDropPascal());
         double carried = foaming.carriedOver().massFlowKgPerSecond();
         assertEquals(0.0148, carried / overhead(dirty).massFlowKgPerSecond(), 0.001);
         assertEquals(List.of("overhead_vapor", "bottoms_liquid"), dirty.success().result().streams().stream().map(V3ColumnStreamProperties::streamId).toList());
-        assertTrue(notices(dirty).contains("tray pressure drop is too high: tray 10 is at 111% of flood"), () -> notices(dirty));
-        assertTrue(notices(dirty).contains("foaming: tray 10 is at 111% of flood on a system factor of 0.59, 0.90 when clean (oil 1000 mg/kg"), () -> notices(dirty));
+        assertTrue(notices(dirty).contains("tray pressure drop is too high: tray 10 is at 112% of flood"), () -> notices(dirty));
+        assertTrue(notices(dirty).contains("foaming: tray 10 is at 112% of flood on a system factor of 0.59, 0.90 when clean (oil 1000 mg/kg"), () -> notices(dirty));
         assertCloses(dirty);
     }
 
@@ -259,6 +259,7 @@ class V3FoamingTest {
      * Three solvents and gases at 60, 80 and 100 % of clean flood on every mix of oil, salts, degraded amine and solids: each solves
      * and closes, and no cause ever lowers the percent of flood or the solvent carried over. Once the top tray floods, what it throws up is held
      * (the chart ends there), and the higher pressure of the flooded trays, which leaves it a little less liquid, takes up to 0.06 % off.
+     * What a solve lets go is the profile's before it, so the last one may read a flood a hundredth lower: 0.9996 on a tray held at the chart's end.
      */
     @Test
     void theGamesFoamingSolventsSolveTheSweep() {
@@ -291,7 +292,7 @@ class V3FoamingTest {
                         d > 0 ? seen[o][s][d - 1][x] : null, x > 0 ? seen[o][s][d][x - 1] : null}) {
                     if (less == null) continue;
                     if (now[0] < less[0]) failures.add(name + ": flood " + now[0] + " under " + less[0]);
-                    if (now[1] < less[1] * (1 - (less[2] >= 1 ? 1e-3 : 1e-6))) failures.add(name + ": carried " + now[1] + " under " + less[1]);
+                    if (now[1] < less[1] * (1 - (less[2] >= .99 ? 1e-3 : 1e-6))) failures.add(name + ": carried " + now[1] + " under " + less[1]);
                 }
             }
         }

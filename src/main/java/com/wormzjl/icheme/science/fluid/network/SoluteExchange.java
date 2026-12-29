@@ -45,14 +45,17 @@ public final class SoluteExchange {
         return exchange(graph, model, checkpoint, WaterReadings.none(graph));
     }
 
-    /** That exchange, with the pH of each vessel its water chemistry solved in {@code pH}, by node. */
-    static InventoryEquilibrium.Refreshed exchange(PassiveNetwork graph, FluidThermodynamics model, Runnable checkpoint, double[] pH) {
+    /** Whether an interval's start exchanges {@code node}: a vessel with something in it. */
+    static boolean exchanges(PassiveNetwork.Reservoir node) { return node.kind() == PassiveNetwork.NodeKind.RESERVOIR && !node.fixed() && !node.empty(); }
+
+    /** That exchange, with what each vessel's water chemistry read in {@code readings}, by node. */
+    static InventoryEquilibrium.Refreshed exchange(PassiveNetwork graph, FluidThermodynamics model, Runnable checkpoint, WaterReadings.Reading[] readings) {
         var tags = model.tagModel(); var plan = tags.aqueous(); var solids = tags.solids(); var salts = tags.salts(); var accounts = tags.accountPlan(); var cracking = tags.cracking();
         if (plan == null && solids == null && salts == null && accounts == null && cracking == null) return InventoryEquilibrium.Refreshed.as(graph);
         List<PassiveNetwork.Reservoir> nodes = null; List<ConservativeTransport.BoundaryTransfer> booked = null;
         for (int i = 0; i < graph.reservoirs().size(); i++) {
             var node = graph.reservoirs().get(i);
-            if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || node.fixed() || node.empty()) continue;
+            if (!exchanges(node)) continue;
             Exchanged settled = null, wetSalt = null, done = null, drySalt = null, solid = null, cracked = null;
             try {
                 var at = node;
@@ -63,7 +66,7 @@ public final class SoluteExchange {
                 boolean wet = salts != null && freeWater(model, at.state()) > 0;
                 if (wet) { wetSalt = salt(at, model, tags, salts, checkpoint); if (wetSalt != null) at = wetSalt.node(); }
                 // The water's acids and bases: their ions, and the gas bound to an amine.
-                if (plan != null) { done = AqueousExchange.vessel(at, model, tags, checkpoint, pH, i); if (done != null) at = done.node(); }
+                if (plan != null) { done = AqueousExchange.vessel(at, model, tags, checkpoint, readings, i); if (done != null) at = done.node(); }
                 if (salts != null && !wet) { drySalt = salt(at, model, tags, salts, checkpoint); if (drySalt != null) at = drySalt.node(); }
                 // WP4c: the solid part on the same pass, after the speciation part, on what it left.
                 if (solids != null) { solid = solid(at, model, tags, solids, checkpoint); if (solid != null) at = solid.node(); }
@@ -116,7 +119,7 @@ public final class SoluteExchange {
         int water = tags.water();
         List<Long> solid = null, speciation = null, cracks = null;
         for (var node : graph.reservoirs()) {
-            if (node.kind() != PassiveNetwork.NodeKind.RESERVOIR || node.fixed() || node.empty()) continue;
+            if (!exchanges(node)) continue;
             // WP4d-4: a vessel that holds the salt's solid or both its compounds, whose salt part would move (no flash).
             if (salts != null) for (var entry : salts.entries()) {
                 if (Double.isNaN(saltMove(node, model, tags, entry, node.state(), true))) continue;

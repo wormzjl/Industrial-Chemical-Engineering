@@ -626,7 +626,7 @@ public final class TagTransport {
             var node = nodes.get(i);
             if (fixed[i]) { rebuilt.add(node); continue; }
             if (node.kind() == PassiveNetwork.NodeKind.RESERVOIR) strand(model, end[i], held[LIQUID][i], weight);
-            rebuilt.add(new PassiveNetwork.Reservoir(node.id(), node.elevation(), node.state(), node.kind(), node.inventory().withTags(model.set(end[i])), node.pH()));
+            rebuilt.add(new PassiveNetwork.Reservoir(node.id(), node.elevation(), node.state(), node.kind(), node.inventory().withTags(model.set(end[i])), node.water()));
         }
         // WP4d-1: a debt booked (a negative amount at a node, kind and direction) is the same amount, positive, in the other
         // direction, so every booking stays not negative and entered less left keeps its sign. No other tag books one.

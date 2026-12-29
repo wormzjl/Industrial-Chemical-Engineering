@@ -415,7 +415,7 @@ public final class FluidThermodynamics {
             var vaporData=vapor[i]>0?viscosity.vaporData(i):null;
             if(vaporData!=null)notices.check(vaporViscosityRanges[i],t,vaporData.minimumTemperatureKelvin(),vaporData.maximumTemperatureKelvin(),"K",node);
         }
-        if(tagModel.aqueous()!=null)amineRanges(state,node,notices);
+        if(tagModel.aqueous()!=null)littleWater(state,node,notices);
         for(var population:state.solids().populations()) {
             if(population.material().crystal()==null)continue;
             var record=crystalSolids().of(population.material()).anchored().record();
@@ -424,31 +424,22 @@ public final class FluidThermodynamics {
         }
     }
     /**
-     * The water chemistry of a liquid that holds an amine beside an acid gas it binds, free or bound: its temperature and each amine's moles,
-     * free and bound, per kg of water, against the data its model was fitted to, past which it extrapolates; and where a vessel exchanges
-     * nothing: too little water, which is also a liquid of amine that is not labelled aqueous ({@link com.wormzjl.icheme.science.fluid.network.AqueousExchange}).
+     * An amine beside an acid gas it binds, free or bound, in too little water for its chemistry, so that a vessel exchanges nothing: also a liquid of amine that is not
+     * labelled aqueous ({@link com.wormzjl.icheme.science.fluid.network.AqueousExchange}). Where the chemistry was solved outside its data the node's own reading says so
+     * ({@code WaterReadings.Reading}).
      */
-    private void amineRanges(State state,long node,DataRangeNotices notices) {
+    private void littleWater(State state,long node,DataRangeNotices notices) {
         var plan=tagModel.aqueous();int slot=state.slot(AQUEOUS),oil=state.slot(OIL);if(slot<0&&oil<0)return;
-        var x=state.amountsView(slot<0?oil:slot);double kg=slot<0?0:x[x.length-1]*molecularWeight(x.length-1),all=0,held=0;
+        var x=state.amountsView(slot<0?oil:slot);double kg=slot<0?0:x[x.length-1]*molecularWeight(x.length-1),all=0,held=0,amine=0;
         for(double n:x)all+=n;
-        var amines=new double[plan.size()];double most=0;
-        for(int a=0;a<amines.length;a++) {
+        for(int a=0;a<plan.size();a++) {
             if(!plan.binder(a))continue;
             double bound=0;boolean gas=false;
-            for(int g=0;g<amines.length;g++)if(plan.bound(g,a)>=0){bound+=x[plan.bound(g,a)];gas|=x[plan.compound(g)]>0;}
-            held+=bound;if(gas||bound>0)amines[a]=x[plan.compound(a)]+bound;most+=amines[a];
+            for(int g=0;g<plan.size();g++)if(plan.bound(g,a)>=0){bound+=x[plan.bound(g,a)];gas|=x[plan.compound(g)]>0;}
+            held+=bound;if(gas||bound>0)amine+=x[plan.compound(a)]+bound;
         }
-        if(!(most>0))return;
         // An oil that dissolved a little amine is no solvent short of water.
-        if(slot<0?most>.1*all:held>com.wormzjl.icheme.science.fluid.network.AqueousExchange.MOST_IONS*kg)notices.say(DataRangeNotices.LITTLE_WATER,node);
-        if(slot<0||!(kg>0)||held>com.wormzjl.icheme.science.fluid.network.AqueousExchange.MOST_IONS*kg)return;
-        for(int a=0;a<amines.length;a++) {
-            if(!(amines[a]>1e-3*most))continue;
-            String name=components().get(plan.compound(a));
-            notices.check(name+" acid gas absorption",state.temperature(),plan.minimumKelvin(a),plan.maximumKelvin(a),"K",node);
-            notices.check(name+" acid gas absorption strength",amines[a]/kg,0,plan.pairCap(a),"mol/kg of water",node);
-        }
+        if(amine>0&&(slot<0?amine>.1*all:held>com.wormzjl.icheme.science.fluid.network.AqueousExchange.MOST_IONS*kg))notices.say(DataRangeNotices.LITTLE_WATER,node);
     }
     private final FluidDomain domain;
     /** The crystals the package admits, in declaration order; empty without a crystal competition. */
@@ -484,14 +475,18 @@ public final class FluidThermodynamics {
      * stands on another amount than; NaN for none ({@link com.wormzjl.icheme.science.aqueous.WaterReader#pH}). One solve of the water chemistry: for who
      * makes the state, who keeps it; no view, wall or draw asks.
      */
-    public double pH(State s,double[] moles,com.wormzjl.icheme.science.solute.TagSet held) {
+    public double pH(State s,double[] moles,com.wormzjl.icheme.science.solute.TagSet held){return water(s,moles,held).pH();}
+    /** The reading {@link #pH} is of, with whether the law stood outside its data. */
+    public com.wormzjl.icheme.science.fluid.network.WaterReadings.Reading water(State s,double[] moles,com.wormzjl.icheme.science.solute.TagSet held) {
+        var none=com.wormzjl.icheme.science.fluid.network.WaterReadings.Reading.NONE;
         var a=s.aqueousAmountsView();int n=a.length;double kg=a[n-1]*molecularWeight(n-1);
-        if(!waterReader.reads()||!(kg>0))return Double.NaN;
+        if(!waterReader.reads()||!(kg>0))return none;
         var v=s.vaporAmountsView();var l=s.liquidAmountsView();var all=new double[n];double sum=0,wet=0,stock=0;
         for(int c=0;c<n;c++){all[c]=v[c]+l[c]+a[c];sum+=all[c];wet+=a[c];stock+=moles[c];}
         double basis=sum/stock;
-        if(!(wet>WATER_TRACE*sum)||!(basis>0)||Double.isInfinite(basis))return Double.NaN;
-        return waterReader.pH(all,l,a,waterTags.ions(held,basis),kg,s.temperature(),s.pressure());
+        if(!(wet>WATER_TRACE*sum)||!(basis>0)||Double.isInfinite(basis))return none;
+        var read=waterReader.read(all,l,a,waterTags.ions(held,basis),kg,s.temperature(),s.pressure());
+        return com.wormzjl.icheme.science.fluid.network.WaterReadings.Reading.of(read.pH(),read.outside(),false);
     }
     /** Whether {@code held} (null: none) counts hardness, an alkalinity that no balance of the network's own knows. */
     public boolean hardWater(com.wormzjl.icheme.science.solute.TagSet held){return waterTags.hardness()>=0&&tagModel.mol(held,waterTags.hardness())>0;}
@@ -937,7 +932,9 @@ public final class FluidThermodynamics {
      * {@code state} restated at its temperature and pressure with its trace phases folded ({@link #foldTracePhases}),
      * its solids kept; the state itself when it holds none. The fluid network's one statement of which phases a node has:
      * every flash ({@link #flashTP}), the reconstruction's restatement of a node and the phase set each Newton pass is
-     * laid out for pass through it. Never inside a residual: a fold is a jump of the state function.
+     * laid out for pass through it. Never inside a residual: a fold is a jump of the state function. Two liquids that are one
+     * phase ({@code FluidTpEquilibrium.onePhase}) are joined here too, into the larger: a closure that starts with two real
+     * liquids can end with both on one composition, and the share between them is then arbitrary.
      */
     public State folded(State state){return folded(state,false,0);}
     /** {@link #folded(State)} for a node that is a pipe junction ({@code junction}) or a vessel (the same rule since W3b). */
@@ -966,12 +963,19 @@ public final class FluidThermodynamics {
     }
     private State folded(State state,TranslatedPengRobinson.Workspace terms,boolean rigid,int vanishing) {
         double[] v=state.vaporAmounts(),l=state.liquidAmounts(),a=state.aqueousAmounts();
-        int gas=rigid?rigidGas(state):0;
-        if(!foldTracePhases(v,l,a,vanishing|gas&~GAS_STANDS,(gas&GAS_STANDS)!=0))return state;
+        int gas=rigid?rigidGas(state):0;boolean joined=oneLiquid(state,l,a);
+        if(joined)move(sum(l)<sum(a)?l:a,sum(l)<sum(a)?a:l);
+        if(!foldTracePhases(v,l,a,vanishing|gas&~GAS_STANDS,(gas&GAS_STANDS)!=0)&&!joined)return state;
         SolverDiagnostics.count(SolverDiagnostics.traceFolds);
         return placedState(state.temperature(),state.pressure(),v,l,a,terms);
     }
 
+    private static boolean oneLiquid(State state,double[] liquid,double[] aqueous) {
+        var first=state.phase(State.LIQUID);var second=state.phase(State.AQUEOUS);
+        if(first==null||second==null)return false;
+        double[] both=liquid.clone();for(int i=0;i<both.length;i++)both[i]+=aqueous[i];
+        return com.wormzjl.icheme.science.thermo.phase.FluidTpEquilibrium.onePhase(liquid,sum(liquid),first.molarVolume(),aqueous,sum(aqueous),second.molarVolume(),both,sum(both));
+    }
     /**
      * The trace verdict on a rigid vessel's gas (batch 2026-11-10-rigid-reservoir; owner decision of 2026-11-10 amending D34):
      * the gas is judged by its volume share of the fluid alone. A liquid-full rigid tank drained below its vapour pressure

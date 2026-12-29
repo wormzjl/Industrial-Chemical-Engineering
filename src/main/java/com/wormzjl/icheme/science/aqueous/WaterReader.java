@@ -232,34 +232,45 @@ public final class WaterReader {
         return new Balance(held.anions() - held.others() - held.amines(), held.anions(), amount(held.anions() - held.others()));
     }
 
+    /** What the law says of one water: its pH, and whether it stood outside its data. */
+    public record Reading(double pH, boolean outside) {
+        public static final Reading NONE = new Reading(Double.NaN, false);
+    }
+
     /**
-     * The pH of that water at {@code kelvin}, {@code kilograms} the water of {@code aqueous}: one solve of the law, for the maker of the state, who
-     * keeps it. Not a number without water, records or a temperature, and where the solve did not settle.
+     * The reading of that water at {@code kelvin}, {@code kilograms} the water of {@code aqueous}: one solve of the law, for the maker of the state, who
+     * keeps it. None without water, records or a temperature, and where the solve did not settle.
      */
-    public double pH(double[] moles, double @Nullable [] oil, double[] aqueous, Ions ions, double kilograms, double kelvin, double pascal) {
-        if (plan == null || !(kilograms > 0) || Double.isInfinite(kilograms) || !(kelvin > 0) || Double.isInfinite(kelvin)) return Double.NaN;
+    public Reading read(double[] moles, double @Nullable [] oil, double[] aqueous, Ions ions, double kilograms, double kelvin, double pascal) {
+        if (plan == null || !(kilograms > 0) || Double.isInfinite(kilograms) || !(kelvin > 0) || Double.isInfinite(kelvin)) return Reading.NONE;
         var held = held(moles, oil, aqueous, ions, pascal);
         int n = own.length;
         double[] totals = held.totals(), capacities = new double[n];
         boolean gas = held.gas();
         double vapour = held.vapour();
         double alkalinity = carbonate < 0 ? 0 : ALKALINITY_PER_HARDNESS * ions.hardness(), free = carbonate < 0 ? 0 : totals[carbonate];
+        // A concentrated acid is read in as much water as makes it one of the most the law is asked of.
+        double strong = ions.anions(), base = ions.cations() + alkalinity, most = Math.max(strong, base);
+        for (int m = 0; m < n; m++) if (plan.strong(m)) most = Math.max(most, totals[m]);
+        double kg = Math.max(kilograms, most / MOST_STRONG);
         for (int m = 0; m < n; m++) {
             capacities[m] = AqueousLaw.IN_WATER;
             if (!gas || !(totals[m] > 0) || plan.strong(m) || plan.stays(m)) continue;
             // The molecule's place in the water, and in the vapour at pascal / vapour of its partial pressure per mole.
-            capacities[m] = 1 + plan.capacity(m, pascal / vapour, kilograms, kelvin) * (m == carbonate && alkalinity > 0 ? free / (free + alkalinity) : 1);
-            if (!(capacities[m] < Double.POSITIVE_INFINITY)) return Double.NaN;
+            capacities[m] = 1 + plan.capacity(m, pascal / vapour, kg, kelvin) * (m == carbonate && alkalinity > 0 ? free / (free + alkalinity) : 1);
+            if (!(capacities[m] < Double.POSITIVE_INFINITY)) return Reading.NONE;
         }
         if (alkalinity > 0) totals[carbonate] += alkalinity;
-        double strong = ions.anions(), base = ions.cations() + alkalinity, most = Math.max(strong, base);
-        for (int m = 0; m < n; m++) if (plan.strong(m)) most = Math.max(most, totals[m]);
-        double kg = Math.max(kilograms, most / MOST_STRONG);
         for (int m = 0; m < n; m++) totals[m] /= kg;
         var law = LAW.get();
         SolverDiagnostics.count(SolverDiagnostics.waterReadings);
         AqueousLaw.solve(plan, kelvin, totals, capacities, strong / kg, base / kg, law);
-        return law.converged && Double.isFinite(law.pH) ? law.pH : Double.NaN;
+        return law.converged && Double.isFinite(law.pH) ? new Reading(law.pH, law.outsideRange) : Reading.NONE;
+    }
+
+    /** The pH of {@link #read}. */
+    public double pH(double[] moles, double @Nullable [] oil, double[] aqueous, Ions ions, double kilograms, double kelvin, double pascal) {
+        return read(moles, oil, aqueous, ions, kilograms, kelvin, pascal).pH();
     }
 
     /**
