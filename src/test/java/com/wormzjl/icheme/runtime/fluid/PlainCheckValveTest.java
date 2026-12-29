@@ -40,7 +40,7 @@ class PlainCheckValveTest {
     }
 
     /**
-     * Gas forward through a valve; gas held back by one; and water from an open drum through a pump, its check valve and a flow valve into a second drum, with a
+     * Gas forward through a valve; gas held back by one; and water from a drum half full through a pump, its check valve and a flow valve into a second drum, with a
      * second pump that pushes against a valve: every vessel's contents after 40 cycles.
      */
     @Test void aPlainValveRunsAsItDidBeforeTheCut() throws IOException {
@@ -55,8 +55,8 @@ class PlainCheckValveTest {
         }
         for (int z = 20; z <= 30; z += 10) {
             var facing = z == 20 ? EAST : WEST;
-            for (int x = 0; x <= 8; x += 8) w.placeCharged(at(x, z), List.of(new PhysicalFluidTopology.Port(at(x, z), x == 0 ? EAST : WEST, PassiveNetwork.PhasePort.LIQUID)), 10, 2, true,
-                    new StartingCharge(Map.of("Water", 5 * 997 / .018015), 298.15));
+            for (int x = 0; x <= 8; x += 8) w.placeCharged(at(x, z), List.of(new PhysicalFluidTopology.Port(at(x, z), x == 0 ? EAST : WEST, PassiveNetwork.PhasePort.LIQUID)), 10, 2, false,
+                    new StartingCharge(Map.of("Water", 5 * 997 / .018015, "Nitrogen", 5e5 / (8.314462618 * 298.15)), 298.15));
             w.place(1, Y, z, Kind.PIPE, EAST, BORE);
             w.place(2, Y, z, Kind.PUMP, facing, new FlowControl.Pump(.006, 500_000), null, BORE);
             w.place(3, Y, z, Kind.PIPE, EAST, BORE);
