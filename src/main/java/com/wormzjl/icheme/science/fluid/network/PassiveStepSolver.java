@@ -3406,7 +3406,9 @@ public final class PassiveStepSolver {
          */
         PipeObservation onItsMover(PassiveNetwork graph,int edge,double own,boolean behindShut){
             var row=new PipeObservation(pipe,own,secondPressure,firstElevation,secondElevation,columnDensity,temperature,flowing,lengths,losses,massFlow,density,flowSamples,npshRatio,dry,gasRatio,npshRequired,vapourShare,valveDrop,cavitation,condensedShare,valveWear,shutEnd);
-            return behindShut||PassiveStepSolver.shutEnd(graph,edge,row.drive())==1?row.partedAt(1,columnDensity):this;
+            double drive=row.drive();
+            // The valve's own rule alone: a generator at the mover's suction refuses the same flow and says nothing of the discharge.
+            return behindShut||drive!=0&&checkValveRefuses(graph,edge,graph.pipes().get(edge).second(),drive>0)?row.partedAt(1,columnDensity):this;
         }
         /** What drives the line, Pa: its ends' difference less its own column. */
         double drive(){return firstPressure-secondPressure-columnDensity*GRAVITY*(secondElevation-firstElevation);}
