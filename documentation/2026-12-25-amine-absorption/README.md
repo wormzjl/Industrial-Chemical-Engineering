@@ -605,6 +605,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: a trace of a cut too heavy to move no longer stops a gas's line (T3 of `ABSORBER_EQUIPMENT_REVIEW.md`): the gas leaves a vessel or a source alone and the liquid stays; a fitting keeps the old rule
 - 2026-12-29: three compressors in a row before a flow valve are no longer held: a mover on its law starts a pass at the rise its law gives, no longer at none ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 29)
 - 2026-12-29: gas rises out of a leg under or level with a line of liquid, and a pump on that leg starts ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 32); a vessel gives liquid to such a line, never its gas
+- 2026-12-29: two held cases traced, nothing built: the spillback under its header, and the pump on gas when the water arrives ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), sections 33 and 34)
 
 ## Open items
 
@@ -626,5 +627,6 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   until the next interval, and a part leaves with the oil. Seen at U-500's D-502 with a sixth of D-501's wash water carried over. Not built.
 - Refusals older than this batch that name no remedy, not touched: `Refusal`'s, `ColumnDesign.misfit` ("has no free row"), `V3ColumnProblemResolver.STEAM_WITH_WATER_ON_AXIS` and `ColumnSolve`'s "no feed" and "the feed's / the steam's enthalpy has no temperature".
 - Table II of Weiland 1993 prints no ion size for a protonated amine; the script takes the carbamate's.
-- A mover with any line round it that passes no vessel is switched off by the layout, check valve, shut valve or machine in parallel alike ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 30: traced, a form proposed, nothing built).
+- A mover with any line round it that passes no vessel is switched off by the layout, check valve, shut valve or machine in parallel alike ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 30: traced, a form proposed, nothing built). First the held spillback (section 33: a line into a void over its pressure is opened as a way on), and a compressor that turns its gas round without a cooler heats it to 6,000 K, for the mod has no trip on the discharge temperature.
+- A pump that passes gas is held when the liquid arrives: its suction limit is read at the volume of the gas too ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 34: a cure tried, nothing built).
 - U-500's P-502 needs T-501's outlet free of vapour ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 31). Liquid in a line over a vessel's gas nozzle does not run down into it (section 32).

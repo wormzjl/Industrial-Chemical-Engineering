@@ -1313,3 +1313,34 @@ S48 (`StillLines`) stays. It trades a whole fitting at an interval's start, wate
 **Tests.** `RisingGasTest` (the rate against the law, the leg under, level and over, the books to the last bits, a fast line, one-way lines, a drum), `TagTransportTest.theOilThatComesDownForRisingGasBringsItsContents`, `RisingGasWorldTest` in placed blocks.
 Picks since 8c7ecb545: 3,755 tests in 557 classes, 3 failed, none by this rule: the Chinese screen text, `ReactorCutTest` with the numbers it had before, `HydroResidueUnitTest` on the oil yield of 97 % (96.8 %, known).
 One assertion moved: in `StillLinesTest.aPumpOnGasUnderItsDrumsLiquidLifts` the leg's density after the first interval, whose flows S48 does not know, was asserted under 5 kg/m³ and is asserted under 10, for its gas has begun to rise.
+
+## 33. The held spillback of section 30 (2026-12-29, traced and tried in a scratch copy, nothing built)
+
+Two compressors in a row from 21.8 bar, a spillback (pressure valve set at 100 bar) round the second, the header at 112.2 bar, both machines left on (section 30's change).
+
+**Expected.** The spillback holds the discharge at 100 bar, so nothing reaches the header. The second machine turns its gas round the loop: 0.0226 m³/s at the first machine's 65.4 bar, 3 times 21.8, is 1.51 kg/s. The first machine passes nothing.
+
+**What the code does** (*measured*, the first step's passes).
+1. The balance shuts the source's line and the header's line, for nothing flows in either: right for the header, too much for the source.
+2. The loop then has no way on from the regulating valve, and `OneWayClosures.openSealedOutlets` (section 20) opens **both** lines again. The header is a void and can only take, but nothing in the equations of a pass says so.
+3. The pass finds the root in which the header gives: 182 kg/s come back out of 112.2 bar to the 100 the valve holds, go round through the valve and backward through the first machine, and a fitting stands at 1,053 bar.
+4. Of the two wrongs in that answer the pass loop cures the device first (A272): the first machine is shut. The next pass starts from the 1,053 bar and has no root. The same at every step size.
+
+**Proposed.** `openSealedOutlets` leaves a line shut that ends in a void standing over the fitting's own pressure: such a line is no way on. (Its other use, section 20's wash header before an empty drum, has no void.)
+*Measured* in the scratch copy, with section 30's change: the case solves in one pass on the numbers above. The eight cases run (spillbacks at 60, 100 and 120 bar, headers at 80 and 112.2, a plain pipe, a shut valve) start and run; those that ran before keep their flows. `OpeningValveTest` and `CoolingTowerTest` pass.
+
+**It is not enough by itself.** The loop has no cooler, so its machine's 90 kW or so stay in it. *Measured*: 409 K after 600 ticks and 795 K after 3,900 where the fittings were minted at 100 bar; switched on later, on small fittings, 5,600 K after 600 ticks, and **held at tick 927**, at 6,000 K.
+A real machine trips on its discharge temperature. The mod has no such trip: today the layout's switch-off hides the case. A loop through a plain open bypass does not heat, for it has no rise.
+
+## 34. The pump that runs on gas and is held when the water arrives (2026-12-29, traced and tried in a scratch copy, nothing built)
+
+The plant of section 31 with the header at 2 bar, below the source's 2.6: the gas blows through the pump, 4.8 kg/s, 1.8 m³/s through a pump of 0.02 m³/s.
+
+**Expected.** Water comes, the gas is pushed out ahead of it, and the pump moves 52.8 kg/s, as with water from the start.
+
+**What the code does** (*measured*). In the second step the pump's fitting holds water and gas, 18 kg/m³ on the average, and 31.9 kg/s pass: 1.76 m³/s of the two together. The source now gives water, so the pump has an NPSH limit, and `MoverSuction.starved` asks for it at that whole volume flow:
+NPSH3 = 2.66 m (0.4 + 0.6 · 88²) = 12,400 m of water, 1,020 bar. The suction has 2.58. The pump goes on its suction limit (`PUMP_SUCTION_LIMIT`), whose row then looks for the flow at which that limit is 2.58 bar, on a fluid whose density changes with it. No pass has a root there, at any step size.
+NPSH3 is a law of the liquid that enters the wheel. At the liquid's own 0.032 m³/s it asks for 5.2 m, 0.53 bar with the vapour pressure: the pump is not starved.
+
+**Proposed.** The suction limit, in the mode test and in its row alike, is read at the liquid's volume flow: the flow times the liquid's share of the volume at the suction. Where the suction holds no gas nothing changes. What gas does to the head has its own law (`GasEntrainment`).
+*Measured* in the scratch copy: water, crude, and water with 2, 5 and 37 % of gas, at 2 bar, and water at 2.5: none is held; the pump ends on 52.8 kg/s of water, as with water from the start. The seven test classes that name the suction limit pass on it (46 tests, `PumpCavitationTest` among them).
