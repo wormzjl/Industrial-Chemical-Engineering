@@ -443,7 +443,7 @@ final class HydroControlsTest {
         var kind = ControlOutput.Kind.REACTOR_QUENCH;
         var outs = List.of(ControlOutput.of(VALVE + 1, ControlOutput.Kind.VALVE_MASS_FLOW), ControlOutput.of(VALVE, kind, 1));
         var box = new Box(HydroControls.quench(outs, List.of(tag(19), tag(22)), List.of(tag(20), tag(23)), List.of(tag(22), tag(25)),
-                List.of(new HydroControls.Quench(new HydroControls.Ahead(662, .4, .02, .2), 651, .8, 680.0), new HydroControls.Quench(new HydroControls.Ahead(670, .5, .03, .25), 661, 1, 683.0))))
+                List.of(new HydroControls.Quench(new HydroControls.Ahead(662, .4, .02, .2), 651, .8, 680.0), new HydroControls.Quench(new HydroControls.Ahead(670, .5, .03, .25), 661, 1, 683.0)), null))
                 .with(tag(19), 662).with(tag(20), 651).with(tag(22), 670).with(tag(23), 661).with(tag(25), 673);
         box.regulator = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(0, block.out()));
         assertEquals(.5, box.scan(kind, 1).value(), 1e-12, "at rest");
@@ -451,6 +451,20 @@ final class HydroControlsTest {
         assertEquals(.9, box.with(tag(25), 713).scan(kind, 1).value(), 1e-9, "30 K over");
         assertEquals(1, box.with(tag(25), 740).scan(kind, 1).value(), 1e-12, "the valve's most");
         assertThrows(IllegalArgumentException.class, () -> new HydroControls.Quench(new HydroControls.Ahead(662, .4, .02, .2), 651, .8, 650.0));
+    }
+
+    /** The quench is a share of the volume its compressor moves: on a gas half as heavy as the sheet's each valve passes half its kilograms; with no reading of the gas it stands as it stood. */
+    @Test
+    void theQuenchWeighsWhatItsGasWeighs() {
+        var kind = ControlOutput.Kind.REACTOR_QUENCH;
+        // The box reads one number on both of the compressor's channels, so the gas weighs 1 kg/m³: half of the sheet's 2.
+        var box = new Box(HydroControls.quench(List.of(ControlOutput.of(VALVE, kind, 1)), List.of(tag(19)), List.of(tag(20)), List.of(),
+                List.of(new HydroControls.Quench(new HydroControls.Ahead(645, .1, .02, .05), 640, .25)), new HydroControls.Loop(FLOW, 2)))
+                .with(tag(19), 645).with(tag(20), 640).with(FLOW, 3);
+        box.regulator = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(0, block.out()));
+        assertEquals(.05, box.scan(kind, 1).value(), 1e-12);
+        assertEquals(.125, box.with(tag(19), 700).scan(kind, 1).value(), 1e-12, "the valve's most");
+        assertFalse(box.with(FLOW, 0).scan(kind, 1).good(), "the compressor stands");
     }
 
     /** A separator's safety valve stands so far over its working pressure that this is nine tenths of its set over the air's. */
@@ -483,6 +497,9 @@ final class HydroControlsTest {
         var ahead = new HydroControls.Ahead(655, .8, .03, .4);
         drafts.put("quench", HydroControls.quench(VALVE, List.of(tag(19), tag(22), tag(25)), List.of(tag(20), tag(23), tag(26)),
                 List.of(new HydroControls.Quench(ahead, 613, .4), new HydroControls.Quench(ahead, 641, 1.6), new HydroControls.Quench(ahead, 646, 3))));
+        var outs = java.util.stream.IntStream.rangeClosed(1, 3).mapToObj(i -> ControlOutput.of(VALVE, ControlOutput.Kind.REACTOR_QUENCH, i)).toList();
+        drafts.put("quench on a compressor", HydroControls.quench(outs, List.of(tag(19), tag(22), tag(25)), List.of(tag(20), tag(23), tag(26)), List.of(tag(22), tag(25), tag(28)),
+                List.of(new HydroControls.Quench(ahead, 613, .4, 690.), new HydroControls.Quench(ahead, 641, 1.6, 690.), new HydroControls.Quench(ahead, 646, 3, 690.)), new HydroControls.Loop(FLOW, 28)));
         drafts.put("make-up", HydroControls.fill(tag(8), VALVE, 138e5, .755, null));
         drafts.put("make-up and purge", HydroControls.fill(tag(8), VALVE, 138e5, .755, new HydroControls.Vent(VALVE + 1, .0368, .755)));
         drafts.put("board", HydroControls.board(java.util.stream.IntStream.range(0, 5).mapToObj(i -> new HydroControls.Drum("D-50" + i, tag(40 + i))).toList(), List.of(twelve, new HydroControls.Bed("R-502", twelve.wells(), HydroControls.TREATING)), List.of(new HydroControls.Treated("T-502", tag(50)))));

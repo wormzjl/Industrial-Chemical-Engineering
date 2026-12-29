@@ -393,9 +393,9 @@ public final class HydroResidueRig extends HydroUnitRig {
         double oil = streams.get(CHARGE).mass(), first = streams.get(HYDROGEN).mass() + streams.get(QUENCH).mass();
         List<Double> outlets = aged ? COKED_OUTLETS_1 : OUTLETS_1, outlets2 = aged ? COKED_OUTLETS_2 : OUTLETS_2;
         desk = desk(REACTOR, 15, 14);
-        quenches(REACTOR, null, null, oil, first, QUENCH_FLOWS, outlets.subList(0, 2), aged ? COKED_INLETS_1 : INLETS_1, over(outlets.subList(1, 3)), desk.getX(), desk.getZ());
+        quenches(REACTOR, COMPRESSOR, streams.get(TREAT_GAS), null, null, oil, first, QUENCH_FLOWS, outlets.subList(0, 2), aged ? COKED_INLETS_1 : INLETS_1, over(outlets.subList(1, 3)), desk.getX(), desk.getZ());
         desk = desk(SECOND_REACTOR, 33, 14);
-        quenches(SECOND_REACTOR, REACTOR, INTERSTAGE, oil, first + streams.get(INTERSTAGE).mass(), SECOND_FLOWS, List.of(outlets.get(2), outlets2.get(0), outlets2.get(1)),
+        quenches(SECOND_REACTOR, COMPRESSOR, streams.get(TREAT_GAS), REACTOR, INTERSTAGE, oil, first + streams.get(INTERSTAGE).mass(), SECOND_FLOWS, List.of(outlets.get(2), outlets2.get(0), outlets2.get(1)),
                 aged ? COKED_INLETS_2 : INLETS_2, over(outlets2), desk.getX(), desk.getZ());
         // The steam strips the oil that comes: without oil it would only fill D-405, and A-402 and D-406 behind it, with water.
         desk = desk(STEAM_FLASH, 131, 14);

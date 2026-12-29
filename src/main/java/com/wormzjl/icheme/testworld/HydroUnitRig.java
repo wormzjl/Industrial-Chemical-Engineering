@@ -138,8 +138,8 @@ public abstract class HydroUnitRig {
         }
     }
 
-    /** Reactor {@code reactor}'s quench valves, on the gas its compressor {@code taker} takes and the make-up valve {@code makeup} gives (null: none): {@link HydroControls#quench}. {@code valve}: the metered valve of the cold gas into the reactor's top, behind the reactor {@code feeder}; both null where there is none. */
-    private record Quench(String reactor, @Nullable String feeder, @Nullable String valve, List<HydroControls.Quench> valves, BlockPos box) {
+    /** Reactor {@code reactor}'s quench valves, on the gas of the compressor {@code compressor}, whose sheet has it at {@code density}, kg/m³: {@link HydroControls#quench}. {@code valve}: the metered valve of the cold gas into the reactor's top, behind the reactor {@code feeder}; both null where there is none. */
+    private record Quench(String reactor, String compressor, double density, @Nullable String feeder, @Nullable String valve, List<HydroControls.Quench> valves, BlockPos box) {
         String title() {
             return reactor + " quench";
         }
@@ -1120,28 +1120,35 @@ public abstract class HydroUnitRig {
     /** What its loop may add to the flow it passes ahead or take off it, a share of its set. */
     static final double QUENCH_TRIM = .5;
 
-    /** What a kilogram of the oil and of the loop's gas take up for a K, J, and what the quench gas comes at, K (estimated: a diesel to a residue, hydrogen with a few percent of light gas, behind its compressor). */
-    private static final double OIL_HEAT = 2700, GAS_HEAT = 13500, QUENCH_KELVIN = 333;
+    /** What a kilogram of the oil and a mole of the loop's gas take up for a K, J, and what the quench gas comes at, K (estimated: a diesel to a residue, hydrogen with some light gas, behind its compressor). */
+    private static final double OIL_HEAT = 2700, GAS_HEAT = 31, QUENCH_KELVIN = 333;
 
     /**
      * The quench valves of {@code reactor} hold the temperatures {@code kelvins} at the top of the beds under them, from the top. Each passes its set of {@code flows}, kg/s, where the bed above
-     * comes out at its temperature of {@code outlets}, K, and more for each K over it: what the heat of {@code oil} and {@code gas} kg/s, the reactor's, asks of the cold gas. A controller box at
+     * comes out at its temperature of {@code outlets}, K, and more for each K over it: what the heat of {@code oil} and {@code gas} kg/s, the reactor's, asks of the cold gas, the sheet's stream {@code loop} behind the compressor {@code compressor}. A controller box at
      * the offset ({@code x}, 0, {@code z}).
      */
-    public void quenches(String reactor, double oil, double gas, List<Double> flows, List<Double> outlets, List<Double> kelvins, int x, int z) {
-        quenches(reactor, null, null, oil, gas, flows, outlets, kelvins, null, x, z);
+    public void quenches(String reactor, String compressor, FlowStream loop, double oil, double gas, List<Double> flows, List<Double> outlets, List<Double> kelvins, int x, int z) {
+        quenches(reactor, compressor, loop, null, null, oil, gas, flows, outlets, kelvins, null, x, z);
     }
 
     /**
      * The same, each valve also cooling the bed under it from its temperature of {@code over}, K, at that bed's bottom (null: none). With {@code valve} the first of them is that metered valve, which lets cold
      * gas in ahead of the reactor's first bed, and the bed above it is the last of the reactor {@code feeder}.
      */
-    void quenches(String reactor, @Nullable String feeder, @Nullable String valve, double oil, double gas, List<Double> flows, List<Double> outlets, List<Double> kelvins, @Nullable List<Double> over, int x, int z) {
+    void quenches(String reactor, String compressor, FlowStream loop, @Nullable String feeder, @Nullable String valve, double oil, double gas, List<Double> flows, List<Double> outlets, List<Double> kelvins, @Nullable List<Double> over, int x, int z) {
         if (flows.size() != kelvins.size() || flows.size() != outlets.size() || over != null && over.size() != flows.size()) throw new IllegalArgumentException(flows + ", " + outlets + ", " + kelvins + ", " + over);
         if (valve == null != (feeder == null) || valve != null && valves.get(valve).duty() != Duty.FLOW) throw new IllegalArgumentException(valve + " behind " + feeder);
-        quenches.add(new Quench(reactor, feeder, valve, IntStream.range(0, flows.size()).mapToObj(i -> new HydroControls.Quench(
-                new HydroControls.Ahead(outlets.get(i), flows.get(i), (oil * OIL_HEAT + gas * GAS_HEAT) / (GAS_HEAT * (kelvins.get(i) - QUENCH_KELVIN)), QUENCH_TRIM * flows.get(i)), kelvins.get(i),
+        double heat = GAS_HEAT * java.util.Arrays.stream(loop.amounts()).sum() / loop.mass();
+        quenches.add(new Quench(reactor, compressor, density(loop), feeder, valve, IntStream.range(0, flows.size()).mapToObj(i -> new HydroControls.Quench(
+                new HydroControls.Ahead(outlets.get(i), flows.get(i), (oil * OIL_HEAT + gas * heat) / (heat * (kelvins.get(i) - QUENCH_KELVIN)), QUENCH_TRIM * flows.get(i)), kelvins.get(i),
                 QUENCH_SPARE * flows.get(i), over == null ? null : over.get(i))).toList(), box(x, z)));
+    }
+
+    /** What {@code stream} weighs at the sheet's temperature and pressure, kg/m³. */
+    static double density(FlowStream stream) {
+        return stream.mass() / model().flashTP(stream.temperature(), stream.pressure(), stream.amounts(), () -> {
+        }).volume();
     }
 
     /** The program of {@code q}'s valves. */
@@ -1162,7 +1169,7 @@ public abstract class HydroUnitRig {
         // The bottom of the bed under each valve: the next one's bed above, and at last the reactor's own bottom.
         var own = new ArrayList<>(above.subList(1, above.size()));
         own.add(lastWell(q.reactor()));
-        return HydroControls.quench(outs, above, under, own, q.valves());
+        return HydroControls.quench(outs, above, under, own, q.valves(), new HydroControls.Loop(casing(q.compressor(), "flow_rate"), q.density()));
     }
 
     private UUID lastWell(String reactor) {
@@ -1574,7 +1581,7 @@ public abstract class HydroUnitRig {
             if (!wired(w.title(), driver == null ? null : tools.drivePort(driver.id()), w.pump() + "'s drive", hosts.toArray(BlockPos[]::new))) return false;
         }
         for (var q : quenches) {
-            var hosts = new ArrayList<>(List.of(unit(q.reactor()).controller(), q.box()));
+            var hosts = new ArrayList<>(List.of(unit(q.reactor()).controller(), unit(q.compressor()).controller(), q.box()));
             if (q.valve() != null) hosts.addAll(List.of(valves.get(q.valve()).at(), unit(q.feeder()).controller()));
             if (!wired(q.title(), hosts.toArray(BlockPos[]::new))) return false;
         }

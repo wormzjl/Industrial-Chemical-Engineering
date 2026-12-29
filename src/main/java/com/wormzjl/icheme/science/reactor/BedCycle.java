@@ -79,6 +79,10 @@ public final class BedCycle {
      */
     public record Readings(double[] wellKelvin, double[] zoneRise, double averageKelvin, double pressureDrop, double[] quenchKilogramsPerSecond,
                            double sulfurRemoved, double nitrogenRemoved, double[] zoneInletKelvin, double[] zoneMeanKelvin) {
+        /** The same with the pressure drop {@code pascal}, Pa. */
+        public Readings withPressureDrop(double pascal) {
+            return new Readings(wellKelvin, zoneRise, averageKelvin, pascal, quenchKilogramsPerSecond, sulfurRemoved, nitrogenRemoved, zoneInletKelvin, zoneMeanKelvin);
+        }
     }
 
     /**

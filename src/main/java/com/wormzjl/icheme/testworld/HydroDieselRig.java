@@ -307,7 +307,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         desk = desk(HydroUnit.CHARGE_PUMP, -114, 14);
         permissive(HydroUnit.CHARGE_PUMP, HydroUnit.HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HydroUnit.LP_SEPARATOR, HydroUnit.REACTOR, desk.getX(), desk.getZ());
         desk = desk(HydroUnit.REACTOR, -107, 14);
-        quenches(HydroUnit.REACTOR, streams.get(HydroUnit.CHARGE).mass(), streams.get(HydroUnit.TREAT_GAS).mass(), List.of(HydroUnit.QUENCH_FLOW), List.of(FIRST_BED), List.of(SECOND_BED), desk.getX(), desk.getZ());
+        quenches(HydroUnit.REACTOR, HydroUnit.COMPRESSOR, streams.get(HydroUnit.TREAT_GAS), streams.get(HydroUnit.CHARGE).mass(), streams.get(HydroUnit.TREAT_GAS).mass(), List.of(HydroUnit.QUENCH_FLOW), List.of(FIRST_BED), List.of(SECOND_BED), desk.getX(), desk.getZ());
         if (!stripper) {
             valve(OIL_VALVE, HydroUnit.STRIPPER_FEED, false, Duty.LEVEL, 0);
             level(HydroUnit.LP_SEPARATOR, OIL_VALVE, LEVEL);

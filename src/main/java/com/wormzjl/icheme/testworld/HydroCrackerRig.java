@@ -417,10 +417,10 @@ public final class HydroCrackerRig extends HydroUnitRig {
         permissive(OIL_PUMP, CRACKER_HYDROGEN, GAS_STANDS * hydrogen(CRACKER_HYDROGEN), GAS_GONE * hydrogen(CRACKER_HYDROGEN), TREATER_SEPARATOR, CRACKER,
                 new Bottoms(RECYCLE_SHARE, recycle, recycle / cubicMetres(RECYCLE_OIL), BOTTOMS_STAND * recycle, BOTTOMS_GONE * recycle), desk.getX(), desk.getZ());
         desk = desk(TREATER, -131, TREATING + 14);
-        quenches(TREATER, mass(FEED), mass("hydrogen 1") + mass(TREATER_QUENCH), TREATER_QUENCH_FLOWS, aged ? COKED_TREATER_OUTLETS : TREATER_OUTLETS,
+        quenches(TREATER, TREATER_COMPRESSOR, streams.get(TREAT_GAS), mass(FEED), mass("hydrogen 1") + mass(TREATER_QUENCH), TREATER_QUENCH_FLOWS, aged ? COKED_TREATER_OUTLETS : TREATER_OUTLETS,
                 aged ? COKED_TREATER_INLETS : TREATER_INLETS, desk.getX(), desk.getZ());
         desk = desk(CRACKER, -127, 14);
-        quenches(CRACKER, recycle, mass("hydrogen 3") + mass(CRACKER_QUENCH), CRACKER_QUENCH_FLOWS, aged ? COKED_CRACKER_OUTLETS : CRACKER_OUTLETS,
+        quenches(CRACKER, TREATER_COMPRESSOR, streams.get(TREAT_GAS), recycle, mass("hydrogen 3") + mass(CRACKER_QUENCH), CRACKER_QUENCH_FLOWS, aged ? COKED_CRACKER_OUTLETS : CRACKER_OUTLETS,
                 aged ? COKED_CRACKER_INLETS : CRACKER_INLETS, desk.getX(), desk.getZ());
         // The wash water follows the fresh feed, which brings all the nitrogen.
         desk = desk(WASH_PUMP, -66, TREATING - 28);

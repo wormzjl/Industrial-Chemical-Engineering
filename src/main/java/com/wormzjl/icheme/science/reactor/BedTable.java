@@ -72,7 +72,7 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
         double drop = 0, oil = solved.feed() > 0 ? now.feed() / solved.feed() : 0;
         for (int z = zone + 1; z < zones.size(); z++) {
             var friction = zones.get(z).friction();
-            if (friction != null) drop += friction.drop(oil, solved.gas(z), now.gas(z));
+            if (friction != null) drop += Friction.of(friction).drop(oil, solved.gas(z), now.gas(z));
         }
         return drop;
     }
@@ -84,6 +84,15 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
      */
     public record Friction(double liquid, double gas, double liquidDensity, double liquidViscosity, double gasDensity, double gasViscosity,
                            double equivalentDiameter, double bedVoid, double metres, double area) {
+        /** Its numbers in the order of its components, as a table keeps them ({@link Zone#friction}). */
+        double[] kept() {
+            return new double[] {liquid, gas, liquidDensity, liquidViscosity, gasDensity, gasViscosity, equivalentDiameter, bedVoid, metres, area};
+        }
+
+        static Friction of(double[] k) {
+            return new Friction(k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], k[8], k[9]);
+        }
+
         /** The zone's flow as solved. */
         BedHydraulics.Flow solved() {
             return at(liquid, gas);
@@ -334,12 +343,12 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
      * the bed's oil ({@link BedCycle#oil}): the stream reaching it (the zone above's outlet with the distributor's quench) by its enthalpy (J/kg) and
      * its hydrogen (mol/kg), pure hydrogen's molar enthalpy at the zone's inlet temperature and the bed's pressure (J/mol; NaN
      * where the thermo refused it), and its heat capacity (J/(K kg): the zone's own rise over its heat; 0 where unknown, and the
-     * cycle then shifts the zone by none); and what its pressure drop follows the flows by (null without catalyst). A zone's catalyst is one bulk with one state. The
+     * cycle then shifts the zone by none); and what its pressure drop follows the flows by ({@link Friction#kept}; null without catalyst). A zone's catalyst is one bulk with one state. The
      * metals a zone lays are the cycle's ({@link BedCycle.CycleResult#deposits}), so a zone keeps no deposit.
      */
     public record Zone(Entries entries, double inletKelvin, double halfKelvin, double outletKelvin,
                        double meanKelvin, double heatPerKilogram, double[] wellKelvin, double pressureDrop, double wetting,
-                       double inletEnthalpyPerFeed, double inletHydrogenPerFeed, double hydrogenMolarEnthalpy, double inletCapacityPerFeed, @org.jetbrains.annotations.Nullable Friction friction) {
+                       double inletEnthalpyPerFeed, double inletHydrogenPerFeed, double hydrogenMolarEnthalpy, double inletCapacityPerFeed, double @org.jetbrains.annotations.Nullable [] friction) {
         public Zone {
             Objects.requireNonNull(entries);
         }

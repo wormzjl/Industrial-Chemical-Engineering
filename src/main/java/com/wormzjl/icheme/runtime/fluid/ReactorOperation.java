@@ -233,6 +233,8 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         /** Why the last table asked was refused; null once one is in force on the intake again. */
         String refusal;
         Shown shown;
+        /** What the bed took when its ports last moved, on the table in force; null before the first cycle on it ({@link #stand}). */
+        BedTable.Intake stood;
 
         Run(long unit, long nextCycle) {
             this.unit = unit;
@@ -291,6 +293,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         var r = runs.get(reactor);
         if (r != null) {
             r.table = null;
+            r.stood = null;
             r.refusal = null;
             r.pending.clear();
             unsent.remove(r);
@@ -518,6 +521,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             r.pending.removeFirst();
             switch (p.outcome) {
                 case BedSolve.Solved solved when solved.table().zones().size() == p.layout.zones() -> {
+                    r.stood = null;
                     r.table = new InForce(p.job, p.layout, solved.table(), worldIndex(solved.table().axis().components()), p.model, wall(r.unit, p),
                             wearing(p, solved));
                     r.refusal = null;
@@ -619,22 +623,32 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
     /**
      * The pressure drop, Pa, between unit {@code reactor}'s inlet ports and its outlet by the table in force: the whole bed's
      * for the feed and the hydrogen, for the {@code quench} what lies below the first distributor that injects (0 for none).
-     * NaN with no table, or before the first cycle of a loaded one.
+     * NaN with no table, or before the first cycle on it.
      *
-     * <p>It is the bed's own law at what the last cycle took ({@link BedTable#dropBelow(int, BedTable.Intake, BedTable.Intake)}), not the
+     * <p>It is the bed's own law at what its cycles take ({@link BedTable#dropBelow(int, BedTable.Intake, BedTable.Intake)}), not the
      * table's own number: a bed that takes nothing has none. A bed stopped on the drop of an oil surge kept its inlet above the reactor
      * before it, and since only oil asks a table, nothing ever flowed again (batch 2026-12-25-amine-absorption).
      */
     double drop(long reactor, boolean quench, FluidDeviceSpec.Reactor x) {
         var r = runs.get(reactor);
-        if (r == null || r.table == null || r.shown == null) return Double.NaN;
+        if (r == null || r.table == null || r.stood == null) return Double.NaN;
         int first = -1;
         if (quench) {
             first = 0;
             while (first < x.zones() - 1 && !x.injects(first)) first++;
             if (first >= x.zones() - 1) return 0;
         }
-        return r.table.table().dropBelow(first, r.table.intake(), new BedTable.Intake(r.shown.feedKilogramsPerSecond(), r.shown.hydrogenKilogramsPerSecond(), r.shown.quenchKilogramsPerSecond()));
+        return r.table.table().dropBelow(first, r.table.intake(), r.stood);
+    }
+
+    /**
+     * After a cycle of {@code r} that took {@code now}: its ports stand on that flow from here on where the bed's drop moved by more than {@link ReactorCut#STEP}, where nothing flows any
+     * more, and on a new table. One flow for all of a bed's inlets, so they move together.
+     */
+    private static void stand(Run r, BedTable.Intake now) {
+        if (r.table == null) return;
+        double drop = r.table.table().dropBelow(-1, r.table.intake(), now);
+        if (r.stood == null || drop == 0 || Math.abs(drop - r.table.table().dropBelow(-1, r.table.intake(), r.stood)) > ReactorCut.STEP) r.stood = now;
     }
 
     // ---------------- the cycle ----------------
@@ -862,6 +876,9 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         double[][] zoneRead = r.table == null ? new double[][]{new double[0], new double[0]} : zoneReadings(r.table, cut.unit(r.unit));
         double perFeed = result != null ? result.hydrogen().consumed() / (feedMass + carried) : Double.NaN;
         var readings = result != null ? result.readings() : heated != null ? heated.readings(x, unit, b.valves()) : null;
+        var took = new BedTable.Intake(feedFlow, hydrogenFlow, valves);
+        stand(r, took);
+        if (readings != null && r.table != null) readings = readings.withPressureDrop(r.table.table().dropBelow(-1, r.table.intake(), took));
         Set<BedTable.Notice> table = result != null ? result.notices() : heated != null && heated.excursion ? EnumSet.of(BedTable.Notice.EXCURSION) : Set.of();
         r.shown = new Shown(tick, readings, BedTable.enums(conditions, BedCycle.Condition.class), BedTable.enums(table, BedTable.Notice.class), List.copyOf(notices), feedFlow,
                 hydrogenFlow, converts, zoneRead[0], zoneRead[1], perFeed, valves);
