@@ -527,6 +527,8 @@ U-500'S RACK at its fullest place, 10 blocks out from the battery limit; 3 bays
   first one's line between the units.
 - **The sheets** (`UnitSheet.residue`, `UnitSheet.cracker`): U-400's 38 pieces and U-500's 30, each in a grid of 10 by 5. U-400: train in the third row, make-up and gas loop over it, the bypass and the let-downs under
   it, the product section along the bottom. U-500: the treating stage over the cracking stage, one gas loop over both, T-501 at the right edge. A new size moves neither; U-400's product columns will change its bottom row.
-- **Open at the freeze of 2026-12-29 22:43:** the world on its plot has not been built whole. On its last run U-400 did not build, for it had no sizes then, and two lines found no way: the sour water from U-500 and the wash water to it. U-400 is
-  sized since; the run was not made again. The twenty marks of step 8 are written and not run, so they are not in the branch. The player's world still stands in its row.
+- **The world on its plot, built whole** *(measured, `review-refinery`, 2026-12-29 23:08)*: six units, 19 lines on the racks (all found in the ninth order), twenty check valves marked unit boundaries, six stations cabled with no socket unbound.
+  A west unit's rack counted its legs from its far end while its lines' places were given counting from the limit, so a kept place could come on at a leg: the legs now stand where that count has them. A line keeps off its own cells laid before.
+  Nothing ran in it: the settings were not put in.
+- **The player's world is this plot** (`ReactionTestWorld.started`). The row's code and its tests still stand, unused by it.
 - **To be seen at the first run:** whether three quench lines and the make-up find clear pipe for their tees on U-400's treat gas line, and three on U-500's; no tee stands on a rack.

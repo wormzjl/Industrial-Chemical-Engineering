@@ -620,6 +620,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: U-500 from cold twice on the passing column: all its products run; in one run oil reaches R-502, in the other its recycle pump never primes, for free water boils in T-501's store ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.16)
 - 2026-12-29: a pump's suction limit is read at the liquid's own flow, so water that reaches a pump running on gas no longer holds it ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 34)
 - 2026-12-29: a machine with a check valve, a second machine or a cooled spillback round it runs; the layout switches off only a loop of lines and valves alone, and says to put a cooler in it ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 35)
+- 2026-12-29: The reaction test world a player makes is the refinery plot: six units by their racks, 19 lines between them, the control room; built whole in `review-refinery`, not run with its settings in
 
 ## Open items
 
