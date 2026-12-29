@@ -228,8 +228,12 @@ final class DeviceModes {
      * iterate is never read for vapour lock, a point the pump's own law drained (575's and 181's failed iterates pulled the
      * supplier below its floor and closed a pump the closed point then reopened); a vapour-locked pump ({@link MoverSuction#vapourLocks})
      * is closed for the whole solve and never on its law here.
+     *
+     * <p>One that has just come back to its law ({@code returned}, -1 for none) because a converged pass on its suction limit left its head short of what the line asks has neither
+     * root on the fluid at its suction: its law pulls that under its floor, and at the floor it cannot lift. It passes nothing, its check valve shuts and it stands bound by the gas,
+     * vapour-locked for the rest of the solve (batch 2026-12-25-amine-absorption, COLUMN_FAULTS_REVIEW.md section 14: the first oil on a leg of water boils it).</p>
      */
-    boolean cavitates(StepEquations equations,double[] last,List<FlowControl.Mode> modes,boolean[] boundaryClosed,double tolerance) {
+    boolean cavitates(StepEquations equations,double[] last,List<FlowControl.Mode> modes,boolean[] boundaryClosed,double tolerance,int returned) {
         List<FluidThermodynamics.State> states=null;
         for(int i=0;i<modes.size();i++) {
             var mode=modes.get(i);
@@ -238,7 +242,10 @@ final class DeviceModes {
             // The iterate's own suction volume flow, as the row reads it (owner decision D20 Q11 A, {@link MoverSuction#suctionLimit}).
             int a=equations.graph.pipes().get(i).first();double flow=equations.flow(i,last[equations.edgeOffset+i],equations.cachedTransport);
             if(solver.suctions.starved(equations,i,states,flow/equations.drawn(i,0,equations.cachedTransport[a],flow).density(),shutoffBand(equations.pressureScales[i],tolerance)))
-                {modes.set(i,FlowControl.Mode.PUMP_SUCTION_LIMIT);return true;}
+            {
+                if(i==returned){solver.suctions.lock(i);modes.set(i,FlowControl.Mode.CLOSED);}else modes.set(i,FlowControl.Mode.PUMP_SUCTION_LIMIT);
+                return true;
+            }
         }
         return false;
     }
@@ -252,6 +259,11 @@ final class DeviceModes {
         if(!Double.isNaN(line))return lifts-line;
         return lifts-(PortStreams.columnEndPressure(model,b,pipe.secondPort(),b.state(),suction)-PortStreams.columnEndPressure(model,a,pipe.firstPort(),a.state(),suction)
                 +suction*GRAVITY*(b.elevation()-a.elevation()));
+    }
+    /** Whether pressure valve {@code edge}, open or regulating, passes {@code flow} back though its first end stands under its set: it holds a pressure there by letting out, and lets nothing in. */
+    static boolean letsBack(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,int edge,double flow,List<FluidThermodynamics.State> states) {
+        return flow<-1e-10&&!boundaryClosed[edge]&&(modes.get(edge)==FlowControl.Mode.VALVE_OPEN||modes.get(edge)==FlowControl.Mode.VALVE_REGULATING)&&ControlConstraints.pressureRegulator(graph,edge)
+                &&states.get(graph.pipes().get(edge).first()).pressure()<((FlowControl.Valve)graph.pipes().get(edge).control()).targetPressure();
     }
     /** What each connection's series passes at most on its set-flow movers' laws ({@link ControlConstraints#moverBounds}):
      * a mover's set flow at its suction stream's density on {@code graph}'s states (kg/s). */
