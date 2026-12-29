@@ -657,5 +657,24 @@ The figures before are at a make of 29.3 and 26 kg/s, with the speed from the pr
 | 9 | 34.1 | 37.3 | 3,000 | not on this fit |
 
 **P-502's new program cost oil on the way up.** Between ticks 6,055 and 7,255 the bleed passed 4.8 to 5.5 kg/s, and at 6,655 P-502 turned at 2,495 rpm and gave 0.06 kg/s. The bleed took 2.8 t in the run, 1.3 t in
-the eighth. While the outlet gives little more than the bleed can pass, the bleed can take it all; the saves chained in 6.22 did not show this. *Candidate*, not traced: the drive's speed a little under what the pump needs to lift.
+the eighth. While the outlet gives little more than the bleed can pass, the bleed can take it all; the saves chained in 6.22 did not show this. The cause is in 6.24.
+
+### 6.24 A flow valve behind P-502, and the mark of a reactor on a recycle (2026-12-30)
+
+**Why P-502 stood.** *Read*: its drive takes its speed from the pump's curve at the head and the density of the slice before. *Measured*: T-501's sump warmed from 118 to 238 °C between ticks 6,055 and 6,655
+and its oil went from 855 to 789 kg/m³, some 1 % in each slice. *Computed*: at 789 kg/m³ the pump lifts at 2,503 rpm and gives 5.35 kg/s at 2,516. Oil 1 % lighter takes that flow to nothing; at 23 kg/s
+it takes 1.7. At 6,655 it turned at 2,495 rpm. The meter then read the bleed's flow alone, and the ask stayed small.
+
+**The valve.** "OIL TO R-502" stands behind the pump. The program sets it to 98 % of the mass the meter at T-501's outlet reads, at most the sheet's flow. The drive keeps its page's set flow, and the engine's
+trim leaves 5 % of the pump's rise on the valve: more than the oil loses in a slice. This replaces 6.22's volume for the drive.
+
+*Computed*, the saved jobs chained with the drive's trim rule:
+
+| Save | The drive holds the flow (6.22) | The valve holds it |
+|---|---|---|
+| `joined-5902`, the oil warming as in the run | 0.08 kg/s at 2,481 rpm in the seventh slice; the bleed takes 1,224 of 4,395 kg | the ask in all but three of 20 slices, at least 4.8 kg/s; the bleed takes 433 of 4,591 kg |
+| `joined-7801` | 22.9 kg/s, 0.47 to the bleed | the same, from the second slice |
+
+**The mark.** A reactor's oil counts as on at 95 % of its sheet's rate where it is set. A reactor on a recycle takes what the plant makes, and counts as on at 90 %, as a column does on its feed: 35.6 kg/s for
+R-502. The share is open to the owner's veto.
 
