@@ -32,23 +32,23 @@ public final class TreatingUnitSheets {
      * cooled by air in A-601 and collects in D-602 with the water the acid gas took, and three pumps lift it to the absorbers.
      */
     public static Flowsheet treating(MaterialCatalog catalog) {
-        var s = new HydroUnitSheets.Sheet();
+        var s = new HydroUnitSheets.Sheet(UnitSheet.treating());
         s.feed(TreatingUnit.RICH, TreatingUnit.FLASH_DRUM, "in", rich(catalog));
-        s.unit(TreatingUnit.FLASH_DRUM, "drum", 60, 60, HydroUnitSheets.drum(TreatingUnit.FLASH_PRESSURE));
+        s.unit(TreatingUnit.FLASH_DRUM, "drum", HydroUnitSheets.drum(TreatingUnit.FLASH_PRESSURE));
         s.stream(TreatingUnit.FLASH_GAS, TreatingUnit.FLASH_DRUM, "gas", null, null);
         s.stream(TreatingUnit.SKIMMED_OIL, TreatingUnit.FLASH_DRUM, "oil", null, null);
 
-        s.unit(TreatingUnit.EXCHANGER, "exchanger", 190, 130, HydroUnitSheets.exchanger(TreatingUnit.FEED_PREHEAT, .3e5, .5e5));
-        s.unit(TreatingUnit.REGENERATOR, "column", 340, 40, column(1));
+        s.unit(TreatingUnit.EXCHANGER, "exchanger", HydroUnitSheets.exchanger(TreatingUnit.FEED_PREHEAT, .3e5, .5e5));
+        s.unit(TreatingUnit.REGENERATOR, "column", column(1));
         s.stream("rich 1", TreatingUnit.FLASH_DRUM, "water", TreatingUnit.EXCHANGER, "tube_a");
         s.stream(TreatingUnit.COLUMN_FEED, TreatingUnit.EXCHANGER, "tube_b", TreatingUnit.REGENERATOR, ColumnUnit.FEED);
         s.stream(TreatingUnit.ACID_GAS, TreatingUnit.REGENERATOR, ColumnUnit.OVERHEAD, null, null);
         s.feed(TreatingUnit.STEAM, TreatingUnit.REGENERATOR, "reboiler_a", water(TreatingUnit.STEAM_TEMPERATURE, TreatingUnit.STEAM_PRESSURE, TreatingUnit.STEAM_FLOW / WATER_MASS));
         s.stream(TreatingUnit.CONDENSATE, TreatingUnit.REGENERATOR, "reboiler_b", null, null);
 
-        s.unit(TreatingUnit.LEAN_COOLER, "cooler", 100, 260, HydroUnitSheets.cooler(TreatingUnit.LEAN_TEMPERATURE, .2e5));
-        s.unit(TreatingUnit.MAKEUP_MIXER, "mixer", 190, 300, "{\"inlets\":2}");
-        s.unit(TreatingUnit.SURGE_DRUM, "drum", 260, 290, HydroUnitSheets.drum(TreatingUnit.SURGE_PRESSURE));
+        s.unit(TreatingUnit.LEAN_COOLER, "cooler", HydroUnitSheets.cooler(TreatingUnit.LEAN_TEMPERATURE, .2e5));
+        s.unit(TreatingUnit.MAKEUP_MIXER, "mixer", "{\"inlets\":2}");
+        s.unit(TreatingUnit.SURGE_DRUM, "drum", HydroUnitSheets.drum(TreatingUnit.SURGE_PRESSURE));
         s.guess("lean 1", TreatingUnit.REGENERATOR, ColumnUnit.BOTTOMS, TreatingUnit.EXCHANGER, "shell_a",
                 solvent(catalog, TreatingUnit.SOLVENT_FLOW, TreatingUnit.LEAN_LOADING, 0, 0, TreatingUnit.LEAN_BOILS, TreatingUnit.COLUMN_PRESSURE + TreatingUnit.TRAYS * HydroUnit.TRAY_DROP));
         s.stream("lean 2", TreatingUnit.EXCHANGER, "shell_b", TreatingUnit.LEAN_COOLER, "a");
@@ -64,14 +64,12 @@ public final class TreatingUnitSheets {
             if (pump != TreatingUnit.LEAN_PUMPS.getLast()) shares.append(",\"share\":").append(pump.flow() / TreatingUnit.SOLVENT_FLOW);
             shares.append('}');
         }
-        s.unit(TreatingUnit.LEAN_SPLIT, "splitter", 360, 320, "{\"outlets\":[" + shares + "]}");
+        s.unit(TreatingUnit.LEAN_SPLIT, "splitter", "{\"outlets\":[" + shares + "]}");
         s.stream(TreatingUnit.LEAN, TreatingUnit.SURGE_DRUM, "water", TreatingUnit.LEAN_SPLIT, "in");
-        int y = 260;
         for (var pump : TreatingUnit.LEAN_PUMPS) {
-            s.unit(pump.tag(), "pump", 440, y, HydroUnitSheets.outlet(pump.discharge()));
+            s.unit(pump.tag(), "pump", HydroUnitSheets.outlet(pump.discharge()));
             s.stream(pump.suction(), TreatingUnit.LEAN_SPLIT, "out/" + pump.tag(), pump.tag(), "in");
             s.stream(pump.lean(), pump.tag(), "out", null, null);
-            y += 60;
         }
         // Size all proposes a drum without a boot where no oil comes, and a standing receiver: the boot parts the oil that may come, and the rig's receiver lies.
         return s.build(catalog, List.of(), FlowsheetSolver.Settings.DEFAULT, SizingFacts.NONE.with(TreatingUnit.FLASH_DRUM, chosen(TreatingUnit.FLASH_DRUM_SIZE)).with(TreatingUnit.RECEIVER, chosen(TreatingUnit.RECEIVER_SIZE))

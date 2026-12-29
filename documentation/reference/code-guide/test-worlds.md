@@ -78,7 +78,7 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 
 **From sheet to plant.**
 
-1. *Sheet.* `HydroUnitSheets` draws the flowsheet from the unit's set points. The game never runs it.
+1. *Sheet.* `HydroUnitSheets` draws the flowsheet from the unit's set points. The game never runs it. Its blocks stand on the cells of `UnitSheet`, which the unit's Control station gives its tiles too; a moved cell needs the stored case made again.
 2. *Sizes.* `HydroSizing` (a test class) runs the sheet and Size all on fresh and on aged catalyst (each unit's `COKED_HOURS`: U-300 a year, U-400 500 h, U-500 7,000 h). The larger size of each item is a constant in the unit's class (`SIZED`): equipment, pumps, line bores, heater duties, the column. `SIZED` also holds the product streams of both cases.
 3. *Case.* `data/icheme/test_world/u300.case`, `u400.case` and `u500.case` hold the settled sheet with its results, as a simulator block stores it. The spawn's simulators load it, and a rig's `settings()` takes its supplies' streams from it.
 4. *Blocks.* A rig's `build()` lays its column first where it has one (`CrudeUnitPlant.Rig.layout`), then the units (`exchanger`, `drum`, `pump`, `compressor`, `heater`, `cooler`, `purifier`, `reactor`), all of stainless steel, each at its size and with its box kept clear.

@@ -127,45 +127,45 @@ public final class HydroUnitSheets {
      * and the compressor with the make-up, less the purge; its oil through the low-pressure drum to the steam stripper.
      */
     public static Flowsheet diesel(MaterialCatalog catalog, Oil oil, double hours, double makeup) {
-        var s = new Sheet();
+        var s = new Sheet(UnitSheet.diesel());
         s.feed(HydroUnit.FEED, HydroUnit.CHARGE_PUMP, "in", new Flowsheet.Feed(oil.temperature(), HydroUnit.FEED_PRESSURE, oil.amounts(), List.of(), new JsonObject(), CONTENTS));
         charge(s);
-        s.unit(HydroUnit.FEED_EXCHANGER, "exchanger", 140, 60, exchanger(HydroUnit.FEED_PREHEAT, .5e5, 1e5));
-        s.unit(HydroUnit.REACTOR, TrickleBedUnit.TYPE, 350, 40, reactor(hours));
+        s.unit(HydroUnit.FEED_EXCHANGER, "exchanger", exchanger(HydroUnit.FEED_PREHEAT, .5e5, 1e5));
+        s.unit(HydroUnit.REACTOR, TrickleBedUnit.TYPE, reactor(hours));
         s.stream("feed 1", HydroUnit.CHARGE_PUMP, "out", HydroUnit.FEED_EXCHANGER, "tube_a");
         s.stream("feed 2", HydroUnit.FEED_EXCHANGER, "tube_b", HydroUnit.HEATER, "a");
         s.stream(HydroUnit.CHARGE, HydroUnit.HEATER, "b", HydroUnit.REACTOR, TrickleBedUnit.FEED);
 
-        s.unit(HydroUnit.HYDROGEN_EXCHANGER, "exchanger", 240, 170, exchanger(HydroUnit.HYDROGEN_PREHEAT, .5e5, .5e5));
-        s.unit(HydroUnit.STRIPPER_EXCHANGER, "exchanger", 140, 290, exchanger(HydroUnit.STRIPPER_PREHEAT, .5e5, .3e5));
-        s.unit(HydroUnit.WASH_MIXER, "mixer", 240, 300, "{\"inlets\":2}");
-        s.unit(HydroUnit.EFFLUENT_COOLER, "cooler", 310, 290, "{\"temperature\":" + HydroUnit.SEPARATOR_TEMPERATURE + ",\"drop\":0.5e5}");
-        s.unit(HydroUnit.HP_SEPARATOR, "drum", 410, 280, "{\"pressure_mode\":\"set\",\"pressure\":" + HydroUnit.SEPARATOR_PRESSURE + "}");
+        s.unit(HydroUnit.HYDROGEN_EXCHANGER, "exchanger", exchanger(HydroUnit.HYDROGEN_PREHEAT, .5e5, .5e5));
+        s.unit(HydroUnit.STRIPPER_EXCHANGER, "exchanger", exchanger(HydroUnit.STRIPPER_PREHEAT, .5e5, .3e5));
+        s.unit(HydroUnit.WASH_MIXER, "mixer", "{\"inlets\":2}");
+        s.unit(HydroUnit.EFFLUENT_COOLER, "cooler", "{\"temperature\":" + HydroUnit.SEPARATOR_TEMPERATURE + ",\"drop\":0.5e5}");
+        s.unit(HydroUnit.HP_SEPARATOR, "drum", "{\"pressure_mode\":\"set\",\"pressure\":" + HydroUnit.SEPARATOR_PRESSURE + "}");
         s.stream(HydroUnit.EFFLUENT, HydroUnit.REACTOR, TrickleBedUnit.EFFLUENT, HydroUnit.FEED_EXCHANGER, "shell_a");
         s.stream("effluent 2", HydroUnit.FEED_EXCHANGER, "shell_b", HydroUnit.HYDROGEN_EXCHANGER, "shell_a");
         s.guess("effluent 3", HydroUnit.HYDROGEN_EXCHANGER, "shell_b", HydroUnit.STRIPPER_EXCHANGER, "shell_a", effluent(oil, 0));
         s.guess("effluent 4", HydroUnit.STRIPPER_EXCHANGER, "shell_b", HydroUnit.WASH_MIXER, "in/1", effluent(oil, 0));
-        washed(s, HydroUnit.WASH_WATER, HydroUnit.WASH_PUMP, 170, 390, HydroUnit.WASH_PRESSURE, HydroUnit.WASHED, HydroUnit.WASH_MIXER, HydroUnit.WASH_FLOW);
+        washed(s, HydroUnit.WASH_WATER, HydroUnit.WASH_PUMP, HydroUnit.WASH_PRESSURE, HydroUnit.WASHED, HydroUnit.WASH_MIXER, HydroUnit.WASH_FLOW);
         s.guess("effluent 5", HydroUnit.WASH_MIXER, "out", HydroUnit.EFFLUENT_COOLER, "a", effluent(oil, HydroUnit.WASH_FLOW));
         s.guess("effluent 6", HydroUnit.EFFLUENT_COOLER, "b", HydroUnit.HP_SEPARATOR, "in", effluent(oil, HydroUnit.WASH_FLOW));
         s.stream(HydroUnit.SOUR_WATER, HydroUnit.HP_SEPARATOR, "water", null, null);
 
         // The gas loop. The splitters are the sheet's: in the plant a flow valve takes the purge off the treated gas.
-        s.unit(HydroUnit.COMPRESSOR, "compressor", 620, 120, outlet(HydroUnit.LOOP_PRESSURE));
-        s.unit(HydroUnit.MAKEUP_MIXER, "mixer", 500, 40, "{\"inlets\":2}");
-        s.unit(HydroUnit.QUENCH_SPLIT, "splitter", 430, 120, "{\"outlets\":[{\"id\":\"quench\",\"share\":" + HydroUnit.QUENCH_SHARE + "},{\"id\":\"top\"}]}");
-        HydroUnit.ABSORBER.on(s, catalog, HydroUnit.HP_SEPARATOR, HydroUnit.SEPARATOR_TEMPERATURE, HydroUnit.SEPARATOR_PRESSURE, HydroUnit.PURGE_SPLIT, HydroUnit.RECYCLE_FLOW, inOrder(Map.entry("Hydrogen", 261.0), Map.entry("HydrogenSulfide", 1.5), Map.entry("CarbonMonoxide", .34)), 560, -160);
+        s.unit(HydroUnit.COMPRESSOR, "compressor", outlet(HydroUnit.LOOP_PRESSURE));
+        s.unit(HydroUnit.MAKEUP_MIXER, "mixer", "{\"inlets\":2}");
+        s.unit(HydroUnit.QUENCH_SPLIT, "splitter", "{\"outlets\":[{\"id\":\"quench\",\"share\":" + HydroUnit.QUENCH_SHARE + "},{\"id\":\"top\"}]}");
+        HydroUnit.ABSORBER.on(s, catalog, HydroUnit.HP_SEPARATOR, HydroUnit.SEPARATOR_TEMPERATURE, HydroUnit.SEPARATOR_PRESSURE, HydroUnit.PURGE_SPLIT, HydroUnit.RECYCLE_FLOW, inOrder(Map.entry("Hydrogen", 261.0), Map.entry("HydrogenSulfide", 1.5), Map.entry("CarbonMonoxide", .34)));
         s.stream(HydroUnit.RECYCLE, HydroUnit.PURGE_SPLIT, "out/recycle", HydroUnit.COMPRESSOR, "in");
         s.stream("recycle 2", HydroUnit.COMPRESSOR, "out", HydroUnit.MAKEUP_MIXER, "in/1");
-        s.train(HydroUnit.TRAIN, HydrogenUnit.makeup(makeup), HydroUnit.MAKEUP_MIXER, "in/2", 200, -70);
+        s.train(HydroUnit.TRAIN, HydrogenUnit.makeup(makeup), HydroUnit.MAKEUP_MIXER, "in/2");
         s.stream(HydroUnit.TREAT_GAS, HydroUnit.MAKEUP_MIXER, "out", HydroUnit.QUENCH_SPLIT, "in");
         s.stream(HydroUnit.QUENCH, HydroUnit.QUENCH_SPLIT, "out/quench", HydroUnit.REACTOR, TrickleBedUnit.QUENCH);
         s.stream("hydrogen 1", HydroUnit.QUENCH_SPLIT, "out/top", HydroUnit.HYDROGEN_EXCHANGER, "tube_a");
         s.stream(HydroUnit.HYDROGEN, HydroUnit.HYDROGEN_EXCHANGER, "tube_b", HydroUnit.REACTOR, TrickleBedUnit.HYDROGEN);
 
-        s.unit(HydroUnit.LETDOWN, "valve", 500, 330, outlet(HydroUnit.FLASH_PRESSURE));
-        s.unit(HydroUnit.LP_SEPARATOR, "drum", 580, 310, "{}");
-        s.unit(HydroUnit.STRIPPER, "column", 700, 60, stripper());
+        s.unit(HydroUnit.LETDOWN, "valve", outlet(HydroUnit.FLASH_PRESSURE));
+        s.unit(HydroUnit.LP_SEPARATOR, "drum", "{}");
+        s.unit(HydroUnit.STRIPPER, "column", stripper());
         s.stream("separator oil", HydroUnit.HP_SEPARATOR, "oil", HydroUnit.LETDOWN, "a");
         s.stream("flashing oil", HydroUnit.LETDOWN, "b", HydroUnit.LP_SEPARATOR, "in");
         s.stream(HydroUnit.FLASH_GAS, HydroUnit.LP_SEPARATOR, "gas", null, null);
@@ -181,7 +181,7 @@ public final class HydroUnitSheets {
 
     /** U-300's charge pump and heater alone on {@code oil}: what the heater fires while no hot effluent warms the feed. */
     public static Flowsheet dieselCharge(MaterialCatalog catalog, Oil oil) {
-        var s = new Sheet();
+        var s = new Sheet(UnitSheet.diesel());
         s.feed(HydroUnit.FEED, HydroUnit.CHARGE_PUMP, "in", new Flowsheet.Feed(oil.temperature(), HydroUnit.FEED_PRESSURE, oil.amounts(), List.of(), new JsonObject(), CONTENTS));
         charge(s);
         s.stream("feed 1", HydroUnit.CHARGE_PUMP, "out", HydroUnit.HEATER, "a");
@@ -190,8 +190,8 @@ public final class HydroUnitSheets {
     }
 
     private static void charge(Sheet s) {
-        s.unit(HydroUnit.CHARGE_PUMP, "pump", 40, 60, outlet(HydroUnit.CHARGE_PRESSURE));
-        s.unit(HydroUnit.HEATER, "fired_heater", 240, 40, "{\"coils\":\"series\",\"target\":\"outlet\",\"temperature\":" + HydroUnit.REACTOR_INLET
+        s.unit(HydroUnit.CHARGE_PUMP, "pump", outlet(HydroUnit.CHARGE_PRESSURE));
+        s.unit(HydroUnit.HEATER, "fired_heater", "{\"coils\":\"series\",\"target\":\"outlet\",\"temperature\":" + HydroUnit.REACTOR_INLET
                 + ",\"radiant_drop\":1e5,\"convection_drop\":0.5e5}");
     }
 
@@ -250,14 +250,14 @@ public final class HydroUnitSheets {
      * apart and flashed together with steam.
      */
     public static Flowsheet residue(MaterialCatalog catalog, Oil oil, double hours, double inlet, double makeup) {
-        var s = new Sheet();
+        var s = new Sheet(UnitSheet.residue());
         residueCharge(s, oil, inlet);
         s.stream("feed 1", HydroResidueUnit.CHARGE_PUMP, "out", HydroResidueUnit.FEED_EXCHANGER, "tube_a");
         s.stream("feed 2", HydroResidueUnit.FEED_EXCHANGER, "tube_b", HydroResidueUnit.HEATER, "a");
         s.stream(HydroResidueUnit.CHARGE, HydroResidueUnit.HEATER, "b", HydroResidueUnit.REACTOR, TrickleBedUnit.FEED);
-        s.unit(HydroResidueUnit.REACTOR, TrickleBedUnit.TYPE, 400, 40, reactor(HydroResidueUnit.REACTOR_DIAMETER, HydroResidueUnit.REACTOR_PRESSURE, HydroResidueUnit.BEDS,
+        s.unit(HydroResidueUnit.REACTOR, TrickleBedUnit.TYPE, reactor(HydroResidueUnit.REACTOR_DIAMETER, HydroResidueUnit.REACTOR_PRESSURE, HydroResidueUnit.BEDS,
                 HydroResidueUnit.QUENCH_FLOWS, HydroResidueUnit.QUENCH_CAPACITY, hours));
-        s.unit(HydroResidueUnit.SECOND_REACTOR, TrickleBedUnit.TYPE, 500, 40, reactor(HydroResidueUnit.REACTOR_DIAMETER, HydroResidueUnit.SECOND_PRESSURE, HydroResidueUnit.SECOND_BEDS,
+        s.unit(HydroResidueUnit.SECOND_REACTOR, TrickleBedUnit.TYPE, reactor(HydroResidueUnit.REACTOR_DIAMETER, HydroResidueUnit.SECOND_PRESSURE, HydroResidueUnit.SECOND_BEDS,
                 HydroResidueUnit.SECOND_QUENCH_FLOWS, HydroResidueUnit.QUENCH_CAPACITY, hours));
 
         // The gas that goes round, near its rest: what the purge alone takes out builds up over tens of passes.
@@ -265,35 +265,35 @@ public final class HydroUnitSheets {
         var hot = stream(oil, 665, HydroResidueUnit.SECOND_PRESSURE, gas, 0);
         var washed = new LinkedHashMap<>(gas);
         washed.put("Water", HydroResidueUnit.WASH_FLOW);
-        s.unit(HydroResidueUnit.HYDROGEN_EXCHANGER, "exchanger", 240, 190, exchanger(HydroResidueUnit.HYDROGEN_PREHEAT, .5e5, .5e5));
-        s.unit(HydroResidueUnit.HOT_SEPARATOR, "drum", 340, 200, drum(HydroResidueUnit.HOT_PRESSURE));
+        s.unit(HydroResidueUnit.HYDROGEN_EXCHANGER, "exchanger", exchanger(HydroResidueUnit.HYDROGEN_PREHEAT, .5e5, .5e5));
+        s.unit(HydroResidueUnit.HOT_SEPARATOR, "drum", drum(HydroResidueUnit.HOT_PRESSURE));
         // The hydrogen, which has the hotter set, meets the effluent first, then the oil.
         s.guess(HydroResidueUnit.BETWEEN, HydroResidueUnit.REACTOR, TrickleBedUnit.EFFLUENT, HydroResidueUnit.SECOND_REACTOR, TrickleBedUnit.FEED, stream(oil, 658, HydroResidueUnit.REACTOR_PRESSURE, gas, 0));
         s.guess(HydroResidueUnit.EFFLUENT, HydroResidueUnit.SECOND_REACTOR, TrickleBedUnit.EFFLUENT, HydroResidueUnit.HYDROGEN_EXCHANGER, "shell_a", hot);
         s.guess("effluent 2", HydroResidueUnit.HYDROGEN_EXCHANGER, "shell_b", HydroResidueUnit.BYPASS_SPLIT, "in", hot);
-        bypassed(s, HydroResidueUnit.FEED_EXCHANGER, 140, 70, exchanger(HydroResidueUnit.FEED_PREHEAT, 1e5, 2e5), HydroResidueUnit.BYPASS_SPLIT, HydroResidueUnit.BYPASS_MIXER, HydroResidueUnit.BYPASS_SHARE,
+        bypassed(s, HydroResidueUnit.FEED_EXCHANGER, exchanger(HydroResidueUnit.FEED_PREHEAT, 1e5, 2e5), HydroResidueUnit.BYPASS_SPLIT, HydroResidueUnit.BYPASS_MIXER, HydroResidueUnit.BYPASS_SHARE,
                 HydroResidueUnit.BYPASS, "effluent 3", "effluent 4");
         s.guess("effluent 5", HydroResidueUnit.BYPASS_MIXER, "out", HydroResidueUnit.HOT_SEPARATOR, "in", hot);
-        s.unit(HydroResidueUnit.WASH_MIXER, "mixer", 430, 190, "{\"inlets\":2}");
-        s.unit(HydroResidueUnit.GAS_COOLER, "cooler", 500, 180, cooler(HydroResidueUnit.COLD_TEMPERATURE, .5e5));
-        s.unit(HydroResidueUnit.COLD_SEPARATOR, "drum", 590, 180, drum(HydroResidueUnit.COLD_PRESSURE));
+        s.unit(HydroResidueUnit.WASH_MIXER, "mixer", "{\"inlets\":2}");
+        s.unit(HydroResidueUnit.GAS_COOLER, "cooler", cooler(HydroResidueUnit.COLD_TEMPERATURE, .5e5));
+        s.unit(HydroResidueUnit.COLD_SEPARATOR, "drum", drum(HydroResidueUnit.COLD_PRESSURE));
         s.guess("hot gas 1", HydroResidueUnit.HOT_SEPARATOR, "gas", HydroResidueUnit.WASH_MIXER, "in/1", new Flowsheet.Feed(600, HydroResidueUnit.HOT_PRESSURE, gas, List.of()));
         s.stream(HydroResidueUnit.HOT_WATER, HydroResidueUnit.HOT_SEPARATOR, "water", null, null);
-        washed(s, HydroResidueUnit.WASH_WATER, HydroResidueUnit.WASH_PUMP, 430, 110, HydroResidueUnit.HOT_PRESSURE, HydroResidueUnit.WASHED, HydroResidueUnit.WASH_MIXER, HydroResidueUnit.WASH_FLOW);
+        washed(s, HydroResidueUnit.WASH_WATER, HydroResidueUnit.WASH_PUMP, HydroResidueUnit.HOT_PRESSURE, HydroResidueUnit.WASHED, HydroResidueUnit.WASH_MIXER, HydroResidueUnit.WASH_FLOW);
         s.guess("hot gas 2", HydroResidueUnit.WASH_MIXER, "out", HydroResidueUnit.GAS_COOLER, "a", new Flowsheet.Feed(480, HydroResidueUnit.HOT_PRESSURE, washed, List.of()));
         s.guess("hot gas 3", HydroResidueUnit.GAS_COOLER, "b", HydroResidueUnit.COLD_SEPARATOR, "in", new Flowsheet.Feed(HydroResidueUnit.COLD_TEMPERATURE, HydroResidueUnit.HOT_PRESSURE - .5e5, washed, List.of()));
         s.stream(HydroResidueUnit.SOUR_WATER, HydroResidueUnit.COLD_SEPARATOR, "water", null, null);
 
         // The gas loop. The splitters are the sheet's: in the plant a flow valve takes the purge off the treated gas.
-        s.unit(HydroResidueUnit.COMPRESSOR, "compressor", 800, 60, outlet(HydroResidueUnit.LOOP_PRESSURE));
-        s.unit(HydroResidueUnit.MAKEUP_MIXER, "mixer", 670, 0, "{\"inlets\":2}");
-        s.unit(HydroResidueUnit.QUENCH_SPLIT, "splitter", 560, 60, "{\"mode\":\"flows\",\"outlets\":[{\"id\":\"quench1\",\"flow\":" + HydroResidueUnit.QUENCH_GAS + "},{\"id\":\"between\",\"flow\":"
+        s.unit(HydroResidueUnit.COMPRESSOR, "compressor", outlet(HydroResidueUnit.LOOP_PRESSURE));
+        s.unit(HydroResidueUnit.MAKEUP_MIXER, "mixer", "{\"inlets\":2}");
+        s.unit(HydroResidueUnit.QUENCH_SPLIT, "splitter", "{\"mode\":\"flows\",\"outlets\":[{\"id\":\"quench1\",\"flow\":" + HydroResidueUnit.QUENCH_GAS + "},{\"id\":\"between\",\"flow\":"
                 + HydroResidueUnit.INTERSTAGE_GAS + "},{\"id\":\"quench2\",\"flow\":" + HydroResidueUnit.SECOND_QUENCH_GAS + "},{\"id\":\"top\"}]}");
         HydroResidueUnit.ABSORBER.on(s, catalog, HydroResidueUnit.COLD_SEPARATOR, HydroResidueUnit.COLD_TEMPERATURE, HydroResidueUnit.COLD_PRESSURE, HydroResidueUnit.PURGE_SPLIT, HydroResidueUnit.RECYCLE_FLOW,
-                gas, 740, -190);
+                gas);
         s.stream(HydroResidueUnit.RECYCLE, HydroResidueUnit.PURGE_SPLIT, "out/recycle", HydroResidueUnit.COMPRESSOR, "in");
         s.stream("recycle 2", HydroResidueUnit.COMPRESSOR, "out", HydroResidueUnit.MAKEUP_MIXER, "in/1");
-        s.train(HydroResidueUnit.TRAIN, HydrogenUnit.makeup(makeup), HydroResidueUnit.MAKEUP_MIXER, "in/2", 250, -110);
+        s.train(HydroResidueUnit.TRAIN, HydrogenUnit.makeup(makeup), HydroResidueUnit.MAKEUP_MIXER, "in/2");
         s.stream(HydroResidueUnit.TREAT_GAS, HydroResidueUnit.MAKEUP_MIXER, "out", HydroResidueUnit.QUENCH_SPLIT, "in");
         s.stream(HydroResidueUnit.QUENCH, HydroResidueUnit.QUENCH_SPLIT, "out/quench1", HydroResidueUnit.REACTOR, TrickleBedUnit.QUENCH);
         s.stream(HydroResidueUnit.INTERSTAGE, HydroResidueUnit.QUENCH_SPLIT, "out/between", HydroResidueUnit.SECOND_REACTOR, TrickleBedUnit.HYDROGEN);
@@ -302,15 +302,15 @@ public final class HydroUnitSheets {
         s.stream(HydroResidueUnit.HYDROGEN, HydroResidueUnit.HYDROGEN_EXCHANGER, "tube_b", HydroResidueUnit.REACTOR, TrickleBedUnit.HYDROGEN);
 
         // The two oils let down into their drums, then both with the hot drum's gas to the stripper.
-        s.unit(HydroResidueUnit.HOT_LETDOWN, "valve", 340, 310, outlet(HydroResidueUnit.FLASH_PRESSURE));
-        s.unit(HydroResidueUnit.HOT_FLASH, "drum", 410, 300, "{}");
-        s.unit(HydroResidueUnit.HOT_OIL_VALVE, "valve", 490, 360, outlet(HydroResidueUnit.STRIPPER_FEED_PRESSURE));
-        s.unit(HydroResidueUnit.FLASH_GAS_VALVE, "valve", 490, 300, outlet(HydroResidueUnit.STRIPPER_FEED_PRESSURE));
-        s.unit(HydroResidueUnit.COLD_LETDOWN, "valve", 590, 280, outlet(HydroResidueUnit.FLASH_PRESSURE));
-        s.unit(HydroResidueUnit.COLD_FLASH, "drum", 660, 270, "{}");
-        s.unit(HydroResidueUnit.COLD_OIL_VALVE, "valve", 660, 360, outlet(HydroResidueUnit.STRIPPER_FEED_PRESSURE));
-        s.unit(HydroResidueUnit.FEED_MIXER, "mixer", 570, 400, "{\"inlets\":3}");
-        s.unit(HydroResidueUnit.STRIPPER, "column", 650, 430, residueStripper());
+        s.unit(HydroResidueUnit.HOT_LETDOWN, "valve", outlet(HydroResidueUnit.FLASH_PRESSURE));
+        s.unit(HydroResidueUnit.HOT_FLASH, "drum", "{}");
+        s.unit(HydroResidueUnit.HOT_OIL_VALVE, "valve", outlet(HydroResidueUnit.STRIPPER_FEED_PRESSURE));
+        s.unit(HydroResidueUnit.FLASH_GAS_VALVE, "valve", outlet(HydroResidueUnit.STRIPPER_FEED_PRESSURE));
+        s.unit(HydroResidueUnit.COLD_LETDOWN, "valve", outlet(HydroResidueUnit.FLASH_PRESSURE));
+        s.unit(HydroResidueUnit.COLD_FLASH, "drum", "{}");
+        s.unit(HydroResidueUnit.COLD_OIL_VALVE, "valve", outlet(HydroResidueUnit.STRIPPER_FEED_PRESSURE));
+        s.unit(HydroResidueUnit.FEED_MIXER, "mixer", "{\"inlets\":3}");
+        s.unit(HydroResidueUnit.STRIPPER, "column", residueStripper());
         s.stream("hot oil 1", HydroResidueUnit.HOT_SEPARATOR, "oil", HydroResidueUnit.HOT_LETDOWN, "a");
         s.stream("hot oil 2", HydroResidueUnit.HOT_LETDOWN, "b", HydroResidueUnit.HOT_FLASH, "in");
         s.stream("hot oil 3", HydroResidueUnit.HOT_FLASH, "oil", HydroResidueUnit.HOT_OIL_VALVE, "a");
@@ -330,10 +330,10 @@ public final class HydroUnitSheets {
         s.stream(HydroResidueUnit.OVERHEAD_WATER, HydroResidueUnit.STRIPPER, ColumnUnit.WATER, null, null);
 
         // The stripped oil through its surge drum and its heater to the fractionator, whose overhead holds nothing light: its drum gives no gas.
-        s.unit(HydroResidueUnit.SURGE_DRUM, "drum", 700, 470, "{}");
-        s.unit(HydroResidueUnit.OIL_PUMP, "pump", 740, 460, outlet(HydroResidueUnit.OIL_PRESSURE));
-        s.unit(HydroResidueUnit.COLUMN_HEATER, "fired_heater", 800, 440, heater(HydroResidueUnit.FRACTIONATOR_INLET, 1.5e5, 1e5));
-        s.unit(HydroResidueUnit.FRACTIONATOR, "column", 890, 420, residueFractionator());
+        s.unit(HydroResidueUnit.SURGE_DRUM, "drum", "{}");
+        s.unit(HydroResidueUnit.OIL_PUMP, "pump", outlet(HydroResidueUnit.OIL_PRESSURE));
+        s.unit(HydroResidueUnit.COLUMN_HEATER, "fired_heater", heater(HydroResidueUnit.FRACTIONATOR_INLET, 1.5e5, 1e5));
+        s.unit(HydroResidueUnit.FRACTIONATOR, "column", residueFractionator());
         s.stream(HydroResidueUnit.STRIPPED, HydroResidueUnit.STRIPPER, ColumnUnit.BOTTOMS, HydroResidueUnit.SURGE_DRUM, "in");
         s.stream(HydroResidueUnit.SURGE_GAS, HydroResidueUnit.SURGE_DRUM, "gas", null, null);
         s.stream(HydroResidueUnit.SURGE_WATER, HydroResidueUnit.SURGE_DRUM, "water", null, null);
@@ -349,7 +349,7 @@ public final class HydroUnitSheets {
 
     /** U-400's charge pump and heater alone on {@code oil}: what the heater fires while no hot effluent warms the feed. */
     public static Flowsheet residueCharge(MaterialCatalog catalog, Oil oil) {
-        var s = new Sheet();
+        var s = new Sheet(UnitSheet.residue());
         residueCharge(s, oil, HydroResidueUnit.REACTOR_INLET);
         s.stream("feed 1", HydroResidueUnit.CHARGE_PUMP, "out", HydroResidueUnit.HEATER, "a");
         s.stream(HydroResidueUnit.CHARGE, HydroResidueUnit.HEATER, "b", null, null);
@@ -358,8 +358,8 @@ public final class HydroUnitSheets {
 
     private static void residueCharge(Sheet s, Oil oil, double inlet) {
         s.feed(HydroResidueUnit.FEED, HydroResidueUnit.CHARGE_PUMP, "in", oil(oil, HydroResidueUnit.FEED_PRESSURE));
-        s.unit(HydroResidueUnit.CHARGE_PUMP, "pump", 40, 70, outlet(HydroResidueUnit.CHARGE_PRESSURE));
-        s.unit(HydroResidueUnit.HEATER, "fired_heater", 290, 40, heater(inlet, 2e5, 1e5));
+        s.unit(HydroResidueUnit.CHARGE_PUMP, "pump", outlet(HydroResidueUnit.CHARGE_PRESSURE));
+        s.unit(HydroResidueUnit.HEATER, "fired_heater", heater(inlet, 2e5, 1e5));
     }
 
     /** A reactor's bed on a sheet: its height, m, and its catalyst's library name. */
@@ -396,10 +396,10 @@ public final class HydroUnitSheets {
     }
 
     /** An exchanger with a bypass round its shell: {@code share} of what reaches {@code split} goes round, and {@code mixer} joins both. The streams are the bypass, the shell's inlet and its outlet. */
-    private static void bypassed(Sheet s, String exchanger, int x, int y, String settings, String split, String mixer, double share, String round, String in, String out) {
-        s.unit(split, "splitter", x + 60, y + 60, share("bypass", share, "through"));
-        s.unit(exchanger, "exchanger", x, y, settings);
-        s.unit(mixer, "mixer", x - 60, y + 60, "{\"inlets\":2}");
+    private static void bypassed(Sheet s, String exchanger, String settings, String split, String mixer, double share, String round, String in, String out) {
+        s.unit(split, "splitter", share("bypass", share, "through"));
+        s.unit(exchanger, "exchanger", settings);
+        s.unit(mixer, "mixer", "{\"inlets\":2}");
         s.stream(round, split, "out/bypass", mixer, "in/2");
         s.stream(in, split, "out/through", exchanger, "shell_a");
         s.stream(out, exchanger, "shell_b", mixer, "in/1");
@@ -449,9 +449,9 @@ public final class HydroUnitSheets {
         return "{\"target\":\"outlet\",\"pressure\":" + pressure + "}";
     }
 
-    /** The wash water {@code stream}, {@code flow} mol/s from U-700's header, by its pump {@code pump} at ({@code x}, {@code y}) as the stream {@code washed} at {@code pressure} into the effluent at {@code mixer}. */
-    private static void washed(Sheet s, String stream, String pump, int x, int y, double pressure, String washed, String mixer, double flow) {
-        s.unit(pump, "pump", x, y, outlet(pressure));
+    /** The wash water {@code stream}, {@code flow} mol/s from U-700's header, by its pump {@code pump} as the stream {@code washed} at {@code pressure} into the effluent at {@code mixer}. */
+    private static void washed(Sheet s, String stream, String pump, double pressure, String washed, String mixer, double flow) {
+        s.unit(pump, "pump", outlet(pressure));
         s.feed(stream, pump, "in", pure(SourWaterUnit.WASH_HEADER, "Water", flow));
         s.stream(washed, pump, "out", mixer, "in/2");
     }
@@ -479,8 +479,16 @@ public final class HydroUnitSheets {
         private final List<Flowsheet.Unit> units = new ArrayList<>();
         private final List<Flowsheet.Stream> streams = new ArrayList<>();
 
-        void unit(String tag, String type, int x, int y, String settings) {
-            units.add(new Flowsheet.Unit(tag, type, tag, x, y, CrudeUnitPlant.json(settings)));
+        /** The unit's arrangement, which its Control station's tiles read too. */
+        private final UnitSheet places;
+
+        Sheet(UnitSheet places) {
+            this.places = places;
+        }
+
+        void unit(String tag, String type, String settings) {
+            var at = places.cell(tag).place();
+            units.add(new Flowsheet.Unit(tag, type, tag, at.x(), at.y(), CrudeUnitPlant.json(settings)));
         }
 
         void feed(String name, String to, String port, Flowsheet.Feed feed) {
@@ -491,14 +499,14 @@ public final class HydroUnitSheets {
             streams.add(new Flowsheet.Stream(name, name, new Flowsheet.End(from, port), to == null ? null : new Flowsheet.End(to, into), null));
         }
 
-        /** The make-up compression {@code train} from {@code header} to {@code mixer}'s inlet {@code into}, its first frame at ({@code x}, {@code y}). */
-        void train(MakeupTrain train, Flowsheet.Feed header, String mixer, String into, int x, int y) {
+        /** The make-up compression {@code train} from {@code header} to {@code mixer}'s inlet {@code into}. */
+        void train(MakeupTrain train, Flowsheet.Feed header, String mixer, String into) {
             int n = train.frames().size();
             for (int k = 0; k < n; k++) {
                 String frame = train.frames().get(k), cooler = train.coolers().get(k);
                 // Over the cooler's tubes: what stands behind it stands at the stage's pressure.
-                unit(frame, "compressor", x + 140 * k, y, outlet(train.stages().get(k) + MakeupTrain.COOLER_DROP));
-                unit(cooler, "cooler", x + 140 * k + 70, y, cooler(MakeupTrain.COOLED, MakeupTrain.COOLER_DROP));
+                unit(frame, "compressor", outlet(train.stages().get(k) + MakeupTrain.COOLER_DROP));
+                unit(cooler, "cooler", cooler(MakeupTrain.COOLED, MakeupTrain.COOLER_DROP));
                 if (k == 0) feed(MakeupTrain.into(0), frame, "in", header);
                 stream(MakeupTrain.outOf(k), frame, "out", cooler, "a");
                 boolean last = k == n - 1;

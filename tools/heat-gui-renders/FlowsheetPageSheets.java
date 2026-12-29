@@ -393,6 +393,7 @@ final class FlowsheetPageSheets {
             case "connections" -> connections();
             case "utilities" -> utilities();
             case "station" -> station();
+            case "test-world" -> TestWorldSheets.shown;
             case "streams", "stream-live", "stream-composition" -> products(d.m, "655 kg/min");
             case "stream-no-flow" -> products(d.m, "0 kg/min");
             case "stream-unavailable" -> products(d.m, "—");
@@ -443,7 +444,7 @@ final class FlowsheetPageSheets {
         // As ControlFlowsheetPage.cover: the values' inset where the strip shows.
         gestures.inset(strip ? com.wormzjl.icheme.client.gui.control.ValueStrip.inset() : 0);
         gestures.entry(PlantGlass.findBox(box, panel, 120));
-        if (wide || which.equals("connections") || which.equals("utilities") || which.equals("station")) gestures.fit(PlantOverlay.bounds(layout.bounds(), overlay));
+        if (wide || which.equals("connections") || which.equals("utilities") || which.equals("station") || which.equals("test-world")) gestures.fit(PlantOverlay.bounds(layout.bounds(), overlay));
         else {
             double[] at = point(layout, overlay, picked != null ? picked : new PlantOverlay.Pick("tile", plant.sheet().tiles().getFirst().id(), ""));
             if (at != null) {

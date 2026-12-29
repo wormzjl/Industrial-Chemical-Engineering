@@ -301,7 +301,7 @@ Control station shows, at 128 px a panel, while the station's data bus reaches i
 laid along known cells: from its own ground on its rack's upper tier, over the main rack, down into the room. The unit's cable and the station's join its two ends, each searched in
 its own box. The six trunks lie side by side on top of the main rack's upper tier; a tier of its own at 10 would be some 2,200 more bays and carry nothing else.
 
-**L7, one arrangement a unit for both screens.** `UnitSheet` gives each tag a cell of 84 x 70 design px, at most 10 columns by 5 rows; U-300's is written.
+**L7, one arrangement a unit for both screens** (built 2026-12-29; the numbers of this part are the plan's, what was built stands under section 14). `UnitSheet` gives each tag a cell of 84 x 70 design px, at most 10 columns by 5 rows.
 
 - What the glass holds *(read from the frames)*: a station's is the window less 40 by 99, the simulator's the window less 22 by 166 to 206 (its palette takes the rest).
 
@@ -489,8 +489,24 @@ U-500'S RACK at its fullest place, 10 blocks out from the battery limit; 3 bays
 - **The switch, once those two stand:** `ReactionTestWorld.started` calls `RefineryWorld.build`, turns the spawn to the north and lets the lines' chunks go with the last unit's. Then the row goes: `bases`, `ground`,
   `simulator`, `behind`, `TreatingLines`, `HydrogenLines`, `SourWaterLines`, `UnitLines` and their tests (L6).
 - **A big screen** joins its station's cable and is paired with it: U-300, U-400 and U-500.
-- **L7, the stations:** U-300, U-600, U-700 and U-800 show their tiles in `UnitSheet`'s cells, in the row too. A piece with no cell is named in the log. Still to do with Gradle: the renders before and after, and the
-  simulator's sheets with the cases made again.
+- **L7, one arrangement for both screens** (built 2026-12-29): the simulator's flowsheets take their places from `UnitSheet` as the stations' tiles do (`HydroUnitSheets.Sheet`); no place is typed beside a block's
+  settings any more. The six stored cases are made again with their pieces moved and their results kept byte for byte. `UnitSheetTest` holds each stored place to its cell.
+- **The cells were arranged again, up to 15 columns by 10 rows.** The first ones gave a column one cell. Its drawing holds its condenser and its drums: 202 x 336 px (3 cells by 5), 202 x 372 over a kettle (3 by 6), an
+  absorber 160 x 314 (2 by 5). So 12 pairs of pieces overlapped in the first cells, and 21 in the typed places; now none does, and no name lies on a piece *(measured; the test holds both)*.
+
+| Unit | Pieces | Whole sheet in the simulator, px: typed places | first cells | as built |
+|---|---|---|---|---|
+| U-300 | 22 | 1080 x 607 | 1176 x 597 | 1458 x 426 |
+| U-400 | 37 | 1264 x 997 | 1110 x 667 | 1336 x 737 |
+| U-500 | 31 | 1664 x 969 | 1170 x 569 | 1446 x 521 |
+| U-600 | 10 | 676 x 420 | 968 x 420 | 1119 x 420 |
+| U-700 | 8 | 661 x 420 | 687 x 420 | 855 x 420 |
+| U-800 | 3 | 528 x 105 | 540 x 98 | 540 x 98 |
+
+- A big screen of 11 by 6 panels is 1408 x 768 px, so it shows each unit whole at 0.96 of full size or more.
+- **Not cured by a cell:** a station places a tee by itself, at the middle of its neighbours. On U-800's the tees' names cover X-801; on U-700's STRIPPED WATER lies on P-702, on U-500's UNCONVERTED OIL on T-502
+  *(seen on renders of the stored sheets drawn as plants)*. Names of ports 14 px apart touch, as on U-800 and at a reboiler. Whether a built station shows them so is to be seen in the world.
+- **To see them:** `tools/heat-gui-renders/`, `-Donly=test-world` of `SimulatorRender` and of `ControlPrototypes`.
 - **To see it build:** `runReviewWorldServer`'s batch `review-refinery`: the four units on their plot, joined and cabled, nothing set.
 - **As built (2026-12-29):** the batch passes with U-300, U-600, U-700 and U-800: all six lines between them lie, seven marked check valves stand at the limits, and every socket of the four stations is bound *(measured)*.
   Nothing runs in it: no unit was started there, and U-400's and U-500's lines are not in it.
