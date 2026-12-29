@@ -75,6 +75,11 @@ final class StepObservations {
             var lengths=new ArrayList<Double>();var losses=new ArrayList<Double>();
             for(var section:pipe.sections()){lengths.add(section.length());losses.add(PipeResistance.pressureDrop(section,lawFlows[edge],carried.density(),carried.viscosity()));}
             var observed=new PipeObservation(pipe.id(),PortStreams.columnEndPressure(model,e.graph.reservoirs().get(a),pipe.firstPort(),states.get(a),column)+head,PortStreams.columnEndPressure(model,e.graph.reservoirs().get(b),pipe.secondPort(),states.get(b),column),e.graph.reservoirs().get(a).elevation(),e.graph.reservoirs().get(b).elevation(),column,states.get(donor).temperature(),Math.abs(flows[edge])>1e-10,lengths,losses,flows[edge],e.drawn(edge,flows[edge]>=0?0:1,e.cachedTransport[donor],flows[edge]).density());
+            // A line shut at one of its ends stands at the other's pressure. A device's own connection takes the difference in its head, at its first end.
+            if(pipe.control() instanceof FlowControl.Passive&&PassiveStepSolver.closedEdge(modes.get(edge),e.boundaryClosed[edge])) {
+                int shut=PassiveStepSolver.shutEnd(e.graph,edge,observed.drive());
+                if(shut>=0)observed=observed.partedAt(shut,shut==0?PortStreams.columnDensity(model,states.get(b),PortEnd.second(e.graph,pipe),e.oilShares[edge][1]):PortStreams.columnDensity(model,states.get(a),PortEnd.first(e.graph,pipe),e.oilShares[edge][0]));
+            }
             UnaryOperator<PipeObservation> later=null;double massFlow=flows[edge];var donorState=states.get(donor);var firstState=states.get(a);var secondState=states.get(b);
             if(!pipe.observationPoints().isEmpty()&&!solver.rateOnly)later=row->{
                 var meters=new ArrayList<FlowSample>();

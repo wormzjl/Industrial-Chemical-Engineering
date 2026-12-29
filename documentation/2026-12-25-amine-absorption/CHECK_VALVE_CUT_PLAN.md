@@ -588,4 +588,25 @@ It is not the check valve's alone: any one-way end behind a pump and a flow valv
 1. Before the cure, on the tree at `d1fbfae77`: `ReversedCheckValveTest`, and the 2 kg/s case once with a scratch print of each pass's modes and closures, taken out after it. It confirms or refutes the table.
 2. After it: the same class, then what `select` picks. By name in any case, for they are D58's own: `SealedDischargeTest`, `DrySuctionTest`, `PumpAheadOfFlowValveTest`, `RestGaugeTest`, `DeadHeadedLineIslandTest`, `PlainCheckValveTest`.
 
-**Seen beside it, not of this fault:** the pipe behind a shut plain check valve can read a pressure that stands nowhere: 491 kPa on a line that is open to 95, and 134 before the same end. The gauge takes its value along the whole connection between its two ends, the shut valve in the middle included. Only a reading; no flow or state follows from it.
+### 18.1 The reading beside a shut valve
+
+**What it showed** *(measured)*: 491 kPa behind a shut plain check valve on a line open to 95, 111 kPa before one on a line open to 150.
+**Why** *(read; the numbers follow from it)*: a check valve keeps a node of its own between the two lines beside it. One of them shuts, and the whole difference stands across it. The gauge takes its value along the line by the loss of each section, and at no flow by length: 1 m of 3.5 behind the valve is 650 - 555/3.5 = 491.
+
+| Shut by | Today *(read)* |
+|---|---|
+| a plain check valve | false on the side whose line shut; on both where both did |
+| a line's end that gives or takes nothing (a void, a generator, an empty vessel, a tower's spray) | the same fault |
+| a flow or pressure valve, or a pump, alone | right: its head takes the difference, at the start of its line |
+| a block valve | no fault: it parts the network, and a dead end reads nothing |
+| a marked check valve | no fault of this kind: two networks |
+
+**Who reads it**: the pressure gauge, and every pressure sensor on a pipe (`Sensor.read`), so **a control loop reads it too**. A flowmeter's sample has the same number.
+
+**The cure, written, not compiled and not run**: a row of a shut line says which of its ends is shut (`PassiveStepSolver.shutEnd`), and each place on it reads the other end's side, in that end's own column (`PipeObservation.partedAt`). It covers a solved step and a line at rest. The pressures at the two ends themselves stay, for vessels and stream pages read those. The solver reads none of it.
+`ShutValveReadingTest`: a reversed check valve with and without meters (fails before), a shut flow valve and an open check valve (as before).
+
+**Not cured, for a decision**: a pump or valve and a check valve on one line, and that line the one that shuts. The device's head then takes the difference, so the pipe between the two reads the pressure *behind* the check valve: a standby pump shows its header's. Real is the pump's own pressure: its shutoff head while it runs, its suction's while it stands. That is no interpolation, and it would move what a drive's loop reads.
+In section 18's own line it depends on which of the two lines shuts; the run of "pump, open" shut the one behind.
+
+**`ReversedCheckValveTest` before this cure**: its last assertion, 95 kPa behind the valve, may fail by the reading alone, also at 12 kg/s. What the baseline has to say is whether the network is held.
