@@ -243,10 +243,12 @@ final class StorageRig {
 
     /** This world saved with its state and loaded. */
     EventPathWorld loaded() {
+        // A save brings the lines at rest up to its tick first, and what they passed to the tank with them.
+        var entries = w.entries();
         byte[] bytes = FluidCheckpointCodec.encodeTopology(w.ledger.snapshot());
         var saved = FluidCheckpointCodec.decodeTopology(bytes, w.ledger.onlineTick(), key -> w.model);
         org.junit.jupiter.api.Assertions.assertArrayEquals(bytes, FluidCheckpointCodec.encodeTopology(saved), "what is read is what was written, to the bit");
-        var next = new EventPathWorld(1, saved, w.entries());
+        var next = new EventPathWorld(1, saved, entries);
         next.storages();
         return next;
     }

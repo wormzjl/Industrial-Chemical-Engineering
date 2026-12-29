@@ -319,7 +319,7 @@ class FluidFactsCompatTest {
         long tank=world.placeVessel(node,List.of(new PhysicalFluidTopology.Port(node,Direction.EAST,PassiveNetwork.PhasePort.LIQUID),new PhysicalFluidTopology.Port(node,Direction.WEST,PassiveNetwork.PhasePort.LIQUID),
                 new PhysicalFluidTopology.Port(node.offset(Direction.UP).offset(Direction.UP),Direction.NORTH,PassiveNetwork.PhasePort.OVERFLOW)),6,2,true);
         long open=world.placeVessel(plain,List.of(new PhysicalFluidTopology.Port(plain,Direction.EAST,PassiveNetwork.PhasePort.LIQUID)),6,2,true);
-        for(int z:new int[]{0,20}){world.place(1,64,z,Kind.PIPE,Direction.WEST,.05);world.place(2,64,z,Kind.GENERATOR,Direction.WEST,FluidDeviceSpec.water(CATALOG),.05);}
+        for(int z:new int[]{0,20}){world.place(1,64,z,Kind.PIPE,Direction.WEST,.05);world.place(2,64,z,Kind.GENERATOR,Direction.WEST,StorageRig.water(0),.05);}
         world.runTo(1000);world.assertKeptUp("two open vessels");
         var held=StartingChargeTest.vessel(world,tank).inventory();assertTrue(Arrays.stream(held.moles()).sum()>1e3,"it holds water: "+held);
         var image=image(world);var core=FluidCheckpointCodec.readCore(image.core());var w=savedFacts(image);

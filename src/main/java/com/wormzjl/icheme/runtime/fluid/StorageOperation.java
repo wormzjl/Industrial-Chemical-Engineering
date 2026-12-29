@@ -366,6 +366,12 @@ public final class StorageOperation extends HoldupCycles<StorageTable.Job, Stora
         final SolidInventory solids;
         final @Nullable TagSet held;
         final double fill, top, gas, oil, aqueous, liquid;
+        /**
+         * What the contents hold over the table's prices, J/kg: the heat of what came and went since it was asked. Every draw takes its share. A tank near dry
+         * renews itself each cycle: at the bare prices of a table some cycles old what stayed behind kept each error, and the temperature of 10 kg swung
+         * between 273 and 373 K under a feed of 298.
+         */
+        final double beyond;
 
         Layers(Priced table, Stock s, double fill, double top) {
             this.table = table;
@@ -382,6 +388,10 @@ public final class StorageOperation extends HoldupCycles<StorageTable.Job, Stora
             oil = o * with;
             aqueous = a * with;
             liquid = oil + aqueous;
+            double joule = solids.empty() ? 0 : solids.moments().enthalpy(table.temperature, table.pressure);
+            for (int w = 0; w < moles.length; w++) if (moles[w] > 0) for (int q = 0; q < 3; q++) joule += split[q][w] * moles[w] * table.prices.enthalpy()[q][w];
+            double kg = PortAccounts.mass(weights, moles) + solids.massKg();
+            beyond = kg > 0 ? (s.energy - joule + table.pressure * (gas + o + a + solids.volume())) / kg : 0;
         }
 
         double volume(int phase) {
@@ -414,6 +424,7 @@ public final class StorageOperation extends HoldupCycles<StorageTable.Job, Stora
                 grit = solids.scale(Math.min(1, (o * oil + a * aqueous) / liquid));
                 joule += grit.moments().enthalpy(table.temperature, table.pressure);
             }
+            joule += beyond * (PortAccounts.mass(weights, out) + grit.massKg());
             boolean free = water >= 0 && table.prices.holds(AQ) && moles[water] > 0 && split[AQ][water] > 0;
             return new UnitCut.Contents(out, joule, grit, held == null ? null : HoldupPrices.drawn(tags, held, moles, out, water, free, a));
         }

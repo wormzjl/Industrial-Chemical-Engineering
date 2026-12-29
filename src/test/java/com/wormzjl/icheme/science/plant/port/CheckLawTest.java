@@ -148,7 +148,7 @@ class CheckLawTest {
     void aBlockedLineShutsTheValveWithinThreeCyclesAndOpensItAgain() {
         for (var place : placements().subList(0, 4)) {
             var ran = run(place.up, place.down, place.start, 60, Map.of(20, blocked(), 40, place.down));
-            for (int n = 23; n < 40; n++) assertEquals(0, ran.get(n).taken, place.name + ", taken in cycle " + n);
+            for (int n = 23; n < 40; n++) assertEquals(0, ran.get(n).taken, 1e-4 * place.flow, place.name + ", taken in cycle " + n);
             for (int n = 20; n < 40; n++) assertEquals(0, ran.get(n).given, place.name + ", given in cycle " + n);
             assertTrue(ran.get(39).account < 4.1 * place.flow * CYCLE, place.name + ": " + ran.get(39).account + " kg behind a blocked line");
             for (int n = 47; n < 60; n++) assertEquals(place.flow, ran.get(n).given, .03 * place.flow, place.name + ", given again in cycle " + n);

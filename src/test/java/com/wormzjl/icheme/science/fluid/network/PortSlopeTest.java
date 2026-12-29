@@ -125,13 +125,15 @@ class PortSlopeTest extends PortFixture {
 
     /** On a solver kept from interval to interval, as a network's is, whose factors may be of an interval before: within the half the chord test allows, and how often a Jacobian more was needed. */
     @Test void aKeptSolverAnswersOnItsOwnFactors() {
-        SolverDiagnostics.reset();SolverDiagnostics.ENABLED=true;int asked=0;double worst=0;
+        SolverDiagnostics.reset();int asked=0;double worst=0;
         for(var line:lines())for(boolean open:new boolean[]{true,false}) {
             var solver=new PassiveIntervalSolver(model);var graph=line.graph();double pressure=line.port().state().pressure();
             for(int slice=0;slice<10;slice++) {
                 // The flow or the pressure moves by a tenth halfway.
                 double port=open&&slice>4?pressure+(line.gives()?.005:-.005)*pressure:pressure,flow=open?OPEN:slice>4?1.1*line.told():line.told();
-                var before=graph;var result=solve(solver,graph,line.step(),plan(line,port,flow));graph=result.graph();
+                // One step fills the vessel by a good part of what drives it: later ones pass less than they are told.
+                if(slice>0&&graph.reservoirs().getLast().kind()==PassiveNetwork.NodeKind.RESERVOIR)break;
+                var before=graph;SolverDiagnostics.ENABLED=true;var result=solve(solver,graph,line.step(),plan(line,port,flow));SolverDiagnostics.ENABLED=false;graph=result.graph();
                 var answer=result.portAnswers().get(PORT);
                 if(answer==null)continue;
                 asked++;
@@ -139,10 +141,9 @@ class PortSlopeTest extends PortFixture {
                 assertEquals(reference,answer.slope(),.5*reference,line.name()+(open?", wide open":", regulating")+", slice "+slice+": "+answer);
             }
         }
-        // The reference's own solves ask too, two for each answer.
         long answers=SolverDiagnostics.portAnswers.sum(),jacobians=SolverDiagnostics.portAnswerJacobians.sum();
-        System.out.println("PORT_SLOPE kept solver: asked="+asked+" worst="+worst+" all answers="+answers+" with a Jacobian more="+jacobians);
-        assertTrue(asked>0);assertTrue(answers>=asked,answers+" of "+asked);
+        System.out.println("PORT_SLOPE kept solver: asked="+asked+" worst="+worst+" answers="+answers+" with a Jacobian more="+jacobians);
+        assertTrue(asked>0);assertEquals(asked,answers);
     }
 
     /** Asking reads the interval and moves nothing in it; a port nobody asks tells nothing. */

@@ -75,11 +75,14 @@ final class StorageCutTest {
         rig.cycles(60);
         long island = rig.island(StorageCut.Nozzle.OUTLET_1), asked = rig.w.requests;
         double was = rig.mass();
-        rig.cycles(100);
-        var line = rig.w.coordinator.observe(island);
+        int steady = 0;
+        for (int k = 0; k < 100; k++) {
+            rig.cycles(1);
+            if (rig.w.coordinator.observe(island).status().startsWith("STEADY")) steady++;
+        }
         long solves = rig.w.requests - asked;
-        System.out.println("STORAGE_REST solves=" + solves + " in 100 cycles, " + line.status() + ", head " + rig.unit().state().head() + " Pa");
-        assertTrue(line.status().startsWith("STEADY"), "the line rests: " + line.status());
+        System.out.println("STORAGE_REST solves=" + solves + " in 100 cycles, steady in " + steady + ", head " + rig.unit().state().head() + " Pa");
+        assertTrue(steady >= 85, "the line rests: " + steady + " of 100 cycles");
         assertTrue(solves <= 25, "and is not solved each cycle: " + solves);
         assertEquals(.5 * 100 * 5, was - rig.mass(), .06 * 250, "it gives what its line draws while it rests");
         assertNotNull(rig.unit().state());

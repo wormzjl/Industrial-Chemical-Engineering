@@ -90,8 +90,18 @@ final class StorageTableTest {
         for (int start = 0; start < 8; start++) {
             var vessel = SoluteExchange.exchange(graph, MODEL, NOOP);
             table = solve(moles, energy, tags);
-            assertEquals(vessel.converted(), table.change() != null, "start " + start + ": both move something, or neither");
-            if (table.change() == null) break;
+            // At the edge of what an exchange still moves the two may differ, for each flashes its own state: then it is a trace.
+            if (!vessel.converted() || table.change() == null) {
+                double most = 0;
+                if (table.change() != null) for (double x : table.change().moles()) most = Math.max(most, Math.abs(x));
+                if (vessel.converted()) {
+                    double[] was = moles, now = vessel.graph().reservoirs().getFirst().inventory().moles();
+                    for (int k = 0; k < now.length; k++) most = Math.max(most, Math.abs(now[k] - was[k]));
+                }
+                System.out.println("STORAGE_TABLE sour water, the last move of one alone: " + most + " mol");
+                assertTrue(most < 1e-5, "start " + start + ": one moves " + most + " mol where the other rests");
+                break;
+            }
             moved++;
             graph = vessel.graph();
             var inventory = graph.reservoirs().getFirst().inventory();

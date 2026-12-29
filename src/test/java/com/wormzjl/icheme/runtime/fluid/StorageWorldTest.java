@@ -168,8 +168,8 @@ final class StorageWorldTest {
             rig.draw(1);
             rig.cycles(20);
             while (rig.w.ledger.onlineTick() % StorageRig.CYCLE != off) rig.w.runTo(rig.w.ledger.onlineTick() + 1);
-            var was = rig.unit();
             var exact = rig.loaded();
+            var was = rig.unit();
             var facts = rig.onFacts();
             assertEquals(was.state().nextCycle(), exact.ledger.storage(rig.id).state().nextCycle(), "the state is read");
             assertNull(facts.ledger.storage(rig.id).state(), "and dropped where it is another format's");
