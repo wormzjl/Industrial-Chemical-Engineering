@@ -197,13 +197,14 @@ final class OneWayClosures {
      * the gas of the pressure valve that opened into it nowhere to go: singular at every step size.
      */
     static boolean[] reopenLine(PassiveNetwork graph,int valve,boolean[] startClosed,boolean[] boundaryClosed,List<FlowControl.Mode> modes) {
-        return reopen(graph,List.of(graph.pipes().get(valve).first(),graph.pipes().get(valve).second()),startClosed,boundaryClosed,modes);
+        return reopen(graph,List.of(graph.pipes().get(valve).first(),graph.pipes().get(valve).second()),startClosed,boundaryClosed,modes,false);
     }
     /**
      * Takes back the closures {@code startClosed} beyond every regulating valve whose outlet they leave no way on ({@link PassiveStepSolver#sealedWithout}):
      * its row states a flow or its inlet's pressure, so the fittings between the two would have no row for theirs, singular at every step
      * size. Open, they stand at the line's far end where the valve gives nothing: a wash header's spillback, open on a header nothing entered,
-     * before a drum that held nothing yet (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 20).
+     * before a drum that held nothing yet (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 20). A line into a void that stands over
+     * its fitting stays shut: a void only takes, so it is no way on.
      */
     static void openSealedOutlets(PassiveNetwork graph,boolean[] startClosed,boolean[] boundaryClosed,List<FlowControl.Mode> modes) {
         int[][] nodeEdges=null;
@@ -211,16 +212,22 @@ final class OneWayClosures {
             if(boundaryClosed[e]||modes.get(e)!=FlowControl.Mode.VALVE_REGULATING)continue;
             if(nodeEdges==null){boolean any=false;for(boolean closed:startClosed)any|=closed;if(!any)return;nodeEdges=PassiveStepSolver.incidence(graph);}
             int outlet=graph.pipes().get(e).second();
-            if(PassiveStepSolver.sealedWithout(graph,nodeEdges,modes,boundaryClosed,outlet,e,1))reopen(graph,List.of(outlet),startClosed,boundaryClosed,modes);
+            if(PassiveStepSolver.sealedWithout(graph,nodeEdges,modes,boundaryClosed,outlet,e,1))reopen(graph,List.of(outlet),startClosed,boundaryClosed,modes,true);
         }
     }
-    private static boolean[] reopen(PassiveNetwork graph,List<Integer> from,boolean[] startClosed,boolean[] boundaryClosed,List<FlowControl.Mode> modes) {
+    /** Whether connection {@code e} leads from fitting {@code at} into a void that stands over the fitting's pressure. */
+    private static boolean intoHigherVoid(PassiveNetwork graph,int e,int at) {
+        var pipe=graph.pipes().get(e);var end=graph.reservoirs().get(pipe.first()==at?pipe.second():pipe.first());
+        return end.kind()==PassiveNetwork.NodeKind.VOID&&end.state().pressure()>graph.reservoirs().get(at).state().pressure();
+    }
+    /** {@code atItsPressure}: no flow comes into the line that would raise it, so a void over it stays shut. */
+    private static boolean[] reopen(PassiveNetwork graph,List<Integer> from,boolean[] startClosed,boolean[] boundaryClosed,List<FlowControl.Mode> modes,boolean atItsPressure) {
         boolean[] reopened=new boolean[startClosed.length],seen=new boolean[graph.reservoirs().size()];var open=new ArrayDeque<>(from);int[][] nodeEdges=PassiveStepSolver.incidence(graph);
         while(!open.isEmpty()) {
             int at=open.poll();if(seen[at]||!graph.reservoirs().get(at).junction()||graph.reservoirs().get(at).fixed())continue;
             seen[at]=true;
             for(int e:nodeEdges[at]) {
-                if(startClosed[e]&&boundaryClosed[e]){boundaryClosed[e]=false;reopened[e]=true;if(bareValve(graph.pipes().get(e)))modes.set(e,FlowControl.Mode.VALVE_OPEN);}
+                if(startClosed[e]&&boundaryClosed[e]&&!(atItsPressure&&intoHigherVoid(graph,e,at))){boundaryClosed[e]=false;reopened[e]=true;if(bareValve(graph.pipes().get(e)))modes.set(e,FlowControl.Mode.VALVE_OPEN);}
                 if(boundaryClosed[e]||modes.get(e)==FlowControl.Mode.CLOSED||modes.get(e)==FlowControl.Mode.VALVE_REGULATING)continue;
                 var pipe=graph.pipes().get(e);open.add(pipe.first()==at?pipe.second():pipe.first());
             }

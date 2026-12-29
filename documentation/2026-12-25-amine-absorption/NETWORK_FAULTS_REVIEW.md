@@ -1230,7 +1230,7 @@ The one failed pass left is the step in which the row has warmed past 9 kg/s: th
 *Run*: 2,330 tests of the picks since `2d9caac01`, two failed, neither by this rule. One is the Chinese text the translation commit brings. The other, `ReactorCutTest.theInletPortsFollowTheBedsDropWithoutAnEdit`, fails with the same two figures on the solver without the rule
 (107,265.8 and 100,047.8 Pa at the feed's and the hydrogen's port on the way down). *Candidate*: `e7b1e4ad2`, since when a bed's drop follows what its last cycle took. No reference moved.
 
-## 30. Two compressors with a bypass round the second never start (2026-12-29, traced, nothing built)
+## 30. Two compressors with a bypass round the second never start (2026-12-29, traced; built since, section 35)
 
 **Expected.** Nitrogen at 21.8 bar, compressors of 0.04 and 0.0226 m³/s, each to three times its suction, into 112.2 bar. A line with a check valve goes round the second. It helps while the second stands; once that runs, its discharge shuts the valve, and the row gives what it gives without the line: 0.916 kg/s.
 
@@ -1314,7 +1314,7 @@ S48 (`StillLines`) stays. It trades a whole fitting at an interval's start, wate
 Picks since 8c7ecb545: 3,755 tests in 557 classes, 3 failed, none by this rule: the Chinese screen text, `ReactorCutTest` with the numbers it had before, `HydroResidueUnitTest` on the oil yield of 97 % (96.8 %, known).
 One assertion moved: in `StillLinesTest.aPumpOnGasUnderItsDrumsLiquidLifts` the leg's density after the first interval, whose flows S48 does not know, was asserted under 5 kg/m³ and is asserted under 10, for its gas has begun to rise.
 
-## 33. The held spillback of section 30 (2026-12-29, traced and tried in a scratch copy, nothing built)
+## 33. The held spillback of section 30 (2026-12-29, traced and tried in a scratch copy; built since, section 35)
 
 Two compressors in a row from 21.8 bar, a spillback (pressure valve set at 100 bar) round the second, the header at 112.2 bar, both machines left on (section 30's change).
 
@@ -1332,7 +1332,7 @@ Two compressors in a row from 21.8 bar, a spillback (pressure valve set at 100 b
 **It is not enough by itself.** The loop has no cooler, so its machine's 90 kW or so stay in it. *Measured*: 409 K after 600 ticks and 795 K after 3,900 where the fittings were minted at 100 bar; switched on later, on small fittings, 5,600 K after 600 ticks, and **held at tick 927**, at 6,000 K.
 A real machine trips on its discharge temperature. The mod has no such trip: today the layout's switch-off hides the case. A loop through a plain open bypass does not heat, for it has no rise.
 
-## 34. The pump that runs on gas and is held when the water arrives (2026-12-29, traced and tried in a scratch copy, nothing built)
+## 34. The pump that runs on gas and is held when the water arrives (2026-12-29, built)
 
 The plant of section 31 with the header at 2 bar, below the source's 2.6: the gas blows through the pump, 4.8 kg/s, 1.8 m³/s through a pump of 0.02 m³/s.
 
@@ -1342,5 +1342,34 @@ The plant of section 31 with the header at 2 bar, below the source's 2.6: the ga
 NPSH3 = 2.66 m (0.4 + 0.6 · 88²) = 12,400 m of water, 1,020 bar. The suction has 2.58. The pump goes on its suction limit (`PUMP_SUCTION_LIMIT`), whose row then looks for the flow at which that limit is 2.58 bar, on a fluid whose density changes with it. No pass has a root there, at any step size.
 NPSH3 is a law of the liquid that enters the wheel. At the liquid's own 0.032 m³/s it asks for 5.2 m, 0.53 bar with the vapour pressure: the pump is not starved.
 
-**Proposed.** The suction limit, in the mode test and in its row alike, is read at the liquid's volume flow: the flow times the liquid's share of the volume at the suction. Where the suction holds no gas nothing changes. What gas does to the head has its own law (`GasEntrainment`).
-*Measured* in the scratch copy: water, crude, and water with 2, 5 and 37 % of gas, at 2 bar, and water at 2.5: none is held; the pump ends on 52.8 kg/s of water, as with water from the start. The seven test classes that name the suction limit pass on it (46 tests, `PumpCavitationTest` among them).
+**The fix** (`MoverSuction.liquidShare`, the row `PUMP_SUCTION_LIMIT` of `StepEquations`). The suction limit, in the mode test and in its row alike, is read at the liquid's volume flow: the flow times the liquid's share of the volume at the suction. Where the suction holds no gas nothing changes. A pump on a vessel's liquid nozzle draws the liquid alone, so its share is 1 whatever the vessel holds. What gas does to the head has its own law (`GasEntrainment`).
+**Proof.** `WaterAtAGasPumpTest`: water, crude, and water with 2, 5 and 37 % of gas, at 2 bar, and water at 2.5: none is held; the pump ends on 52.8 kg/s of water, as with water from the start. The seven test classes that name the suction limit pass on it (46 tests, `PumpCavitationTest` among them).
+The picks are in section 35, one run for both changes.
+
+## 35. A line round a machine: built (2026-12-29)
+
+Sections 30 and 33, on the main thread's ruling. Three changes:
+- **The layout switches a machine off for one thing: a loop that heats** (`TopologyCompiler.switchedOff`). Its gas can come back to its own suction through lines and valves alone. The way back is followed as the gas would take it: not against a check valve, and
+  it ends at a vessel, a boundary, a heat side and another machine. A shut valve can be opened, so it counts as open. The device's message says what happens and names the cure: a cooler in that loop, behind the machine or in the return line.
+- **`DeviceModes.emptyLine` ends at a running mover that draws from the line**: what the line's pressure is asked to be is that machine's affair, not the header's behind it.
+- **`OneWayClosures.openSealedOutlets` leaves shut a line into a void that stands over its fitting.** Only there: a valve that opens raises its line's pressure, and takes such a line back as before (`UnbalancedValveSetTest`).
+
+**What starts now, and what stays off** (`LineRoundAMachineTest`; kg/s to the header at 112.2 bar, the machines running from the start or switched on later alike):
+
+| Round the second machine | Before | Now |
+|---|---|---|
+| Check valve | off | 0.916 |
+| A third compressor | off | 0.917 |
+| Spillback set at 100 bar, a cooler in the return line, or behind the machine ahead of the tee | off | runs; nothing goes forward, and the gas comes to rest at a steady temperature |
+| Spillback with no cooler, a shut valve, a plain pipe | off | off, with the message |
+
+The cooled spillback was off too before this change: a heat side was no end of the old search. It runs because of it, not as it did.
+
+**Left.** Two machines in a row inside one uncooled loop are not switched off: the search ends at another machine. And a loop through a drum with no cooler heats without end when nothing goes forward.
+
+**Tests** (one run for this section and section 34, then one of what the correction of `openSealedOutlets` reaches).
+- The first, since `d4b88b7ff`: `test` 345 classes and 2,283 tests, `holdGates` 13 and 110, `columnGates` 69 and 455, `equipmentGates` 1 and 41. Two failed: `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese` (the translation commit) and `UnbalancedValveSetTest.anOpenedValveTakesBackItsOwnLineAlone`: the rule for a void stood in the walk that opened valves share.
+- The second, with the rule in `openSealedOutlets` alone: `test` 301 classes and 1,990 tests, `holdGates` 11 and 108. The translation test alone fails. No reference moved.
+
+**Open row** (approved 2026-12-29, not built): a reactor's inlet stands at the outlet set plus the bed's drop of the last cycle. R-402's first oil, at 59 °C, would drop 6.4 bar where 1.5 bar stand before the bed, so its line stops, the drop goes, and the oil comes again. The drop belongs in the row of the inlet's own valve, as a small law the port's plan carries;
+the flows of the bed's other inlets are held for the slice and move by 1/n of the way each cycle, n the inlets that share the drop.

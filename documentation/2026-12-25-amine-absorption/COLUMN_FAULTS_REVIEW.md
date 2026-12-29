@@ -222,3 +222,8 @@ A crude column with steam and two side draws over the feed at 620 K: the draws s
 **Tests.** `V3DrumAsSolvedTest` (6) and `ColumnWithoutRefluxTest` (2) are new. The picks since `9fa78b41e`: `columnGates` 69 classes and 455 tests, `equipmentGates` 1 and 41, `holdGates` 15 and 108,
 `test` 122 and 987. No reference moves and no test that expected a refusal changes. Two fail, both known: `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese` (the translation commit) and `HydroResidueUnitTest.theSheetMakesThePlansProducts` (the oil's yield, 96.8 % against 97).
 The left-out `HydroDieselUnitTest.theUnitIsSizedAgainAndHoldsCokedCatalyst` fails on a stored size (methane 4.44e-4 against 6.79e-4), the same on the column code before this change.
+
+**Open rows** (2026-12-29, not in the tree).
+- U-400's T-402 and T-403 are refused on states of the unit's start (*measured* by direct call on the feed of tick 6,801). A column is first solved without its steam; there 27 % of T-402's feed is vapour, but 24 % is hydrogen and hydrogen sulfide that no condenser condenses, so the start does not stand, and the hotter start of `dryStartKelvin` counts that gas as vapour.
+  Approved: count only the vapour a condenser can condense, and try the hotter start wherever the ladder without steam fails. Tried in direct runs: T-402 solves 30 to 170 K of heat colder, T-403 at 80 K colder. With two or three times the gas and a feed under about 515 K the steam's ramp still fails, in patches.
+- What a request that stays refused costs with the second run of this section, in ladders and Newton iterations, is not counted.
