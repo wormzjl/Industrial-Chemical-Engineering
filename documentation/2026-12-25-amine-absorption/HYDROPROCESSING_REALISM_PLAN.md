@@ -603,3 +603,23 @@ The water boils in E-506 and fills the line with steam. When less came, the line
 | It passes, over what the valve held | 1.265 | 1.142 |
 
 With the others shut the open one brings all that X-801 asks, over its set and over its stock, and `DeviceModes.nextMode` lets a valve that stands pass more than its set. Asked again without the shut valves, the same rule picks X-801's inlet to stand open and the purge to regulate, in both saves. The rule dates from 24 December (`6e022c7b7`); neither it nor `CheckCut` changed since the sixth run. The solver's cure is the column thread's (ruled 02:47); the main's relief is in [TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md).
+
+### 6.21 The eighth joined run, on `350b00b8c`: red, by one mark; two networks held for a time (2026-12-30)
+
+*Measured.* Every mark was reached but U-500's "oil on R-502" (36.0 of the 37.6 kg/s it needs, at tick 12,648). No OVERDRAWN and no other error line of a column or network.
+
+| Network | Held | Status | Cause |
+|---|---|---|---|
+| U-600's rich solvent line (16968) | from 4,500, flows again by 4,801 | the first fill's bound on a tag | a guard without a floor, on 1.5e-19 mol; the column thread's |
+| U-500's recycle oil line (16985) | from 5,700, runs on by 6,048 | Newton line search stalled | P-502 starts on a leg with steam (COLUMN_FAULTS_REVIEW 14) |
+| the same | from 7,700 to after 9,048 | the solve limit, then an active-set cycle | P-502's suction is drawn dry, below |
+
+**P-502 is starved while T-501's sump fills.** *Read*: P-502's program asks for at most 98 % of the flow T-501's bottoms outlet reads, which is what the column makes. *Measured*: the outlet gives less while the sump
+fills. *Computed* from the sump's kilograms, over 600 ticks to tick 7,848: made 29.3 kg/s, 8.7 to the sump, 20.6 left; P-502 may ask 28.7. In the save at 7,801 it takes all of the 22.8 the outlet gives, its
+suction is at 0.55 bar for the 2.07 the bleed holds, and the bleed is shut.
+
+*Measured* by a trace of the saved job's passes: the pump changes between its law and its suction limit in 1,288 of 3,746 steps from one pass to the next, the bottoms' valve between regulating and open in 510,
+the bleed's valve in 174. The leg's junctions change between oil and oil with vapour. The job is the same with and without `1475c83ad`.
+
+The relief on the purges' main passed 0.158 kg/s at tick 4,248 and 0.020 at 4,848, and nothing at the other readings.
+
