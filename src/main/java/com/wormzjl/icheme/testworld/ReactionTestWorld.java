@@ -124,7 +124,7 @@ public final class ReactionTestWorld {
             new Unit<HydroResidueRig>("U-400", MESSAGES + "u400", HydroResidueRig.BELOW, HydroResidueRig.ABOVE, (level, base) -> HydroResidueRig.of(level, base, List.of()), HydroResidueRig::build,
                     HydroResidueRig::status, HydroResidueUnit::simulatorCase,
                     List.of(LoopAbsorber.PURGE, HydroResidueUnit.MAKEUP, HydroResidueUnit.BYPASS + " temperature", HydroResidueUnit.STEAM, HydroResidueUnit.HOT_SEPARATOR + " level",
-                            HydroResidueUnit.COLD_SEPARATOR + " level", HydroResidueUnit.STEAM_FLASH + " level", HydroResidueUnit.OVERHEAD_DRUM + " level")),
+                            HydroResidueUnit.COLD_SEPARATOR + " level", HydroResidueUnit.STEAM_FLASH + " level", HydroResidueUnit.OVERHEAD_DRUM + " level")).racked((level, limit) -> HydroResidueRig.racked(level, limit, List.of())),
             new Unit<HydroCrackerRig>("U-500", MESSAGES + "u500", HydroCrackerRig.BELOW, HydroCrackerRig.ABOVE, (level, base) -> HydroCrackerRig.of(level, base, true, List.of(), List.of()), HydroCrackerRig::build,
                     HydroCrackerRig::status, HydroCrackerUnit::simulatorCase,
                     List.of(HydroCrackerUnit.TREATER_SEPARATOR + " pressure", HydroCrackerUnit.BLEED_VALVE, HydroCrackerUnit.CHARGE_PUMP + " hydrogen", HydroCrackerUnit.MAKEUP,

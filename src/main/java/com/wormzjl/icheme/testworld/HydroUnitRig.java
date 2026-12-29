@@ -1703,9 +1703,7 @@ public abstract class HydroUnitRig {
         var at = new LinkedHashMap<String, BlockPos>();
         units.forEach((tag, vessel) -> at.put(tag, vessel.origin()));
         if (plant.column != null && columnTag() != null) at.put(columnTag(), plant.column.origin());
-        var driven = new LinkedHashMap<String, BlockPos>();
-        motors.forEach((machine, motor) -> driven.put(machine, motor.origin()));
-        return sheet.places(at, driven);
+        return sheet.places(at);
     }
 
     /** Each reactor's oil at its full rate, kg/s, and the streams the unit makes: what a review asks of it ({@link #marks}). */

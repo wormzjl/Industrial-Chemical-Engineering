@@ -27,8 +27,8 @@ import static com.wormzjl.icheme.testworld.HydroCrackerUnit.*;
 import static net.minecraft.core.Direction.*;
 
 /**
- * U-500 on one hydrogen loop as a plant: {@link HydroCrackerSheet}'s equipment, what {@link HydroCrackerRig} becomes once that sheet is sized. Written, never laid: nothing uses it, and its
- * offsets are the old rig's, for the old sizes. The old rig's readings and reports move here with the swap.
+ * U-500 on one hydrogen loop as a plant: {@link HydroCrackerSheet}'s equipment, what {@link HydroCrackerRig} becomes once that sheet is sized. Written, never laid: nothing uses it. In the
+ * row its offsets are the old rig's, for the old sizes; beside its rack it stands by {@link UnitPlans#cracker}. The old rig's readings and reports move here with the swap.
  *
  * <p>The treating row (north) holds R-501, the common effluent's way through A-501 to D-501, the absorber T-502 and the one recycle compressor K-501; the cracking row (south) R-502, D-504, T-501 and
  * P-502, which sends T-501's bottoms round.
@@ -84,6 +84,18 @@ final class HydroCrackerLoopRig extends HydroUnitRig {
         return new HydroCrackerLoopRig(plant, new CrudeUnitPlant.Rig(plant, options(MaterialRuntime.active(), sized)), sized, sheet("U-500", simulatorCase), List.copyOf(treater), List.copyOf(cracker));
     }
 
+    /** The unit beside its rack, west of the main rack, its battery limit on the rack's centre line at {@code limit}, the rest as {@link #of} takes it; nothing is placed yet. */
+    static HydroCrackerLoopRig racked(ServerLevel level, BlockPos limit, HydroUnit.Sized sized, byte[] simulatorCase, List<CatalystState> treater, List<CatalystState> cracker) {
+        if (treater.isEmpty() != cracker.isEmpty()) throw new IllegalArgumentException("One reactor aged, one fresh");
+        var side = RefineryPlot.Side.WEST;
+        var plan = UnitPlans.cracker(UnitPlans.feet(sized), RefineryPlot.NARROWEST);
+        var plant = racked(level, plan, side, limit, COLUMN);
+        plant.services = Service::cracker;
+        var rig = new HydroCrackerLoopRig(plant, new CrudeUnitPlant.Rig(plant, options(MaterialRuntime.active(), sized)), sized, sheet("U-500", simulatorCase), List.copyOf(treater), List.copyOf(cracker));
+        rig.stands(plan, side, COLUMN);
+        return rig;
+    }
+
     /** T-501's rig on {@code s}: its column at {@link HydroUnit#DESIGN_MARGIN} times the sheet's flows. */
     static CrudeUnitPlant.Options options(MaterialCatalog catalog, HydroUnit.Sized s) {
         var input = HydroUnit.design(catalog, s, column(HydroUnit.DESIGN_MARGIN), new V3SteamFeedSpec(TRAYS + 1, HydroUnit.DESIGN_MARGIN * HydroCrackerSheet.STEAM_FLOW, STEAM_TEMPERATURE));
@@ -110,15 +122,21 @@ final class HydroCrackerLoopRig extends HydroUnitRig {
     /** The units, the lines and the valves' bodies. */
     void build() {
         plant.hold();
+        // Before the column's own lines, which then go round them.
+        rack();
+        if (racked()) units();
         tools.skirt = SKIRT;
         tools.openBottoms = true;
+        tools.openOffgas = tools.openDraws = racked();
         tools.layout(true, true);
-        units();
+        if (!racked()) units();
         lines();
         controlled();
         tools.finish();
         ends.put(HydroCrackerRig.STEAM, tools.steam);
-        PRODUCTS.forEach((stream, line) -> ends.put(stream, Objects.requireNonNull(tools.ends.get(line), line)));
+        PRODUCTS.forEach((stream, line) -> {
+            if (!ends.containsKey(stream)) ends.put(stream, Objects.requireNonNull(tools.ends.get(line), line));
+        });
         install();
         powered(HEATER, TREATER_COOLER, GAS_HEATER, COLUMN_HEATER);
         powered(HydroCrackerSheet.TRAIN.coolers().toArray(String[]::new));
@@ -127,7 +145,29 @@ final class HydroCrackerLoopRig extends HydroUnitRig {
         holds(TREATER_COMPRESSOR, cubicMetres("suction gas"));
     }
 
+    /** The drums' saddles, m, over the lines out of their boots. */
+    private static final int SADDLES = 4;
+
     private void units() {
+        if (racked()) {
+            for (var tag : List.of(CHARGE_PUMP, OIL_PUMP)) byPlan(tag, (front, x, z) -> pump(tag, front, x, z));
+            for (var tag : List.of(HEATER, GAS_HEATER, COLUMN_HEATER)) byPlan(tag, (front, x, z) -> heater(tag, front, x, z));
+            byPlan(TREATER, (front, x, z) -> reactor(TREATER, treaterDesign(), front, x, z));
+            byPlan(CRACKER, (front, x, z) -> reactor(CRACKER, crackerDesign(), front, x, z));
+            filled(TREATER, treaterDesign(), treaterCatalyst);
+            filled(CRACKER, crackerDesign(), crackerCatalyst);
+            for (var tag : List.of(FEED_EXCHANGER, TREAT_GAS_EXCHANGER, CRACKER_GAS_EXCHANGER, PRODUCT_EXCHANGER)) byPlan(tag, (front, x, z) -> exchanger(tag, front, x, z));
+            byPlan(TREATER_COOLER, (front, x, z) -> cooler(TREATER_COOLER, front, x, z));
+            charged(ABSORBER.takesFrom(), TREATER_SEPARATOR);
+            for (var tag : List.of(TREATER_SEPARATOR, FLASH_DRUM)) byPlan(tag, (front, x, z) -> drum(tag, front, SADDLES, x, z));
+            // Its four nozzles to the rack.
+            var at = placeOf(ABSORBER.tag());
+            absorber(ABSORBER, ABSORBER.design(MaterialRuntime.active(), streams, ABSORBER.pressure()), Heading.SOUTH, at.getX(), at.getZ());
+            byPlan(TREATER_COMPRESSOR, this::recycleCompressor);
+            byPlan(WASH_PUMP, (front, x, z) -> plunger(WASH_PUMP, front, washKilograms() / SourWaterUnit.WATER_DENSITY, WASH_PRESSURE, x, z));
+            train(HydroCrackerSheet.TRAIN, streams, 0);
+            return;
+        }
         // The treating row, and both effluents' way to D-501.
         pump(CHARGE_PUMP, Heading.NORTH, -130, TREATING);
         heater(HEATER, Heading.NORTH, -118, TREATING);
@@ -137,9 +177,9 @@ final class HydroCrackerLoopRig extends HydroUnitRig {
         exchanger(TREAT_GAS_EXCHANGER, Heading.SOUTH, -77, TREATING);
         cooler(TREATER_COOLER, Heading.NORTH, -59, TREATING - 30);
         charged(ABSORBER.takesFrom(), TREATER_SEPARATOR);
-        drum(TREATER_SEPARATOR, Heading.SOUTH, 4, -36, TREATING);
+        drum(TREATER_SEPARATOR, Heading.SOUTH, SADDLES, -36, TREATING);
         absorber(ABSORBER, ABSORBER.design(MaterialRuntime.active(), streams, ABSORBER.pressure()), Heading.NORTH, -28, TREATING + 18);
-        recycleCompressor(-60, TREATING + 21);
+        recycleCompressor(Heading.NORTH, -60, TREATING + 21);
         plunger(WASH_PUMP, Heading.NORTH, washKilograms() / SourWaterUnit.WATER_DENSITY, WASH_PRESSURE, -76, TREATING - 33);
         // The cracking row.
         reactor(CRACKER, crackerDesign(), Heading.NORTH, -128, 0);
@@ -147,37 +187,76 @@ final class HydroCrackerLoopRig extends HydroUnitRig {
         heater(GAS_HEATER, Heading.NORTH, -132, 18);
         exchanger(CRACKER_GAS_EXCHANGER, Heading.SOUTH, -104, 0);
         exchanger(PRODUCT_EXCHANGER, Heading.SOUTH, -95, 0);
-        drum(FLASH_DRUM, Heading.SOUTH, 4, -57, 0);
+        drum(FLASH_DRUM, Heading.SOUTH, SADDLES, -57, 0);
         heater(COLUMN_HEATER, Heading.NORTH, -47, 0);
         pump(OIL_PUMP, Heading.NORTH, -18, 22);
         train(HydroCrackerSheet.TRAIN, streams, BELOW.getX());
     }
 
     /** K-501, its motor's base speed the one its frame takes the sheet's gas at: a frame's torque goes with its pressures, and a motor gives its full torque up to its base speed. */
-    private void recycleCompressor(int x, int z) {
+    private void recycleCompressor(Heading front, int x, int z) {
         EquipmentShape frame = sized.shape(TREATER_COMPRESSOR);
         double speed = UnitRatings.compressorSpeed(frame.diameter()) * cubicMetres("suction gas") / UnitDesign.displacement(frame);
         double watts = streams.get(TREAT_GAS).enthalpy() - streams.get("suction gas").enthalpy();
-        compressor(TREATER_COMPRESSOR, Heading.NORTH, Motor.ratingFor(TORQUE * watts) / 1000, speed, x, z);
+        compressor(TREATER_COMPRESSOR, front, Motor.ratingFor(TORQUE * watts) / 1000, speed, x, z);
+    }
+
+    /**
+     * The ends beside a rack, all at the battery limit: north of it the solvent, which goes to T-502 in that row, T-501's products and its heater's fuel; south of it, where no piece stands near the limit, the
+     * rest, the liquids nearer to the rack. T-501's naphtha and its water stay at its receiver.
+     */
+    private Map<String, Lead> rackEnds() {
+        var out = new LinkedHashMap<String, Lead>();
+        out.put(LoopAbsorber.RICH, atLimit(LoopAbsorber.RICH, sink(), -7, true));
+        out.put(LoopAbsorber.LEAN, atLimit(LoopAbsorber.LEAN, generator(), -10, true));
+        out.put(DIESEL, atLimit(DIESEL, sink(), -13, false));
+        out.put(JET, atLimit(JET, sink(), -16, false));
+        out.put(OFF_GAS, atLimit(OFF_GAS, sink(), -19, false));
+        out.put(COLUMN_FUEL, atLimit(COLUMN_FUEL, generator(), -22, false));
+        out.put(WASH_WATER, atLimit(WASH_WATER, generator(), 6, true));
+        out.put(SOUR_WATER, atLimit(SOUR_WATER, sink(), 9, true));
+        out.put(FEED, atLimit(FEED, generator(), 12, false));
+        out.put(UNCONVERTED, atLimit(UNCONVERTED, sink(), 15, false));
+        out.put(MAKEUP, atLimit(MAKEUP, generator(), 18, true));
+        out.put(LoopAbsorber.PURGE, atLimit(LoopAbsorber.PURGE, sink(), 21, true));
+        out.put(FLASH_GAS, atLimit(FLASH_GAS, sink(), 24, false));
+        out.put(RELIEF, atLimit(RELIEF, sink(), 27, false));
+        out.put(FUEL, atLimit(FUEL, generator(), 30, false));
+        out.put(OIL_FUEL, atLimit(OIL_FUEL, generator(), 33, false));
+        return out;
+    }
+
+    /** The ends in the row. */
+    private Map<String, Lead> rowEnds() {
+        var out = new LinkedHashMap<String, Lead>();
+        out.put(FEED, edge(FEED, generator(), -136, 0, TREATING + 3, EAST, 4));
+        out.put(FUEL, edge(FUEL, generator(), -114, 0, TREATING - 14, SOUTH, 4));
+        out.put(WASH_WATER, openEdge(WASH_WATER, generator(), WASH_END, WEST, 4));
+        out.put(LoopAbsorber.PURGE, openEdge(LoopAbsorber.PURGE, sink(), PURGE_END, WEST, 4));
+        out.put(RELIEF, edge(RELIEF, sink(), -38, 0, TREATING + 40, NORTH, 4));
+        out.put(SOUR_WATER, openEdge(SOUR_WATER, sink(), SOUR_END, WEST, 4));
+        out.put(LoopAbsorber.LEAN, openEdge(LoopAbsorber.LEAN, generator(), LEAN_END, WEST, 4));
+        out.put(LoopAbsorber.RICH, openEdge(LoopAbsorber.RICH, sink(), RICH_END, WEST, 4));
+        out.put(OIL_FUEL, edge(OIL_FUEL, generator(), -137, 0, 14, EAST, 4));
+        out.put(MAKEUP, openEdge(MAKEUP, generator(), MAKEUP_END, NORTH, 4));
+        out.put(FLASH_GAS, edge(FLASH_GAS, sink(), -53, 0, 40, NORTH, 4));
+        out.put(UNCONVERTED, edge(UNCONVERTED, sink(), -6, 0, 40, NORTH, 4));
+        out.put(COLUMN_FUEL, edge(COLUMN_FUEL, generator(), -42, 0, -14, SOUTH, 4));
+        return out;
     }
 
     private void lines() {
         // Every run out of a nozzle and off the edge first, so no line takes another's.
-        var feed = edge(FEED, generator(), -136, 0, TREATING + 3, EAST, 4);
-        var fuel = edge(FUEL, generator(), -114, 0, TREATING - 14, SOUTH, 4);
-        var wash = openEdge(WASH_WATER, generator(), WASH_END, WEST, 4);
-        var purge = openEdge(LoopAbsorber.PURGE, sink(), PURGE_END, WEST, 4);
-        var relief = edge(RELIEF, sink(), -38, 0, TREATING + 40, NORTH, 4);
-        var sour = openEdge(SOUR_WATER, sink(), SOUR_END, WEST, 4);
-        var lean = openEdge(LoopAbsorber.LEAN, generator(), LEAN_END, WEST, 4);
-        var rich = openEdge(LoopAbsorber.RICH, sink(), RICH_END, WEST, 4);
-        var oilFuel = edge(OIL_FUEL, generator(), -137, 0, 14, EAST, 4);
-        var makeup = openEdge(MAKEUP, generator(), MAKEUP_END, NORTH, 4);
-        var flash = edge(FLASH_GAS, sink(), -53, 0, 40, NORTH, 4);
-        var bleed = edge(UNCONVERTED, sink(), -6, 0, 40, NORTH, 4);
-        var columnFuel = edge(COLUMN_FUEL, generator(), -42, 0, -14, SOUTH, 4);
+        var at = racked() ? rackEnds() : rowEnds();
         var columnFeed = open(tools.feedLine, CrudeUnitPlant.out(plant.column, Role.FEED, 0));
         var bottoms = open(Objects.requireNonNull(tools.bottomsLine), CrudeUnitPlant.out(plant.column, Role.BOTTOMS, 0));
+        // T-501's own products, by the lines' names here.
+        var products = new LinkedHashMap<String, Lead>();
+        if (racked()) {
+            products.put(OFF_GAS, open(Objects.requireNonNull(tools.offgasLine), CrudeUnitPlant.out(plant.drum, Role.VAPOUR_OUTLET, 0)));
+            products.put(JET, open(tools.drawLines.get(0), CrudeUnitPlant.out(plant.column, Role.DRAW, 0)));
+            products.put(DIESEL, open(tools.drawLines.get(1), CrudeUnitPlant.out(plant.column, Role.DRAW, 1)));
+        }
 
         var suction = lead(CHARGE_PUMP, Role.SUCTION);
         var discharge = lead(CHARGE_PUMP, Role.DISCHARGE);
@@ -189,10 +268,10 @@ final class HydroCrackerLoopRig extends HydroUnitRig {
         var feedSides = new Sides(FEED_EXCHANGER);
         var gasSides = new Sides(TREAT_GAS_EXCHANGER);
         var coolerIn = lead(TREATER_COOLER, Role.PROCESS_INLET);
-        var coolerOut = lead(TREATER_COOLER, Role.PROCESS_OUTLET, SOUTH);
+        var coolerOut = lead(TREATER_COOLER, Role.PROCESS_OUTLET, front(TREATER_COOLER).getOpposite());
         var separatorIn = lead(TREATER_SEPARATOR, Role.SIDE);
         var separatorGas = lead(TREATER_SEPARATOR, Role.VAPOUR_OUTLET);
-        var separatorOil = lead(TREATER_SEPARATOR, Role.LIQUID_OUTLET, SOUTH);
+        var separatorOil = lead(TREATER_SEPARATOR, Role.LIQUID_OUTLET, front(TREATER_SEPARATOR));
         var boot = lead(TREATER_SEPARATOR, Role.BOOT_DRAIN, EAST);
         var sourIn = valved(Role.FEED);
         var leanIn = valved(Role.REFLUX);
@@ -224,10 +303,10 @@ final class HydroCrackerLoopRig extends HydroUnitRig {
         line(TREATED, treated, feedSides.shellIn, sized.bore(TREATED));
         line("treated 4", feedSides.shellOut, gasSides.shellIn, sized.bore("treated 4"));
         throttled(FEED_HEAT, FEED_BYPASS, TREATED, "treated 4", sized.bore(TREATED), 1, FEED_HEAT_MOST);
-        line(FEED, feed, suction, sized.bore(FEED));
+        line(FEED, at.get(FEED), suction, sized.bore(FEED), LIQUIDS);
         line("feed 1", discharge, feedSides.tubeIn, sized.bore("feed 1"));
         line("feed 2", feedSides.tubeOut, charging.in, sized.bore("feed 2"));
-        line(FUEL, fuel, charging.fuel, fuelBore(HEATER));
+        line(FUEL, at.get(FUEL), charging.fuel, fuelBore(HEATER), GASES);
 
         // Both effluents to D-501: R-501's line on to the cooler at the whole effluent's bore, R-502's onto its start, the wash water behind both.
         line(EFFLUENT, gasSides.shellOut, coolerIn, sized.bore(EFFLUENT));
@@ -239,48 +318,50 @@ final class HydroCrackerLoopRig extends HydroUnitRig {
 
         // D-501's gas: the relief ahead of the absorber, the purge behind it, then the make-up at K-501's suction.
         line(LoopAbsorber.GAS, separatorGas, sourIn, sized.bore(LoopAbsorber.GAS));
-        branch(RELIEF, LoopAbsorber.GAS, relief, true, HydroCrackerRig.RELIEF_BORE);
-        line(LoopAbsorber.LEAN, lean, leanIn, sized.bore(LoopAbsorber.LEAN));
-        line(LoopAbsorber.RICH, richOut, rich, sized.bore(LoopAbsorber.RICH));
-        treatedGas(RECYCLE, treatedOut, gasSuction, purge, streams);
-        trainLines(makeup, RECYCLE, makeupMost());
+        branch(RELIEF, LoopAbsorber.GAS, at.get(RELIEF), true, HydroCrackerRig.RELIEF_BORE, GASES);
+        line(LoopAbsorber.LEAN, at.get(LoopAbsorber.LEAN), leanIn, sized.bore(LoopAbsorber.LEAN), LIQUIDS);
+        line(LoopAbsorber.RICH, richOut, at.get(LoopAbsorber.RICH), sized.bore(LoopAbsorber.RICH), LIQUIDS);
+        treatedGas(RECYCLE, treatedOut, gasSuction, at.get(LoopAbsorber.PURGE), streams);
+        trainLines(at.get(MAKEUP), RECYCLE, makeupMost());
 
         // K-501's gas: the whole line to R-502, R-501's gas and both quenches off it.
-        line(TREAT_GAS, gasDischarge, gasSides2.tubeIn, sized.bore(TREAT_GAS));
-        branch("hydrogen 1", TREAT_GAS, gasSides.tubeIn, true, sized.bore("hydrogen 1"));
-        branch(HydroCrackerUnit.TREATER_QUENCH, TREAT_GAS, quench, true, sized.bore(HydroCrackerUnit.TREATER_QUENCH));
-        branch(CRACKER_QUENCH, TREAT_GAS, quench2, false, sized.bore(CRACKER_QUENCH));
+        line(TREAT_GAS, gasDischarge, gasSides2.tubeIn, sized.bore(TREAT_GAS), GASES);
+        branch("hydrogen 1", TREAT_GAS, gasSides.tubeIn, true, sized.bore("hydrogen 1"), GASES);
+        branch(HydroCrackerUnit.TREATER_QUENCH, TREAT_GAS, quench, true, sized.bore(HydroCrackerUnit.TREATER_QUENCH), GASES);
+        branch(CRACKER_QUENCH, TREAT_GAS, quench2, false, sized.bore(CRACKER_QUENCH), GASES);
         line(TREATER_HYDROGEN, gasSides.tubeOut, hydrogen, sized.bore(TREATER_HYDROGEN));
         line(CRACKER_HYDROGEN, gasSides2.tubeOut, hydrogen2, sized.bore(CRACKER_HYDROGEN));
-        line(SOUR_WATER, boot, sour, sized.bore(SOUR_WATER));
+        line(SOUR_WATER, boot, at.get(SOUR_WATER), sized.bore(SOUR_WATER), LIQUIDS);
 
         // The oil: let down into D-504, warmed at E-506 and fired in H-503 for the column.
-        line("flashing oil 1", separatorOil, flashIn, sized.bore("flashing oil 1"));
-        line(FLASH_GAS, flashVapour, flash, sized.bore(FLASH_GAS));
-        line("product oil 1", flashOil, productSides.tubeIn, sized.bore("product oil 1"));
-        line("product oil 2", productSides.tubeOut, fractionating.in, sized.bore("product oil 2"));
+        line("flashing oil 1", separatorOil, flashIn, sized.bore("flashing oil 1"), LIQUIDS);
+        line(FLASH_GAS, flashVapour, at.get(FLASH_GAS), sized.bore(FLASH_GAS), GASES);
+        line("product oil 1", flashOil, productSides.tubeIn, sized.bore("product oil 1"), LIQUIDS);
+        line("product oil 2", productSides.tubeOut, fractionating.in, sized.bore("product oil 2"), LIQUIDS);
         fractionating.crossover("crossover 3", "product oil 2");
         line(COLUMN_FEED, fractionating.out, columnFeed, sized.bore(COLUMN_FEED));
-        line(COLUMN_FUEL, columnFuel, fractionating.fuel, fuelBore(COLUMN_HEATER));
+        line(COLUMN_FUEL, at.get(COLUMN_FUEL), fractionating.fuel, fuelBore(COLUMN_HEATER), GASES);
 
         // T-501's bottoms to P-502, the bleed off that line; round through H-502 to R-502.
         line(BOTTOMS, bottoms, oilSuction, sized.bore(BOTTOMS));
-        branch(UNCONVERTED, BOTTOMS, bleed, false, sized.bore(UNCONVERTED));
-        line("recycle oil 2", oilDischarge, recycling.in, sized.bore("recycle oil 2"));
+        branch(UNCONVERTED, BOTTOMS, at.get(UNCONVERTED), false, sized.bore(UNCONVERTED), LIQUIDS);
+        line("recycle oil 2", oilDischarge, recycling.in, sized.bore("recycle oil 2"), LIQUIDS);
         recycling.crossover("crossover 2", "recycle oil 2");
         line(RECYCLE_CHARGE, recycling.out, recycleCharge, sized.bore(RECYCLE_CHARGE));
-        line(OIL_FUEL, oilFuel, recycling.fuel, fuelBore(GAS_HEATER));
+        line(OIL_FUEL, at.get(OIL_FUEL), recycling.fuel, fuelBore(GAS_HEATER), GASES);
+
+        products.forEach((stream, from) -> line(stream, from, at.get(stream), sized.bore(stream), stream.equals(OFF_GAS) ? GASES : LIQUIDS));
 
         // Last, across the whole row: it goes round what stands.
-        line(WASH_WATER, wash, washIn, SourWaterUnit.branch(washKilograms()));
+        line(WASH_WATER, at.get(WASH_WATER), washIn, SourWaterUnit.branch(washKilograms()), LIQUIDS);
     }
 
-    /** An exchanger's four runs: the effluent through its shell, eastward out; the tubes from the south. */
+    /** An exchanger's four runs: the effluent through its shell, eastward out, away from the reactors; the tubes from the channel's side. */
     private final class Sides {
         final Lead tubeIn, tubeOut, shellIn, shellOut;
 
         Sides(String tag) {
-            tubeIn = lead(tag, Role.TUBE_INLET, SOUTH);
+            tubeIn = lead(tag, Role.TUBE_INLET, front(tag));
             tubeOut = lead(tag, Role.TUBE_OUTLET);
             shellIn = lead(tag, Role.SHELL_INLET);
             shellOut = lead(tag, Role.SHELL_OUTLET, EAST);
@@ -323,22 +404,32 @@ final class HydroCrackerLoopRig extends HydroUnitRig {
         treated(RECYCLE);
         level(TREATER_SEPARATOR, TREATER_LETDOWN, LEVEL);
         boot(TREATER_SEPARATOR, SOUR_WATER, BOOT_LEVEL);
-        feedLevel(FLASH_DRUM, LEVEL, -50, 16);
-        lowLow(FLASH_DRUM, List.of(COLUMN_FEED_SHUTOFF, COLUMN_FUEL_SHUTOFF), "COLUMN FEED", -54, 16);
-        cascade(FEED_HEAT, "feed 2", inlet() - FEED_BELOW_INLET, 0, FEED_HEAT_MOST, true, -89, TREATING + 14);
-        refill(MAKEUP, TREATER_SEPARATOR, ABSORBER.takesFrom(), makeupMost(), LoopAbsorber.PURGE, -108, 30);
+        var desk = desk(FLASH_DRUM, -50, 16);
+        feedLevel(FLASH_DRUM, LEVEL, desk.getX(), desk.getZ());
+        desk = desk(FLASH_DRUM, -54, 16);
+        lowLow(FLASH_DRUM, List.of(COLUMN_FEED_SHUTOFF, COLUMN_FUEL_SHUTOFF), "COLUMN FEED", desk.getX(), desk.getZ());
+        desk = desk(FEED_EXCHANGER, -89, TREATING + 14);
+        cascade(FEED_HEAT, "feed 2", inlet() - FEED_BELOW_INLET, 0, FEED_HEAT_MOST, true, desk.getX(), desk.getZ());
+        desk = desk(HydroCrackerSheet.TRAIN.frames().getLast(), -108, 30);
+        refill(MAKEUP, TREATER_SEPARATOR, ABSORBER.takesFrom(), makeupMost(), LoopAbsorber.PURGE, desk.getX(), desk.getZ());
         // Oil on a bed without hydrogen turns to coke.
-        permissive(CHARGE_PUMP, TREATER_HYDROGEN, GAS_STANDS * hydrogen(TREATER_HYDROGEN), GAS_GONE * hydrogen(TREATER_HYDROGEN), TREATER_SEPARATOR, TREATER, -124, TREATING + 14);
+        desk = desk(CHARGE_PUMP, -124, TREATING + 14);
+        permissive(CHARGE_PUMP, TREATER_HYDROGEN, GAS_STANDS * hydrogen(TREATER_HYDROGEN), GAS_GONE * hydrogen(TREATER_HYDROGEN), TREATER_SEPARATOR, TREATER, desk.getX(), desk.getZ());
         double recycle = mass(RECYCLE_OIL);
+        desk = desk(OIL_PUMP, -24, 30);
         permissive(OIL_PUMP, CRACKER_HYDROGEN, GAS_STANDS * hydrogen(CRACKER_HYDROGEN), GAS_GONE * hydrogen(CRACKER_HYDROGEN), TREATER_SEPARATOR, CRACKER,
-                new Bottoms(RECYCLE_SHARE, recycle, recycle / cubicMetres(RECYCLE_OIL), BOTTOMS_STAND * recycle, BOTTOMS_GONE * recycle), -24, 30);
+                new Bottoms(RECYCLE_SHARE, recycle, recycle / cubicMetres(RECYCLE_OIL), BOTTOMS_STAND * recycle, BOTTOMS_GONE * recycle), desk.getX(), desk.getZ());
+        desk = desk(TREATER, -131, TREATING + 14);
         quenches(TREATER, mass(FEED), mass("hydrogen 1") + mass(HydroCrackerUnit.TREATER_QUENCH), HydroCrackerSheet.TREATER_QUENCH_FLOWS, warmer(TREATER_OUTLETS, aged, AGED_TREATER_INLET - HydroCrackerSheet.TREATER_INLET),
-                warmer(TREATER_INLETS, aged, AGED_TREATER_INLET - HydroCrackerSheet.TREATER_INLET), -131, TREATING + 14);
+                warmer(TREATER_INLETS, aged, AGED_TREATER_INLET - HydroCrackerSheet.TREATER_INLET), desk.getX(), desk.getZ());
+        desk = desk(CRACKER, -127, 14);
         quenches(CRACKER, recycle, mass("hydrogen 3") + mass(CRACKER_QUENCH), HydroCrackerSheet.CRACKER_QUENCH_FLOWS, warmer(CRACKER_OUTLETS, aged, AGED_CRACKER_INLET - CRACKER_INLET),
-                warmer(CRACKER_INLETS, aged, AGED_CRACKER_INLET - CRACKER_INLET), -127, 14);
+                warmer(CRACKER_INLETS, aged, AGED_CRACKER_INLET - CRACKER_INLET), desk.getX(), desk.getZ());
         // The wash water follows the fresh feed, which brings all the nitrogen.
-        lowSuction(WASH_PUMP, WASH_WATER, CHARGE_PUMP, washKilograms() / mass(FEED), washKilograms(), -66, TREATING - 28);
-        fuel(GAS_HEATER, FUEL_SHUTOFF, "recycle oil 2", HydroCrackerRig.FUEL_ON * recycle, HydroCrackerRig.FUEL_OFF * recycle, -120, 14);
+        desk = desk(WASH_PUMP, -66, TREATING - 28);
+        lowSuction(WASH_PUMP, WASH_WATER, CHARGE_PUMP, washKilograms() / mass(FEED), washKilograms(), desk.getX(), desk.getZ());
+        desk = desk(GAS_HEATER, -120, 14);
+        fuel(GAS_HEATER, FUEL_SHUTOFF, "recycle oil 2", HydroCrackerRig.FUEL_ON * recycle, HydroCrackerRig.FUEL_OFF * recycle, desk.getX(), desk.getZ());
     }
 
     /** What the bleed's valve holds in P-502's suction line, Pa: T-501's sump and most of the head down to the valve, over the oil's own boiling. */
@@ -369,7 +460,8 @@ final class HydroCrackerLoopRig extends HydroUnitRig {
         return SPARE * mass(MAKEUP);
     }
 
-    private static double washKilograms() {
+    /** The wash water, kg/s, which its pump's drive holds. */
+    static double washKilograms() {
         return WASH_WATER_FLOW * .01801528;
     }
 
@@ -378,6 +470,16 @@ final class HydroCrackerLoopRig extends HydroUnitRig {
         var s = streams.get(stream);
         return model().flashTP(s.temperature(), s.pressure(), s.amounts(), () -> {
         }).volume();
+    }
+
+    @Override
+    String columnTag() {
+        return COLUMN;
+    }
+
+    @Override
+    UnitSheet sheet() {
+        return UnitSheet.cracker();
     }
 
     @Override
@@ -391,6 +493,11 @@ final class HydroCrackerLoopRig extends HydroUnitRig {
             supply(fuel.getKey(), new FluidDeviceSpec(1, 298.15, CrudeUnitPlant.FUEL_SUPPLY, methane), fuelBore(fuel.getValue()), true);
         sink(RELIEF, HydroCrackerRig.RELIEF_BORE, HydroCrackerRig.MAIN, hydrogen);
         sink(FLASH_GAS, sized.bore(FLASH_GAS), HydroCrackerRig.MAIN, hydrogen);
+        // By the rack these have ends of their own; in the row the column's rig sets them.
+        if (racked()) {
+            sink(OFF_GAS, sized.bore(OFF_GAS), CrudeUnitPlant.ATMOSPHERE, hydrogen);
+            for (var oil : List.of(JET, DIESEL)) sink(oil, sized.bore(oil), CrudeUnitPlant.ATMOSPHERE, shares(streams.get(oil)));
+        }
         sink(UNCONVERTED, sized.bore(UNCONVERTED), HydroCrackerRig.TANK, shares(streams.get(UNCONVERTED)));
         cools(TREATER_COOLER, SEPARATOR_TEMPERATURE);
         tools.fire(unit(HEATER), inlet());

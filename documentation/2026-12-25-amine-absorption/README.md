@@ -583,6 +583,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: three additions, written, not compiled and not run ([CHECK_VALVE_CUT_PLAN.md](CHECK_VALVE_CUT_PLAN.md), sections 15 and 16): between two lines that hold their flow the pressure at a marked check valve stands; a drive on its discharge pressure takes half its correction across two unit boundaries and is refused across more; the Field Guide has the chapter "Splitting a plant" with a card.
 - 2026-12-29: the marked check valve built and run ([CHECK_VALVE_CUT_PLAN.md](CHECK_VALVE_CUT_PLAN.md), section 17): seven faults found and cured, one of them older (a meter next to a unit's inlet read nothing); a steady line rests, a level loop's full correction does not; the pressure before the valve reads a tenth low where the line behind holds the flow. Open: a plain check valve that points back at a running pump holds its network where a flow valve stands behind.
 - 2026-12-29: The four units with a rig (U-300, U-600, U-700, U-800) stand beside their piled racks, and on the plot the six lines between them lie on the main rack with their marked check valves; the four stations are bound. Nothing has run there yet. Plan sections 13 and 14.
+- 2026-12-29: U-400 and U-500 written beside their racks and with their sheets' arrangements, unbuilt; motors have no tile, so the sheets lose their cells for them. Plan section 15.
 
 ## Open items
 

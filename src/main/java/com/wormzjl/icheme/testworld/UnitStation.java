@@ -3,6 +3,7 @@ package com.wormzjl.icheme.testworld;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.runtime.control.ControlFacts;
 import com.wormzjl.icheme.runtime.control.DataPort;
+import com.wormzjl.icheme.runtime.control.PlantKinds;
 import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
@@ -57,11 +58,11 @@ final class UnitStation {
 
     /**
      * What a station reads of its unit once it cables: the readings by name, the motors whose power cables it keeps clear of, the
-     * boundary streams' names by their ends, and the program of its alarm board (null where it was placed without one), and its tiles' places
-     * by their keys (null: they stand as the unit's blocks do).
+     * boundary streams' names by their ends, the program of its alarm board (null where it was placed without one), and its tiles' places
+     * by their keys (null: they stand as the unit's blocks do); {@code members}: the origins of the pieces that its column's own tile shows, once the column is assembled.
      */
     record Shown(Map<String, UUID> readings, List<Vessel> motors, Map<BlockPos, String> streams, @Nullable com.wormzjl.icheme.runtime.control.ProgramFacts board,
-                 @Nullable Map<String, ControlFacts.Place> tiles) {}
+                 @Nullable Map<String, ControlFacts.Place> tiles, List<BlockPos> members) {}
 
     private UnitStation(String unit, PlantBuilder plant, java.util.function.Supplier<Shown> shown, List<String> trends, PlantBuilder site, PlantBuilder room, @Nullable List<BlockPos> trunk, @Nullable BlockPos screen, ControlPanelBlockEntity panel, @Nullable ControlPanelBlockEntity board) {
         this.unit = unit;
@@ -98,7 +99,7 @@ final class UnitStation {
         motors.addAll(rig.motors.values());
         var streams = new LinkedHashMap<BlockPos, String>();
         rig.ends.forEach((stream, at) -> streams.put(at, YardKit.lineLabel(stream)));
-        return new Shown(rig.readings, motors, streams, HydroControls.on(rig.board()), rig.tiles());
+        return new Shown(rig.readings, motors, streams, HydroControls.on(rig.board()), rig.tiles(), rig.tools.members());
     }
 
     /** The station of the unit {@code plant}, which shows {@code shown}; {@code board}: with a controller box for its alarms beside it. */
@@ -232,8 +233,7 @@ final class UnitStation {
             tiles = YardKit.arrange(YardKit.plan(origins, Map.of()));
         } else {
             var placed = tiles;
-            var free = plant.structures.stream().filter(v -> !placed.containsKey(YardKit.key(v.origin()))).map(YardKit::socketName).toList();
-            // A column's condenser, drum and pump are on the column's tile.
+            var free = plant.structures.stream().filter(v -> PlantKinds.structure(v.shape()) != null && !shown.members().contains(v.origin()) && !placed.containsKey(YardKit.key(v.origin()))).map(YardKit::socketName).toList();
             if (!free.isEmpty()) IChemE.LOGGER.info("unit_station unit={} without a cell of the unit's sheet: {}", unit, String.join(", ", free));
         }
         if (board != null && shown.board() != null) YardKit.program(site.world, board.identity(), shown.board(), unit + " board");

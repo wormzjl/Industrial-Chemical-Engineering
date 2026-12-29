@@ -142,6 +142,8 @@ final class UnitPlan {
     }
 
     private final Map<String, Item> items = new LinkedHashMap<>();
+    /** What stands on the ground of another item, by their tags ({@link #inside}): the item keeps the distances to the rest for them. */
+    private final Map<String, Item> held = new LinkedHashMap<>();
     private int rack;
     /** The rack's bays across. */
     final int width;
@@ -217,9 +219,14 @@ final class UnitPlan {
         return items.values();
     }
 
+    /** What stands on the ground of one of {@link #items}. */
+    Collection<Item> held() {
+        return held.values();
+    }
+
     Item item(String tag) {
-        var item = items.get(tag);
-        if (item == null) throw new IllegalArgumentException("No place for " + tag + ": " + items.keySet());
+        var item = items.containsKey(tag) ? items.get(tag) : held.get(tag);
+        if (item == null) throw new IllegalArgumentException("No place for " + tag + ": " + items.keySet() + " " + held.keySet());
         return item;
     }
 
@@ -288,6 +295,24 @@ final class UnitPlan {
             if (!clear(item)) continue;
             return add(item);
         }
+    }
+
+    /** The ground what stands here takes beside its rack, its origin its low corner: along from the end of the limit's strip, across from {@link #OFF_RACK} off the rack; at least {@code least}. */
+    Foot plot(Foot least) {
+        return Foot.plot(Math.max(least.along(), items.values().stream().mapToInt(Item::d1).max().orElseThrow() + 1 - LIMIT),
+                Math.max(least.across(), rackNorth() - OFF_RACK - items.values().stream().mapToInt(Item::z0).min().orElseThrow()));
+    }
+
+    /** What {@code own}, a north row of the same rack, has stands on the ground of the item {@code place}, which is its {@link #plot}. */
+    UnitPlan inside(String place, UnitPlan own) {
+        var ground = item(place);
+        int out = ground.d0() - LIMIT;
+        for (var item : own.items()) {
+            var moved = new Item(item.tag(), item.kind(), item.foot(), item.d0() + out, item.d1() + out, item.z0(), item.z1(), item.feeds());
+            if (moved.d1() > ground.d1() || moved.z0() < ground.z0() || moved.z1() > ground.z1()) throw new IllegalStateException(moved + " is off " + ground);
+            if (items.containsKey(item.tag()) || held.put(item.tag(), moved) != null) throw new IllegalArgumentException(item.tag() + " stands twice");
+        }
+        return this;
     }
 
     /** A make-up stage next in the south row: the frame {@code frame} by the rack's edge and its cooler {@code cooler} behind it, their middles in line. */

@@ -168,12 +168,37 @@ final class ReactionLayoutTest {
         assertTrue(feet.of(SourWaterUnit.FEED_PUMP, UnitPlan.Row.NORTH).z0() < 0 && feet.of(SourWaterUnit.WASH_PUMP, UnitPlan.Row.SOUTH).z0() == 0);
     }
 
+    /** What makes U-400's products until its columns come stands on the ground kept for them, at the distances of the rest; that ground grows with its pieces and is never under 30 by 32. */
+    @Test
+    void theProductSectionStandsOnTheColumnsGround() {
+        for (int more = 0; more <= 3; more++) {
+            var place = RefineryPlot.piled(piece(more), SPAWN).place("U-400");
+            var plan = place.lot.plan();
+            var ground = plan.item(UnitPlans.PRODUCT_PLACE);
+            assertTrue(ground.d1() - ground.d0() >= 29 && ground.z1() - ground.z0() >= 31, ground.toString());
+            var held = List.copyOf(plan.held());
+            assertEquals(5, held.size());
+            for (var item : held) {
+                assertTrue(ground.d0() <= item.d0() && item.d1() <= ground.d1() && ground.z0() <= item.z0() && item.z1() <= ground.z1(), item + " is off " + ground);
+                assertEquals(place.ground(item).low().getX(), place.origin(item.tag()).getX() + item.foot().x0(), item.tag());
+                for (var other : held) if (other != item) assertTrue(apart(place.ground(item), place.ground(other)) >= rule(item, other), item.tag() + " by " + other.tag());
+            }
+            // The condensate runs down to the drum: the condenser stands behind it.
+            var drum = plan.item("D-406");
+            var condenser = plan.item("A-402");
+            assertTrue(condenser.z1() < drum.z0() && condenser.d0() <= drum.d1() && drum.d0() <= condenser.d1(), condenser + " and " + drum);
+        }
+    }
+
+    private static java.util.function.IntFunction<List<Lot>> piece(int more) {
+        return main -> grown(more, main);
+    }
+
     /** Each piece of a unit's sizes stands, but those the ground of a column holds and U-500's that its one loop has no more. */
     @Test
     void everySizedPieceStands() {
         assertEquals(List.of(), missing("U-300", HydroUnit.SIZED));
-        assertEquals(List.of(HydroResidueUnit.STEAM_FLASH, HydroResidueUnit.OVERHEAD_COOLER, HydroResidueUnit.OVERHEAD_DRUM, HydroResidueUnit.DISTILLATE_PUMP, HydroResidueUnit.WATER_PUMP).stream().sorted().toList(),
-                missing("U-400", HydroResidueUnit.SIZED));
+        assertEquals(List.of(), missing("U-400", HydroResidueUnit.SIZED));
         assertEquals(List.of(), missing("U-600", TreatingUnit.SIZED));
         assertEquals(List.of(), missing("U-700", SourWaterUnit.SIZED));
         assertEquals(List.of(), missing("U-800", HydrogenUnit.SIZED));
@@ -181,7 +206,9 @@ final class ReactionLayoutTest {
 
     private List<String> missing(String unit, HydroUnit.Sized sized) {
         var placed = new HashSet<String>();
-        plot.place(unit).lot.plan().items().forEach(i -> placed.add(i.tag()));
+        var plan = plot.place(unit).lot.plan();
+        plan.items().forEach(i -> placed.add(i.tag()));
+        plan.held().forEach(i -> placed.add(i.tag()));
         // A column's members go by its tag and their own name; a valve lies in its line.
         return sized.units().keySet().stream().filter(tag -> tag.matches("[A-Z]-\\d+") && !tag.startsWith("V-") && !placed.contains(tag)).sorted().toList();
     }

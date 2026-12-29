@@ -313,7 +313,8 @@ its own box. The six trunks lie side by side on top of the main rack's upper tie
 
 - Today each block's place on the simulator's sheet is typed beside its settings (`HydroUnitSheets`, `Sheet.unit(tag, type, x, y, settings)`) and saved in the stored case. The station's tiles
   are the plot at 12 px a block (`YardKit.arrange`). L7 makes both read `UnitSheet`; the cases are then made again, and a test holds every number.
-- A column with its condenser, drum and pump is one tile on a station; a motor is a tile of its own and stands below its machine.
+- A column with its condenser, receiver, reflux pump and reboiler is one tile on a station *(read: `PlantSources.sheet`)*. A motor has no tile on either screen *(read: `PlantKinds.structure`; corrected 2026-12-29, this said
+  it had one)*, so the sheets have no cells for motors.
 
 **The three small units' sheets** (unbuilt): U-600 and U-700 read alike, the solvent or water to the column in the top row, what comes back from it in the third, each exchanger over its cooler,
 the pumps' motors below them; 9 and 6 columns, 4 rows. U-800 is one row of 3.
@@ -493,5 +494,21 @@ U-500'S RACK at its fullest place, 10 blocks out from the battery limit; 3 bays
 - **To see it build:** `runReviewWorldServer`'s batch `review-refinery`: the four units on their plot, joined and cabled, nothing set.
 - **As built (2026-12-29):** the batch passes with U-300, U-600, U-700 and U-800: all six lines between them lie, seven marked check valves stand at the limits, and every socket of the four stations is bound *(measured)*.
   Nothing runs in it: no unit was started there, and U-400's and U-500's lines are not in it.
-- **Without a cell on a sheet:** the pieces of the cooling water loops and the steam side of U-300, U-600 and U-700 (exchanger, drum, pump, kettle, motor). They are named in the log.
+- **Every piece that has a tile has a cell** on the sheets of U-300, U-600, U-700 and U-800 *(read)*. The log named the columns' condensers, receivers, reflux pumps, reboilers and motors as without one; it leaves them out now.
 - **A plan from above** of a built world: `tools/world-from-above/`.
+
+## 15. U-400 and U-500 beside their racks, and their sheets (2026-12-29, unbuilt)
+
+- **U-400** (`HydroResidueRig.racked`, review batch `review-rack-u400`): every place from `UnitPlans.residue`. Its product section (D-405, A-402, D-406, P-402, P-403) stands on the ground kept for the two product
+  columns, by the same rules as a row: the pumps nearest to the limit, D-406 with A-402 over and behind it, D-405 with 6 free for the two oils' tees. That ground is 30 x 32 or more, as its pieces ask. When the
+  columns come it takes them instead.
+- **U-500** (`HydroCrackerLoopRig.racked`): takes its sizes and its stored case as arguments, so it waits for both; the world has no unit of it before the swap. T-501's off gas, jet and diesel leave at the battery
+  limit by the rack; its naphtha and its water stay at its receiver, as U-300's do.
+- **What follows from the sizes:** places, ground, tiers, bores, the feet of the pumps and compressors with their motors. **What is still typed for the old sizes:** in `HydroResidueRig` K-401's motor and base speed, the
+  drives' volumes, the bypass's bore and marks, the hydrogen's marks, the drums' levels. They are redone with the new stored case.
+- **U-400 cannot be built before it is sized again**, in the row or by the rack: its sizes have no bore for the lines between its reactors *(read)*. `review-refinery` fails on it until then.
+- **The ends at the battery limit:** north the solvent, the products and the fuel of the column's heater; south the rest, liquids nearer to the rack. U-400's two sour waters stand side by side, as the second ends on the
+  first one's line between the units.
+- **The sheets** (`UnitSheet.residue`, `UnitSheet.cracker`): U-400's 38 pieces and U-500's 30, each in a grid of 10 by 5. U-400: train in the third row, make-up and gas loop over it, the bypass and the let-downs under
+  it, the product section along the bottom. U-500: the treating stage over the cracking stage, one gas loop over both, T-501 at the right edge. A new size moves neither; U-400's product columns will change its bottom row.
+- **To be seen at the first run:** whether three quench lines and the make-up find clear pipe for their tees on U-400's treat gas line, and three on U-500's; no tee stands on a rack.
