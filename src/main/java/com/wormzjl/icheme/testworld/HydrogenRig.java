@@ -78,7 +78,7 @@ public final class HydrogenRig extends HydroUnitRig {
 
     /** The import's: behind it stands another plant's network. */
     @Override
-    Map<String, End> boundaries() {
+    Map<String, End> unitBoundaries() {
         return Map.of(HydrogenUnit.IMPORT_VALVE, checked(HydrogenUnit.IMPORT_VALVE));
     }
 

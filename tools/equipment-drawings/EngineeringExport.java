@@ -275,6 +275,12 @@ public class EngineeringExport {
   var wide = new LinkedHashMap<RackBay, RackGeometry.Lane>();
   addRackBays(wide, 0, 0, 2, 4);
   addRackBays(wide, 1, 0, 2, 4);
+  // A raised tier as the reaction test world has them: at 5 over the ground, a leg of stacked bays every six.
+  var raised = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  addRackBays(raised, 5, 0, 3, 13);
+  for (int z = 0; z <= 12; z += 6) for (int y = 0; y < 5; y++) for (int x = 0; x <= 2; x += 2) raised.put(new RackBay(x, y, z), null);
+  rackGrid("PIPE_RACK_GRID_RAISED", raised, Map.of("bay arrangement", "A tier at 5, legs every six bays"));
+
   int westSeam = java.util.stream.IntStream.range(0, RackGeometry.OPTIONS)
     .filter(option -> RackGeometry.seamSide(option) == 4).findFirst().orElseThrow();
   for (int z = 0; z < 4; z++) {
@@ -373,6 +379,12 @@ public class EngineeringExport {
    @Override
    public RackGeometry.Rack diagonal(int first, int second) {
     return bays.containsKey(origin.adjacent(first).adjacent(second)) ? rack : null;
+   }
+
+   /** The ground lies under the lowest level. */
+   @Override
+   public boolean footing() {
+    return origin.y() == 0;
    }
   };
  }

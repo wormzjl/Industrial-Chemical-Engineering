@@ -451,7 +451,7 @@ final class RackLines {
             if (meter == null) throw new IllegalStateException("No flowmeter for " + route.line());
             meters.put(route.line(), meter);
         }
-        units.forEach((name, unit) -> unit.boundaries().forEach((check, end) -> boundary(new Boundary(name + " " + check, end.at(), end.out()))));
+        units.forEach((name, unit) -> unit.unitBoundaries().forEach((check, end) -> boundary(new Boundary(name + " " + check, end.at(), end.out()))));
     }
 
     /** Step 8: the check valve {@code valve} is to be marked a unit boundary here. The mark comes with the column branch; until then it is only listed. */

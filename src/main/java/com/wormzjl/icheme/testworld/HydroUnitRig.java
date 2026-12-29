@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.runtime.control.ControlOutput;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.client.gui.control.ProgramDraft;
 import com.wormzjl.icheme.network.SimulatorResults;
@@ -376,7 +377,7 @@ public abstract class HydroUnitRig {
     }
 
     /** The check valves inside the unit that part it from a network that is not its own, by their names. */
-    Map<String, End> boundaries() {
+    Map<String, End> unitBoundaries() {
         return Map.of();
     }
 
