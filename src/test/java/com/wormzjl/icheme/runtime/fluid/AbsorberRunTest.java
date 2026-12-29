@@ -926,6 +926,36 @@ class AbsorberRunTest {
         closes(r, "ABSORBER_STRIPS");
     }
 
+    /** A gas that left with more of a compound than any liquid held is owed that, and what comes of it next pays it: nothing is made. */
+    @Test
+    void whatTheGasTookBeyondEveryLiquidIsOwed() {
+        var r = rig(AbsorberTestCase.treater(), Built.FULL);
+        r.cycles(20);
+        int propane = AbsorberTestCase.AXIS.indexOf("Propane");
+        double held = held(r, Port.FEED), before = r.ops.clamped();
+        // Under the solver's zero (T-302's gas space lines of 1e-45 mol): owed, and no overdraw.
+        caught(r, propane, 1e-45);
+        assertEquals(1e-45, r.column().station(Port.FEED, 0).owed().account().moles()[propane], 0);
+        assertEquals(before, r.ops.clamped(), 0, "it is not reported");
+        caught(r, propane, 1e-3);
+        assertEquals(1e-3, r.column().station(Port.FEED, 0).owed().account().moles()[propane], 1e-18);
+        assertEquals(1e-3, r.ops.clamped() - before, 1e-15, "and it is reported");
+        assertEquals(held, held(r, Port.FEED), 1e-9 * Math.max(1, held));
+        caught(r, propane, -4e-4);
+        assertEquals(6e-4, r.column().station(Port.FEED, 0).owed().account().moles()[propane], 1e-17, "paid in part");
+        caught(r, propane, -1e-3);
+        assertNull(r.column().station(Port.FEED, 0).owed(), "and in full");
+        assertEquals(4e-4, r.column().station(Port.FEED, 0).account().moles()[propane], 1e-17, "the rest is held");
+    }
+
+    /** Books `mol` of compound `c` as gone with the gas (below 0: left in the solvent), and nothing else. */
+    private static void caught(Rig r, int c, double mol) {
+        var moles = new double[AbsorberTestCase.AXIS.size()];
+        moles[c] = mol;
+        long tick = r.world.ledger.onlineTick();
+        r.ops.caught(r.column(), r.run(), moles, 0, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, null, null, tick - 20, tick);
+    }
+
     /** The gas brings a trace of a compound its line never carried: it goes by with the gas, and the solvent's vapour with it, and nothing stands. */
     @Test
     void aNewCompoundGoesByWithTheGas() {

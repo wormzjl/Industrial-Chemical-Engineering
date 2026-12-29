@@ -180,21 +180,29 @@ public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean r
      * One port of the column: its kind, which one of that kind (from 0), its registered port device (0 while stopped), the
      * boundary valve it stands inside, and its account. {@code tags} (WP7a, a fact): the account's tags by tag id, kg per
      * compound of the world list; null for none stated, the account's moles at the default profile, as a vessel's inventory.
-     * Only {@code ColumnOperation} reads its arrays (its one conversion to and from the world tag axis).
+     * Only {@code ColumnOperation} reads its arrays (its one conversion to and from the world tag axis). {@code owed} (a fact): what its line took beyond
+     * what the account held, null for nothing. The next cycle's make pays it before it joins the account, so what the column holds, gave and took always closes.
      */
-    public record Station(Port port,int index,long device,long valve,Account account,SolidInventory solids,AccountTags tags) {
+    public record Station(Port port,int index,long device,long valve,Account account,SolidInventory solids,AccountTags tags,Owed owed) {
+        public Station(Port port,int index,long device,long valve,Account account,SolidInventory solids,AccountTags tags){this(port,index,device,valve,account,solids,tags,null);}
         public Station(Port port,int index,long device,long valve,Account account){this(port,index,device,valve,account,SolidInventory.EMPTY);}
         public Station(Port port,int index,long device,long valve,Account account,SolidInventory solids){this(port,index,device,valve,account,solids,null);}
         public Station {
             Objects.requireNonNull(port);Objects.requireNonNull(account);Objects.requireNonNull(solids);
             if(index<0||index>=MAXIMUM_STATIONS||device<0||valve<=0)throw new IllegalArgumentException("Invalid column station");
         }
-        public Station withDevice(long value){return new Station(port,index,value,valve,account,solids,tags);}
-        public Station withAccount(Account value){return new Station(port,index,device,valve,value,solids,tags);}
-        public Station withSolids(SolidInventory value){return new Station(port,index,device,valve,account,value,tags);}
-        public Station withTags(AccountTags value){return new Station(port,index,device,valve,account,solids,value);}
+        public Station withDevice(long value){return new Station(port,index,value,valve,account,solids,tags,owed);}
+        public Station withAccount(Account value){return new Station(port,index,device,valve,value,solids,tags,owed);}
+        public Station withSolids(SolidInventory value){return new Station(port,index,device,valve,account,value,tags,owed);}
+        public Station withTags(AccountTags value){return new Station(port,index,device,valve,account,solids,value,owed);}
+        public Station withOwed(Owed value){return new Station(port,index,device,valve,account,solids,tags,value);}
         /** Whether this station's tags must be stated before its unit leaves (WP7a): none stated on moles held. */
         public boolean implicitTags(){if(tags!=null)return false;for(double n:account.moles())if(n!=0)return true;return false;}
+    }
+
+    /** What a station owes: moles and their energy, and tags by id (null for none). */
+    public record Owed(Account account,AccountTags tags) {
+        public Owed {Objects.requireNonNull(account);}
     }
 
     /**

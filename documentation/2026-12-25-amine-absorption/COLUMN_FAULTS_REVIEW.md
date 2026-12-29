@@ -276,7 +276,7 @@ The left-out `HydroDieselUnitTest.theUnitIsSizedAgainAndHoldsCokedCatalyst` fail
 
 **The rule** (`ColumnCycle.settle`, `StageFlash.rises`; approved 01:16). Once a cycle's bottoms joined it, the store is what a flash of its contents leaves as liquid, at the bottoms' pressure and with its own heat. One rule for every column, passing or on its table, with no number of its own.
 - What boils off goes where a pass's vapour goes: through the condenser to the gas outlet, the boot and the distillate. It passes no tray. What has no outlet stays. A column without a condenser gives it to the gas outlet hot.
-- It leaves with the cycle's other products, so an outlet's log still has one entry a cycle. Its tags go by the split's own rule.
+- It leaves with the cycle's other products, so an outlet's log still has one entry a cycle. Its tags go by the split's own rule. What the water carries is salt and ions and stays: at first a trace of it left with the steam (4.6e-8 of 29 kg of chloride), and three picked tests said so.
 - The condenser is owed the heat. Its room does not hold the vapour back, for the store is not feed. The largest seen is 58 MJ, 3 s of T-501's condenser.
 - An absorber is left out: its sump stands under its own gas.
 
@@ -295,7 +295,7 @@ The left-out `HydroDieselUnitTest.theUnitIsSizedAgainAndHoldsCokedCatalyst` fail
 | At 100 % | on its suction limit, 14.7 kg/s | 47.9 kg/s |
 
 So the pump also needs its drive to go over about 88 %; that is the plant's.
-One case is held: 100 or 92 % speed in the first interval, with cold water in the leg and an empty line at 135 bar ahead. From one interval at 79 % every way up passes.
+One case is held: 100 or 92 % speed in the first interval, with cold water in the leg and an empty line at 135 bar ahead. Ways up from 79 % pass or are held as well: section 14.
 
 **Not removed.** A pass still caps its bottoms at their boiling point: the reboiler needs that number, and a water sump's is its column's own.
 
@@ -327,6 +327,64 @@ This departs from the order ruled (the bottoms first, then the solvent): taking 
 | Treated gas | 8.2 ppm, steady |
 | Overdrawn | none; moles and energy close to 1e-14 |
 
-**Why T-302 lost its treating.** Measured in the log: the overdraws come in every second from tick 9,900 on, and the treated gas goes from 2.4 to 182 ppm between 10,269 and 10,869. Read: the sump's liquid that waits at the gas inlet goes down first and fills the sump's room, so the cycle's own solvent is cut (PRODUCT_FULL, the last status line). OFF_TABLE says that a solve is pending, no more; none was refused. A joined run has to confirm it.
+**Why T-302 lost its treating.** Measured in the log: the overdraws come in every second from tick 9,900 on, and the treated gas goes from 2.4 to 182 ppm between 10,269 and 10,869. Read: the sump's liquid that waits at the gas inlet goes down first and fills the sump's room, so the cycle's own solvent is cut (PRODUCT_FULL, the last status line). The saved end state agrees: the sump holds 636.8 kg of its 633.9, and the last cycle took 1.10 kg/s of the 1.32 set. OFF_TABLE says that a solve is pending, no more; none was refused.
+
+**From that end state with the cure** *(measured on the saved tables, gas and accounts, 300 cycles; the lines stand for themselves as the two valves' laws, not as solved networks)*
+
+| | Treated gas, ppm | Lean, set and settled, kg/s | Rich, kg/s | Sump, kg |
+|---|---|---|---|---|
+| T-302 | 92 in the first cycle, 2.07 from the second on | 1.321, 1.321 | 1.370 | 637 to 329 |
+| T-502 | 1.00 | 6.643, 6.643 | 6.945 | 1806 to 1667 |
+| T-401 | 0.63 | 14.11, 14.11 | 14.66 | 3518 |
+
+A joined run has to confirm it.
 
 **A result that moved.** `anAbsorberComesUpByItselfAndRests`: the rich line rests later. The start's dissolved hydrogen washes out of the sump and the line over some 290 cycles, no longer stirred by the sump's own liquid. The test waits 400 cycles where it waited 200; the line then rests in 169 of 200 (it was 109; the bound is 100). At the old wait it was 64.
+
+## 13. A line that takes more than its account holds (2026-12-30)
+
+**Expected.** What the column holds, gave and took closes whatever the lines do.
+
+**What the code did.** The booking emptied the account at 0 and the line kept what it took. The excess was made: moles, tags, and no energy for them. Only a counter and the OVERDRAWN line said so. Section 12 rests on a reading that no plan can ask for more; exactness must not.
+
+**The cure.** What the line took beyond the account is owed by its station, with the energy it left at and its tags. The next cycle's make pays it before it joins the account; what is left stays owed. For the gas space the gas inlet's station owes, and what the gas brings pays. The debt is a fact: it is saved, and a dismantled column books what it held less what it owed. The OVERDRAWN line stays. A debit's energy is now the share of the moles that left the account, no longer of the moles asked.
+
+**Tests.** `ColumnTagsTest.aLineThatTookMoreThanTheAccountHeldIsPaidByTheNextMake`: the bottoms' account is emptied ahead of 7 of 20 bookings, 0.74 mol taken beyond it in all; every compound, every tag and the energy close to 1e-9, and nothing is owed at the end. `whatAColumnOwesIsSavedAndLeavesWithIt`; `AbsorberRunTest.whatTheGasTookBeyondEveryLiquidIsOwed`.
+
+**Dust.** The gas space counts what is beyond 1e-12 of its stream as an overdraw, as an outlet's booking does (`PortPlan.DUST`). T-302's two lines at 1e-45 mol log nothing; the amount is owed as any other.
+
+## 14. P-502 started on a leg of water (2026-12-30, open: options)
+
+**Expected.** 1.4 kg of water stands in the tee under T-501's outlet. The pump draws it, oil at 580 K follows, and after a second the leg is full of oil: 24 kg/s at 91 % speed, 41 at 97 %.
+
+**What the code does** *(measured, 20 s intervals from the fifth run's end state, store settled)*
+
+| Speed, interval by interval, % | Result |
+|---|---|
+| 92, or 100, at once | held in the first interval |
+| 79, 92 | held in the third, or the second (another make of the column) |
+| 79, 97 | held in the third |
+| 79, 91 | 0.03, 0.20, then 24.1 kg/s, steady |
+| 79, 100 | 0.03, 23.7, then 47.9 kg/s, steady |
+| 85, 88, 91, 94, 97, 100 | 0.17, 2.7, 24.1, 33.4, 41.1, 47.9 kg/s |
+| 79, 82, 85, 88, 91, 94, 97, 100 | the same, the water gone in the fourth |
+| 79, 100, 100, 79, 92, 79, 97 | once the water is gone: 27.5 kg/s at 92 % and 41.2 at 97 %, straight from 79 % |
+
+So the water is the cause, not the speed. Every ramp tried passed. Section 11 said that every way up from 79 % passes; that was wrong.
+
+**Why** *(measured in the solver's trace, but where marked)*. The first oil brings the water to its boiling point, 398 K at 2.35 bar. From there some 4 g of oil make 28 % of gas by volume *(calculated)*, the pump's density falls, and its head no longer reaches the 135 bar ahead. Three states take turns within a step:
+- on its law the Newton fails, in 56 of the 78 passes that follow a pass on the suction limit. In most of the others the line runs backwards;
+- the failed iterate has the suction under its floor, so the pump goes on its suction limit;
+- there its head is short of what the line asks, so it goes back on its law.
+
+T-501's oil stands at its boiling point in the fitting above and flashes with it. Steps are refused down to 1.5e-5 s, and the interval ends on its deadline.
+
+**Why no cure is built.** A start point nearer the root would let the step pass, but the end state is a pump bound by steam: a pump's head halves at 8 % of gas *(read: `GasEntrainment`)*, and steam in a tee has no way out but through the pump. Whether it stays there is physics the network does not state. In a plant it rises back into the column.
+
+| Option | Effect | Assumes |
+|---|---|---|
+| A. A flooded suction vents itself: gas in a fitting under the vessel that feeds it goes back up while the pump cannot lift it | the water leaves as steam within a minute or so, and the pump lifts at any speed | a rise velocity of bubbles in the leg |
+| B. The pump is shut for the step in which neither its law nor its suction limit has a root | no hold; the pump may stand bound, and says so | nothing, but the unit may not come up at that speed |
+| C. The plant ramps the pump | every ramp tried passed; other plants stay exposed | nothing |
+
+Recommended: C now, for it is the unit's own flow controller, and A as a piece of its own.
