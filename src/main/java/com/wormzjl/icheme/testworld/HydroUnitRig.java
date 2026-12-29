@@ -489,8 +489,13 @@ public abstract class HydroUnitRig {
         return place(tag, sized.shape(tag).withFront(front), x, 0, z);
     }
 
-    /** A trickle bed with its design's sets; its catalyst goes in later. */
-    public Vessel reactor(String tag, ReactorDesign design, Heading front, int x, int z) {
+    /**
+     * A trickle bed as {@code sheet} has it, its quench valves shut; its catalyst goes in later. They have a loop each ({@link #quenches}), which moves a valve from where it stands and leaves it there
+     * while its thermowell reads nothing. Built open to the sheet's quench, U-400's passed all the gas its compressor gave: none came to the bed's top, and no thermowell ever read.
+     */
+    public Vessel reactor(String tag, ReactorDesign sheet, Heading front, int x, int z) {
+        var design = new ReactorDesign(sheet.diameterMetres(), sheet.zones(), sheet.distributors(), sheet.thermowells(),
+                new ReactorDesign.Sets(sheet.sets().outletPascal(), new double[sheet.sets().quenchKilogramsPerSecond().length]));
         return place(tag, ReactorLayout.shape(design, front, ReactorLayout.leastSupport(design), 0), design, x, 0, z);
     }
 

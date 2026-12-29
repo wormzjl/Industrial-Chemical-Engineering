@@ -1185,3 +1185,20 @@ min(set, speed at which the rating is spent) in one step; a gearbox's limit goes
 - **A motor too small for its line** tries its set once. After it had to step down it closes in by the damped step until it stands on its set, or its machine is booked on another network, as after every topology change. A changed set alone does not free it: on the same line a higher set
   cannot be held either, and a lower one it can hold is reached at once or by the damped step. Engine state, one flag a train, not saved: a load tries once more.
 - **No safety valve lets out more than 0.1 kg over a review's whole run**, its outages included.
+
+## 28. Those cures under Gradle, and U-400's start (2026-12-29)
+
+*Measured*, on package R merged (`83d442c76`): 4,693 tests of the picks since `0be3cd87d`. Six failed. Three are package R's plant limits, one is the translation commit's, and two were mine and are cured:
+- the make-up's slow balance (`HoldLaws`) called `Math.pow` where the engine's mathematics must be the deterministic one;
+- the unfilled line's test stood a valve on a unit's port with no pipe between, so nothing was joined.
+
+The stability trials (section 19) counted over the same run and the sheets beside it: 69 went past 100 steps, 65 of them were led off their saddle, none was left open.
+
+**U-400 did not start, and passed on luck before.** *Measured* in the save of tick 6,701: all the gas K-401 gave, 1.93 kg/s, went through the reactor's quench, and none to its top.
+- *Read:* a quench valve was built open to its share at rest, 2.5 kg/s for the three. Its loop leaves it there while no thermowell reads, and none reads until gas has come to the top.
+- *Why now and not before (inferred):* the line to the top is built at 1 atm since section 27, where it stood at the reactor's own 150 bar and let a first breath through.
+- *Cure:* a reactor of the plant is built with its quench valves shut; each loop opens its own. U-400 then has hydrogen on the bed 101 ticks after its settings (before: 301) and oil 901 after.
+- *Seen beside it, not cured:* the line to the top never took hydrogen, for it had no flow. It stood at the header's pressure and weighed as the nitrogen it is built on: 49 kPa up to the nozzle at 150 bar, where hydrogen weighs 3. With more to give than that a
+  compressor still gets through. That is one more reader for the open rule of section 24. A form was tried and taken back: a line that stands open to gas over 1 atm fills with it, hop by hop (`tmp/unbuilt/pressed.patch`). It filled the line.
+
+U-400 alone then runs until its third bed reaches 501 °C at tick 2,901, the known fault its new reactors cure. It has no job cut off to there; its feed outage, where the cut-offs were, is not reached in this form.
