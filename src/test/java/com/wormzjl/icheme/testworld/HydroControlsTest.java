@@ -30,7 +30,7 @@ final class HydroControlsTest {
     }
 
     private static ProgramDraft pump(HydroControls.Holds holds) {
-        return HydroControls.permissive("P-1", DRIVE, HYDROGEN, new HydroControls.Drum("D-1", DRUM), new HydroControls.Bed("R-1", List.of(COOL_WELL, HOT_WELL)), holds);
+        return HydroControls.permissive("P-1", DRIVE, HYDROGEN, new HydroControls.Drum("D-1", DRUM), new HydroControls.Bed("R-1", List.of(COOL_WELL, HOT_WELL), HydroControls.RESIDUE), holds);
     }
 
     /** A program scanned with its memory kept; a reading set to NaN gives none. */
@@ -232,6 +232,32 @@ final class HydroControlsTest {
         assertEquals(List.of("P-2 OFF: LOW LEVEL (D-2)"), box.alarms());
     }
 
+    /** A wash pump runs while its header stands: from 2.5 bar at its suction down to 1.5, with an alarm once it was on. */
+    @Test
+    void aWashPumpStandsWithoutItsHeader() {
+        var box = new Box(HydroControls.lowSuction("P-302", DRIVE, AHEAD, null)).with(AHEAD, 1e5);
+        assertEquals("0", box.runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals(List.of(), box.alarms(), "a start is no alarm");
+        for (double bar : new double[]{1.6, 2.4}) assertEquals("0", box.with(AHEAD, bar * 1e5).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        for (double bar : new double[]{2.6, 5, 1.6}) assertEquals("1", box.with(AHEAD, bar * 1e5).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals("0", box.with(AHEAD, 1.4e5).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals(List.of("P-302 OFF: LOW SUCTION PRESSURE"), box.alarms());
+        assertEquals("1", box.with(AHEAD, 5e5).runs(ControlOutput.Kind.DRIVE_RUN, 1), "back by itself");
+        assertFalse(box.with(AHEAD, Double.NaN).scan(ControlOutput.Kind.DRIVE_RUN).on(), "no reading");
+    }
+
+    /** U-500's: the oil's meter in kg/s, the water's drive in m³/s; no oil, no water, whatever the header has. */
+    @Test
+    void aWashPumpsFlowFollowsItsOil() {
+        double share = 1.8 / 26.4, most = 1.8, density = 992.2;
+        var box = new Box(HydroControls.lowSuction("P-503", DRIVE, AHEAD, new HydroControls.Follows(List.of(FLOW), share, most, density))).with(AHEAD, 5e5).with(FLOW, 0);
+        assertEquals(0, box.scan(ControlOutput.Kind.DRIVE_FLOW).value());
+        assertEquals(13.2 * share / density, box.with(FLOW, 13.2).scan(ControlOutput.Kind.DRIVE_FLOW).value(), 1e-15);
+        assertEquals(most / density, box.with(FLOW, 40).scan(ControlOutput.Kind.DRIVE_FLOW).value(), 1e-15);
+        assertTrue(box.scan(ControlOutput.Kind.DRIVE_RUN).on());
+        assertFalse(box.with(AHEAD, 1e5).scan(ControlOutput.Kind.DRIVE_RUN).on());
+    }
+
     /** A lean solvent pump holds its discharge pressure by its own page: its box gives it leave to run and writes no flow. */
     @Test
     void aPressurePumpsBoxWritesNoFlow() {
@@ -294,6 +320,23 @@ final class HydroControlsTest {
         assertEquals("1", box.with(FLOW, 26).runs(ControlOutput.Kind.VALVE_SWITCH, 1), "back by itself");
     }
 
+    /** D-504's low-low switch: the column's feed and its heater's fuel stop on one drum's level, and come back by themselves. */
+    @Test
+    void aDrumThatRunsDryShutsBothItsValves() {
+        var draft = HydroControls.lowLow(new HydroControls.Drum("D-504", DRUM), List.of(VALVE, VALVE + 1), "COLUMN FEED");
+        assertEquals(List.of(ControlOutput.of(VALVE, ControlOutput.Kind.VALVE_SWITCH), ControlOutput.of(VALVE + 1, ControlOutput.Kind.VALVE_SWITCH)),
+                draft.nodes().stream().filter(n -> n.handle() != null).map(n -> n.handle()).toList());
+        assertEquals(2, draft.wires().stream().filter(w -> w.from().equals("holds_oil")).filter(w -> w.to().startsWith("valve_")).count(), "one switch works both");
+        var box = new Box(draft).with(DRUM, 5.9);
+        assertEquals("0", box.runs(ControlOutput.Kind.VALVE_SWITCH, 1));
+        assertEquals("1", box.with(DRUM, 6.1).runs(ControlOutput.Kind.VALVE_SWITCH, 1));
+        assertEquals("1", box.with(DRUM, 3.1).runs(ControlOutput.Kind.VALVE_SWITCH, 1));
+        assertEquals("0", box.with(DRUM, 2.9).runs(ControlOutput.Kind.VALVE_SWITCH, 1));
+        assertEquals(List.of("COLUMN FEED OFF: LOW LEVEL (D-504)"), box.alarms());
+        assertEquals("1", box.with(DRUM, 25).runs(ControlOutput.Kind.VALVE_SWITCH, 1), "back by itself");
+        assertFalse(box.with(DRUM, Double.NaN).scan(ControlOutput.Kind.VALVE_SWITCH).on(), "no reading");
+    }
+
     @Test
     void theStripperSteamFollowsBothOils() {
         var box = new Box(HydroControls.ratio(List.of(FLOW, SECOND_OIL), VALVE, .0369, 1.081)).with(FLOW, 0).with(SECOND_OIL, 0);
@@ -302,18 +345,33 @@ final class HydroControlsTest {
         assertEquals(1.081, box.with(FLOW, 60).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12);
     }
 
-    /** U-500's make-up counts what each running compressor lacks: 0.1 % of K-502's flow at 10 kg/m³ and 60 s of hold-up, over 60 s. */
+    /** The make-up is the pressure's own hold on the valve that feeds the loop, so the engine works it by the balance of the gas. */
     @Test
-    void theMakeupCountsASecondCompressor() {
-        var numbers = HydroDieselRig.makeup();
-        var second = new HydroControls.Second(tag(12), tag(13), .3121, 10, 60);
-        var box = new Box(HydroControls.makeup(tag(8), tag(9), tag(10), tag(11), VALVE, numbers, second)).with(tag(8), numbers.pressure()).with(tag(9), numbers.suctionFlow()).with(tag(10), 493)
-                .with(tag(11), 0).with(tag(12), .3121).with(tag(13), 500);
-        assertEquals(numbers.usual(), box.scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12);
-        assertEquals(numbers.usual(), box.with(tag(9), -numbers.suctionFlow()).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "its meter turned round");
-        assertEquals(numbers.usual() + .0003121 * 10, box.with(tag(12), .3121 * .999).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-9);
-        assertEquals(numbers.usual(), box.with(tag(12), .3121 + .03).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "more than its set is no surplus");
-        assertEquals(numbers.usual(), box.with(tag(12), 0).with(tag(13), 0).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "it stands");
+    void theMakeupHoldsThePressureWithinItsMost() {
+        var box = new Box(HydroControls.fill(tag(8), VALVE, 138e5, .755, null)).with(tag(8), 137e5);
+        box.regulator = (block, pv, sp, cells, seconds) -> {
+            assertEquals(List.of(137e5, 138e5, 0., .755), List.of(pv.value(), sp.value(), block.low(), block.high()));
+            return Scan.Regulated.of(Signal.of(.63, block.out()));
+        };
+        assertEquals(.63, box.scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12);
+        assertEquals(1, box.draft.wires().stream().filter(w -> w.from().equals("pressure")).filter(w -> w.to().equals("hold_pressure")).count(), "the tag goes straight to the hold");
+    }
+
+    /** The other half of the split range: the purge passes its purity flow up to 2 % over the loop's set, its most from 5 %, and nothing between takes a scan to come. */
+    @Test
+    void thePurgeOpensOnThePressureOverItsPurityFlow() {
+        var box = new Box(HydroControls.fill(tag(8), VALVE, 138e5, .755, new HydroControls.Vent(VALVE + 1, .0368, .755)));
+        box.regulator = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(0, block.out()));
+        var asked = new java.util.ArrayList<Double>();
+        var purge = ControlOutput.of(VALVE + 1, ControlOutput.Kind.VALVE_MASS_FLOW).id();
+        for (double share : new double[]{.97, 1, 1.02, 1.035, 1.05, 1.08}) {
+            box.with(tag(8), share * 138e5).scan(ControlOutput.Kind.VALVE_MASS_FLOW);
+            asked.add(box.last.handles().get(purge).value());
+        }
+        double[] expected = {.0368, .0368, .0368, .3775, .755, .755};
+        for (int i = 0; i < expected.length; i++) assertEquals(expected[i], asked.get(i), 1e-9, "reading " + i);
+        box.with(tag(8), Double.NaN).scan(ControlOutput.Kind.VALVE_MASS_FLOW);
+        assertFalse(box.last.handles().get(purge).good(), "no reading: the valve stands");
     }
 
     /** The bypass follows the hot side's temperature by itself, the loop only trims it, and the whole stays in the valve's range. */
@@ -334,45 +392,70 @@ final class HydroControlsTest {
         assertEquals(27, box.with(HOT_WELL, 700).scan(kind).value(), 1e-12);
     }
 
-    /** The drum's part of a make-up works in the loop's own time, or in less where a twentieth of the usual flow would else open the relief; in three controller cycles at least. */
+    /**
+     * Each quench valve passes what the bed above comes out over its temperature by, and its loop on the bed under it adds to that while the bed stands over its set and takes off it under it,
+     * within the valve's range; a cool bed gets none, and where a thermowell reads nothing the valve stands as it stood.
+     */
     @Test
-    void aMakeupsTimeKeepsTheReliefShut() {
-        assertEquals(127, HydroDieselRig.makeup().settling(), 1e-9, "U-300: 0.5 bar at 1.4 kg a bar is 267 s of a twentieth of its use");
-        assertEquals(60, new ControlExamples.Makeup(.663, 5, 130.5e5, 131e5, 3.3e-5, .22, 9.2, 150, 60).settling(), 1e-9, "a loop like U-500's: 50 s, under three cycles");
-        assertEquals(100, new ControlExamples.Makeup(.5, 5, 130e5, 131e5, 2.5e-5, .22, 9.2, 150, 60).settling(), 1e-9);
-        assertThrows(IllegalArgumentException.class, () -> new ControlExamples.Makeup(.5, 5, 131e5, 131e5, 2.5e-5, .22, 9.2, 150, 60), "a relief at the set never shuts");
+    void theQuenchFollowsTheBedAboveAndTrimsTheBedUnderIt() {
+        var box = new Box(HydroControls.quench(VALVE, List.of(tag(19), tag(22)), List.of(tag(20), tag(23)),
+                List.of(new HydroControls.Quench(new HydroControls.Ahead(645, .1, .02, .05), 640, .25), new HydroControls.Quench(new HydroControls.Ahead(680, .8, .03, .4), 650, 1.6))))
+                .with(tag(19), 645).with(tag(20), 641).with(tag(22), 680).with(tag(23), 652);
+        double[] trim = {0};
+        box.regulator = (block, pv, sp, cells, seconds) -> {
+            boolean first = sp.value() == 640;
+            assertEquals(first ? 641 : 652, pv.value(), "each valve reads the bed under it");
+            assertEquals(first ? List.of(-.05, .05, Block.Hold.Action.REVERSE) : List.of(-.4, .4, Block.Hold.Action.REVERSE), List.of(block.low(), block.high(), block.action()));
+            return Scan.Regulated.of(Signal.of(trim[0], block.out()));
+        };
+        var kind = ControlOutput.Kind.REACTOR_QUENCH;
+        assertEquals(.1, box.scan(kind, 1).value(), 1e-12);
+        assertEquals(.8, box.scan(kind, 2).value(), 1e-12);
+        assertEquals(1.1, box.with(tag(22), 690).scan(kind, 2).value(), 1e-9, "10 K more from the bed above");
+        trim[0] = .05;
+        assertEquals(.15, box.scan(kind, 1).value(), 1e-12);
+        assertEquals(1.6, box.with(tag(22), 720).scan(kind, 2).value(), 1e-12, "the valve's most");
+        trim[0] = -.05;
+        assertEquals(0, box.with(tag(22), 640).scan(kind, 2).value(), 1e-12, "a cool bed");
+        trim[0] = 0;
+        assertFalse(box.with(tag(22), Double.NaN).scan(kind, 2).good(), "the bed above has no reading");
+        assertTrue(box.with(tag(22), 680).scan(kind, 2).good());
+        for (var node : box.draft.nodes()) if (node.block() instanceof Block.Handle handle) assertEquals(Block.Handle.Fail.HOLD, handle.fail());
     }
 
-    /** Each quench valve passes its share of the loop's gas, compressor and make-up together, whichever way a meter was laid, and no more than its limit; where a meter reads nothing it stands as it stood. */
+    /** A separator's safety valve stands so far over its working pressure that this is nine tenths of its set over the air's. */
     @Test
-    void theQuenchIsAShareOfTheLoopsGas() {
-        var box = new Box(HydroControls.quench(VALVE, List.of(tag(8), tag(9)), new double[]{.05, .3}, new double[]{.2, 1.7})).with(tag(8), -2).with(tag(9), .6);
-        assertEquals(.13, box.scan(ControlOutput.Kind.REACTOR_QUENCH, 1).value(), 1e-12);
-        assertEquals(.78, box.scan(ControlOutput.Kind.REACTOR_QUENCH, 2).value(), 1e-12);
-        assertEquals(.2, box.with(tag(9), 4).scan(ControlOutput.Kind.REACTOR_QUENCH, 1).value(), 1e-12);
-        assertEquals(1.7, box.scan(ControlOutput.Kind.REACTOR_QUENCH, 2).value(), 1e-12);
-        assertFalse(box.with(tag(9), Double.NaN).scan(ControlOutput.Kind.REACTOR_QUENCH, 2).good(), "the make-up line has no reading");
-        for (var node : box.draft.nodes()) if (node.block() instanceof Block.Handle handle) assertEquals(Block.Handle.Fail.HOLD, handle.fail());
+    void theSafetyValvesStandOverTheirSeparators() {
+        assertEquals(52.5e5, HydroUnitRig.relief(HydroUnit.SEPARATOR_PRESSURE), 1e-6);
+        assertEquals(153.5e5, HydroUnitRig.relief(HydroResidueUnit.COLD_PRESSURE), 1e-6);
+        assertEquals(145.5e5, HydroUnitRig.relief(HydroCrackerUnit.TREATER_SEPARATOR_PRESSURE), 1e-6);
+        assertEquals(158e5, HydroUnitRig.relief(HydroCrackerUnit.CRACKER_SEPARATOR_PRESSURE), 1e-6);
     }
 
     /** Every program as a box takes it: it compiles, within a box's blocks, its handles each once, its texts in what an alarm holds. */
     @Test
     void everyProgramIsWhatABoxTakes() {
         var holds = new HydroControls.Holds(AHEAD, 15, .04);
-        var twelve = new HydroControls.Bed("R-501", java.util.stream.IntStream.range(20, 32).mapToObj(HydroControlsTest::tag).toList());
+        var twelve = new HydroControls.Bed("R-501", java.util.stream.IntStream.range(20, 32).mapToObj(HydroControlsTest::tag).toList(), HydroControls.TREATING);
         var drafts = new LinkedHashMap<String, ProgramDraft>();
         drafts.put("permissive", HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-504", DRUM), twelve, holds));
         drafts.put("low level", HydroControls.lowLevel("P-402", DRIVE, new HydroControls.Drum("D-406", AHEAD), holds));
         drafts.put("low level alone", HydroControls.lowLevel("P-602", DRIVE, new HydroControls.Drum("D-602", AHEAD), null));
+        drafts.put("low-low level", HydroControls.lowLow(new HydroControls.Drum("D-504", DRUM), List.of(VALVE, VALVE + 1), "COLUMN FEED"));
+        drafts.put("low suction", HydroControls.lowSuction("P-302", DRIVE, AHEAD, null));
+        drafts.put("low suction in ratio", HydroControls.lowSuction("P-503", DRIVE, AHEAD, new HydroControls.Follows(List.of(FLOW), .068, 1.8, 992.2)));
         drafts.put("skimming", HydroControls.skim(DRUM, AHEAD, .9, VALVE));
         drafts.put("strength", HydroControls.dilute(FLOW, VALVE, .45, 1));
         drafts.put("fuel", HydroControls.fuel(FLOW, VALVE, 13, 10));
         drafts.put("ratio", HydroControls.ratio(List.of(FLOW, SECOND_OIL), VALVE, .0369, 1.081));
         drafts.put("cascade", HydroControls.cascade(COOL_WELL, FLOW, VALVE, 500, 10, 27, false));
         drafts.put("cascade with its hot side ahead", HydroControls.cascade(COOL_WELL, HOT_WELL, VALVE, 547, new HydroControls.Ahead(655, 20, .2, 4), 10, 27));
-        drafts.put("quench", HydroControls.quench(VALVE, List.of(tag(8), tag(9)), new double[]{.04, .17, .3}, new double[]{.2, .9, 1.7}));
-        drafts.put("make-up", HydroControls.makeup(tag(8), tag(9), tag(10), tag(11), VALVE, HydroDieselRig.makeup(), new HydroControls.Second(tag(12), tag(13), .3, 10, 60)));
-        drafts.put("board", HydroControls.board(java.util.stream.IntStream.range(0, 5).mapToObj(i -> new HydroControls.Drum("D-50" + i, tag(40 + i))).toList(), List.of(twelve, new HydroControls.Bed("R-502", twelve.wells())), List.of(new HydroControls.Treated("T-502", tag(50)))));
+        var ahead = new HydroControls.Ahead(655, .8, .03, .4);
+        drafts.put("quench", HydroControls.quench(VALVE, List.of(tag(19), tag(22), tag(25)), List.of(tag(20), tag(23), tag(26)),
+                List.of(new HydroControls.Quench(ahead, 613, .4), new HydroControls.Quench(ahead, 641, 1.6), new HydroControls.Quench(ahead, 646, 3))));
+        drafts.put("make-up", HydroControls.fill(tag(8), VALVE, 138e5, .755, null));
+        drafts.put("make-up and purge", HydroControls.fill(tag(8), VALVE, 138e5, .755, new HydroControls.Vent(VALVE + 1, .0368, .755)));
+        drafts.put("board", HydroControls.board(java.util.stream.IntStream.range(0, 5).mapToObj(i -> new HydroControls.Drum("D-50" + i, tag(40 + i))).toList(), List.of(twelve, new HydroControls.Bed("R-502", twelve.wells(), HydroControls.TREATING)), List.of(new HydroControls.Treated("T-502", tag(50)))));
         drafts.forEach((name, draft) -> {
             assertDoesNotThrow(() -> compiled(draft), name);
             assertDoesNotThrow(() -> HydroControls.on(draft), name);
@@ -385,11 +468,11 @@ final class HydroControlsTest {
     /** A loop that is given more than it uses vents the rest: the reviews' mark is met by a shut relief alone. */
     @Test
     void aReliefThatPassesGasAtRestIsAMiss() {
-        assertEquals(List.of(), HydroUnitRig.vented("U-300", 0));
-        assertEquals(List.of(), HydroUnitRig.vented("U-300", HydroUnitRig.VENTED_MOST));
+        assertEquals(List.of(), HydroUnitRig.vented("U-300", HydroUnitRig.RELIEF, 0));
+        assertEquals(List.of(), HydroUnitRig.vented("U-300", HydroUnitRig.RELIEF, HydroUnitRig.VENTED_MOST));
         // U-300 on the pressure law of its compressor's suction, 2026-12-27.
-        assertEquals(List.of("U-300's LOOP RELIEF vents 0.457 kg/s"), HydroUnitRig.vented("U-300", .457));
-        assertEquals(1, HydroUnitRig.vented("U-300", Double.NaN).size());
+        assertEquals(List.of("U-300's LOOP RELIEF vents 0.457 kg/s"), HydroUnitRig.vented("U-300", HydroUnitRig.RELIEF, .457));
+        assertEquals(1, HydroUnitRig.vented("U-300", HydroUnitRig.RELIEF, Double.NaN).size());
         assertEquals(List.of(), HydroUnitRig.purged("U-400's purge", .0368, .036832));
         assertEquals(List.of("U-400's purge is 0.0 kg/s for 0.036832"), HydroUnitRig.purged("U-400's purge", 0, .036832), "a valve that faces backwards");
         assertEquals(1, HydroUnitRig.purged("U-400's purge", Double.NaN, .036832).size());

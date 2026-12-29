@@ -38,8 +38,13 @@ public final class DriftBands {
     public enum Trigger {
         START, SETPOINT, COMPONENT, COMPOSITION, ENTHALPY, STEAM_RATIO, PUMPAROUND, THROUGHPUT, CLOSURE,
         /** An absorber's solvent per mole of gas, its load of acid gas, the profile its last solve left unsettled, and the foam its trays stand on. */
-        SOLVENT_RATIO, LOADING, PROFILE, FOAMING
+        SOLVENT_RATIO, LOADING, PROFILE, FOAMING,
+        /** The pressure an absorber stands at. */
+        PRESSURE
     }
+
+    /** The pressure in an absorber's gas space against its table's, relative: what its solvent takes goes with the acid gas's own pressure. */
+    public static final double PRESSURE_BAND = .05;
 
     /** An absorber's solvent per mole of gas, relative: the margin its cycle bridges ({@link SplitTable#CONTACT_MARGIN}). */
     public static final double SOLVENT_RATIO = SplitTable.CONTACT_MARGIN;

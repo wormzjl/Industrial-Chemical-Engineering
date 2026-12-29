@@ -419,8 +419,9 @@ public final class SheetLayout {
                 case "oil" -> new int[]{w, h / 2, R};
                 case "overflow" -> new int[]{w, h / 4, R};
                 default -> {
-                    if (id.startsWith("side/")) yield new int[]{0, portGroupOffset(ports, "side/", id, h), L};
-                    if (id.startsWith("bottom/")) yield new int[]{portGroupOffset(ports, "bottom/", id, w), h, B};
+                    // A built drum's side nozzles, a built tank's inlets and outlets.
+                    for (var group : new String[]{"side/", "in/"}) if (id.startsWith(group)) yield new int[]{0, portGroupOffset(ports, group, id, h), L};
+                    if (id.startsWith("out/")) yield new int[]{portGroupOffset(ports, "out/", id, w), h, B};
                     yield new int[]{w / 2, h, B};
                 }
             };

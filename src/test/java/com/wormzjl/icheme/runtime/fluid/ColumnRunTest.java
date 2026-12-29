@@ -21,6 +21,7 @@ import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PortPlan;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.plant.port.PortAccounts;
 import com.wormzjl.icheme.science.integrity.Metallurgy;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import net.minecraft.core.BlockPos;
@@ -331,7 +332,7 @@ class ColumnRunTest {
     @Test void aHorizonPassedBeforeItsDeadlineFiresWithACycleDueBehindIt() {
         var r=rig(0,null,false,false,true);var world=r.world();
         // The condenser's cooling-water island, certified, run to one tick short of its horizon; the ports' islands hold over
-        // the last 2000 ticks (a held island delivers nothing more: the cycle passes it), so only the water island is waited on.
+        // the last 6000 ticks (once no retry passes a held island the cycles run on past it), so only the water island is waited on.
         long wake=-1;Long water=null;
         while(world.ledger.onlineTick()<4_000_000) {
             water=world.registry.owner(r.waterSource());
@@ -339,7 +340,7 @@ class ColumnRunTest {
             long horizon=certified.map(IslandCoordinator.Certified::horizonTick).orElse(Long.MAX_VALUE);
             if(horizon==Long.MAX_VALUE){world.runTo(world.ledger.onlineTick()+100);continue;}
             if(horizon-world.ledger.onlineTick()<=1){wake=horizon;break;}
-            if(horizon-world.ledger.onlineTick()>2000){world.runTo(horizon-2000);continue;}
+            if(horizon-world.ledger.onlineTick()>6000){world.runTo(horizon-6000);continue;}
             world.failing.add(world.registry.owner(r.feed()));world.failing.add(world.registry.owner(r.product()));
             world.runTo(horizon-1);
         }
@@ -494,7 +495,7 @@ class ColumnRunTest {
         };
         // One cycle's design production of this outlet, mol: the design feed of a cycle times the product's share of the feed.
         var u0=world.ledger.column(unit);var station=u0.stations().stream().filter(s->s.device()==r.product()).findFirst().orElseThrow();var table=u0.state().table();
-        double cycle=u0.setpoints().designFeedRate()*ops.bufferSeconds(u0,station.port())/ColumnOperation.BUFFER_CYCLES*table.perFeed(table.product(station.port(),station.index())),least=ColumnOperation.LEAST_CYCLES*cycle;
+        double cycle=u0.setpoints().designFeedRate()*ops.bufferSeconds()/ColumnOperation.BUFFER_CYCLES*table.perFeed(table.product(station.port(),station.index())),least=ColumnOperation.LEAST_CYCLES*cycle;
         assertTrue(cycle>0,"the outlet has a design production: "+cycle+" mol a cycle");
         var remainder=planned.apply(.5*least);
         assertEquals(0,remainder.massTarget(),"half a thousandth of a cycle's design production ("+.5*least+" mol) gives nothing");
@@ -581,17 +582,37 @@ class ColumnRunTest {
             assertTrue(result.averageMassFlows()[e]<.995*pump.targetVolumeFlow()*drawn.mass()/drawn.volume(),"the valve meters less than the pump's set flow");
         }
     }
-    /** A hold tells nobody: an island whose job runs past the last wake and then holds books nothing, and a look a cycle later runs the overdue cycle (merge review, finding 14). */
-    @Test void heldPortsDoNotFreezeTheColumn() {
+    /**
+     * A hold is the simulator's, not the plant's: while its port islands are held and retried the column waits at their committed tick, as for
+     * a late job, so no feed reads zero; past one no retry passes ({@link IslandCoordinator#unsolvable}) it runs on, and says its feed is short. A hold tells nobody:
+     * an island whose job runs past the last wake and then holds books nothing, and a look a cycle later runs the overdue cycle (merge review, finding 14).
+     */
+    @Test void theColumnWaitsForAHeldPortAndRunsPastOneNoRetryPasses() {
         var r=rig(0);var world=r.world();long unit=r.unit();
         world.runTo(2000);
-        world.lag=700;world.failing.add(world.registry.owner(r.feed()));world.failing.add(world.registry.owner(r.product()));
-        world.runTo(5000);
+        long feed=world.registry.owner(r.feed()),product=world.registry.owner(r.product());
+        world.lag=150;world.failing.add(feed);world.failing.add(product);
+        world.runTo(3500);
         assertFalse(world.held.isEmpty(),"the islands held");
+        assertFalse(world.coordinator.unsolvable(feed),"still retried");
+        long waits=r.ops().run(unit).nextCycle;var taken=world.ledger.column(unit).totals().taken().moles();
+        assertTrue(waits<=PortAccounts.cycleAfter(world.coordinator.observe(feed).clock().committedTick()),"no cycle past the held feed's tick: "+waits);
+        world.runTo(4000);
+        assertEquals(waits,r.ops().run(unit).nextCycle,"it waits");
+        assertArrayEquals(taken,world.ledger.column(unit).totals().taken().moles(),"and books nothing");
+        assertFalse(r.ops().status(unit).startsWith("LIMITED: feed"),r.ops().status(unit));
+        untilUnsolvable(world,feed);untilUnsolvable(world,product);
+        world.runTo(world.ledger.onlineTick()+300);
+        assertTrue(r.ops().run(unit).nextCycle>world.ledger.onlineTick()-300,"the cycles it missed ran, in order");
         assertTrue(r.ops().status(unit).startsWith("LIMITED: feed"),r.ops().status(unit));
     }
+    /** Runs until no retry passes island {@code island}'s hold (six one-tick failures and their waits). */
+    private static void untilUnsolvable(EventPathWorld world,long island) {
+        for(long end=world.ledger.onlineTick()+12_000;!world.coordinator.unsolvable(island)&&world.ledger.onlineTick()<end;)world.tick();
+        assertTrue(world.coordinator.unsolvable(island),"the retries ran out: "+world.coordinator.observe(island).status());
+    }
     /**
-     * (n1) of batch 2026-11-24-test-world-desalter: a feed island held while the column's cycles run on past it by more than
+     * (n1) of batch 2026-11-24-test-world-desalter: a feed island no retry passes while the column's cycles run on past it by more than
      * {@link ColumnOperation#KEEP_TICKS} still reads the level of its slice start. Its plan for that slice is the one it read
      * before the cycles ran on, so a late job plans what a prompt one would have (the review world's feed valve read 0 kg/s
      * once the column pruned its level, run 58).
@@ -605,8 +626,10 @@ class ColumnRunTest {
         long start=world.coordinator.observe(owner).clock().committedTick();
         var slice=new IslandClock.Slice(start,start+20,1);
         double before=feedTarget(r,owner,slice);
+        // The column waits for it until no retry passes, and then runs on past it.
+        untilUnsolvable(world,owner);
         long cycle=r.ops().run(r.unit()).nextCycle;
-        world.runTo(2200+ColumnOperation.KEEP_TICKS+1000);
+        world.runTo(world.ledger.onlineTick()+ColumnOperation.KEEP_TICKS+1000);
         assertEquals(start,world.coordinator.observe(owner).clock().committedTick(),"the feed island is still held");
         assertTrue(r.ops().run(r.unit()).nextCycle>cycle+ColumnOperation.KEEP_TICKS,"the cycles ran on past it by more than the kept window");
         assertTrue(before>0,"the feed's plan before: "+before);
@@ -1746,7 +1769,7 @@ class ColumnRunTest {
         // The inlet's gain falls to 0 as its account reaches twice its aim: the valve closes on the full account. With a fence
         // of 0 it reads the account's level of the last cycle and approaches the full account by its time constant (the aim,
         // 30 s), never past it; with 440 ticks it read a level 4.4 cycles old, overshot into the closed clamp and stood shut.
-        double full=2*.5*r.ops().inletAimSeconds(u,Port.FEED),feedHeld=u.station(Port.FEED,0).account().total();
+        double full=2*.5*r.ops().inletAimSeconds(),feedHeld=u.station(Port.FEED,0).account().total();
         System.out.printf(Locale.ROOT,"FENCE_W2_BLOCKED fence=%d arrived to 5000 %.6f mol, in the last 50 s %.6f mol; feed account %.6f mol of a full %.6f%n",r.ops().fence(),arrived,later-arrived,feedHeld,full);
         assertEquals(full,feedHeld,1e-3*full,"the feed account stands full");
         assertTrue(feedHeld<=full*(1+1e-9),"never past it");

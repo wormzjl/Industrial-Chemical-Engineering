@@ -289,7 +289,7 @@ public final class EquipmentFilms {
     private static void tank(Film f) {
         var b = f.b();
         double cx = f.c()[0], cz = f.c()[2], r = .5 * Math.min(b[1][0] - b[0][0], b[1][2] - b[0][2]) * .92;
-        var out = f.face(Role.BOTTOM);
+        var out = f.face(Role.LIQUID_OUTLET);
         f.label(out, OUTLET, 0, STOP_1);
         double floor = b[0][1] + .5, level = floor + .55 * (b[1][1] - floor);
         f.cut(STOP_1 + .3);
@@ -304,7 +304,7 @@ public final class EquipmentFilms {
         f.scene().track(new Track.Visible("roof", STOP_1 + 1, STOP_3, .5));
         f.scene().track(new Track.Cut("roof", f.c(), f.toCamera(), STOP_1 + 1, 0));
         f.label(at(cx, level + .4, cz), PART + "roof", STOP_1, STOP_2);
-        var beyond = f.face(Role.BOTTOM, 0, 3);
+        var beyond = f.face(Role.LIQUID_OUTLET, 0, 3);
         f.crude(List.of(at(cx, floor + .3, cz), at(out[0], floor + .3, out[2]), out, beyond), STOP_2 + .5, STOP_3, 6);
         f.label(beyond, TO_PUMP, STOP_2, STOP_3);
     }

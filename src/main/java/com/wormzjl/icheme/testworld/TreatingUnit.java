@@ -23,7 +23,7 @@ import java.util.Objects;
 /**
  * U-600, the amine regeneration unit of the reaction test world's three hydroprocessing units (batch 2026-12-25-amine-absorption, T1): its tags,
  * streams, set points and sizes, and its regenerator's rig options. 22.1 kg/s of 45 wt% methyldiethanolamine brings 25 mol/s of hydrogen sulfide out of
- * the three hydrogen loops; stripped with 300 kJ of steam per kilogram it goes back at a loading of 0.0033, and the acid gas leaves at 1.8 bar. The
+ * the three hydrogen loops; stripped with 300 kJ of steam per kilogram it goes back at a loading of 0.00315, and the acid gas leaves at 1.8 bar. The
  * flowsheet is {@link TreatingUnitSheets#treating}. As {@link HydroUnit}: the test {@code TreatingUnitTest} sizes the unit again.
  */
 public final class TreatingUnit {
@@ -87,7 +87,7 @@ public final class TreatingUnit {
     /** The lean solvent the three absorbers take, and the share of amine in it by mass. */
     public static final double SOLVENT_FLOW = LEAN_PUMPS.stream().mapToDouble(LeanPump::flow).sum(), AMINE_SHARE = .45;
     /** What the solvent takes up in the three absorbers after the wash water's ionisation, mol/s: hydrogen sulfide (1.50, 15.97 and 7.52), hydrogen, water; and the acid gas per amine it comes with. */
-    public static final double SULFIDE_TAKEN = 24.99, HYDROGEN_TAKEN = 1.09, WATER_TAKEN = 2, LEAN_LOADING = .0033;
+    public static final double SULFIDE_TAKEN = 24.99, HYDROGEN_TAKEN = 1.09, WATER_TAKEN = 2, LEAN_LOADING = .00315;
     /**
      * The rich solvent at the unit's edge, let down at the absorbers; the flash drum, whose pressure lifts it into the column, and what its nitrogen holds it at: the
      * hydrogen the solvent gives up, 1 mol/s, would take two hours to fill the drum.
@@ -96,11 +96,11 @@ public final class TreatingUnit {
     /** The rich solvent out of its exchanger; the lean solvent out of the kettle, the sheet's first estimate. */
     public static final double FEED_PREHEAT = 378.15, LEAN_BOILS = 395.15;
     /** The regenerator: its trays, its feed's from the top, its top's pressure, its condenser: at 60 °C the acid gas takes more water than the absorbers bring. */
-    public static final int TRAYS = 16, FEED_TRAY = 3;
+    public static final int TRAYS = 24, FEED_TRAY = 3;
     public static final double COLUMN_PRESSURE = 1.8e5, CONDENSER_TEMPERATURE = 333.15;
-    /** Its reboiler, W, at the sheet's feed: 300 kJ/kg. A running column's duty goes with its feed, so its design, {@link HydroUnit#DESIGN_MARGIN} over the sheet, takes 8 MW. */
-    public static final double REBOILER_DUTY = 8e6 / HydroUnit.DESIGN_MARGIN;
-    /** The kettle's steam, a little over its saturation; the sheet's first guess of its flow, and what the valve on its condensate passes at most: 8 MW take 3.8. */
+    /** Its reboiler, W, at the sheet's feed: 300 kJ/kg, 144 kg of steam per m³ of solvent. A running column's duty goes with its feed, so its design, {@link HydroUnit#DESIGN_MARGIN} over the sheet, takes 7.9 MW. */
+    public static final double REBOILER_DUTY = 6.6e6;
+    /** The kettle's steam, a little over its saturation; the sheet's first guess of its flow, and what the valve on its condensate passes at most: the design takes 3.7. */
     public static final double STEAM_PRESSURE = 5e5, STEAM_TEMPERATURE = 433.15, STEAM_FLOW = 3.2, STEAM_MOST = 4.2;
     /** The lean solvent at the pumps' suction, kg/m³. */
     public static final double SOLVENT_DENSITY = 1025;
@@ -117,21 +117,25 @@ public final class TreatingUnit {
     // -- sizes --
     /** The two drums whose size is the player's: 5 minutes of solvent at half, with a boot for the oil that may come; a receiver that lies. */
     static final DrumSizing.Size FLASH_DRUM_SIZE = new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 5, true), RECEIVER_SIZE = new DrumSizing.Size(UnitType.LYING_DRUM, 1.5, 4, false);
+    /** The kettle: its flux at the sheet's duty stands under its limit by the spare of every machine, where Size all fills it to nine tenths. */
+    static final ExchangerSizing.Size KETTLE_SIZE = new ExchangerSizing.Size(true, 1, .75, 6);
+    /** The lean solvent's air cooler: one bay, where Size all gives sixteen of 1.5 m; the next bay down has 18 % to spare. */
+    static final AirCoolerSizing.Size COOLER_SIZE = new AirCoolerSizing.Size(5, 10, new ProcessUnit.Bank(1, 1), 1);
 
-    /** U-600's sizes: what Size all gives of the sheet, but for the two drums above; {@code TreatingUnitTest} makes them again. */
-    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(REFLUX_PUMP, new HydroUnit.Pump(7.1426, 24.089)), lines(), Map.of(), new HydroUnit.Column(2.5, 378.17, columnFeed(), .25), products(), products());
+    /** U-600's sizes: what Size all gives of the sheet, but for the four above; {@code TreatingUnitTest} makes them again. */
+    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(REFLUX_PUMP, new HydroUnit.Pump(6.9209, 28.701)), lines(), Map.of(), new HydroUnit.Column(2.5, 378.17, columnFeed(), .25), products(), products());
 
     private static Map<String, UnitSize> units() {
         var out = new LinkedHashMap<String, UnitSize>();
         out.put(FLASH_DRUM, FLASH_DRUM_SIZE);
         out.put(EXCHANGER, new ExchangerSizing.Size(false, 1, .75, 8));
-        out.put(LEAN_COOLER, new AirCoolerSizing.Size(4.5, 9, new ProcessUnit.Bank(1, 1), 1));
+        out.put(LEAN_COOLER, COOLER_SIZE);
         out.put(SURGE_DRUM, new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 5, false));
         out.put("P-602", new PumpSizing.Plunger(2));
         out.put("P-603", new PumpSizing.Plunger(4));
         out.put("P-604", new PumpSizing.Plunger(3));
         out.put(CONDENSER, new ExchangerSizing.Size(false, 1, .75, 3));
-        out.put(KETTLE, new ExchangerSizing.Size(true, 1, .75, 5));
+        out.put(KETTLE, KETTLE_SIZE);
         out.put(RECEIVER, RECEIVER_SIZE);
         out.put(REFLUX_PUMP, new PumpSizing.Size(.05));
         return out;
@@ -171,9 +175,9 @@ public final class TreatingUnit {
     private static Map<String, Double> columnFeed() {
         var out = new LinkedHashMap<String, Double>();
         out.put("Hydrogen", .05728);
-        out.put("HydrogenSulfide", .7119);
-        out.put(AMINE, 58.79);
-        out.put(AMINE + "HydrogenSulfide", 24.52);
+        out.put("HydrogenSulfide", .7111);
+        out.put(AMINE, 58.80);
+        out.put(AMINE + "HydrogenSulfide", 24.507);
         out.put("Water", 675.5);
         return out;
     }
@@ -181,8 +185,8 @@ public final class TreatingUnit {
     private static Map<String, HydroUnit.Product> products() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
         out.put(FLASH_GAS, new HydroUnit.Product(.0036340, 327.07, FLASH_PRESSURE, 0));
-        out.put(ACID_GAS, new HydroUnit.Product(.9078, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
-        out.put(CONDENSATE, new HydroUnit.Product(3.124, 424.17, 4.888e5, 0));
+        out.put(ACID_GAS, new HydroUnit.Product(.9080, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
+        out.put(CONDENSATE, new HydroUnit.Product(3.0918, 424.07, 4.8756e5, 0));
         for (var pump : LEAN_PUMPS) out.put(pump.lean(), new HydroUnit.Product(pump.flow(), 324.1, pump.discharge(), 0));
         return out;
     }

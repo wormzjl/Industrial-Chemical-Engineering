@@ -64,7 +64,7 @@ final class StartSeeds {
             // This is only a trial guess and a basis. The accumulation equations still start from the exact original inventory.
             var n=PhaseLayout.totalAmounts(state);double total=Arrays.stream(n).sum();boolean changed=false;
             for(int i=0;i<count;i++)if(available[i]&&n[i]==0){n[i]=total*1e-12;changed=true;}
-            try{seeds.add(changed?arrivingInVessel(graph,nodeIndex,ConservativeTransport.repartition(model,state,n,node.inventory().rigid()),flows,dt):state);}
+            try{seeds.add(changed?arrivingInVessel(graph,nodeIndex,ConservativeTransport.repartition(model,state,n,node.inventory().rigid()),flows,dt,checkpoint):state);}
             catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold hold){throw hold.at(graph.reservoirs().get(nodeIndex).id());}
         }
         return arrivingPhases(graph,seeds,modes,boundaryClosed,dt,checkpoint);
@@ -79,8 +79,10 @@ final class StartSeeds {
      * gas boils). W3b deleted the steam the gas took beside arriving free water (Dalton at the free water's vapour
      * pressure): water is a component of the gas, and the layout seeds an empty slot's share at the equilibrium ratio
      * ({@link PhaseLayout#encode}).
+     *
+     * <p>A phase that the vessel takes up does not enter ({@link #takesUp}).
      */
-    private FluidThermodynamics.State arrivingInVessel(PassiveNetwork graph,int nodeIndex,FluidThermodynamics.State seed,double[] flows,double dt) {
+    private FluidThermodynamics.State arrivingInVessel(PassiveNetwork graph,int nodeIndex,FluidThermodynamics.State seed,double[] flows,double dt,Runnable checkpoint) {
         double[][] slots={seed.vaporAmounts(),seed.liquidAmounts(),seed.aqueousAmounts()};int n=slots[0].length;boolean added=false;
         for(int edge=0;edge<flows.length;edge++) {
             var pipe=graph.pipes().get(edge);double flow=flows[edge];
@@ -98,8 +100,19 @@ final class StartSeeds {
             }
         }
         if(!added)return seed;
+        if(takesUp(seed,slots,checkpoint))return seed;
         try{return model.adoptingState(seed.temperature(),seed.pressure(),slots[0],slots[1],slots[2],null).withSolidState(seed.solids(),seed.solidMoments());}
         catch(IllegalArgumentException refused){return seed;}
+    }
+    /**
+     * Whether what {@code seed} holds takes up all that {@code slots} add to it: at its temperature and pressure the two together stand in the phases it has (batch
+     * 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md, section 22). A flash drum of 20 m3 of gas got a little wash water with its oil; laid out with water of its own, every
+     * step's first three to five passes had no root, and shut valves on the way, until the drum was solved without it. A mixture the flash refuses enters as it comes.
+     */
+    private boolean takesUp(FluidThermodynamics.State seed,double[][] slots,Runnable checkpoint) {
+        var all=slots[0].clone();for(int c=0;c<all.length;c++)all[c]+=slots[1][c]+slots[2][c];
+        try{return (FluidThermodynamics.phaseBits(model.flashTP(seed.temperature(),seed.pressure(),all,checkpoint))&~FluidThermodynamics.phaseBits(seed))==0;}
+        catch(IllegalArgumentException refused){return false;}
     }
     /** A liquid slot of {@code slots} (vapour, liquid, aqueous) that holds nothing, -1 where both hold some. */
     private static int freeLiquidSlot(double[][] slots) {
@@ -176,6 +189,25 @@ final class StartSeeds {
         if(changed>=0&&(boundaryClosed[changed]||modes.get(changed)==FlowControl.Mode.CLOSED))return new Seeded(seeds,null);
         var flows=changed<0?start:changedFlows(graph,seeds,start,changed,modes,boundaryClosed);
         return arrivingPhases(graph,seeds,flows,null,false,balanced,modes,boundaryClosed,dt,checkpoint);
+    }
+    /**
+     * {@code seeds} with the placeholders that a pump which starts in this step reaches at what it lifts, for a pass that failed from the flows {@code start}; null
+     * where none is. A placeholder takes what a converged pass brings it, but the pass that held a sour water line's fittings as the gas they were built on had no
+     * unknown for the water: it had no answer at any step size, and the pump's start held a network of three hundred connections (batch
+     * 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 21). A pump whose own suction is still a placeholder has nothing to lift, and fills no line:
+     * what stands ahead of it comes there by itself or not at all ({@code StillLineWorldTest}).
+     */
+    @Nullable Seeded startedPumps(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] start,List<FlowControl.Mode> modes,boolean[] boundaryClosed,double dt,Runnable checkpoint) {
+        if(graph.reservoirs().stream().noneMatch(node->node.junction()&&node.inventory().placeholder()))return null;
+        var flows=start;
+        for(int e=0;e<start.length;e++) {
+            var pipe=graph.pipes().get(e);if(flows[e]!=0||boundaryClosed[e]||modes.get(e)==FlowControl.Mode.CLOSED||!(pipe.control() instanceof FlowControl.Mover))continue;
+            var suction=graph.reservoirs().get(pipe.first());if(suction.junction()&&suction.inventory().placeholder())continue;
+            flows=changedFlows(graph,seeds,flows,e,modes,boundaryClosed);
+        }
+        if(flows==start)return null;
+        var filled=arrivingPhases(graph,seeds,flows,null,true,modes,boundaryClosed,dt,checkpoint);
+        return filled.graph()==null?null:filled;
     }
     /**
      * {@code start} with connection {@code changed}, which the change left open, at the flow its new mode states: a
@@ -277,7 +309,7 @@ final class StartSeeds {
                     if(!arrives||!(mass>0))continue;
                     FluidThermodynamics.State delivered;
                     try{delivered=model.folded(model.flashTP(weighted/mass,PhaseLayout.AMBIENT_PRESSURE,n,checkpoint),false);}
-                    catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){continue;}
+                    catch(IllegalArgumentException refused){continue;}
                     // What arrives may itself be nothing at the bag's resolution: the vessel then stays dry.
                     if(PhaseLayout.bagVolume(delivered,node.inventory().wallCapacity())<=HOLDS_NOTHING*node.inventory().volume())continue;
                     var own=emptyBagSplit(node,weighted/mass,n,heat,checkpoint);
@@ -300,7 +332,7 @@ final class StartSeeds {
                 if(!stocked&&!solver.phaseRefused(node.id())&&near(seed,n,seed.mass(),enthalpy))continue;
                 FluidThermodynamics.State engine;
                 try{var split=model.equilibriumPH(weighted/mass,seed.pressure(),enthalpy,n,checkpoint);engine=split!=null?split:model.flashTP(weighted/mass,seed.pressure(),n,checkpoint);}
-                catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){continue;}
+                catch(IllegalArgumentException refused){continue;}
                 // A seed this call has put here itself follows its mixture until that stands: it was mixed of what its donors held in the round before. A tee that two streams
                 // of oily gas reach was mixed while the later one still stood as the gas of its stock, had its phases by that, and stayed 75 K too cold for the pass
                 // (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 14).
@@ -416,7 +448,7 @@ final class StartSeeds {
         double temperature=weighted/mass,h=enthalpy/mass;
         FluidThermodynamics.State engine;
         try{var split=model.equilibriumPH(temperature,seed.pressure(),h,n,checkpoint);engine=split!=null?split:model.flashTP(temperature,seed.pressure(),n,checkpoint);}
-        catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){return null;}
+        catch(IllegalArgumentException refused){return null;}
         var own=StepPhaseRules.junctionSplit(model,n,h,solver.molarMass(n),seed.pressure(),engine,checkpoint);
         var state=model.folded(own!=null?own:engine,true);
         return new PassiveNetwork.Reservoir(node.id(),node.elevation(),state,node.kind());
@@ -623,7 +655,7 @@ final class StartSeeds {
     FluidThermodynamics.State flashAt(double[] n,FluidThermodynamics.State seed,double p,FluidThermodynamics.State start,int added,Runnable checkpoint) {
         FluidThermodynamics.State own;
         try{own=StepPhaseRules.junctionSplit(model,n,seed.enthalpy(),seed.mass(),p,start,checkpoint);}
-        catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){return null;}
+        catch(IllegalArgumentException refused){return null;}
         if(own==null)return null;
         var folded=model.folded(own.withSolidState(seed.solids(),seed.solidMoments()),true);
         return (FluidThermodynamics.phaseBits(folded)&added)==added?folded:null;

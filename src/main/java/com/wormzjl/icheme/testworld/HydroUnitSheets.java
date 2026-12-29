@@ -5,6 +5,8 @@ import com.wormzjl.icheme.science.catalyst.CatalystDesign;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
 import com.wormzjl.icheme.science.flowsheet.sizing.SizingFacts;
+import com.wormzjl.icheme.science.flowsheet.sizing.UnitSize;
+import com.wormzjl.icheme.science.flowsheet.sizing.UnitType;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
@@ -143,7 +145,7 @@ public final class HydroUnitSheets {
         s.stream("effluent 2", HydroUnit.FEED_EXCHANGER, "shell_b", HydroUnit.HYDROGEN_EXCHANGER, "shell_a");
         s.guess("effluent 3", HydroUnit.HYDROGEN_EXCHANGER, "shell_b", HydroUnit.STRIPPER_EXCHANGER, "shell_a", effluent(oil, 0));
         s.guess("effluent 4", HydroUnit.STRIPPER_EXCHANGER, "shell_b", HydroUnit.WASH_MIXER, "in/1", effluent(oil, 0));
-        s.feed(HydroUnit.WASH_WATER, HydroUnit.WASH_MIXER, "in/2", pure(HydroUnit.WASH_PRESSURE, "Water", HydroUnit.WASH_FLOW));
+        washed(s, HydroUnit.WASH_WATER, HydroUnit.WASH_PUMP, 170, 390, HydroUnit.WASH_PRESSURE, HydroUnit.WASHED, HydroUnit.WASH_MIXER, HydroUnit.WASH_FLOW);
         s.guess("effluent 5", HydroUnit.WASH_MIXER, "out", HydroUnit.EFFLUENT_COOLER, "a", effluent(oil, HydroUnit.WASH_FLOW));
         s.guess("effluent 6", HydroUnit.EFFLUENT_COOLER, "b", HydroUnit.HP_SEPARATOR, "in", effluent(oil, HydroUnit.WASH_FLOW));
         s.stream(HydroUnit.SOUR_WATER, HydroUnit.HP_SEPARATOR, "water", null, null);
@@ -257,7 +259,7 @@ public final class HydroUnitSheets {
         s.unit(HydroResidueUnit.COLD_SEPARATOR, "drum", 590, 180, drum(HydroResidueUnit.COLD_PRESSURE));
         s.guess("hot gas 1", HydroResidueUnit.HOT_SEPARATOR, "gas", HydroResidueUnit.WASH_MIXER, "in/1", new Flowsheet.Feed(600, HydroResidueUnit.HOT_PRESSURE, gas, List.of()));
         s.stream(HydroResidueUnit.HOT_WATER, HydroResidueUnit.HOT_SEPARATOR, "water", null, null);
-        s.feed(HydroResidueUnit.WASH_WATER, HydroResidueUnit.WASH_MIXER, "in/2", pure(HydroResidueUnit.HOT_PRESSURE, "Water", HydroResidueUnit.WASH_FLOW));
+        washed(s, HydroResidueUnit.WASH_WATER, HydroResidueUnit.WASH_PUMP, 430, 110, HydroResidueUnit.HOT_PRESSURE, HydroResidueUnit.WASHED, HydroResidueUnit.WASH_MIXER, HydroResidueUnit.WASH_FLOW);
         s.guess("hot gas 2", HydroResidueUnit.WASH_MIXER, "out", HydroResidueUnit.GAS_COOLER, "a", new Flowsheet.Feed(480, HydroResidueUnit.HOT_PRESSURE, washed, List.of()));
         s.guess("hot gas 3", HydroResidueUnit.GAS_COOLER, "b", HydroResidueUnit.COLD_SEPARATOR, "in", new Flowsheet.Feed(HydroResidueUnit.COLD_TEMPERATURE, HydroResidueUnit.HOT_PRESSURE - .5e5, washed, List.of()));
         s.stream(HydroResidueUnit.SOUR_WATER, HydroResidueUnit.COLD_SEPARATOR, "water", null, null);
@@ -314,7 +316,9 @@ public final class HydroUnitSheets {
         s.stream("overhead 1", HydroResidueUnit.OVERHEAD_MIXER, "out", HydroResidueUnit.OVERHEAD_COOLER, "a");
         s.stream("overhead 2", HydroResidueUnit.OVERHEAD_COOLER, "b", HydroResidueUnit.OVERHEAD_DRUM, "in");
         s.stream(HydroResidueUnit.OFF_GAS, HydroResidueUnit.OVERHEAD_DRUM, "gas", null, null);
-        s.stream(HydroResidueUnit.OVERHEAD_WATER, HydroResidueUnit.OVERHEAD_DRUM, "water", null, null);
+        s.unit(HydroResidueUnit.WATER_PUMP, "pump", 960, 440, outlet(HydroResidueUnit.OVERHEAD_WATER_PRESSURE));
+        s.stream(HydroResidueUnit.WATER_SUCTION, HydroResidueUnit.OVERHEAD_DRUM, "water", HydroResidueUnit.WATER_PUMP, "in");
+        s.stream(HydroResidueUnit.OVERHEAD_WATER, HydroResidueUnit.WATER_PUMP, "out", null, null);
         s.stream("distillate 1", HydroResidueUnit.OVERHEAD_DRUM, "oil", HydroResidueUnit.DISTILLATE_PUMP, "in");
         s.stream(HydroResidueUnit.DISTILLATE, HydroResidueUnit.DISTILLATE_PUMP, "out", null, null);
         return s.build(catalog, library(catalog, HydroResidueUnit.BEDS), SLOW_LOOP, HydroResidueUnit.kept());
@@ -367,7 +371,7 @@ public final class HydroUnitSheets {
         s.unit(HydroCrackerUnit.TREATER_COOLER, "cooler", 510, 180, cooler(HydroCrackerUnit.SEPARATOR_TEMPERATURE, .5e5));
         s.unit(HydroCrackerUnit.TREATER_SEPARATOR, "drum", 600, 180, drum(HydroCrackerUnit.TREATER_SEPARATOR_PRESSURE));
         s.guess("treated 8", HydroCrackerUnit.LETDOWN_BYPASS_MIXER, "out", HydroCrackerUnit.WASH_MIXER, "in/1", warm);
-        s.feed(HydroCrackerUnit.WASH_WATER, HydroCrackerUnit.WASH_MIXER, "in/2", pure(HydroCrackerUnit.WASH_PRESSURE, "Water", HydroCrackerUnit.WASH_FLOW));
+        washed(s, HydroCrackerUnit.WASH_WATER, HydroCrackerUnit.WASH_PUMP, 450, 110, HydroCrackerUnit.WASH_PRESSURE, HydroCrackerUnit.WASHED, HydroCrackerUnit.WASH_MIXER, HydroCrackerUnit.WASH_FLOW);
         s.guess("treated 9", HydroCrackerUnit.WASH_MIXER, "out", HydroCrackerUnit.TREATER_COOLER, "a", washed);
         s.guess("treated 10", HydroCrackerUnit.TREATER_COOLER, "b", HydroCrackerUnit.TREATER_SEPARATOR, "in", washed);
         s.stream(HydroCrackerUnit.SOUR_WATER, HydroCrackerUnit.TREATER_SEPARATOR, "water", null, null);
@@ -416,7 +420,7 @@ public final class HydroUnitSheets {
         s.guess("cracked 4", HydroCrackerUnit.OIL_BYPASS_MIXER, "out", HydroCrackerUnit.CRACKER_GAS_EXCHANGER, "shell_a", cracked);
         s.guess("cracked 5", HydroCrackerUnit.CRACKER_GAS_EXCHANGER, "shell_b", HydroCrackerUnit.PRODUCT_EXCHANGER, "shell_a", crackedCool);
         s.guess("cracked 6", HydroCrackerUnit.PRODUCT_EXCHANGER, "shell_b", HydroCrackerUnit.WASH_MIXER_2, "in/1", crackedCool);
-        s.feed(HydroCrackerUnit.WASH_WATER_2, HydroCrackerUnit.WASH_MIXER_2, "in/2", pure(HydroCrackerUnit.WASH_PRESSURE_2, "Water", HydroCrackerUnit.WASH_FLOW_2));
+        washed(s, HydroCrackerUnit.WASH_WATER_2, HydroCrackerUnit.WASH_PUMP_2, 850, 690, HydroCrackerUnit.WASH_PRESSURE_2, HydroCrackerUnit.WASHED_2, HydroCrackerUnit.WASH_MIXER_2, HydroCrackerUnit.WASH_FLOW_2);
         s.guess("cracked 7", HydroCrackerUnit.WASH_MIXER_2, "out", HydroCrackerUnit.CRACKER_COOLER, "a", crackedWashed);
         s.guess("cracked 8", HydroCrackerUnit.CRACKER_COOLER, "b", HydroCrackerUnit.CRACKER_SEPARATOR, "in", crackedWashed);
         s.stream(HydroCrackerUnit.SOUR_WATER_2, HydroCrackerUnit.CRACKER_SEPARATOR, "water", null, null);
@@ -573,6 +577,13 @@ public final class HydroUnitSheets {
         return "{\"target\":\"outlet\",\"pressure\":" + pressure + "}";
     }
 
+    /** The wash water {@code stream}, {@code flow} mol/s from U-700's header, by its pump {@code pump} at ({@code x}, {@code y}) as the stream {@code washed} at {@code pressure} into the effluent at {@code mixer}. */
+    private static void washed(Sheet s, String stream, String pump, int x, int y, double pressure, String washed, String mixer, double flow) {
+        s.unit(pump, "pump", x, y, outlet(pressure));
+        s.feed(stream, pump, "in", pure(SourWaterUnit.WASH_HEADER, "Water", flow));
+        s.stream(washed, pump, "out", mixer, "in/2");
+    }
+
     private static Flowsheet.Feed pure(double pressure, String component, double flow) {
         return new Flowsheet.Feed(HydroUnit.SUPPLY_TEMPERATURE, pressure, Map.of(component, flow), List.of());
     }
@@ -584,6 +595,11 @@ public final class HydroUnitSheets {
             units.add(!u.id().equals(unit) ? u : new Flowsheet.Unit(u.id(), u.type(), u.name(), u.x(), u.y(), new com.wormzjl.icheme.science.flowsheet.Params(change.apply(u.params().json().deepCopy())),
                     u.unknown()));
         return new Flowsheet(sheet.basis(), units, sheet.streams(), sheet.settings(), sheet.sizing(), sheet.unknown(), sheet.catalysts());
+    }
+
+    /** An item of size {@code size}, of {@code type} where its tile has more than one, which Size all keeps. */
+    static SizingFacts.UnitFacts kept(@Nullable UnitType type, UnitSize size) {
+        return new SizingFacts.UnitFacts(SizingFacts.Mode.FIXED, type, size, null, new JsonObject(), new JsonObject());
     }
 
     /** A sheet while it is drawn. A stream's id is its name. */

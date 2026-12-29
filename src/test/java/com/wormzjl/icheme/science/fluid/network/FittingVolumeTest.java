@@ -198,6 +198,33 @@ class FittingVolumeTest {
     }
 
     /**
+     * Another gas follows the one that stands over the water, less of it than a gauge resolves: the fittings take it in one slice, and hold their water. The rows leaned on the gas that stood
+     * there and the books passed what came, so no step size had a result (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md, section 22).
+     */
+    @ParameterizedTest
+    @CsvSource({"Methane, 1e-3", "Methane, 1e-5", "Nitrogen, 1e-4"})
+    void anotherGasOverStandingWater(String follows, double rate) {
+        var solver = new PassiveIntervalSolver(MODEL);
+        var graph = behindWater(rate, 4);
+        for (int k = 0; k < 3; k++) graph = solver.solve(graph, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP).graph();
+        double water = graph.reservoirs().get(1).inventory().moles()[MODEL.components().indexOf("Water")];
+        var nodes = new java.util.ArrayList<>(graph.reservoirs());
+        nodes.set(0, new PassiveNetwork.Reservoir(1, 0, pure(follows, 36e5), NodeKind.GENERATOR));
+        graph = new PassiveNetwork(nodes, graph.pipes());
+        int gas = MODEL.components().indexOf(follows);
+        double gave = 0, had = graph.reservoirs().get(4).inventory().moles()[gas];
+        for (int k = 0; k < 3; k++) {
+            var result = solver.solve(graph, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
+            graph = result.graph();
+            for (var b : result.boundaries()) gave += b.moles()[gas];
+        }
+        assertEquals(rate * 60 / MODEL.molecularWeight(gas), gave, 1e-6 * gave, "the valve gives its set");
+        assertEquals(gave, graph.reservoirs().get(4).inventory().moles()[gas] - had, 1e-9 * Math.max(had, gave), "all of it reaches the drum");
+        assertEquals(water, graph.reservoirs().get(1).inventory().moles()[MODEL.components().indexOf("Water")], 1e-9 * water, "the water stands");
+        assertTrue(PhaseLayout.totalAmounts(graph.reservoirs().get(2).state())[gas] > .9 * PhaseLayout.sum(PhaseLayout.totalAmounts(graph.reservoirs().get(2).state())), "and the new gas over it");
+    }
+
+    /**
      * Water that comes to standing water after its gas releases it: the fitting holds what it held and what comes, one liquid.
      */
     @Test

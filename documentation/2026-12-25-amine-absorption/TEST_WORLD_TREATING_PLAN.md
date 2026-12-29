@@ -647,3 +647,134 @@ W1 and the retune moved the same cases first (2026-12-26).
 | Q4 | Condenser at 60 °C so that the loop always loses water | A: 60 °C and one water make-up. B: 50 °C with make-up and a bleed | A |
 | Q5 | Reboiler duty | A: 8 MW, constant. B: 6 MW, lean 0.0045, less steam, a slower start | A |
 | Q6 | Order | A: T1.1 to T1.4 right after step 2, while A2 is built. B: all after A2 | A |
+
+## 10. U-700 joined to the reaction test world (N5)
+
+2026-12-29. Ruled the same day as proposed (the additions stand in 10.1), written, not compiled and not run. Read in the code and the sheets, computed by hand: water at 40 C, 992 kg/m3, 0.65 mPa s, Swamee-Jain, 45 um. Lengths
+from the units' boxes, within some 10 %. Pump tags are the next free numbers.
+
+**Streams** (from the sheets; pressures at the ground; 1.2 = a fifth to spare)
+
+| Line | Flow, kg/s | From, to (bar) | Way, blocks | Bore, m | Loss at 1.2, bar |
+|---|---|---|---|---|---|
+| Sour, D-301 | 0.72 | 46.5, 1.85 | 430 | 0.05 | 0.21 |
+| Sour, D-402 | 1.82 | 138, 1.8 | 160 | 0.075 | 0.06 |
+| Sour, D-406, by the new P-403 | 1.01 | 1.4, 1.75 | 110 | 0.05 | 0.10 |
+| Sour, D-501 / D-503 | 1.82 / 1.07 | 131 / 142, 1.8 | 400 / 210 | 0.075 / 0.05 | 0.15 / 0.22 |
+| Sour trunk to D-701 (its inlet 5 m up, 1.2 bar) | 6.43 | 1.75, 1.2 | up to 100 | 0.1 | 0.09 |
+| Stripped water, E-701 to A-701 to D-702 | 6.31 | 1.655, 1.1 to 1.2 | 40 | 0.075 | 0.23 with the cooler |
+| Soft water make-up / excess at D-702 | 0 / 0.91 at rest | 4, 1.2 / 1.2, 1.0 | short | 0.075 | |
+| Wash header, P-702 out | 5.40 | 5 | up to 100 | 0.1 | 0.07 |
+| Wash to U-300 / U-400 | 0.721 / 1.802 | 5 | 430 / 160 | 0.05 / 0.075 | 0.21 / 0.06 |
+| Wash to U-500, first / second | 1.802 / 1.081 | 5 | 400 / 210 | 0.075 / 0.05 | 0.15 / 0.22 |
+
+**Equipment**
+- **D-702**, wash water drum: lying, 1.5 by 4 m as D-701, on 2 m supports. Make-up holds 30 %, the excess valve 45 % (3.1 m3): 1.3 m3 between them, 4 min of the 5.40 kg/s. The 0.91 kg/s of excess fills it in 7,200 ticks, so the excess is a mark at rest, not of the come-up (ruled 2026-12-29; written, not run). Nitrogen in at 1.1 bar, vent at 1.2, as D-602.
+- **The stripped water needs no pump**: 1.655 bar less D-702's 1.2 and 2 m of lift leaves 0.25; the way takes 0.23 at a fifth over the flow. On 4 m supports it would not.
+- **A-701**, an air cooler: 65 to 40 C, 662 kW; its size from Size all.
+- **P-702, new: a transfer pump behind D-702**, centrifugal, 19.6 m3/h, 40 m, with a spillback to D-702 at 5 bar. Straight from D-702 the header on its rack (12 blocks) stands at 0.1 to 0.2 bar and the nitrogen in it comes out.
+- **P-403, new: D-406's water pump**, centrifugal, 3.7 m3/h, 15 m; its drive holds the boot's level in place of the valve. D-406 stands at 1.4 bar: 0.08 bar is left for line and valve, no fifth to spare.
+- **Wash pumps**: plunger pumps, PP-10, all four; the drive holds the flow, so the wash water's flow valves go. A check valve behind each.
+
+| Pump | Flow, m3/h | To, bar | Speed, rpm of 300 | Shaft, kW | Beside |
+|---|---|---|---|---|---|
+| P-302 | 2.61 | 49 | 78 | 3.6 | A-301 |
+| P-404 | 6.54 | 141 | 196 | 28 | A-401 |
+| P-503 | 6.54 | 133 | 196 | 26 | A-501's inlet |
+| P-504 | 3.92 | 143.5 | 118 | 17 | A-502's inlet |
+
+PP-3 would leave U-300 15 %, not 20. U-500's two flows stay in their ratio to the oil, now written to the drives.
+
+**Routes.** U-700 stands first behind the row, west of U-800; U-800, U-600 and the row do not move. The sour water runs lowest, 2 blocks over the ground, so its line stays full and over 1.2 bar
+all the way; the wash water runs at 12, over the hydrogen. Both lanes lie 6 blocks north of U-600's box, where no lane lies today. The largest unit's line goes through and the others end on it, as the
+solvent's do. U-500's first pair opens to the east beside its solvent.
+
+**The permissive.** P-702 runs on D-702's level (on over 6 %, off under 3 %: `HydroControls.lowLevel`), by a cable inside U-700. Each wash pump runs on its own suction pressure (on over 2.5 bar, off under 1.5),
+read at its own casing, with an alarm. An empty drum stops P-702, the header falls and the four pumps stop. A cable from the drum to three units would be some 1,000 blocks long and
+is missing where a unit stands alone.
+
+**What moves.** Sheets and cases: `u300`, `u400`, `u500` (a pump tile a wash water, its feed at 5 bar; P-403 in `u400`), `u700` (A-701, D-702, P-702, the two new edges). The loops' results should move only by
+the pump's heat, under 0.2 K on the wash water. `ReactionTestWorldTest` names the units and their order. `message.icheme.reaction_test.u700` is missing in `en_us.json`.
+Services: the wash water `WATER`, the sour water `WASTE_WATER`, D-702's nitrogen `NITROGEN`; no new colour.
+
+**The network.** The water joins U-300's effluent side, U-400's 48 nodes, U-500's treating effluent and the 136 nodes with U-700's drum into one of some 270 (summed from the stored logs' counts, no more exact than that).
+
+### 10.1 Ruled, and what was written (2026-12-29)
+
+**Ruled**: P-702 with its spillback, P-403, the permissive in two steps and the excess to the edge, as above. In addition:
+- After Size all, the stripped water's line takes the 0.1 m bore where less than a fifth of its 0.25 bar is spare at 1.2 times the flow; a bottoms pump only if that still falls short.
+- The review gives what leaves by D-701's gas outlet and that its pressure holds: it takes the flash gas of four let-downs from 46 to 142 bar.
+- The placement is provisional: the layout package places every unit again.
+- The joined run prints the counters of the large network's jobs once.
+
+**Written, unbuilt**: `SourWaterUnit`, `SourWaterUnitSheets` and `SourWaterRig` (A-701, D-702, P-702, their lines and controls), the wash pumps P-302, P-404, P-503, P-504 and the water pump P-403 on sheets and rigs, `SourWaterLines`,
+`HydroControls.lowSuction`, `HydroUnitRig.lowBoot`, U-700 in `ReactionTestWorld.UNITS`; tests in `SourWaterLinesTest` (new), `HydroControlsTest`, `SourWaterUnitTest`, `ServiceTest`, `ReactionTestWorldTest`; the reviews' marks.
+
+**Chosen while writing** (each open to a ruling):
+- The wash pump's transmitter stands on its suction line near the pump, as ruled, not on its casing as proposed. A flowmeter on the same line replaces the valve's as the station's reading.
+- P-403 has a check valve: with the pump at rest the header, at 1.8 bar, would fill D-406, at 1.4.
+- U-700's gases and D-702's vent end at the edge as before. A lone unit's wash water is a supply at 5 bar and its sour water ends at 1.8 bar, the header's own numbers.
+- The four sour waters behind level valves keep 0.05 m inside their units; only the lines between units are wider.
+
+**Sizes by Size all** (2026-12-29, on the catalog with sulfur dioxide and the mercaptans): A-701 two bays in series, 2.5 by 5 m; P-702 0.05 m, 21.6 m3/h at 39 m; P-403 0.05 m, 4.07 m3/h at 14.5 m (at 19 % of its rated
+flow, the smallest pump there is); P-302 the smallest plunger model, P-404, P-503 and P-504 the second (P-504 at 52 %). The stripped water's line takes 0.1 m by the ruling: the sized 0.075 m
+leaves 8 % of its 0.25 bar at a fifth over the flow. The wash water's lines inside U-400 and to R-501's effluent are 0.075 m. The four cases are made again; no other size moved.
+
+**What waits for a run, in order**
+1. `testClasses`; `SourWaterUnitTest`, `HydroDieselUnitTest`, `HydroResidueUnitTest`, `HydroCrackerUnitTest` give the sizes. Until the cases `u300`, `u400`, `u500` and `u700` are made again, their `theStoredCaseIsTheSettledSheet` fails.
+2. `ReactionTestWorldTest.everyTextIsInEnglish` fails until `message.icheme.reaction_test.u700` is in `en_us.json`.
+3. `review-reaction-build`: every new unit has room, every line a route, every end a joint. The positions come from the stored boxes by hand; P-404 and P-503 stand three blocks from their boxes' north edge.
+4. U-300, U-400, U-500 and U-700 alone, once each; then the joined world, once.
+
+**A lost signal: my report was wrong, and the ruling on it rests on that (2026-12-29).** I reported that an interlock whose signal is lost does not trip. *Read in the code*, it does: a meter without a reading gives a bad signal, and the permissives' run handles fail to 0, stop (`HydroControls.Sheet.handle`, `ProgramRun` 392). *Measured* was only this: with U-300's supply device switched off, P-302 still read 261 rpm RUNNING. Its line then had no source and fell out of the compiled network with the pump. **Why the pump ran on, found by reading** (`NETWORK_FAULTS_REVIEW.md` section 27): the box was never scanned again. So in that case nothing tripped, for a fault of the engine and not by the logic.
+
+## 11. Sizing on package R's chemistry (2026-12-29, simulator sheets)
+
+Ruling of 08:24: T-601's lean loading at 0.0033 or under by steam (over 145 kg/m³: trays), T-302 under 5 ppm by solvent or trays, T-701's ammonia at 55 mg/kg or under by steam (at most 0.20 kg/kg).
+All figures are computed by the sheets on this code (`tmp/r-sizing/`), at the units' built sizes.
+
+**T-601.** Steam is per m³ of lean solvent. Today's kettle already stands at the ruling's limit, so steam alone is out.
+
+| Trays | Duty, MW | Steam, kg/m³ | Lean loading |
+|---|---|---|---|
+| 16 (today) | 6.67 | 145.2 | 0.00373 |
+| 16 | 7.00 | 152.4 | 0.00354 |
+| 16 | 7.40 | 161.1 | 0.00334 |
+| 20 | 6.67 | 145.2 | 0.00333 |
+| 22 | 6.67 | 145.2 | 0.00321 |
+| 24 | 6.40 | 139.4 | 0.00326 |
+| **24** | **6.60** | **143.7** | **0.00315** |
+| 26 | 6.40 | 139.4 | 0.00318 |
+| 28 | 6.00 | 130.7 | 0.00334 |
+| 28 | 6.20 | 135.0 | 0.00323 |
+
+The feed on tray 4 for 3 is worse (0.00330 for 0.00326 at 24 trays and 6.4 MW). The world read 0.0001 over the sheet, so the sheet needs 0.0032 or less.
+
+**T-302**, lean solvent at 0.0033 (at the world's 0.0038 in brackets):
+
+| Trays | Solvent, kg/s | Treated gas, ppm | Rich loading |
+|---|---|---|---|
+| 15 (today) | 1.32 | 6.85 | 0.303 |
+| 15 | 1.45 | 3.43 | 0.276 |
+| 15 | 1.50 | 2.91 (3.38) | 0.267 |
+| 15 | 1.60 | 2.30 | 0.251 |
+| 18 | 1.32 | 1.99 (2.42) | 0.303 |
+| **20** | **1.32** | **1.45 (1.84)** | **0.303** |
+| 25 | 1.32 | 1.28 | 0.303 |
+| 40 | 1.32 | 1.28 | 0.303 |
+
+The trays limit it: with 25 or more the gas stands at the lean solvent's own equilibrium, 1.28 ppm. A lean solvent of 0.0001 on today's 15 trays still leaves 3.78 ppm.
+
+**T-701**, 12 trays: ammonia 69.2 mg/kg at 2.40 MW, 56.5 at 2.45, 52.2 at 2.47, **46.4 at 2.50**, 32.0 at 2.60. Steam per kg of feed 0.175 today, **0.182 at 2.50 MW**. At 2.60 MW the kettle's flux passes its 38 kW/m².
+
+**Built on these (ruled 08:29): T-601 24 trays at 6.60 MW, T-302 20 trays at 1.32 kg/s, T-701 2.50 MW.** The sheets' lean solvent stands at 0.00315. T-401 and T-502 keep 15 trays: the count is a field of each absorber.
+Each heat surface a new size loads more has a fifth to spare, and the tests hold it (`HydroChecks.spare`):
+
+| | Old to new | Share of its limit or need |
+|---|---|---|
+| T-601's kettle | 211 to 253 m² | flux 91 % at the old size, 75 % now |
+| T-701's kettle | 75 to 94 m² | flux 96 %, 77 % now |
+| A-601 | one bay of 4.5 by 9 m to one of 5 by 10 m | 85 %, under 83 % now |
+| E-601, both condensers, E-701, A-701 | as they were | 79, 50 and 18, 24, 76 % |
+
+T-601 at 24 trays stands at 38 % of flood on its 2.5 m, its downcomers at a third of their limit; T-701 at 57 % of flood.

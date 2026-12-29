@@ -35,22 +35,20 @@ class V3AbsorberRunTest {
 
     /**
      * A running absorber loses a quarter of its solvent while its gas grows a fifth more sour and its solvent dirty: 5 ppm of hydrogen
-     * sulfide become 0.17 %. The first call stands on the old state's efficiencies, under seven tenths of it; the next ones reach what a
+     * sulfide become 0.17 %. One pass stands on the old state's efficiencies, under seven tenths of it; the call goes on to what a
      * first solve of the new state finds, the treated gas, the flood and the carried solvent within the passes' own 5 %.
      */
     @Test
-    void singleSolvesReachTheFirstSolvesAnswer() {
+    void oneCallReachesTheFirstSolvesAnswer() {
         var before = solved(recycleGas(1, 1, CLEAN), null);
         var input = recycleGas(0.75, 1.2, DIRTY);
         var whole = solved(input, null);
-        var answer = before;
-        int calls = 0;
-        do {
-            answer = solved(input, answer.next());
-            assertEquals(1, answer.passes());
-            if (++calls == 1) assertTrue(treated(answer, H2S) < 0.7 * treated(whole, H2S), "the first call lags");
-        } while (!answer.settled() && calls < V3AbsorberEfficiencies.MAXIMUM_PASSES);
-        assertTrue(answer.settled() && calls > 1, "calls " + calls);
+        var foaming = DIRTY.with(before.next().foaming().condensingOil(), before.next().foaming().carriedOverMolPerSecond());
+        var one = onePass(input.withFoaming(foaming), before.next());
+        assertTrue(one.profile().vapor()[1][input.componentBasis().componentIds().indexOf(H2S)] < 0.7 * treated(whole, H2S), "one pass lags");
+        assertFalse(one.settled());
+        var answer = solved(input, before.next());
+        assertTrue(answer.settled() && answer.passes() > 1, "passes " + answer.passes());
         for (String gas : List.of(CO2, H2S)) {
             assertEquals(treated(whole, gas), treated(answer, gas), 0.05 * treated(whole, gas), gas);
         }
@@ -99,32 +97,27 @@ class V3AbsorberRunTest {
         double[] without = gas.flows();
         without[input.componentBasis().componentIds().indexOf(CO2)] = 0;
         var before = solved(input.copy().furtherFeeds(List.of(new V3FeedSpec(gas.stageNumber(), gas.temperatureKelvin(), without))).build(), null).next();
-        var solved = new AtomicReference<V3AbsorberEfficiencies.Solved>();
-        assertInstanceOf(V3ColumnOutcome.Success.class, V3AbsorberEfficiencies.solveOn(input, before.profile(), before.efficiencies(), V3SolveControl.UNBOUNDED, solved));
+        var solved = onePass(input, before);
         assertEquals(0, before.profile().vapor()[1][input.componentBasis().componentIds().indexOf(CO2)]);
-        assertTrue(solved.get().moved() >= 1 && !solved.get().settled(), "moved " + solved.get().moved());
+        assertTrue(solved.moved() >= 1 && !solved.settled(), "moved " + solved.moved());
     }
 
     /**
      * A quarter more solvent on the efficiencies of the state before leaves a treated gas within 5 % of the last one, 5 µmol/s of carbon dioxide; on
-     * its own ones a seventh of that is left. The answer says that it does not stand, and the calls after it reach the end.
+     * its own ones a seventh of that is left. One pass says that it does not stand, and a call goes on to the end.
      */
     @Test
     void aTreatedGasThatStaysDoesNotSettleOnOldEfficiencies() {
         var before = solved(treater(0.8), null);
         var input = treater(1);
-        var solved = new AtomicReference<V3AbsorberEfficiencies.Solved>();
-        assertInstanceOf(V3ColumnOutcome.Success.class, V3AbsorberEfficiencies.solveOn(input.withFoaming(CLEAN.with(before.next().foaming().condensingOil(),
-                before.next().foaming().carriedOverMolPerSecond())), before.next().profile(), before.next().efficiencies(), V3SolveControl.UNBOUNDED, solved));
-        assertTrue(solved.get().moved() < V3AbsorberEfficiencies.SETTLED, "moved " + solved.get().moved());
-        assertFalse(solved.get().settled());
-        var answer = before;
-        int calls = 0;
-        do answer = solved(input, answer.next()); while (++calls < V3AbsorberEfficiencies.MAXIMUM_PASSES && !answer.settled());
-        assertTrue(answer.settled(), "calls " + calls);
+        var solved = onePass(input.withFoaming(CLEAN.with(before.next().foaming().condensingOil(), before.next().foaming().carriedOverMolPerSecond())), before.next());
+        assertTrue(solved.moved() < V3AbsorberEfficiencies.SETTLED, "moved " + solved.moved());
+        assertFalse(solved.settled());
+        var answer = solved(input, before.next());
+        assertTrue(answer.settled(), "passes " + answer.passes());
         var whole = solved(input, null);
         for (String gas : List.of(CO2, H2S)) assertEquals(treated(whole, gas), treated(answer, gas), 0.05 * treated(whole, gas), gas);
-        double lagging = solved.get().profile().vapor()[1][input.componentBasis().componentIds().indexOf(CO2)];
+        double lagging = solved.profile().vapor()[1][input.componentBasis().componentIds().indexOf(CO2)];
         assertTrue(lagging > 5 * treated(whole, CO2), "carbon dioxide " + lagging + " and at its end " + treated(whole, CO2));
     }
 
@@ -142,7 +135,7 @@ class V3AbsorberRunTest {
         var last = solved(input, null).next();
         var solved = new AtomicReference<V3AbsorberEfficiencies.Solved>();
         assertInstanceOf(V3ColumnOutcome.Success.class, V3AbsorberEfficiencies.solveOn(input, last.profile(), last.efficiencies(), V3SolveControl.UNBOUNDED, solved,
-                profile -> { throw new IllegalArgumentException("gas density"); }));
+                profile -> { throw new IllegalArgumentException("gas density"); }, V3AbsorberEfficiencies.MAXIMUM_PASSES));
         assertFalse(solved.get().settled());
         assertEquals(last.efficiencies(), solved.get().implied());
         assertTrue(solved.get().success().result().acceptanceAudit().advisoryEvidence().stream().anyMatch(line -> line.contains("gas density")));
@@ -209,6 +202,14 @@ class V3AbsorberRunTest {
         sour[input.componentBasis().componentIds().indexOf(H2S)] *= sulfide;
         return input.copy().diameter(1.4).feed(lean, input.feedTemperatureKelvin())
                 .furtherFeeds(List.of(new V3FeedSpec(gas.stageNumber(), gas.temperatureKelvin(), sour))).foaming(foaming).build();
+    }
+
+    /** The first pass alone of {@code input} on {@code last}: the trays of the state before. */
+    private static V3AbsorberEfficiencies.Solved onePass(V3ColumnInput input, V3AbsorberRun.Lagged last) {
+        var solved = new AtomicReference<V3AbsorberEfficiencies.Solved>();
+        assertInstanceOf(V3ColumnOutcome.Success.class, V3AbsorberEfficiencies.solveOn(input, last.profile(), last.efficiencies(), V3SolveControl.UNBOUNDED, solved,
+                V3AbsorberEfficiencies::of, 1));
+        return solved.get();
     }
 
     private static V3AbsorberRun.Answer solved(V3ColumnInput input, V3AbsorberRun.Lagged last) {

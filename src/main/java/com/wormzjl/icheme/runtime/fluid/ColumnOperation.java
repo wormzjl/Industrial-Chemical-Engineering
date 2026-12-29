@@ -61,17 +61,6 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * accounts answer in the same play time at any time factor: 2 min of feed and 8 min of products at 4.
      */
     public static final int INLET_AIM_CYCLES=6,BUFFER_CYCLES=24;
-    /**
-     * The same of a treated gas that no condenser stands behind (S37 of batch 2026-12-25-amine-absorption): a product's buffer is its
-     * receiver's level, a reflux drum's or the sump's, and this gas has no receiver. The outlet's island solves at its own phase, up to
-     * one cycle after the column's cycle, so the account covers one cycle of make and the phase: 2 cycles, and the aim is half the buffer.
-     */
-    public static final int GAS_CYCLES=4;
-    /**
-     * The aim of the gas inlet of the same column (S45 of batch 2026-12-25-amine-absorption): there is no vessel at that nozzle either, so what a full
-     * outlet keeps back closes the inlet within a cycle's gas and stands in the drum before the column, not in the column's account.
-     */
-    public static final int GAS_INLET_CYCLES=1;
     /** The share of an outlet's available moles a slice may take: a margin over the valve's regulation tolerance (shared with the desalter unit). */
     static final double TAKE_MARGIN=PortAccounts.TAKE_MARGIN;
     /**
@@ -119,18 +108,19 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /**
      * What the water on the trays holds beside its state, as a solve reads it: its strong ions, and the trays' system factor, NaN where no foam is read.
      */
-    record Beside(V3Chemistry strong,double factor) {
+    record Beside(V3Chemistry strong,double factor,double pressure) {
         /** A design's own solvent, clean. */
-        static final Beside NONE=new Beside(V3Chemistry.WATER,Double.NaN);
+        static final Beside NONE=new Beside(V3Chemistry.WATER,Double.NaN,Double.NaN);
         /** What the last cycle of {@code r} read. */
-        static Beside of(Run r){return new Beside(r.strong,r.foaming==null?Double.NaN:r.foaming.factor());}
+        static Beside of(Run r){return new Beside(r.strong,r.foaming==null?Double.NaN:r.foaming.factor(),r.pressure);}
     }
     /** The state a solve was asked of: a drift reference with the components its table holds, and what stood beside it. */
     record Asked(SplitTable.Reference state,boolean[] held,Beside beside) {
         /** The state {@code t} was solved at. */
         static Asked of(SplitTable t) {
             var s=t.solvent();
-            return new Asked(t.reference(),t.held(),s==null?Beside.NONE:new Beside(s.strong(),s.foaming()==null?Double.NaN:s.foaming().factor()));
+            double top=t.absorber()?t.products().get(t.product(Port.OFF_GAS,0)).pressure():Double.NaN;
+            return new Asked(t.reference(),t.held(),s==null?new Beside(V3Chemistry.WATER,Double.NaN,top):new Beside(s.strong(),s.foaming()==null?Double.NaN:s.foaming().factor(),top));
         }
     }
     /**
@@ -180,6 +170,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /** Arrivals at an inlet over online ticks {@code start} to {@code end}, with their solids and tags (WP7a, world axis): already in the account, a cycle takes none of it before its time. */
     record Span(long start,long end,Account arrived,SolidInventory solids,TagSet tags) {}
+    /** What came by the gas nozzle of an absorber's gas space over online ticks {@code start} to {@code end}: its gas, and the liquid it carried, which falls to the sump; and the pressure there at its end, Pa. */
+    record Passed(long start,long end,Account gas,Account liquid,double pressure) {}
+    /** The pressure an absorber's liquid ports follow from the cycle at {@code tick} on, Pa. */
+    record Stand(long tick,double pascal) {}
     /** What an outlet gave over online ticks {@code start} to {@code end}, mol: already off the account. */
     record Gift(long start,long end,double moles) {}
     /** A cycle's product credited to an outlet at {@code tick}, the solids it moved there and its tags (WP7a, world axis; null: the default profile on its moles). */
@@ -283,6 +277,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         /** The fan sides that had no power at the last cycle (W5): their fans stood. Memory only. */
         final Set<Long> unpoweredFans=new HashSet<>();
         final Map<Long,ArrayDeque<Span>> spans=new HashMap<>();
+        /** What came to an absorber's gas space ({@link Passed}). Memory only: the first cycle after a load reads the part of it that is known. */
+        final ArrayDeque<Passed> passed=new ArrayDeque<>();
+        /** The pressure an absorber's gas space stood at as its last cycle ran, Pa, and what its liquid ports follow of it ({@link Stand}). Memory only: the first cycle after a load reads both. */
+        double pressure=Double.NaN;final ArrayDeque<Stand> stands=new ArrayDeque<>();
+        /** What an absorber's solvent does to the gas that arrives until its next cycle, on the world list ({@link #contact}); null before the first cycle since a load. */
+        com.wormzjl.icheme.science.fluid.network.GasContact contact;
         final Map<Long,ArrayDeque<Gift>> gifts=new HashMap<>();
         final Map<Long,ArrayDeque<Credit>> credits=new HashMap<>();
         final Map<Long,ArrayDeque<Level>> levels=new HashMap<>();
@@ -436,10 +436,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * how late its island is, and every read stays dated by ticks. The batch still keeps its own ({@code Stills.FENCE_TICKS}).
      */
     long fence(){return 0;}
-    /** The process seconds of its rate that {@code u}'s inlet at {@code port} aims to hold in its account. */
-    double inletAimSeconds(ColumnUnit u,Port port){return (port==Port.FEED&&absorber(u)?GAS_INLET_CYCLES:INLET_AIM_CYCLES)*cycleSeconds();}
-    /** The process seconds of its make that {@code u}'s product at {@code port} is buffered for: what its outlet aims at half of, and its room. */
-    double bufferSeconds(ColumnUnit u,Port port){return (port==Port.OFF_GAS&&absorber(u)?GAS_CYCLES:BUFFER_CYCLES)*cycleSeconds();}
+    /** The process seconds of its rate that an inlet aims to hold in its account. */
+    double inletAimSeconds(){return INLET_AIM_CYCLES*cycleSeconds();}
+    /** The process seconds of its make that a product is buffered for: what its outlet aims at half of, and its room. */
+    double bufferSeconds(){return BUFFER_CYCLES*cycleSeconds();}
     double condenserHoldSeconds(){return CONDENSER_HOLD_CYCLES*cycleSeconds();}
 
     public ColumnOperation(WorldTopologyLedger topology,PhysicalRegistry registry,IslandCoordinator coordinator,List<String> axis,double[] weights) {
@@ -488,8 +488,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     public void stop(long unit,boolean leaves,java.util.function.Consumer<List<WorldTopologyLedger.Edit>> submit) {
         var u=topology.column(unit);if(u==null)return;
         if(leaves&&!u.leaving())topology.column(u=u.leave());
-        if(!u.running()){if(leaves){topology.column(explicit(u,tags));topology.removeColumn(unit);}return;}
-        var edits=new ArrayList<WorldTopologyLedger.Edit>();
+        // Its gas space keeps its gas, held, until a Start joins it again; it goes with a column that leaves.
+        var edits=new ArrayList<WorldTopologyLedger.Edit>();var space=u.vessel()==0?null:registry.registrations().get(u.vessel());
+        if(space!=null&&leaves)edits.add(new WorldTopologyLedger.Edit(u.vessel(),null));
+        if(!u.running()){if(leaves){if(!edits.isEmpty())submit.accept(edits);topology.column(explicit(u,tags));topology.removeColumn(unit);}return;}
+        if(space!=null&&!leaves&&!space.device().held())edits.add(new WorldTopologyLedger.Edit(u.vessel(),new WorldTopologyLedger.Registration(space.device().withHeld(true),space.spec(),Math.addExact(space.revision(),1))));
         for(var s:u.stations())if(s.device()!=0&&registry.registrations().containsKey(s.device()))edits.add(new WorldTopologyLedger.Edit(s.device(),null));
         for(var r:registry.registrations().values())if(r.device().suspendedBy()==unit)
             edits.add(new WorldTopologyLedger.Edit(r.device().id(),new WorldTopologyLedger.Registration(r.device().withSuspendedBy(0),r.spec(),Math.addExact(r.revision(),1))));
@@ -543,6 +546,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(!u.running())continue;
             runs.computeIfAbsent(u.id(),id->restore(u));
             for(var s:u.stations())if(s.device()!=0)portUnits.put(s.device(),u.id());
+            if(u.vessel()!=0)portUnits.put(u.vessel(),u.id());
             for(var utility:utilities(u))for(long side:sideList(u,utility))utilitySides.put(PhysicalFluidTopology.sideIdentity(side),new Served(u.id(),utility));
         }
         // A side no running unit holds any more is owed nothing from now on: its island, which may rest on the duty it was
@@ -655,7 +659,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double seconds=r.lastSeconds;
         // The cycle demands its inlets at the accepted set points (W2); the view shows the requested ones beside them where they differ.
         var demanded=running(u,t);var accepted=t!=null&&!absorber(u)&&set.intensivelyDiffers(t.reference().setpoints())?demanded:null;
-        var stations=new ArrayList<>(u.stations());stations.removeIf(s->s.device()==0);stations.sort(Comparator.comparing((ColumnUnit.Station s)->s.port()).thenComparingInt(ColumnUnit.Station::index));
+        var stations=new ArrayList<>(u.stations());stations.removeIf(s->at(u,s)==0);stations.sort(Comparator.comparing((ColumnUnit.Station s)->s.port()).thenComparingInt(ColumnUnit.Station::index));
         var streams=new ArrayList<OperationView.Stream>();
         var compositions=new ArrayList<OperationView.Composition>();
         // An absorber's gas has no set, so neither its row nor its products' name a target.
@@ -667,16 +671,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double[] steamTargets=set.steamPerFeed(),drawTargets=set.drawsPerFeed(),steamDemand=demanded.steamPerFeed();
         OperationView.Ejector ejector=null;
         for(var s:stations) {
-            var registration=topology.active().get(s.device());
+            boolean spaced=s.device()==0;
             // The ejector's steam is no stream of the column's balance table: it reads in the ejector's own.
             if(s.port()==Port.MOTIVE) {
                 double steam=step==null?Double.NaN:step.motive().total()/seconds,massRate=step==null?Double.NaN:mass(step.motive().moles())/seconds;
                 ejector=new OperationView.Ejector(r.probes==null?Double.NaN:r.probes.topPressure(),com.wormzjl.icheme.science.machine.SteamEjector.RATED_DISCHARGE,arriving(s),massRate,steam);
-                var nozzle=nozzleComposition(s);
+                var nozzle=nozzleComposition(u,s);
                 compositions.add(nozzle!=null?nozzle:cycleComposition(s,step==null?null:step.motive(),step,bookedTable,steam,massRate));
                 continue;
             }
-            double held=Double.NaN,pressure=registration==null?Double.NaN:registration.spec().pressure();
+            double held=Double.NaN,pressure=portPressure(u,r,s);
             double target=Double.NaN,targetMass=Double.NaN;
             Account actual=null;
             int product=t==null||s.port().inlet()?-1:t.product(s.port(),s.index());
@@ -686,10 +690,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                     if(step!=null)actual=feed?step.feed():step.solvent();
                     double each=feed?0:solventMolarMass(t,s.account());
                     if(!feed)targetMass=set.solventFlow();
-                    if(each>0){target=targetMass/each;if(target>0)held=s.account().total()/(inletAimSeconds(u,s.port())*target);}
+                    if(each>0){target=targetMass/each;if(target>0)held=s.account().total()/(inletAimSeconds()*target);}
                 } else {
                 if(step!=null)actual=feed?step.feed():s.index()<step.steam().size()?step.steam().get(s.index()):null;
-                double aim=inletAimSeconds(u,s.port())*(feed?demanded.feedRate():s.index()<steamDemand.length?demanded.feedRate()*steamDemand[s.index()]:0);
+                double aim=inletAimSeconds()*(feed?demanded.feedRate():s.index()<steamDemand.length?demanded.feedRate()*steamDemand[s.index()]:0);
                 if(aim>0)held=s.account().total()/aim;
                 if(feed) {
                     target=set.feedRate();
@@ -702,7 +706,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             } else {
                 int bookedProduct=bookedTable==null?-1:bookedTable.product(s.port(),s.index());
                 if(bookedProduct>=0)actual=step.products().get(bookedProduct);
-                if(product>=0) {
+                if(product>=0&&!spaced) {
                     double capacity=Math.max(buffers[product],r.capacities.getOrDefault(s.device(),0.0));
                     if(capacity>0)held=s.account().total()/capacity;
                 }
@@ -723,7 +727,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             double massRate=actual!=null?mass(actual.moles())/seconds:absentProduct?0:Double.NaN;
             double temperature=portTemperature(t,s.port(),s.index(),product,actual);
             streams.add(new OperationView.Stream(s.port(),s.index(),rate,massRate,target,targetMass,temperature,pressure,held));
-            var nozzle=nozzleComposition(s);
+            var nozzle=nozzleComposition(u,s);
             if(nozzle!=null&&!nozzle.fractions().isEmpty())compositions.add(nozzle);
             else {
                 var cycle=cycleComposition(s,actual,step,bookedTable,rate,massRate);
@@ -834,17 +838,18 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         return Double.NaN;
     }
 
-    private @Nullable OperationView.Composition nozzleComposition(ColumnUnit.Station station) {
-        Long owner=registry.owner(station.device());
+    private @Nullable OperationView.Composition nozzleComposition(ColumnUnit u,ColumnUnit.Station station) {
+        long node=at(u,station);Long owner=registry.owner(node);
         if(owner==null)return null;
         var result=coordinator.lastResult(owner).orElse(null);
         if(result==null||!(result.advancedSeconds()>0))return null;
         var graph=result.graph();
         OperationView.Composition zero=null;
         for(var pipe:graph.pipes()) {
-            boolean first=graph.reservoirs().get(pipe.first()).id()==station.device();
-            boolean second=graph.reservoirs().get(pipe.second()).id()==station.device();
-            if(!first&&!second)continue;
+            boolean first=graph.reservoirs().get(pipe.first()).id()==node;
+            boolean second=graph.reservoirs().get(pipe.second()).id()==node;
+            // A gas space's two nozzles are one node's: the gas comes by its bulk end and leaves by the other.
+            if(!first&&!second||station.device()==0&&(first?pipe.firstPort():pipe.secondPort())==PassiveNetwork.PhasePort.BULK!=station.port().inlet())continue;
             boolean forward=station.port().inlet()?second:first;
             var transfer=bookedTransfer(result,pipe.id(),forward);
             if(transfer==null)continue;
@@ -1088,7 +1093,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(role.equals(DIFFERENTIAL)){if(kind!=com.wormzjl.icheme.runtime.instrument.Sensor.Kind.PRESSURE)return null;value=drop(unit);}
         else if(role.startsWith("COLUMN:")){
             if(r.probes==null)return null;boolean bottom=role.endsWith("bottom");
-            value=kind==com.wormzjl.icheme.runtime.instrument.Sensor.Kind.PRESSURE?(bottom?r.probes.bottomPressure():r.probes.topPressure()):(bottom?r.probes.bottomTemperature():r.probes.topTemperature());
+            // An absorber's top is its gas space, and its bottom that and the trays' drop.
+            if(u.vessel()!=0&&kind==com.wormzjl.icheme.runtime.instrument.Sensor.Kind.PRESSURE)value=gasPressure(u)+(bottom?r.probes.bottomPressure()-r.probes.topPressure():0);
+            else value=kind==com.wormzjl.icheme.runtime.instrument.Sensor.Kind.PRESSURE?(bottom?r.probes.bottomPressure():r.probes.topPressure()):(bottom?r.probes.bottomTemperature():r.probes.topTemperature());
         }else if(role.equals("REFLUX")){
             if(r.probes==null)return null;
             if(kind==com.wormzjl.icheme.runtime.instrument.Sensor.Kind.PRESSURE)value=r.probes.refluxPressure();
@@ -1102,10 +1109,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 else value=r.probes.vapourPerFeed()*r.last.feedMoles()/cycleSeconds();return Double.isFinite(value)?new InstrumentSample(value,tick):null;
             }
             Port port;try{port=Port.valueOf(parts[1]);}catch(IllegalArgumentException e){return null;}
-            var station=u.station(port,index);if(!u.running()||station==null||station.device()==0)return null;
+            var station=u.station(port,index);if(!u.running()||station==null||at(u,station)==0)return null;
             if(kind==com.wormzjl.icheme.runtime.instrument.Sensor.Kind.PRESSURE) {
-                var registration=topology.active().get(station.device());
-                if(registration!=null)value=registration.spec().pressure();
+                value=portPressure(u,r,station);
             } else if(kind==com.wormzjl.icheme.runtime.instrument.Sensor.Kind.TEMPERATURE) {
                 int product=port.inlet()?-1:r.table.product(port,index);
                 value=portTemperature(r.table,port,index,product,r.last.tripped()?null:port==Port.FEED?r.last.feed():port==Port.SOLVENT?r.last.solvent():null);
@@ -1312,7 +1318,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     public double feedPlan(long unit,double asked){
         var r=runs.get(unit);var u=topology.column(unit);var s=u==null?null:u.station(Port.FEED,0);if(r==null||s==null||absorber(u))return Double.NaN;
         var log=r.levels.get(s.device());var last=log==null?null:log.peekLast();
-        return last==null?Double.NaN:Math.min(setpoints(u).feedRate(),inletPlan(asked,last.held(),inletAimSeconds(u,Port.FEED)));
+        return last==null?Double.NaN:Math.min(setpoints(u).feedRate(),inletPlan(asked,last.held(),inletAimSeconds()));
     }
     /** The condenser temperature the column runs at: the accepted set point where a table stands, the requested one before (a finding of stage 1: the water's ceiling follows the table in force). */
     private double condenserTemperature(ColumnUnit u){var r=runs.get(u.id());return running(u,r==null?null:r.table).condenserTemperature();}
@@ -1374,6 +1380,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private void reweigh(Run r) {
         var u=topology.column(r.unit);if(u==null)return;
         for(var s:u.stations())if(s.device()!=0)reweigh(s.device());
+        if(u.vessel()!=0)reweigh(u.vessel());
         for(var utility:utilities(u))for(long side:sideList(u,utility))reweigh(side);
     }
     private void reweigh(long device){Long owner=registry.owner(device);var island=owner==null?null:coordinator.islands.get(owner);if(island!=null&&island.certificate!=null)coordinator.reconsider(island);}
@@ -1484,7 +1491,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             // The start solves the design's feed on its feed island's list (ColumnSolve.solve). Its state is that feed, holding
             // only the compounds the island carries ((r3)): a refused start is asked again once the island carries more of
             // them, or once the feed's composition or rate leaves the bands. An island short of them grows (F, V2).
-            read=feedIsland(u);
+            read=feedCarries(u);
             state=state(read==null?taken:new ColumnSolve.Taken(on(read,feed),taken.feedEnthalpy(),taken.steam()));
             if(read!=null&&!carries(read,feed))growth.add(u.station(Port.FEED,0).device());
         } else taken=taken(r,state,design);
@@ -1601,11 +1608,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 &&(r.table==null||drifted(r.table,asked,beside,state)==null);
     }
     /**
-     * Which compounds of the world list the feed port's island carries, or null where the port is in no island yet (the
+     * Which compounds of the world list the feed's island carries ({@link #feedIsland}), or null where it is in none yet (the
      * solve service then holds the job, R-ST4).
      */
-    private boolean[] feedIsland(ColumnUnit u) {
-        var feed=u.station(Port.FEED,0);Long island=feed==null||feed.device()==0?null:registry.owner(feed.device());
+    private boolean[] feedCarries(ColumnUnit u) {
+        Long island=feedIsland(u);
         if(island==null)return null;
         var own=coordinator.model(island).components();var carried=new boolean[weights.length];
         for(int i=0;i<carried.length;i++)carried[i]=own.contains(axis.get(i));
@@ -1678,6 +1685,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             Long owner=registry.owner(s.device());
             if(owner!=null&&!coordinator.through(owner,s.port().inlet()?tick:tick-fence())){throughWaits++;return false;}
         }
+        // An absorber's gas space: what its solvent took by the tick is the cycle's.
+        if(u.vessel()!=0){Long owner=registry.owner(u.vessel());if(owner!=null&&!coordinator.through(owner,tick)){throughWaits++;return false;}}
         // The utility sides (the condenser's water, W4: the reboiler's and the pumparound coolers'), through the fence the cycle reads their transit at.
         for(var utility:utilities(u))for(long side:sideList(u,utility)){Long owner=registry.owner(side);if(owner!=null&&!coordinator.through(owner,tick-fence())){throughWaits++;return false;}}
         // A boiler unit on a pumparound (WP6): every take it dated before the tick is in (its cycles before the tick have run). A
@@ -1807,18 +1816,23 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // What each inlet had by the tick: its account less what arrived after it, an interval across the tick shared by time.
         var available=new HashMap<Long,Account>();var waiting=new HashMap<Long,SolidInventory>();var availableTags=new HashMap<Long,TagSet>();
         for(var s:u.stations()) {
-            if(!s.port().inlet()||s.device()==0)continue;
-            var later=Account.empty(weights.length);var laterSolids=SolidInventory.EMPTY;var laterTags=none();var queue=r.spans.get(s.device());
+            long device=at(u,s);if(!s.port().inlet()||device==0)continue;
+            var later=Account.empty(weights.length);var laterSolids=SolidInventory.EMPTY;var laterTags=none();var queue=r.spans.get(device);
             if(queue!=null) {
                 while(!queue.isEmpty()&&queue.peekFirst().end()<=tick)queue.removeFirst();
                 for(var span:queue){double share=span.start()>=tick?1:(span.end()-tick)/(double)(span.end()-span.start());later=later.plus(span.arrived().part(share));laterSolids=laterSolids.plus(span.solids().scale(share));laterTags=laterTags.plus(times(span.tags(),share));}
             }
-            var held=s.account().less(later);available.put(s.device(),held);waiting.put(s.device(),laterSolids);
+            var held=s.account().less(later);available.put(device,held);waiting.put(device,laterSolids);
             // WP7a: the tags as of the tick, as the moles: what the station holds less each later span's by the same share; a
             // station of none stated, the default profile on its moles as of the tick.
-            availableTags.put(s.device(),s.tags()==null?tags.defaults(held.moles()):less(tagsOf(s),laterTags));
+            availableTags.put(device,s.tags()==null?tags.defaults(held.moles()):less(tagsOf(s),laterTags));
         }
         var totals=u.totals();
+        if(absorber(u)&&u.vessel()==0) {
+            // Started by a version whose absorbers had two gas ports: what it holds stays, and the next Start builds its gas space.
+            r.last=null;r.missing=new Condition.Active(Condition.SOLVE_REFUSED,"stop the column and start it again: it has no gas space yet");
+            publish(r,List.of(),levels(r,u,setpoints(u),available,tick,false));return;
+        }
         if(leaking(u)) {
             // The wall is through (LEAKING, WP8): the inlets close, as on a trip, and no solve is asked; only the constructor's
             // repair of the stopped column lifts it. Derived from the saved loss, so a reload holds it too.
@@ -1832,7 +1846,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // Old rebuildable state has no accepted probe snapshot. Rebuild on the ordinary engine deadline, keeping its table meanwhile.
         if(r.rebuildProbes)request(r,u,tick,DriftBands.Trigger.START,null);
         var t=r.table;var feedStation=station(stations,Port.FEED,0);
-        var feedAvailable=feedStation==null?Account.empty(weights.length):available.get(feedStation.device());
+        long feedDevice=feedStation==null?0:at(u,feedStation);
+        // Of an absorber, what its solvent caught of the gas since the last cycle: the gas goes by in its gas space.
+        var feedAvailable=feedDevice==0?Account.empty(weights.length):available.get(feedDevice);
         var solventStation=station(stations,Port.SOLVENT,0);
         var solventAvailable=solventStation==null?Account.empty(weights.length):available.get(solventStation.device());
         // The stream that brings the trays' liquid: an absorber's solvent, else the feed.
@@ -1862,7 +1878,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var motive=drawn>0?motive(u,available.get(motiveStation.device()),drawn,condensed(t)):ColumnCycle.Motive.NONE;
         double[] room=new double[t.products().size()],buffer=buffers(u,t);
         for(int k=0;k<room.length;k++) {
-            var p=t.products().get(k);var s=station(stations,p.port(),p.index());
+            var p=t.products().get(k);var s=station(stations,p.port(),p.index());if(s.device()==0)continue;
             // The account as of the fence: what the outlet gave after it is given back, a slice across it by time. Every slice
             // that started before it has booked (the cycle waited, portsThrough), so the room does not follow when jobs complete.
             double held=s.account().total()+givenSince(r,s.device(),tick-fence()),capacity=capacity(buffer[k],r.capacities.get(s.device()),held);
@@ -1878,7 +1894,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             r.last=null;
             if(r.refusedSetpoints!=null&&setpoints(u).intensivelyDiffers(r.refusedSetpoints)){r.refusedSetpoints=null;r.setpointRefusal=null;}
             if(feedAvailable.total()>0&&(!t.absorber()||solventAvailable.total()>0)) {
-                var given=t.absorber()?contact(r,t,set,feedAvailable,solventAvailable,new double[]{Double.MAX_VALUE,Double.MAX_VALUE},1):attempted(set,feedAvailable,steam);
+                var given=t.absorber()?contact(r,t,set,feedAvailable,solventAvailable,Double.MAX_VALUE,1,tick):attempted(set,feedAvailable,steam);
                 var trigger=r.refusedSetpoints==null&&setpoints(u).intensivelyDiffers(t.reference().setpoints())?DriftBands.Trigger.SETPOINT
                         :DriftBands.check(t.reference(),t.held(),given,designDemand).map(DriftBands.Crossing::trigger).orElse(DriftBands.Trigger.CLOSURE);
                 request(r,u,tick,trigger,given);
@@ -1886,7 +1902,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             publish(r,List.of(),levels(r,u,set,available,tick,false));return;
         }
         double seconds=cycleSeconds(),clean=com.wormzjl.icheme.science.integrity.ColumnWear.capacity(u.trayFouling());ColumnCycle.Step ran;
-        if(t.absorber())ran=contact(r,t,set,feedAvailable,solventAvailable,room,clean);
+        if(t.absorber())ran=contact(r,t,set,feedAvailable,solventAvailable,room[t.product(Port.BOTTOMS,0)],clean,tick);
         else {
         // Each duty passes no more than its utility has room for (C6b, W4): the heat owed as of the fence against its hold. An
         // air condenser holds at most what its built banks take with their fans at full speed (U2): past it, the column is limited.
@@ -1905,7 +1921,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             var took=t.absorber()?ran.solvent():ran.feed();
             foaming(r,u,t,took,ran.feed(),took.total()>0?SolventFoaming.Dirt.of(tags,tagged()?availableTags.get(bringer.device()):null,took.total()/brought.total(),bringer.solids().less(waiting.get(bringer.device())).massKg()):SolventFoaming.Dirt.NONE);
         }
-        final var step=noted(r,u,ran,feedStation);
+        final var step=noted(r,ran);
         r.last=step;
         r.lastTable=t;
         r.lastSeconds=seconds;
@@ -1936,7 +1952,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var products=new ArrayList<>(step.products());r.sourPh=Double.NaN;r.residence=0;r.conversions=null;double deposit=0;
         // The compounds the tower took apart and bound again, moles made and used at no energy of their own: the heat of absorption stands
         // in the bound compounds' enthalpy, which the products' prices hold. Any amine counts here, whichever stream brought it: it is what closes the books.
-        var bound=solvent==null||step.passing()?null:rebound(trays,step);
+        var bound=solvent==null||step.passing()?null:rebound(t,trays,step);
         int waterRow=axis.size()-1;
         if(bound!=null)topology.converted(bound,0,Map.of());
         double passed=brought.total()>0?(t.absorber()?step.solvent().total():step.feedMoles())/brought.total():0;
@@ -1956,10 +1972,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             for(int j=-1;j<=steam.size()+1;j++) {
                 // The ejector's motive steam after the steams: it joins the overhead, and its tags leave as its moles do. An absorber's solvent last.
                 boolean ejected=j==steam.size();
-                var s=j<0?feedStation:ejected?motiveStation:j>steam.size()?solventStation:station(stations,Port.STEAM,j);if(s==null||s.device()==0)continue;
-                var have=available.get(s.device());var took=taken(step,s);
+                var s=j<0?feedStation:ejected?motiveStation:j>steam.size()?solventStation:station(stations,Port.STEAM,j);long device=s==null?0:at(u,s);if(device==0)continue;
+                var have=available.get(device);var took=taken(step,s);
                 double share=have.total()>0?took.total()/have.total():0;if(!(share>0))continue;
-                var taken=times(availableTags.get(s.device()),share);var kg=taken.kg();
+                var taken=times(availableTags.get(device),share);var kg=taken.kg();
                 if(ejected&&beside>=0)besideTags=taken;
                 else {
                     for(int q=0;q<kg.length;q++)for(int c=0;c<kg[q].length;c++)pooled[q][c]+=kg[q][c];
@@ -1988,7 +2004,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                     var consumed=new TreeMap<String,Double>();
                     for(int q=0;q<site.consumed().length;q++)if(site.consumed()[q]!=0)consumed.merge(tags.tags().get(q).id(),site.consumed()[q],Double::sum);
                     var made=new double[axis.size()];double joule=-site.heat();
-                    int offGas=t.product(Port.OFF_GAS,0);var gases=crackingGases();
+                    // An absorber's treated gas has no account: what forms in its sump leaves with the solvent.
+                    int offGas=t.absorber()?-1:t.product(Port.OFF_GAS,0);var gases=crackingGases();
                     for(int c=0;c<made.length;c++) {
                         double d=site.moles()[c];if(d==0)continue;
                         int k=offGas>=0&&gases[c]?offGas:bottom;var a=products.get(k);var m=a.moles();m[c]+=d;
@@ -2049,7 +2066,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 topology.converted(made,joule,consumed);
             }
             if(besideTags!=null){var n=step.motive().moles();for(int c=0;c<n.length;c++)productMoles[beside][c]=Math.max(0,productMoles[beside][c]-n[c]);}
-            tagShares=TagSplit.split(tags,pooled,pooledMoles,productMoles,t.product(Port.BOTTOMS,0));
+            // What an absorber's cycle takes leaves at the bottom, all of it: the treated gas took its own tags on in the network.
+            tagShares=t.absorber()?sunk(pooled,products.size(),bottom):TagSplit.split(tags,pooled,pooledMoles,productMoles,bottom);
             if(besideTags!=null){var kg=besideTags.kg();for(int q=0;q<kg.length;q++)for(int c=0;c<kg[q].length;c++)tagShares.products()[beside][q][c]+=kg[q][c];}
             if(top!=null) {
                 var shares=tagShares.products();var rows=top.tags();
@@ -2066,19 +2084,19 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(freed!=null)available.put(bringer.device(),brought.less(new Account(freed.moles(),freed.energy(solvent::arriving)).part(Math.max(0,1-passed))));
         for(var s:stations) {
             var taken=taken(step,s);
-            if(taken!=null&&s.device()!=0)clamp(s.device(),PortAccounts.beyond(s.account().moles(),taken.moles()));
+            if(taken!=null&&at(u,s)!=0)clamp(at(u,s),PortAccounts.beyond(s.account().moles(),taken.moles()));
         }
-        replace(stations,Port.FEED,0,a->a.less(step.feed()));
+        replace(stations,Port.FEED,0,a->a.less(step.fromFeed()));
         if(drawn>0)replace(stations,Port.MOTIVE,0,a->a.less(step.motive()));
         if(solventStation!=null)replace(stations,Port.SOLVENT,0,a->a.less(step.solvent()));
         for(int j=0;j<steam.size();j++){var taken=step.steam().get(j);replace(stations,Port.STEAM,j,a->a.less(taken));}
-        for(var e:available.entrySet())for(var s:stations)if(s.device()==e.getKey()){var taken=taken(step,s);if(taken!=null)e.setValue(e.getValue().less(taken));}
+        for(var e:available.entrySet())for(var s:stations)if(s.port().inlet()&&at(u,s)==e.getKey()){var taken=taken(step,s);if(taken!=null)e.setValue(e.getValue().less(taken));}
         // Every solid that arrived by the tick goes to the bottoms (plan 5.2); a table with no bottoms leaves them at the inlet.
         var solids=SolidInventory.EMPTY;
-        if(t.product(Port.BOTTOMS,0)>=0)for(int i=0;i<stations.size();i++){var s=stations.get(i);var later=waiting.get(s.device());if(later!=null&&!s.solids().empty()){solids=solids.plus(s.solids().less(later));stations.set(i,s.withSolids(later));}}
+        if(t.product(Port.BOTTOMS,0)>=0)for(int i=0;i<stations.size();i++){var s=stations.get(i);var later=s.port().inlet()?waiting.get(at(u,s)):null;if(later!=null&&!s.solids().empty()){solids=solids.plus(s.solids().less(later));stations.set(i,s.withSolids(later));}}
         for(int k=0;k<t.products().size();k++) {
             var p=t.products().get(k);var product=products.get(k);var moved=p.port()==Port.BOTTOMS&&p.index()==0?solids:SolidInventory.EMPTY;
-            var s=station(stations,p.port(),p.index());
+            var s=station(stations,p.port(),p.index());if(s.device()==0)continue;
             // The product's tags (WP7a) join its station's before its moles do: a station of none stated is its moles' default first.
             var share=tagShares==null?null:tags.set(tagShares.products()[k]);
             if(share!=null){int i=stations.indexOf(s);stations.set(i,s.withTags(AccountTags.of(tagsOf(s).plus(share),s.tags(),tags)));}
@@ -2087,7 +2105,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(product.total()>0||!moved.empty()||share!=null&&!share.zero())r.credits.computeIfAbsent(s.device(),d->new ArrayDeque<>()).addLast(new Credit(tick,product,moved,share));
         }
         var in=step.taken();
-        var out=Account.empty(weights.length);for(var a:products)out=out.plus(a);
+        // An absorber's treated gas is none of the cycle's: it went by.
+        var out=Account.empty(weights.length);for(int k=0;k<products.size();k++)if(!t.absorber()||k==t.product(Port.BOTTOMS,0))out=out.plus(products.get(k));
         double pumparounds=0;for(double q:step.pumparounds())pumparounds+=q;
         totals=new ColumnUnit.Totals(totals.taken().plus(in),totals.produced().plus(out),totals.reboiler()+step.reboiler(),totals.condenser()+step.condenser(),totals.pumparounds()+pumparounds);
         // The trays foul and the wall is lost with the solid share of what the cycle took (WP8, plan section 13.1), booked in
@@ -2103,14 +2122,14 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // the network's standard the bottom's erosion alone.
         if(step.feedMoles()>0) {
             double[][] feedKg=null;var carried=step.feed().moles();
-            if(tagged()&&feedStation!=null&&feedStation.device()!=0&&feedAvailable.total()>0) {
-                double part=step.feed().total()/feedAvailable.total();var held=availableTags.get(feedStation.device());
+            if(tagged()&&feedDevice!=0&&feedAvailable.total()>0) {
+                double part=step.fromFeed().total()/feedAvailable.total();var held=availableTags.get(feedDevice);
                 // What came as ions wets the nozzle as ions, as it did the pipe.
                 if(freed!=null&&!t.absorber()){held=held.plus(tags.set(freed.kg()));var gas=freed.moles();for(int i=0;i<gas.length;i++)carried[i]=Math.max(0,carried[i]-part*gas[i]);}
                 feedKg=times(held,part).kg();
             }
-            var feedDevice=feedStation==null||feedStation.device()==0?null:topology.active().get(feedStation.device());
-            var spots=spots(r,t,step.feed(),carried,feedDevice==null?Double.NaN:feedDevice.spec().pressure(),feedKg,products,tagShares==null?null:tagShares.products(),step.feedMoles());
+            var registration=feedDevice==0?null:topology.active().get(feedDevice);
+            var spots=spots(r,t,step.feed(),carried,t.absorber()?gasPressure(u):registration==null?Double.NaN:registration.spec().pressure(),feedKg,products,tagShares==null?null:tagShares.products(),step.feedMoles());
             r.spots=spots==null?List.of():spots;
         }
         double eroded=settings.erosion()&&step.feedMoles()+step.solvent().total()>0?com.wormzjl.icheme.science.integrity.ColumnWear.solids(u.material(),r.share):0;
@@ -2158,14 +2177,14 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         return volume;
     }
     /** What {@code step}'s products hold of the amines, the gases they bind and what these make less what it took, mol per compound of the axis. */
-    private double @Nullable [] rebound(WaterTrays trays,ColumnCycle.Step step) {
-        var took=new ArrayList<>(List.of(step.feed(),step.motive(),step.solvent()));took.addAll(step.steam());
+    private double @Nullable [] rebound(SplitTable t,WaterTrays trays,ColumnCycle.Step step) {
+        var took=new ArrayList<>(List.of(step.fromFeed(),step.motive(),step.solvent()));took.addAll(step.steam());
         if(took.stream().noneMatch(a->trays.amines(a.moles())>0))return null;
         var made=new double[axis.size()];
         for(int c:trays.reacting()) {
             double n=0;
             for(var a:took)n-=a.moles()[c];
-            for(var a:step.products())n+=a.moles()[c];
+            for(int k=0;k<step.products().size();k++)if(!t.absorber()||k!=t.product(Port.OFF_GAS,0))n+=step.products().get(k).moles()[c];
             made[c]=n;
         }
         return made;
@@ -2173,7 +2192,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /** What {@code step} took from station {@code s}, or null where it takes nothing from it. */
     private static @Nullable Account taken(ColumnCycle.Step step,ColumnUnit.Station s) {
         return switch(s.port()) {
-            case FEED->s.index()==0?step.feed():null;
+            case FEED->s.index()==0?step.fromFeed():null;
             case STEAM->s.index()<step.steam().size()?step.steam().get(s.index()):null;
             case MOTIVE->step.motive();
             case SOLVENT->step.solvent();
@@ -2193,18 +2212,17 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /**
      * Each product's buffer, mol: {@link #bufferSeconds} of its make at the design feed rate, and of the motive steam that
-     * leaves with it (the receiver behind an ejector takes both). An absorber's gas has no set and may pass its design's rate: its
-     * buffers are of the larger make, the table's or the last cycle's, as the rate its outlets give is ({@link #giveRate}).
+     * leaves with it (the receiver behind an ejector takes both). An absorber has the one, its sump's, of its solvent's set flow.
      */
     private double[] buffers(ColumnUnit u,SplitTable t) {
         double rate=u.setpoints().designFeedRate();
-        if(absorber(u)) {
-            var last=runs.get(u.id());rate=Math.max(rate,rate*t.reference().alpha());
-            if(last!=null&&last.last!=null)rate=Math.max(rate,last.last.feedMoles()/cycleSeconds());
-        }
         double[] out=new double[t.products().size()];
-        double motive=motiveRate(u);double[][] with=motive>0?t.motive(water(motive*bufferSeconds(u,Port.OFF_GAS))):null;
-        for(int k=0;k<out.length;k++)out[k]=rate*bufferSeconds(u,t.products().get(k).port())*t.perFeed(k)+(with==null?0:Arrays.stream(with[k]).sum());
+        if(absorber(u)) {
+            double each=solventMolarMass(t,u.station(Port.SOLVENT,0).account());
+            out[t.product(Port.BOTTOMS,0)]=each>0?setpoints(u).solventFlow()/each*bufferSeconds():0;return out;
+        }
+        double motive=motiveRate(u);double[][] with=motive>0?t.motive(water(motive*bufferSeconds())):null;
+        for(int k=0;k<out.length;k++)out[k]=rate*bufferSeconds()*t.perFeed(k)+(with==null?0:Arrays.stream(with[k]).sum());
         return out;
     }
     /**
@@ -2257,7 +2275,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 int product=r.table==null?-1:r.table.product(s.port(),s.index());
                 // Round-off, or what the take margin left, is no stream (outletPlan).
                 double least=product<0?0:least(u,r.table,product);boolean stream=held*molarMass>TRACE_KG&&!(held<least);
-                var level=new Level(tick,held,stream?giveRate(made,held*molarMass,bufferSeconds(u,s.port()),product<0?0:buffers(u,r.table)[product]*molarMass)/molarMass:0,molarMass);log.addLast(level);
+                var level=new Level(tick,held,stream?giveRate(made,held*molarMass,bufferSeconds(),product<0?0:buffers(u,r.table)[product]*molarMass)/molarMass:0,molarMass);log.addLast(level);
                 long start=tick+fence();var owner=registry.owner(s.device());
                 coordinator.portPlanned(owner,s.device(),anew,start,n->outletPlan(owner,left,r,s,n,new IslandClock.Slice(start,start+CYCLE_TICKS,1)));
                 continue;
@@ -2267,15 +2285,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             double molarMass=molar(available.get(s.device()).moles());
             if(s.port()==Port.SOLVENT)molarMass=solventMolarMass(r.table,available.get(s.device()));
             else if(!(molarMass>0)){int water=axis.indexOf(SplitTable.WATER);molarMass=s.port()==Port.FEED?(r.table==null?0:molar(r.table.reference().feedFractions())):water<0?0:weights[water];}
-            double rate=!demanding?0:switch(s.port()){case FEED->absorber(left)?intake(r,available.get(s.device()).total()):set.feedRate();case MOTIVE->motiveRate(u);
+            double rate=!demanding?0:switch(s.port()){case FEED->set.feedRate();case MOTIVE->motiveRate(u);
                 case SOLVENT->molarMass>0?set.solventFlow()/molarMass:0;default->set.feedRate()*set.steamPerFeed()[s.index()];};
             // Nothing to meter by (steam on an axis without water): the inlet demands nothing, and the status line says why.
             if(rate>0&&!(molarMass>0)){rate=0;unmetered=new Condition.Active(Condition.UNMETERED,0,s.index(),String.format(Locale.ROOT,"the %s inlet takes nothing: no molar mass to meter it by",s.port().name().toLowerCase(Locale.ROOT)));}
             var level=new Level(tick,available.get(s.device()).total(),rate,molarMass);log.addLast(level);
-            double target=inletTarget(level,inletAimSeconds(u,s.port()),u.setpoints().designFeedRate());
-            coordinator.portPlanned(registry.owner(s.device()),s.device(),anew,tick+fence(),n->new PortPlan(n.id(),s.valve(),target,0,null));
+            double target=inletTarget(level,inletAimSeconds(),u.setpoints().designFeedRate());
+            coordinator.portPlanned(registry.owner(s.device()),s.device(),anew,tick+fence(),n->new PortPlan(n.id(),s.valve(),target,0,null).at(follows(r,left,s.device(),tick)));
         }
         for(var utility:utilities(u))for(long side:sides(u,utility))woken(side,handed(r,u,utility,side,tick),1,anew,tick+fence());
+        if(u.vessel()!=0)meets(r,u,demanding,anew,tick);
         return unmetered;
     }
     /** The latest entry of {@code log} at or before {@code through}, after dropping every older one, or null. */
@@ -2296,25 +2315,143 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
 
     /** Whether {@code u} is an absorber: a solvent enters on its top tray. */
     static boolean absorber(ColumnUnit u){return u.station(Port.SOLVENT,0)!=null;}
-    /** The rate, mol/s, that opens an absorber's gas valve: no line passes it. */
-    static final double OPEN=1e12;
-    /** The share of what a cycle took that an emptied account may hold as round-off. */
-    private static final double EMPTIED=1e-9;
-    /**
-     * What an absorber's gas inlet plans, mol/s, on the {@code left} mol the cycle left in its account: the gas has no set, so a cycle that
-     * emptied the account opens the valve; one that left some (a full off gas, a flooding tray) plans what it took, and none where it
-     * took nothing.
-     */
-    private double intake(Run r,double left){double took=r.last==null?0:r.last.feedMoles();return left>EMPTIED*took?took/cycleSeconds():OPEN;}
     /** Kg per mol of {@code held}; of the solvent the table {@code t} was made for while the inlet has held none, 0 without either. */
     private double solventMolarMass(@Nullable SplitTable t,Account held){double own=molar(held.moles());return own>0?own:t==null||!t.absorber()?0:molar(t.reference().solvent().fractions());}
-    /** One cycle of an absorber on table {@code t}: all of its gas, its solvent at the set flow ({@link ColumnCycle#contact}). */
-    private ColumnCycle.Step contact(Run r,SplitTable t,Setpoints set,Account gas,Account solvent,double[] room,double trays) {
-        double each=solventMolarMass(t,solvent),seconds=cycleSeconds();var price=r.enthalpy;
-        // What came since the last cycle: the account less what that one left in it.
-        var feed=topology.column(r.unit).station(Port.FEED,0);var log=feed==null?null:r.levels.get(feed.device());var left=log==null?null:log.peekLast();
-        double arrived=Math.max(0,gas.total()-(left==null?0:left.held()));
-        return ColumnCycle.contact(t,seconds,gas,arrived,solvent,each>0?set.solventFlow()/each*seconds:0,room,trays,(k,n)->{double e=0;for(int i=0;i<n.length;i++)e+=n[i]*price[k][i];return e;});
+    /**
+     * The registered device that stands for station {@code s} of {@code u}: its port, or the gas space for the gas inlet and the treated gas of an absorber,
+     * whose nozzles are the vessel's; 0 for none.
+     */
+    private static long at(ColumnUnit u,ColumnUnit.Station s) {
+        return s.device()!=0||!u.running()?s.device():s.index()==0&&(s.port()==Port.FEED||s.port()==Port.OFF_GAS)&&absorber(u)?u.vessel():0;
+    }
+    /** The network {@code u}'s feed comes to, whose compounds its solve reads: its feed port's, or an absorber's gas space's; null while it is in none. */
+    @Nullable Long feedIsland(ColumnUnit u){var s=u.station(Port.FEED,0);long node=s==null?0:at(u,s);return node==0?null:registry.owner(node);}
+    /** What an absorber's gas space has to move, Pa, before its liquid ports follow: each move solves their islands again. */
+    static final double FOLLOW_PASCAL=20_000;
+    /**
+     * The pressure port {@code node} of {@code u} stands at from the cycle through {@code through} on, Pa: an absorber's solvent inlet and its bottoms stand as far
+     * off the pressure they were placed at as its gas space off the design's, so the solvent's pump and the sump's outlet feel the tower. NaN, the node's own, for
+     * any other column and before the first cycle.
+     */
+    private double follows(@Nullable Run r,ColumnUnit u,long device,long through) {
+        if(r==null||u.vessel()==0)return Double.NaN;
+        return follows(u,device,asOf(r.stands,Stand::tick,through));
+    }
+    private double follows(ColumnUnit u,long device,@Nullable Stand stand) {
+        var placed=topology.active().get(device);var design=solves.design(u);
+        if(stand==null||placed==null||design==null)return Double.NaN;
+        // The lowest a port stands at: a tower that has lost its pressure.
+        return Math.max(LEAST_PASCAL,placed.spec().pressure()+stand.pascal()-Math.max(1,Math.round(design.topPressurePascal()/FOLLOW_PASCAL))*FOLLOW_PASCAL);
+    }
+    private static final double LEAST_PASCAL=10_000;
+    /** The pressure at station {@code s} of running {@code u}, Pa, as its column's readings show it: its port's, which an absorber's follow, or its gas space's; NaN without one. */
+    private double portPressure(ColumnUnit u,@Nullable Run r,ColumnUnit.Station s) {
+        if(s.device()==0)return at(u,s)==0?Double.NaN:gasPressure(u);
+        double follows=r==null||u.vessel()==0?Double.NaN:follows(u,s.device(),r.stands.peekLast());
+        if(!Double.isNaN(follows))return follows;
+        var registration=topology.active().get(s.device());return registration==null?Double.NaN:registration.spec().pressure();
+    }
+    /** The pressure in {@code u}'s gas space as its island last ended a slice, Pa; what it was built at before the first. */
+    private double gasPressure(ColumnUnit u) {
+        Long owner=registry.owner(u.vessel());var result=owner==null?null:coordinator.lastResult(owner).orElse(null);
+        if(result!=null)for(var node:result.graph().reservoirs())if(node.id()==u.vessel())return positiveReading(node.state().pressure());
+        var registration=topology.active().get(u.vessel());return registration==null?Double.NaN:registration.spec().pressure();
+    }
+    /**
+     * One cycle of an absorber on table {@code t} ({@link ColumnCycle#contact}): what its solvent {@code caught} of the gas since the last one and the solvent at its
+     * set flow, for the bottoms; the gas that arrived meanwhile and what the contact in force let by of it, for its load, its table and the page.
+     */
+    private ColumnCycle.Step contact(Run r,SplitTable t,Setpoints set,Account caught,Account solvent,double room,double trays,long tick) {
+        double each=solventMolarMass(t,solvent),seconds=cycleSeconds();var came=arrived(r,tick);var gas=came.gas();
+        r.pressure=came.pressure();var stood=r.stands.peekLast();
+        if(stood==null||Math.abs(r.pressure-stood.pascal())>=FOLLOW_PASCAL)r.stands.addLast(new Stand(tick,Math.max(1,Math.round(r.pressure/FOLLOW_PASCAL))*FOLLOW_PASCAL));
+        var met=met(r);var treated=gas;
+        if(met!=null&&gas.total()>0) {
+            var took=met.take(gas.moles(),gas.energy());var n=gas.moles();for(int i=0;i<n.length;i++)n[i]=Math.max(0,n[i]-took.moles()[i]);
+            treated=new Account(n,gas.energy()-took.energy());
+        }
+        return ColumnCycle.contact(t,seconds,gas.plus(came.liquid()),treated,caught,solvent,each>0?set.solventFlow()/each*seconds:0,room,trays);
+    }
+    /**
+     * What came by the gas nozzle over the cycle that ends at {@code tick}. Of a cycle whose first part a load forgot, the part it knows at its own
+     * rate; of one it knows nothing of, what the cycle before it had.
+     */
+    private Passed arrived(Run r,long tick) {
+        long from=tick-CYCLE_TICKS;while(!r.passed.isEmpty()&&r.passed.peekFirst().end()<=from)r.passed.removeFirst();
+        var gas=Account.empty(weights.length);var liquid=gas;double known=0,pressure=Double.NaN;
+        for(var p:r.passed) {
+            double over=Math.min(p.end(),tick)-Math.max(p.start(),from);if(!(over>0))continue;
+            double share=over/(p.end()-p.start());known+=over;pressure=p.pressure();gas=gas.plus(p.gas().part(share));liquid=liquid.plus(p.liquid().part(share));
+        }
+        if(!(known>0)){var last=last(r,Port.FEED);return new Passed(from,tick,last==null?gas:last,liquid,gasPressure(topology.column(r.unit)));}
+        double whole=CYCLE_TICKS/Math.min(known,CYCLE_TICKS);return new Passed(from,tick,times(gas,whole),times(liquid,whole),pressure);
+    }
+    /** What the last cycle logged of an absorber's gas ({@link Port#FEED}) or of the solvent it took, as a load restores it; null for none. */
+    private @Nullable Account last(Run r,Port port) {
+        var u=topology.column(r.unit);var log=r.credits.get(at(u,u.station(port,0)));var last=log==null?null:log.peekLast();
+        return last==null?null:last.product();
+    }
+    /** What the solvent does to the arriving gas since the last cycle; after a load, by the table and what that cycle logged. Null where no cycle has run. */
+    private com.wormzjl.icheme.science.fluid.network.@Nullable GasContact met(Run r) {
+        if(r.contact==null&&r.table!=null){var gas=last(r,Port.FEED);var solvent=last(r,Port.SOLVENT);if(gas!=null&&solvent!=null)r.contact=law(r,gas,solvent);}
+        return r.contact;
+    }
+    /** What {@code solvent} does to {@code gas} on the table in force, one cycle's of each; where no gas came, to the gas the table was made for. */
+    private com.wormzjl.icheme.science.fluid.network.GasContact law(Run r,Account gas,Account solvent) {
+        var t=r.table;double[] n=gas.moles();
+        if(!(gas.total()>0)){var like=t.reference();n=like.feedFractions();double all=like.alpha()*like.setpoints().designFeedRate()*cycleSeconds();for(int i=0;i<n.length;i++)n[i]*=all;}
+        return com.wormzjl.icheme.science.plant.column.ContactLaw.of(t,n,solvent.moles(),r.enthalpy[t.product(Port.OFF_GAS,0)]);
+    }
+    /**
+     * Sets what the solvent does to the gas from the cycle at {@code tick} on: what the last step's solvent does to its gas; nothing where the cycle takes none
+     * ({@code demanding} false). The gas space's island solves again from there where it moved ({@link #moved}): what it took by the old shares is booked and closes
+     * whatever they were.
+     */
+    private void meets(Run r,ColumnUnit u,boolean demanding,boolean anew,long tick) {
+        var step=demanding?r.last:null;var was=met(r);
+        if(step!=null) {
+            r.credits.computeIfAbsent(u.vessel(),d->new ArrayDeque<>()).addLast(new Credit(tick,step.feed(),SolidInventory.EMPTY,null));
+            r.credits.computeIfAbsent(u.station(Port.SOLVENT,0).device(),d->new ArrayDeque<>()).addLast(new Credit(tick,step.solvent(),SolidInventory.EMPTY,null));
+        }
+        var now=step==null||r.table==null?com.wormzjl.icheme.science.fluid.network.GasContact.none(weights.length):law(r,step.feed(),step.solvent());
+        if(was!=null&&!anew&&!moved(was,now))return;
+        r.contact=now;Long island=registry.owner(u.vessel());if(island!=null&&!now.equals(was))coordinator.portWake(island,tick+fence());
+    }
+    /** The least a share of a contact moves that its island is told of: of the compound's arrivals, and of what stays of it (a treated gas holds parts per million). */
+    static final double SHARE_MOVES=1e-3,TRACE_MOVES=1e-2,TRACE_SHARE=1e-6;
+    /** Whether contact {@code b} stands off {@code a} by more than an island at rest is woken for. */
+    private static boolean moved(com.wormzjl.icheme.science.fluid.network.GasContact a,com.wormzjl.icheme.science.fluid.network.GasContact b) {
+        double[] kept=a.kept(),now=b.kept(),given=a.given(),gives=b.given(),price=a.price(),costs=b.price();
+        for(int c=0;c<kept.length;c++) {
+            double d=Math.abs(now[c]-kept[c]);if(d>SHARE_MOVES||d>TRACE_MOVES*kept[c]+TRACE_SHARE||Math.abs(gives[c]-given[c])>TRACE_MOVES*given[c]+TRACE_SHARE||price[c]!=costs[c])return true;
+        }
+        return Math.abs(a.bypass()-b.bypass())>SHARE_MOVES;
+    }
+    /** An absorber's gas space takes what its solvent does to the gas that arrives as a slice input, on its island's own list. */
+    @Override public PassiveNetwork dispatch(long island,PassiveNetwork graph,IslandClock.Slice slice) {
+        List<PassiveNetwork.Reservoir> nodes=null;
+        for(int i=0;i<graph.reservoirs().size()&&!portUnits.isEmpty();i++) {
+            var node=graph.reservoirs().get(i);Long unit=portUnits.get(node.id());if(unit==null||topology.column(unit).vessel()!=node.id())continue;
+            var r=runs.get(unit);var met=r==null?null:met(r);
+            var own=coordinator.model(island).components();var none=com.wormzjl.icheme.science.fluid.network.GasContact.none(own.size());
+            var planned=node.inventory().withContact(met==null?none:onIsland(own,met));
+            if(planned==node.inventory())continue;
+            if(nodes==null)nodes=new ArrayList<>(graph.reservoirs());
+            nodes.set(i,new PassiveNetwork.Reservoir(node.id(),node.elevation(),node.state(),node.kind(),planned));
+        }
+        return nodes==null?graph:new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers());
+    }
+    /** {@code met} on an island's own list: what the solvent would give of a compound the island does not carry stays in the solvent. */
+    private com.wormzjl.icheme.science.fluid.network.GasContact onIsland(List<String> own,com.wormzjl.icheme.science.fluid.network.GasContact met) {
+        if(own.equals(axis))return met;
+        double[] kept=new double[own.size()],given=new double[own.size()],price=new double[own.size()],k=met.kept(),g=met.given(),p=met.price();
+        for(int c=0;c<kept.length;c++){int i=axis.indexOf(own.get(c));kept[c]=k[i];given[c]=g[i];price[c]=p[i];}
+        return new com.wormzjl.icheme.science.fluid.network.GasContact(kept,given,price,met.bypass());
+    }
+    /** Every tag of {@code pooled} in product {@code bottom} of {@code products}. */
+    private TagSplit.Result sunk(double[][] pooled,int products,int bottom) {
+        var all=new double[products][tags.tagCount()][axis.size()];for(int q=0;q<pooled.length;q++)all[bottom][q]=pooled[q].clone();
+        return new TagSplit.Result(all,new double[tags.tagCount()][axis.size()]);
     }
     /**
      * Puts an absorber's first table in force ({@link SplitTable#untreated}): its gas and its solvent pass each other from the first cycle, so
@@ -2344,8 +2481,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(int c=0;c<flows.length;c++){int i=axis.indexOf(design.componentBasis().componentId(c));if(i>=0)out[i]+=flows[c];}
         return out;
     }
-    /** Asks an absorber's solve of the gas and the solvent the cycle {@code state} took, at its ports' pressures ({@link #request}). */
-    private void absorb(Run r,ColumnUnit u,long tick,DriftBands.Trigger trigger,ColumnCycle.Step state,V3ColumnInput design) {
+    /** Asks an absorber's solve of the gas and the solvent the cycle {@code state} took, at the pressure in its gas space ({@link #request}). */
+    private void absorb(Run r,ColumnUnit u,long tick,DriftBands.Trigger trigger,ColumnCycle.Step state,V3ColumnInput built) {
+        // At the pressure the column stands at: its gas space's, not the design's.
+        var design=r.pressure>0?built.withTopPressure(r.pressure):built;
         var set=setpoints(u);var like=r.table.reference();double designDemand=time().seconds(u.setpoints().designFeedRate()*CYCLE_TICKS);
         if(r.refused!=null&&same(r,r.refused.asked(),Beside.of(r),set,state,designDemand))return;
         double seconds=cycleSeconds();double[] gas=state.feed().moles(),lean=state.solvent().moles();var held=new boolean[gas.length];
@@ -2353,29 +2492,31 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double entered=state.solvent().total()/seconds;
         var taken=new ColumnSolve.Taken(gas,state.feed().energy()/state.feedMoles(),List.of(),r.anion*entered,r.cation*entered,r.dirt.times(mass(lean)),
                 new ColumnSolve.Taken.Solvent(lean,state.solvent().energy()/state.solvent().total()),scaled(r.ions,entered));
-        var job=ColumnSolve.Job.absorber(trigger,design,set,taken,registered(u,Port.FEED,0,ColumnSolve.Job.stagePressure(design,PortConditions.feedStage(design))),
-                registered(u,Port.SOLVENT,0,design.topPressurePascal()),r.lagged).standing(r.table.untreated()?null:like.solvent().trays()!=null);
+        var job=ColumnSolve.Job.absorber(trigger,design,set,taken,ColumnSolve.Job.stagePressure(design,PortConditions.feedStage(design)),design.topPressurePascal(),r.lagged).standing(r.table.untreated()?null:like.solvent().trays()!=null);
         submit(r,new Pending(trigger,tick,set,new Asked(DriftBands.reference(state,designDemand,set,like),held,Beside.of(r))),job,tick);
     }
     /**
-     * The solves of one state, the first with those that settle it, an absorber's trays may take: 6 of a step's at the most, and what the
-     * fifth leaves open is under 1 % of the treated gas's acid gas (probe of 756 steps, {@code ABSORBER_RUN_REVIEW.md} section 5).
+     * The jobs of one state, the first with those that settle it, an absorber's trays may take. A job goes on for five passes
+     * ({@code V3AbsorberEfficiencies.solveOn}), where a step took 6 at the most and what the fifth left open was under 1 % of the treated gas's acid gas
+     * (probe of 756 steps, {@code ABSORBER_RUN_REVIEW.md} section 5): a second job is rare.
      */
     static final int PROFILE_SOLVES=5;
     private static final Condition.Active UNSETTLED=new Condition.Active(Condition.ADVISORY,"the trays' profile did not settle in "+PROFILE_SOLVES+" solves: the last one stands");
     /** What asks a solve inside every band of {@link DriftBands#check}: what {@link #drifted} from the solved solvent, or a profile the last solve left unsettled. */
     private static DriftBands.@Nullable Trigger beside(Run r,SplitTable t,ColumnCycle.Step step) {
-        var trigger=t.solvent()==null?null:drifted(t,Asked.of(t),Beside.of(r),step);
+        var trigger=t.solvent()==null&&!t.absorber()?null:drifted(t,Asked.of(t),Beside.of(r),step);
         return trigger!=null?trigger:r.unsettled>0&&r.unsettled<PROFILE_SOLVES?DriftBands.Trigger.PROFILE:null;
     }
     /**
      * What of {@code step}'s solvent, {@code now} beside it, stands off the state {@code asked} by a band {@link DriftBands#check} does not read, or
-     * null: the strong ions, the gases the water holds, the foam the trays stand on. {@code t} is the table in force; a column on oil trays has nothing
-     * beside its state.
+     * null: the pressure an absorber stands at, the strong ions, the gases the water holds, the foam the trays stand on. {@code t} is the table in force; any
+     * other column on oil trays has nothing beside its state.
      */
     private static DriftBands.@Nullable Trigger drifted(SplitTable t,Asked asked,Beside now,ColumnCycle.Step step) {
+        var then=asked.beside();
+        if(Math.abs(now.pressure()-then.pressure())>DriftBands.PRESSURE_BAND*then.pressure())return DriftBands.Trigger.PRESSURE;
         if(t.solvent()==null)return null;
-        var then=asked.beside();var trays=t.solvent().trays();
+        var trays=t.solvent().trays();
         if(strong(then.strong(),now.strong(),trays.strongBand((t.absorber()?step.solvent():step.feed()).moles()))||gases(t,trays,asked.state(),step))return DriftBands.Trigger.COMPOSITION;
         return Math.abs(now.factor()-then.factor())>DriftBands.SYSTEM_FACTOR?DriftBands.Trigger.FOAMING:null;
     }
@@ -2402,16 +2543,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         r.foaming=solved.on(took.moles(),then,dirt,oils,weights);
         if(t.absorber())r.foaming=r.foaming.withGas(gas.moles(),t.reference(),kilograms,oils,weights);
     }
-    /** {@code step} with what the cycle finds beside it: a solvent that foams, and a gas line that stands under an absorber's own pressure. */
-    private ColumnCycle.Step noted(Run r,ColumnUnit u,ColumnCycle.Step step,@Nullable ColumnUnit.Station feed) {
-        var notes=new ArrayList<Condition.Active>();
-        if(r.table.solvent()!=null&&r.foaming!=null&&r.foaming.foams())notes.add(new Condition.Active(Condition.FOAMING,r.foaming.kept(),-1,r.foaming.text()));
-        if(absorber(u)&&feed!=null&&!(step.feedMoles()>0)) {
-            double line=before(feed,false),own=registered(u,Port.FEED,0,Double.NaN);
-            if(line<own)notes.add(new Condition.Active(Condition.LOW_LINE,line/own,-1,String.format(Locale.ROOT,"the gas line stands at %.2f bar, under the column's %.2f bar: raise its pressure",line/1e5,own/1e5)));
-        }
-        if(notes.isEmpty())return step;
-        notes.addAll(0,step.conditions());
+    /** {@code step} with a solvent that foams beside it. */
+    private static ColumnCycle.Step noted(Run r,ColumnCycle.Step step) {
+        if(r.table.solvent()==null||r.foaming==null||!r.foaming.foams())return step;
+        var notes=new ArrayList<>(step.conditions());notes.add(new Condition.Active(Condition.FOAMING,r.foaming.kept(),-1,r.foaming.text()));
         return step.withConditions(notes);
     }
 
@@ -2468,19 +2603,18 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      */
     private PortPlan inletPlan(long island,ColumnUnit u,Run r,ColumnUnit.Station s,PassiveNetwork.Reservoir node,IslandClock.Slice slice) {
         var level=r==null?null:asOf(r.levels.get(s.device()),Level::tick,slice.startTick()-fence());
-        double target=inletTarget(level,inletAimSeconds(u,s.port()),u.setpoints().designFeedRate());
+        double target=inletTarget(level,inletAimSeconds(),u.setpoints().designFeedRate());
         if(level!=null)coordinator.portRead(island,s.device(),target);
-        return new PortPlan(node.id(),s.valve(),target,0,null);
+        return new PortPlan(node.id(),s.valve(),target,0,null).at(follows(r,u,s.device(),slice.startTick()-fence()));
     }
     /**
      * An inlet's mass target, kg/s, from its {@code level} (null: none): the demanded rate, mol/s, times the gain
      * clamp(1 + (aim − held)/aim, 0, 2) on an aim of {@code aimSeconds} of that rate, times the molar mass; 0 under
      * {@link #LEAST_CYCLES} of the design feed {@code designFeedRate}, mol/s, at that molar mass (W4 of batch
-     * 2026-11-23-column-fence-lag). At {@link #OPEN} the valve stands open.
+     * 2026-11-23-column-fence-lag).
      */
     static double inletTarget(Level level,double aimSeconds,double designFeedRate) {
         if(level==null||!(level.rate()>0)||!(level.molarMass()>0))return 0;
-        if(level.rate()>=OPEN)return ReactorCut.MOST_INTAKE;
         double aim=level.rate()*aimSeconds,gain=Math.max(0,Math.min(2,1+(aim-level.held())/aim));
         double target=level.rate()*gain*level.molarMass();
         return target<LEAST_CYCLES*designFeedRate*level.molarMass()?0:target;
@@ -2501,7 +2635,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * energy is its fluid's on the network's datum, as the island books a generator's: its solids are their own inventory,
      * and an inlet's crystals were melted into the feed's fluid before the cycle split it ({@link #melted}).
      */
-    private PortPlan outletPlan(long island,ColumnUnit u,Run r,ColumnUnit.Station s,PassiveNetwork.Reservoir node,IslandClock.Slice slice) {
+    private PortPlan outletPlan(long island,ColumnUnit u,Run r,ColumnUnit.Station s,PassiveNetwork.Reservoir node,IslandClock.Slice slice) {return given(island,u,r,s,node,slice).at(follows(r,u,s.device(),slice.startTick()-fence()));}
+    /** {@link #outletPlan} at the pressure the port was placed at. */
+    private PortPlan given(long island,ColumnUnit u,Run r,ColumnUnit.Station s,PassiveNetwork.Reservoir node,IslandClock.Slice slice) {
         long fence=slice.startTick()-fence();
         var available=s.account().moles();var solids=s.solids();var log=r==null?null:r.credits.get(s.device());
         double energy=s.account().energy();
@@ -2538,7 +2674,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var model=coordinator.model(island);
         var planned=held==null?null:PortAccounts.tagsOnIsland(model.components(),axis,held.rescaled(available,available),model.tagModel());
         // No cycle has left the account's level in the log yet (a load of a build before it): the account as it stands.
-        double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=share*(level!=null?level.kilogramsPerSecond():giveRate(made,mass/share,bufferSeconds(u,s.port()),product<0?0:buffers(u,table)[product]*mass/total));
+        double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=share*(level!=null?level.kilogramsPerSecond():giveRate(made,mass/share,bufferSeconds(),product<0?0:buffers(u,table)[product]*mass/total));
         double target=Math.min(cap,rate);
         var plan=new PortPlan(node.id(),s.valve(),target,temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned,cap,Math.min(1,target/cap));
         // A solvent's column gives what it makes, as the cut units' outlets do: the account's own makeup, set at each wake, swung by
@@ -2571,8 +2707,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /**
      * What an outlet gives from the cycle that left {@code held} kg in its account, kg/s: what the last credit {@code made} over
      * a cycle, by the account's fill against half its buffer of {@code seconds} ({@link PortAccounts#outletRate}). An account that holds more than
-     * the whole buffer of that make was filled by a larger one: a line that took less closed the column down to what it took, or the feed fell.
-     * It gives by the make its {@code buffer}, kg, is of. By the last make alone a full account and a choked column held each other
+     * the whole buffer of that make was filled by a larger one: a line that took less, or nothing, closed the column down to what it took, or the feed fell.
+     * It gives by the make its {@code buffer}, kg, is of. By the last make alone a full account and a choked column hold each other
      * down: the column makes what left, and the outlet gives twice what was made (U-500's T-502, 2026-12-27).
      */
     private double giveRate(@Nullable Credit made,double held,double seconds,double buffer) {
@@ -2611,6 +2747,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     public Set<String> compounds(long device) {
         Long unit=portUnits.get(device);if(unit==null)return Set.of();var u=topology.column(unit);if(u==null)return Set.of();
         var found=new HashSet<String>();
+        // An absorber's gas leaves with the water its solvent gives it.
+        if(device==u.vessel())found.add(SplitTable.WATER);
         for(var st:u.stations()) {
             if(st.device()!=device)continue;
             if(st.port()==Port.FEED){var r=runs.get(unit);if(r!=null)found.addAll(r.designCompounds);}
@@ -2630,30 +2768,62 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(portUnits.isEmpty()||end<=start)return;
         Map<Long,double[]> moles=null;Map<Long,Double> energy=null;Map<Long,SolidInventory> solids=null;
         for(var b:result.boundaries()) {
-            if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||!portUnits.containsKey(b.nodeId()))continue;
+            if(!crosses(b.kind(),b.nodeId()))continue;
             if(moles==null){moles=new HashMap<>();energy=new HashMap<>();solids=new HashMap<>();}
             var sum=moles.computeIfAbsent(b.nodeId(),id->new double[weights.length]);var n=onWorld(island,b.moles());for(int i=0;i<n.length;i++)sum[i]+=n[i];
             energy.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);solids.merge(b.nodeId(),b.solids(),SolidInventory::plus);
         }
         // WP7a: the tags each port took (an inlet's void, direction -1) or gave (an outlet's generator, +1), on the world axis.
-        Map<Long,TagSet> moved=new HashMap<>();
+        // A solvent both takes from its gas and gives to it: what it gives is apart ({@code gave}).
+        Map<Long,TagSet> moved=new HashMap<>(),gave=new HashMap<>();
         if(moles!=null&&tagged()) {
             var own=coordinator.model(island).components();
             for(var b:result.tagBoundaries()) {
-                if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||!moles.containsKey(b.nodeId()))continue;
+                if(!crosses(b.kind(),b.nodeId()))continue;
                 var kg=PortAccounts.tagsOnWorld(island,own,axis,b.kg(),tags);
-                moved.merge(b.nodeId(),kg,TagSet::plus);
+                (b.kind()==ConservativeTransport.BoundaryTransfer.Kind.CONTACT&&b.direction()>0?gave:moved).merge(b.nodeId(),kg,TagSet::plus);
             }
             // An island whose every stock is at its defaults skips the tag pass (TagTransport.run): what crossed a port is
             // its moles at the default profile.
             boolean defaults=result.tagBoundaries().isEmpty();
             if(defaults)for(var node:result.graph().reservoirs())if(node.inventory().tags()!=null){defaults=false;break;}
-            if(defaults)for(var e:moles.entrySet()){var n=e.getValue().clone();for(int i=0;i<n.length;i++)n[i]=Math.abs(n[i]);moved.put(e.getKey(),tags.defaults(n));}
+            if(defaults)for(var e:moles.entrySet()) {
+                var n=e.getValue().clone();boolean contact=topology.column(portUnits.get(e.getKey())).vessel()==e.getKey();var up=new double[n.length];
+                for(int i=0;i<n.length;i++){if(contact)up[i]=Math.max(0,n[i]);n[i]=contact?Math.max(0,-n[i]):Math.abs(n[i]);}
+                moved.put(e.getKey(),tags.defaults(n));if(contact)gave.put(e.getKey(),tags.defaults(up));
+            }
         }
-        if(moles!=null)credit(island,moles,energy,solids,moved,start,end);
+        if(moles!=null)credit(island,moles,energy,solids,moved,gave,start,end);
+        for(var node:result.graph().reservoirs()){Long unit=portUnits.get(node.id());var r=unit==null?null:runs.get(unit);if(r!=null&&topology.column(unit).vessel()==node.id())passed(r,island,node.id(),start,end,result);}
         // A cycle waiting on this island's bookings may run, whether or not anything moved: at the decision point that follows,
         // never here, inside the island's materialisation (defect 5 of batch 2026-11-11-drum-operation-holds).
         for(var r:runs.values())bookedWhileDue|=r.nextCycle<=coordinator.now();
+    }
+    /** Whether a boundary of {@code kind} at {@code node} is a running column's: a port's exchange, or what the solvent of its gas space takes, gives and lets fall. */
+    private boolean crosses(ConservativeTransport.BoundaryTransfer.Kind kind,long node) {
+        Long unit=portUnits.get(node);if(unit==null)return false;
+        return topology.column(unit).vessel()==node?kind==ConservativeTransport.BoundaryTransfer.Kind.CONTACT||kind==ConservativeTransport.BoundaryTransfer.Kind.DRAIN
+                :kind==ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE;
+    }
+    private static Account times(Account a,double factor){if(factor==1)return a;var n=a.moles();for(int i=0;i<n.length;i++)n[i]*=factor;return new Account(n,a.energy()*factor);}
+    /** Logs what came to gas space {@code vessel} by its gas nozzle over {@code start} to {@code end}: each phase at the enthalpy it has where it came from. */
+    private void passed(Run r,long island,long vessel,long start,long end,PassiveIntervalSolver.Result result) {
+        var graph=result.graph();var model=coordinator.model(island);var gas=Account.empty(weights.length);var liquid=gas;
+        for(int e=0;e<graph.pipes().size();e++) {
+            var pipe=graph.pipes().get(e);boolean first=graph.reservoirs().get(pipe.first()).id()==vessel,second=graph.reservoirs().get(pipe.second()).id()==vessel;
+            if(!first&&!second||(first?pipe.firstPort():pipe.secondPort())!=PassiveNetwork.PhasePort.BULK)continue;
+            var came=bookedTransfer(result,pipe.id(),second);if(came==null||!(came.massKg()>0))continue;
+            var from=graph.reservoirs().get(first?pipe.second():pipe.first()).state();
+            // A transfer lists its liquids first, a state its gas.
+            int[] phases={FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS,FluidThermodynamics.GAS};
+            for(int p=0;p<phases.length;p++) {
+                var moles=onWorld(island,came.phaseMoles()[p]);double kg=mass(moles);if(!(kg>0))continue;
+                var part=new Account(moles,kg*(FluidThermodynamics.holdsPhase(from,phases[p])?model.phaseSpecificEnthalpy(from,phases[p],null):from.enthalpy()/from.mass()));
+                if(phases[p]==FluidThermodynamics.GAS)gas=gas.plus(part);else liquid=liquid.plus(part);
+            }
+        }
+        double pressure=Double.NaN;for(var node:graph.reservoirs())if(node.id()==vessel)pressure=node.state().pressure();
+        r.passed.addLast(new Passed(start,end,gas,liquid,pressure));
     }
     /** Whether a port's island booked while a cycle was due, since the last decision point. */
     private boolean bookedWhileDue;
@@ -2665,9 +2835,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(!bookedWhileDue)return;bookedWhileDue=false;due();bookedWhileDue=false;
     }
     /** Books what the ports gave and took over {@code start} to {@code end}: an inlet's arrivals as a span, an outlet's gift as a debit. */
-    private void credit(long island,Map<Long,double[]> moles,Map<Long,Double> energy,Map<Long,SolidInventory> solids,Map<Long,TagSet> moved,long start,long end) {
+    private void credit(long island,Map<Long,double[]> moles,Map<Long,Double> energy,Map<Long,SolidInventory> solids,Map<Long,TagSet> moved,Map<Long,TagSet> returned,long start,long end) {
         for(var e:moles.entrySet()) {
             long device=e.getKey();long unit=portUnits.get(device);var u=topology.column(unit);var r=runs.get(unit);
+            if(device==u.vessel()){caught(u,r,e.getValue(),energy.get(device),solids.get(device),moved.get(device),returned.get(device),start,end);continue;}
             ColumnUnit.Station s=null;for(var st:u.stations())if(st.device()==device)s=st;
             if(s==null)continue;
             double joule=energy.get(device);var n=e.getValue();var solid=solids.get(device);
@@ -2710,6 +2881,38 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 if(r!=null&&water(r,s,start))owe(r,u,end,Utility.CONDENSER,-(joule-debited),true);
             }
         }
+    }
+    /**
+     * Books what the solvent of {@code u}'s gas space took of the gas and what fell to its sump over {@code start} to {@code end} ({@code moles} and {@code joule}, below 0
+     * for what left the network): into the gas inlet's account, which the next cycle makes the bottoms of. What the solvent gave beyond what it took came out of the
+     * liquid that ran down: a share of the bottoms' account, and where it is empty of the solvent's, that holds as much joins it, its bound gases freed. The solvent's
+     * flow is its set so, whenever in a cycle the gas space books.
+     */
+    private void caught(ColumnUnit u,@Nullable Run r,double[] moles,double joule,SolidInventory solid,@Nullable TagSet came,@Nullable TagSet gave,long start,long end) {
+        var feed=u.station(Port.FEED,0);var crystals=melted(new double[moles.length],0,solid);var inert=solid.withoutCrystals();
+        // What joins the inlet's account over the span, no compound below 0.
+        double[] net=crystals.moles();for(int i=0;i<net.length;i++)net[i]-=moles[i];
+        double brought=crystals.energy()-joule;var with=tagged()?came==null?none():came:null;
+        var trays=r==null||r.table==null?null:r.table.reference().solvent().trays();
+        for(var port:new Port[]{Port.BOTTOMS,Port.SOLVENT}) {
+            var s=u.station(port,0);var whole=trays==null?s.account().moles():trays.apparent(s.account().moles());double share=0;
+            for(int i=0;i<net.length;i++)if(net[i]<0)share=Math.max(share,whole[i]>0?Math.min(1,-net[i]*(1+1e-9)/whole[i]):0);
+            if(!(share>0))continue;
+            var part=s.account().part(share);var freed=trays==null?part.moles():trays.apparent(part.moles());var bound=part.moles();
+            for(int i=0;i<net.length;i++){net[i]+=freed[i];bound[i]=freed[i]-bound[i];}
+            brought+=part.energy();if(trays!=null)topology.converted(bound,0,Map.of());
+            u=withPort(u,s,s.account().less(part),s.solids());
+            // What the bottoms give back was neither taken nor made.
+            if(port==Port.BOTTOMS){var t=u.totals();u=u.withTotals(new ColumnUnit.Totals(t.taken().less(part),t.produced().less(part),t.reboiler(),t.condenser(),t.pumparounds()));}
+            if(with!=null){var gone=times(tagsOf(s),share);with=with.plus(gone);u=withTags(u,s,less(tagsOf(s),gone));}
+        }
+        if(gave!=null)with=less(with,gave);
+        double beyond=0;for(int i=0;i<net.length;i++)if(net[i]<0){beyond-=net[i];net[i]=0;}
+        if(beyond>0){clamp(u.vessel(),beyond);com.wormzjl.icheme.IChemE.LOGGER.error("column status=OVERDRAWN unit={} port=GAS_SPACE given={}",u.id(),beyond);}
+        var span=new Account(net,brought);
+        u=withPort(u,feed,feed.account().plus(span),feed.solids().plus(inert));if(with!=null)u=withTags(u,feed,tagsOf(feed).plus(with));
+        topology.column(u);
+        if(r!=null)r.spans.computeIfAbsent(u.vessel(),d->new ArrayDeque<>()).addLast(new Span(start,end,span,inert,with==null?none():with));
     }
     /**
      * Whether the condenser's cooling water takes outlet {@code s}'s booking difference over the slice from {@code start}: where

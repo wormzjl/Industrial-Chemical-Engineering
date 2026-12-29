@@ -27,11 +27,11 @@ import static net.minecraft.core.Direction.*;
  *
  * <pre>
  *  north, the spawn's side; a character is 2 blocks, x from -134
- *              fuel gas           wash   A-301                            receiver
- *                 |                 |     ##                               ## condenser
- *                 |                 |     ##                               ####
- *                 |                 |     ##                               ####
- *                 |                 |     ##                               ####
+ *              fuel gas          P-302   A-301                            receiver
+ *                 |                #      ##                               ## condenser
+ *                 |                m      ##                               ####
+ *                 |                       ##                               ####
+ *                 |                       ##                               ####
  *                 |                       ##
  *         P-301 H-301  R-301 E-301 E-302  ##     D-301 D-302        T-301
  *          ##   ####    ####   #  ##  #   ##      ##   ##        p#  ####
@@ -48,14 +48,14 @@ import static net.minecraft.core.Direction.*;
  *                                         ####
  *                                        motor
  *
- *                                     |         | | | | | |
- *                                     |         | | | | | |
- *                                  make-up    purge, relief, sour water, lean and rich solvent, flash gas
+ *                                     |       | | | | | | |
+ *                                     |       | | | | | | |
+ *                                  make-up  wash water, purge, relief, sour water, lean and rich solvent, flash gas
  * </pre>
  * The effluent runs down through the exchangers' shells on their north side; the feed, the hydrogen and the flashed oil enter their
  * tubes from the south, where the bundles are drawn. D-301's gas leaves its hydrogen
  * sulfide to the solvent in T-302, gives the purge to U-800, goes to the compressor and back west, takes the make-up, then gives the quench. Without T-301 the loop's oil leaves on the south
- * edge too. The only meters ahead of a pressure valve have the high-pressure drum between.
+ * edge too. P-302 lifts the wash water from U-700's header to the effluent, a plunger pump whose speed is its flow. The only meters ahead of a pressure valve have the high-pressure drum between.
  *
  * <p>The offsets below are from the stripper's column. Its rig ({@link CrudeUnitPlant.Rig}) stands on the same builder in its own
  * box to the east, or not at all: the high-pressure loop runs alone, its oil then ending in a void.
@@ -123,11 +123,12 @@ public final class HydroDieselRig extends HydroUnitRig {
         exchanger(HydroUnit.HYDROGEN_EXCHANGER, Heading.SOUTH, -71, 0);
         exchanger(HydroUnit.STRIPPER_EXCHANGER, Heading.SOUTH, -63, 0);
         cooler(HydroUnit.EFFLUENT_COOLER, Heading.SOUTH, -55, -12);
-        charged(LoopAbsorber.takesFrom(HydroUnit.ABSORBER.pressure()), HydroUnit.HP_SEPARATOR);
+        charged(HydroUnit.ABSORBER.takesFrom(), HydroUnit.HP_SEPARATOR);
         drum(HydroUnit.HP_SEPARATOR, Heading.SOUTH, 4, -40, 0);
         drum(HydroUnit.LP_SEPARATOR, Heading.SOUTH, 3, -30, 0);
         absorber(HydroUnit.ABSORBER, HydroUnit.ABSORBER.design(MaterialRuntime.active(), streams, HydroUnit.ABSORBER.pressure()), Heading.NORTH, -34, 20);
         compressor(HydroUnit.COMPRESSOR, Heading.NORTH, COMPRESSOR_KILOWATTS, COMPRESSOR_SPEED, -56, 20);
+        plunger(HydroUnit.WASH_PUMP, Heading.NORTH, WASH_KILOGRAMS / SourWaterUnit.WATER_DENSITY, HydroUnit.WASH_PRESSURE, -64, -28);
         train(HydroUnit.TRAIN, streams, BELOW.getX());
     }
 
@@ -135,11 +136,11 @@ public final class HydroDieselRig extends HydroUnitRig {
         // Every run out of a nozzle and off the edge first, so no line takes another's.
         var feed = edge(HydroUnit.FEED, generator(), -130, 0, 3, EAST, 4);
         var fuel = edge(FUEL, generator(), -104, 0, -14, SOUTH, 4);
-        var wash = edge(HydroUnit.WASH_WATER, generator(), -58, 0, -14, SOUTH, 4);
+        var wash = openEdge(HydroUnit.WASH_WATER, generator(), WASH_END, NORTH, 4);
         var makeup = openEdge(HydroUnit.MAKEUP, generator(), MAKEUP_END, NORTH, 4);
         var purge = openEdge(LoopAbsorber.PURGE, sink(), PURGE_END, NORTH, 4);
         var relief = edge(RELIEF, sink(), -39, 0, 36, NORTH, 4);
-        var sour = edge(HydroUnit.SOUR_WATER, sink(), -36, 0, 36, NORTH, 4);
+        var sour = openEdge(HydroUnit.SOUR_WATER, sink(), SOUR_END, NORTH, 4);
         var flash = edge(HydroUnit.FLASH_GAS, sink(), -26, 0, 36, NORTH, 4);
         var lean = openEdge(LoopAbsorber.LEAN, generator(), LEAN_END, NORTH, 4);
         var rich = openEdge(LoopAbsorber.RICH, sink(), RICH_END, NORTH, 4);
@@ -183,6 +184,8 @@ public final class HydroDieselRig extends HydroUnitRig {
         var richOut = valved(Role.BOTTOMS);
         var gasSuction = lead(HydroUnit.COMPRESSOR, Role.SUCTION);
         var gasDischarge = lead(HydroUnit.COMPRESSOR, Role.DISCHARGE);
+        var washIn = lead(HydroUnit.WASH_PUMP, Role.SUCTION);
+        var washOut = lead(HydroUnit.WASH_PUMP, Role.DISCHARGE);
         trainLeads();
 
         line(HydroUnit.FEED, feed, suction, sized.bore(HydroUnit.FEED));
@@ -197,7 +200,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         line("effluent 3", gasShellOut, oilShellIn, sized.bore("effluent 3"));
         line("effluent 4", oilShellOut, coolerIn, sized.bore("effluent 4"));
         line("effluent 6", coolerOut, separatorIn, sized.bore("effluent 6"));
-        tee(HydroUnit.WASH_WATER, wash, "effluent 4", true, sized.bore(HydroUnit.WASH_WATER));
+        washed(HydroUnit.WASHED, HydroUnit.WASH_PUMP, washOut, "effluent 4", true);
 
         // The gas: the relief ahead of the absorber, the purge behind it; on the compressor's discharge the make-up, then the quench.
         line(LoopAbsorber.GAS, separatorGas, sourIn, sized.bore(LoopAbsorber.GAS));
@@ -216,8 +219,10 @@ public final class HydroDieselRig extends HydroUnitRig {
         line(HydroUnit.SOUR_WATER, boot, sour, sized.bore(HydroUnit.SOUR_WATER));
         line(HydroUnit.FLASH_GAS, flashGas, flash, sized.bore(HydroUnit.FLASH_GAS));
 
-        valve(HydroUnit.WASH_WATER, HydroUnit.WASH_WATER, true, Duty.FLOW, WASH_KILOGRAMS);
-        valve(RELIEF, RELIEF, true, Duty.PRESSURE, HydroUnit.SEPARATOR_PRESSURE);
+        // Last, across the whole unit: it goes round what stands.
+        line(HydroUnit.WASH_WATER, wash, washIn, SourWaterUnit.branch(WASH_KILOGRAMS));
+
+        valve(RELIEF, RELIEF, true, Duty.PRESSURE, RELIEF_PRESSURE);
         valve(LoopAbsorber.PURGE, LoopAbsorber.PURGE, true, Duty.FLOW, streams.get(LoopAbsorber.PURGE).mass());
         valve(HydroUnit.LETDOWN, "separator oil", false, Duty.LEVEL, 0);
         valve(HydroUnit.FLASH_GAS, HydroUnit.FLASH_GAS, true, Duty.PRESSURE, HydroUnit.FLASH_PRESSURE);
@@ -225,8 +230,10 @@ public final class HydroDieselRig extends HydroUnitRig {
         treated(HydroUnit.RECYCLE);
         level(HydroUnit.HP_SEPARATOR, HydroUnit.LETDOWN, LEVEL);
         boot(HydroUnit.HP_SEPARATOR, HydroUnit.SOUR_WATER, BOOT_LEVEL);
-        refill(HydroUnit.MAKEUP, HydroUnit.HP_SEPARATOR, HydroUnit.COMPRESSOR, HydroUnit.RECYCLE, makeup(), -58, 26);
+        lowSuction(HydroUnit.WASH_PUMP, HydroUnit.WASH_WATER, -59, -23);
+        refill(HydroUnit.MAKEUP, HydroUnit.HP_SEPARATOR, MAKEUP_PRESSURE, MAKEUP_MOST, LoopAbsorber.PURGE, -58, 26);
         permissive(HydroUnit.CHARGE_PUMP, HydroUnit.HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HydroUnit.LP_SEPARATOR, HydroUnit.REACTOR, -114, 14);
+        quenches(HydroUnit.REACTOR, streams.get(HydroUnit.CHARGE).mass(), streams.get(HydroUnit.TREAT_GAS).mass(), List.of(HydroUnit.QUENCH_FLOW), List.of(FIRST_BED), List.of(SECOND_BED), -107, 14);
         if (!stripper) {
             valve(OIL_VALVE, HydroUnit.STRIPPER_FEED, false, Duty.LEVEL, 0);
             level(HydroUnit.LP_SEPARATOR, OIL_VALVE, LEVEL);
@@ -244,28 +251,25 @@ public final class HydroDieselRig extends HydroUnitRig {
     static final BlockPos LEAN_END = new BlockPos(-33, 0, 36), RICH_END = new BlockPos(-30, 0, 36);
     /** Its hydrogen's two, the make-up from U-800's header and the purge to its feed. */
     static final BlockPos MAKEUP_END = trainEnd(BELOW.getX(), 36), PURGE_END = new BlockPos(-44, 0, 36);
+    /** Its waters' two, the wash water from U-700's header and the sour water to its drum. */
+    static final BlockPos WASH_END = new BlockPos(-47, 0, 36), SOUR_END = new BlockPos(-36, 0, 36);
+    /** Where D-301's safety valve opens, Pa. */
+    static final double RELIEF_PRESSURE = relief(HydroUnit.SEPARATOR_PRESSURE);
+    /** The bottom of R-301's first bed and the top of its second, K, as the thermowells there read at the sheet's quench. */
+    static final double FIRST_BED = 588.15, SECOND_BED = 584.15;
     /** The heater's fuel gas line. */
     static final String FUEL = "FUEL GAS";
-    /** The wash water's set, kg/s. */
+    /** The wash water, kg/s, which its pump's drive holds. */
     static final double WASH_KILOGRAMS = HydroUnit.WASH_FLOW * .01801528;
 
     /** The marks of the hydrogen to R-301, kg/s, its oil waits for: 0.9 and 0.5 of the sheet's. */
     static final double HYDROGEN_STANDS = .453, HYDROGEN_GONE = .252;
     /** The make-up valve's own set, kg/s: the sheet's 26.0 mol/s of hydrogen. */
     static final double MAKEUP_KILOGRAMS = HydroUnit.MAKEUP_FLOW * .00201588;
-    /**
-     * What works the make-up. T-302 takes all gas over 46.5 bar and so holds D-301 there; the relief opens at 47. The make-up's set is T-302's pressure, so at rest
-     * D-301 lacks nothing and the relief is shut. The unit uses the sheet's make-up: what reacts, what leaves in the oil, and the purge, which its valve holds. The loop takes up
-     * some 1.4 kg a bar (1.15 while it was filled, hot) and holds 67 s of K-301's flow outside D-301 (its return from an outage); 60 s is three cycles.
-     * The most, kg/s, is what its own compression gives ({@link #train}).
-     */
-    static final double MAKEUP_PRESSURE = LoopAbsorber.takesFrom(HydroUnit.ABSORBER.pressure()), MAKEUP_MOST = SPARE * MAKEUP_KILOGRAMS;
+    /** The make-up holds D-301's pressure: D-301, T-302 and the lines to K-301 are one gas space. The most, kg/s, is what its own compression gives ({@link #train}). */
+    static final double MAKEUP_PRESSURE = HydroUnit.ABSORBER.takesFrom(), MAKEUP_MOST = SPARE * MAKEUP_KILOGRAMS;
 
-    static ControlExamples.Makeup makeup() {
-        return new ControlExamples.Makeup(MAKEUP_KILOGRAMS, MAKEUP_MOST, MAKEUP_PRESSURE, HydroUnit.SEPARATOR_PRESSURE, 1.4e-5, RECYCLE_VOLUME, 3.4, 67, 60);
-    }
-
-    /** What the unit's edge takes its products at, Pa: the relief and the flash gas a fuel gas main, the water and the oil their tanks. */
+    /** What the unit's edge takes its products at, Pa: the relief and the flash gas a fuel gas main, the oil its tank. */
     static final double MAIN = 3e5, TANK = 2e5;
     /** The most sulfur the oil may carry, kg/kg. */
     static final double SULFUR_LIMIT = 10e-6;
@@ -292,12 +296,12 @@ public final class HydroDieselRig extends HydroUnitRig {
     /** The supplies at the settled sheet's own streams, open, and the products' voids. */
     private void boundaries() {
         loopEnds(streams);
-        for (var stream : List.of(HydroUnit.FEED, HydroUnit.WASH_WATER)) supply(stream, source(streams.get(stream)), sized.bore(stream), true);
+        waterEnds(List.of(HydroUnit.WASH_WATER), List.of(HydroUnit.SOUR_WATER));
+        supply(HydroUnit.FEED, source(streams.get(HydroUnit.FEED)), sized.bore(HydroUnit.FEED), true);
         var catalog = MaterialRuntime.active();
         supply(FUEL, new FluidDeviceSpec(1, 298.15, CrudeUnitPlant.FUEL_SUPPLY, tools.only(catalog, "Methane")), sized.fires().get(HydroUnit.HEATER).fuelBore(), true);
         sink(RELIEF, RELIEF_BORE, MAIN, tools.only(catalog, "Hydrogen"));
         sink(HydroUnit.FLASH_GAS, sized.bore(HydroUnit.FLASH_GAS), MAIN, tools.only(catalog, "Hydrogen"));
-        sink(HydroUnit.SOUR_WATER, sized.bore(HydroUnit.SOUR_WATER), TANK, tools.only(catalog, "Water"));
         if (!stripper) sink(LOOP_OIL, sized.bore(HydroUnit.STRIPPER_FEED), TANK, shares(streams.get(HydroUnit.STRIPPER_FEED)));
     }
 
@@ -357,7 +361,7 @@ public final class HydroDieselRig extends HydroUnitRig {
                 charged(), shown == null ? 0 : shown.hydrogenKilogramsPerSecond(), shown != null && shown.converting(), wells, shown == null ? "none" : shown.conditions() + " " + shown.notices(),
                 100 * gasShare(HydroUnit.HP_SEPARATOR, "Hydrogen"), 1e6 * boundSulfur(HydroUnit.HP_SEPARATOR), 1e6 * boundSulfur(HydroUnit.LP_SEPARATOR), crossing(HydroUnit.FEED), crossing(HydroUnit.WASH_WATER), crossing(HydroUnit.MAKEUP), crossing(RELIEF),
                 crossing(HydroUnit.SOUR_WATER), crossing(HydroUnit.FLASH_GAS), stripper ? crossing(PRODUCT) : crossing(LOOP_OIL)) + String.format(Locale.ROOT, "; effluent %.3f ppm, D-301's gas %.0f ppm H2S, R-301's activity %s; K-301 %s", 1e6 * effluentSulfur(), 1e6 * gasShare(HydroUnit.HP_SEPARATOR, "HydrogenSulfide"),
-                shown == null ? "none" : Arrays.stream(shown.zoneActivity()).mapToObj(a -> String.format(Locale.ROOT, "%.4f", a)).toList(), duty(HydroUnit.COMPRESSOR)) + absorbed() + String.format(Locale.ROOT, ", purge %.4f kg/s", crossing(LoopAbsorber.PURGE)) + trainStatus() + (stripper ? stripped() : "");
+                shown == null ? "none" : Arrays.stream(shown.zoneActivity()).mapToObj(a -> String.format(Locale.ROOT, "%.4f", a)).toList(), duty(HydroUnit.COMPRESSOR)) + washing() + absorbed() + String.format(Locale.ROOT, ", purge %.4f kg/s", crossing(LoopAbsorber.PURGE)) + trainStatus() + (stripper ? stripped() : "");
     }
 
     private String stripped() {

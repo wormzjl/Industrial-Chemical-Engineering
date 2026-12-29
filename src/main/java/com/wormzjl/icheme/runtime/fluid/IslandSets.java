@@ -243,19 +243,24 @@ public final class IslandSets {
     }
     static void held(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
         amounts(n,model,into);
-        crystals(n.inventory().solids(),into);crystals(n.state().solids(),into);
-        ions(n,model,into);
-        salts(n,model,into);
-        accounts(n,model,into);
-        cracking(n,model,into);
+        crystals(n.state().solids(),into);
+        turns(n.inventory(),model,into);
+    }
+    /** The compounds what {@code held} holds may turn into at an interval's start: those of its crystals, its ions, its salts, its accounts and its cracked mass. */
+    static void turns(PassiveNetwork.Inventory held,FluidThermodynamics model,Set<String> into) {
+        crystals(held.solids(),into);
+        ions(held,model,into);
+        salts(held,model,into);
+        accounts(held,model,into);
+        cracking(held,model,into);
     }
     /**
-     * The thermal cracking law's products (batch 2026-11-16-solute-reaction-system, T2, choice 7 (a)): where node {@code n}'s
+     * The thermal cracking law's products (batch 2026-11-16-solute-reaction-system, T2, choice 7 (a)): where {@code stock}'s
      * tags hold {@code cracked} or {@code cracked_paid} (T3 stage 2) above 0, every species the law makes (its gas compounds, its lightest liquid and the cuts of
      * its ladder) and hydrogen sulfide, where the package lists them, so one growth gives every carrier its whole row.
      */
-    static void cracking(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
-        var held=n.inventory().tags();if(held==null||held.zero())return;
+    private static void cracking(PassiveNetwork.Inventory stock,FluidThermodynamics model,Set<String> into) {
+        var held=stock.tags();if(held==null||held.zero())return;
         var plan=model.tagModel().cracking();if(plan==null||!(held.total(plan.cracked())>0)&&!(plan.paid()>=0&&held.total(plan.paid())>0))return;
         var whole=model.whole().compounds();var table=plan.table();var species=table.species();
         for(int s:table.ladder())if(whole.contains(species.get(s).id()))into.add(species.get(s).id());
@@ -263,12 +268,12 @@ public final class IslandSets {
         if(plan.sulfur()>=0&&whole.contains(com.wormzjl.icheme.science.solute.CrackingPlan.HYDROGEN_SULFIDE))into.add(com.wormzjl.icheme.science.solute.CrackingPlan.HYDROGEN_SULFIDE);
     }
     /**
-     * The compounds whose accounts node {@code n}'s tags hold (batch 2026-11-16-solute-reaction-system, WPK-2): the compound
+     * The compounds whose accounts {@code stock}'s tags hold (batch 2026-11-16-solute-reaction-system, WPK-2): the compound
      * of each {@code account} record of the catalog whose tag the stock holds other than 0 (a debt too), where the package
      * lists it, so an island whose vessel holds the account carries the compound it settles into.
      */
-    static void accounts(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
-        var held=n.inventory().tags();if(held==null||held.zero())return;
+    static void accounts(PassiveNetwork.Inventory stock,FluidThermodynamics model,Set<String> into) {
+        var held=stock.tags();if(held==null||held.zero())return;
         var whole=model.whole();var tags=model.tagModel();
         for(var record:whole.catalog().reactions()) {
             if(!(record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Account law))continue;
@@ -280,12 +285,12 @@ public final class IslandSets {
         }
     }
     /**
-     * The gases of each salt whose solid node {@code n}'s stock holds (batch 2026-11-16-solute-reaction-system, WP4d-4): per
+     * The gases of each salt whose solid {@code stock} holds (batch 2026-11-16-solute-reaction-system, WP4d-4): per
      * equilibrium record of the catalog whose law names a solid the stock's solids hold, the compounds whose ions it
      * uses, where the package lists them, so a vessel that holds the solid can give its gases back.
      */
-    static void salts(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
-        var solids=n.inventory().solids();if(solids.empty())return;
+    private static void salts(PassiveNetwork.Inventory stock,FluidThermodynamics model,Set<String> into) {
+        var solids=stock.solids();if(solids.empty())return;
         var whole=model.whole();var catalog=whole.catalog();
         for(var record:catalog.equilibria()) {
             if(!(record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Equilibrium law)||law.solidMaterial()==null)continue;
@@ -295,13 +300,13 @@ public final class IslandSets {
         }
     }
     /**
-     * The acids and bases whose ions node {@code n}'s tags hold (batch 2026-11-16-solute-reaction-system, plan 7.4, WP4b-2
+     * The acids and bases whose ions {@code stock}'s tags hold (batch 2026-11-16-solute-reaction-system, plan 7.4, WP4b-2
      * step 4): the compound of each master of the water chemistry whose ion tag the stock holds other than 0, where the package
      * lists it, so an island whose vessel holds the ions carries the compound they come back to. A stock without tags (its
      * defaults) holds no ions of a record: no default profile names an ion tag.
      */
-    static void ions(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
-        var held=n.inventory().tags();if(held==null||held.zero())return;
+    static void ions(PassiveNetwork.Inventory stock,FluidThermodynamics model,Set<String> into) {
+        var held=stock.tags();if(held==null||held.zero())return;
         var whole=model.whole();var tags=model.tagModel();
         for(int t=0;t<tags.tagCount();t++) {
             var master=held.total(t)==0?null:whole.catalog().aqueous().ofTag(tags.tags().get(t).id());

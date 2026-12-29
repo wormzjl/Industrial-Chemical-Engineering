@@ -69,20 +69,21 @@ final class VesselOverviewData {
             var role = design.role().name().toLowerCase(Locale.ROOT);
             var side = nozzleSide(design);
             String caption = names.get("vessel.role." + role);
-            if (design.role() == EquipmentShape.Role.BOTTOM)
-                caption = texts.get(side == Side.FRONT ? "overview.front_bottom" : "overview.rear_bottom");
+            // A storage tank's bottom nozzles by what they do and their number, as the plant sheet names them.
+            boolean tank = shape.kind() == EquipmentShape.Kind.TANK && design.role() != EquipmentShape.Role.OVERFLOW;
+            if (tank) caption = texts.get(design.role() == EquipmentShape.Role.FEED ? "overview.tank_inlet" : "overview.tank_outlet",
+                    1 + designNozzles.subList(0, port.nozzle()).stream().filter(n -> n.role() == design.role()).count());
             if (design.role() == EquipmentShape.Role.SIDE)
                 caption = texts.get("overview.side_nozzle", caption, port.nozzle() + 1);
             // A desalter's four connections by what joins there: the crude and the wash water in, the desalted crude and
             // the brine out (owner, 2026-12-01: "name the streams better, like water inlet/outlet or oil inlet/outlet").
             var plant = DesalterPlantPorts.of(shape, design.role());
             if (plant != null) caption = texts.get("overview.desalter." + plant.name().toLowerCase(Locale.ROOT));
-            String marker = switch (design.role()) {
+            String marker = tank ? caption : switch (design.role()) {
                 case VAPOUR_OUTLET -> texts.get("overview.vapour_out");
                 case LIQUID_OUTLET -> texts.get("overview.liquid_out");
                 case BOOT_DRAIN -> texts.get("overview.boot_drain");
                 case OVERFLOW -> caption;
-                case BOTTOM -> texts.get(side == Side.FRONT ? "overview.front" : "overview.rear");
                 case SIDE -> Integer.toString(port.nozzle() + 1);
                 default -> caption;
             };

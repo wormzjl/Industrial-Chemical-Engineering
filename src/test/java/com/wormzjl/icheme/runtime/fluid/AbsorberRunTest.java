@@ -30,7 +30,8 @@ import org.junit.jupiter.api.Test;
 /**
  * An absorber running in a plant (package A2 of batch 2026-12-25-amine-absorption) with the column's own solves: the diesel
  * hydrotreater's loop gas on 45 wt% methyldiethanolamine at 47 bar ({@link AbsorberTestCase#treater}). Built at once with everything
- * on; nothing here starts it. The flows of the two lines are held by valves of the plant's own.
+ * on; nothing here starts it. The flows of the two lines are held by valves of the plant's own. The gas goes by in the column's gas space, a vessel between its two gas valves
+ * ({@code ABSORBER_GAS_SIDE_PLAN.md}), built holding cold hydrogen as the loop it stands in is; the treated gas's own valve holds it at the column's pressure.
  */
 class AbsorberRunTest {
     private static final double BORE = .2;
@@ -43,7 +44,7 @@ class AbsorberRunTest {
         final List<String> log = new ArrayList<>();
         final List<ColumnSolve.Job> jobs = new ArrayList<>();
         EventPathWorld world;
-        long gas;
+        ColumnOperation ops;
         /** Why each solve fails in place of the column's own answer; null: the column's own. */
         String fails;
         /** Why the column has no design to solve; null: it has. */
@@ -65,7 +66,7 @@ class AbsorberRunTest {
 
         public boolean submit(long unit, ColumnSolve.Job job, Consumer<ColumnSolve.Outcome> done) {
             jobs.add(job);
-            var outcome = fails != null ? new ColumnSolve.Failed(fails) : ColumnSolve.run(job, world.coordinator.model(world.registry.owner(gas)), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
+            var outcome = fails != null ? new ColumnSolve.Failed(fails) : ColumnSolve.run(job, world.coordinator.model(java.util.Objects.requireNonNull(ops.feedIsland(world.ledger.column(unit)), "the world sends no solve of a feed in no network")), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
             if (restless && outcome instanceof ColumnSolve.Solved s)
                 outcome = new ColumnSolve.Solved(s.table(), s.enthalpy(), s.seed(), s.solvedCondenser(), s.route(), s.note(), s.inspection(), s.advisories(), s.drawCurves(), s.lagged(), false);
             log.add(String.format(Locale.ROOT, "tick %d %s: %s", world.ledger.onlineTick(), job.trigger(), outcome instanceof ColumnSolve.Solved s ? "solved" + (s.settled() ? "" : ", not settled")
@@ -79,6 +80,7 @@ class AbsorberRunTest {
         }
     }
 
+    /** {@code ports}: what stands for the gas inlet, the solvent, the treated gas and the rich solvent: the gas space for both gases. */
     private record Rig(EventPathWorld world, ColumnOperation ops, ColumnTagsTest.Tally tally, Solves solves, AbsorberTestCase plant, long unit, long[] ports, long[] valves) {
         ColumnUnit column() {
             return world.ledger.column(unit);
@@ -96,12 +98,26 @@ class AbsorberRunTest {
             return world.model.time().seconds(CYCLE);
         }
 
+        /** The pressure in the gas space, Pa. */
+        double pressure() {
+            return world.coordinator.lastResult(world.registry.owner(ports[0])).orElseThrow().graph().reservoirs().stream().filter(n -> n.id() == ports[0]).findFirst().orElseThrow().state().pressure();
+        }
+
+        /** The treated gas's own valve holds the gas space at the column's pressure again. */
+        void open() {
+            law(2, FlowControl.ValveSource.PRESSURE, plant.design().topPressurePascal());
+        }
+
         /** Holds the gas ({@code line} 0), the solvent (1), the treated gas (2) or the rich solvent (3) line's own valve at {@code share} of the design's flow. */
         void hold(int line, double share) {
+            law(line, FlowControl.ValveSource.MASS_FLOW, share * mass(line % 2 == 0 ? plant.gas() : plant.solvent()));
+        }
+
+        private void law(int line, FlowControl.ValveSource source, double target) {
             var r = world.ledger.latest().get(valves[line]);
             var law = (FlowControl.ControlValve) r.device().control();
             world.registry.submit(List.of(new WorldTopologyLedger.Edit(valves[line], new WorldTopologyLedger.Registration(
-                    r.device().withControl(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, share * mass(line == 0 ? plant.gas() : plant.solvent()), law.sensor(), law.revision() + 1)), r.spec(), r.revision() + 1))),
+                    r.device().withControl(new FlowControl.ControlValve(source, target, law.sensor(), law.revision() + 1)), r.spec(), r.revision() + 1))),
                     world.ledger.nextIdentity(), null);
         }
 
@@ -140,6 +156,20 @@ class AbsorberRunTest {
         }
     }
 
+    /** The gas space of T-302's shell, m³. */
+    private static final double GAS_SPACE = 9;
+
+    private static FluidWorldAuthority.PortSpot spot(Port port, long valve, int x, int z, Direction toward) {
+        return new FluidWorldAuthority.PortSpot(port, 0, valve, new PhysicalFluidTopology.Position(EventPathWorld.DIM, x, 64, z), toward, 1e5, 300);
+    }
+
+    /** What the gas space is built holding: hydrogen at {@code pressure} and 45 °C. */
+    private static StartingCharge cold(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model, double pressure) {
+        double[] n = new double[model.componentCount()];
+        n[model.components().indexOf("Hydrogen")] = 1;
+        return new StartingCharge(Map.of("Hydrogen", GAS_SPACE / model.flashTP(318, pressure, n, () -> {}).volume()), 318);
+    }
+
     /** Two sources with their flow valves, the column's four valves and ports, the treated gas's and the rich solvent's lines to voids. */
     private static Rig rig(AbsorberTestCase plant, Built built) {
         return rig(plant, built, 40);
@@ -154,7 +184,7 @@ class AbsorberRunTest {
         double top = plant.design().topPressurePascal(), bottom = top + 14 * plant.design().stagePressureDropPascal();
         double[] solvent = plant.solvent();
         var gasLine = new FluidDeviceSpec(1, plant.gasKelvin(), top + built.over, plant.gas());
-        var leanLine = new FluidDeviceSpec(1, plant.solventKelvin(), top + 5e5, solvent);
+        var leanLine = new FluidDeviceSpec(1, plant.solventKelvin(), top + 10e5, solvent);
         long[] valves = new long[4], own = new long[4];
         UUID[] sensors = {new UUID(5, 1), new UUID(5, 2), new UUID(5, 3), new UUID(5, 4)};
         for (int line = 0; line < 2; line++) {
@@ -174,7 +204,8 @@ class AbsorberRunTest {
             own[line] = world.place(12, 64, z, Kind.VALVE, Direction.EAST, spec, BORE);
             world.place(13, 64, z, Kind.PIPE, Direction.EAST, spec, BORE);
             valves[line] = line == 2 && built.behind != null ? world.place(14, 64, z, Kind.COMPRESSOR, Direction.EAST, built.behind, spec, BORE)
-                    : world.place(14, 64, z, Kind.VALVE, Direction.EAST, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, 1000, sensors[line], 1), spec, BORE);
+                    : world.place(14, 64, z, Kind.VALVE, Direction.EAST, line == 2 ? new FlowControl.ControlValve(FlowControl.ValveSource.PRESSURE, top, sensors[line], 1)
+                    : new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, 1000, sensors[line], 1), spec, BORE);
             world.place(15, 64, z, Kind.PIPE, Direction.EAST, spec, BORE);
             world.place(16, 64, z, Kind.VOID, Direction.EAST, spec, BORE);
         }
@@ -185,23 +216,24 @@ class AbsorberRunTest {
         world.coordinator.ports(tally);
         world.runTo(stands);
         long unit = world.ledger.reserve(1), first = world.ledger.nextIdentity();
-        long[] ports = {first, first + 1, first + 2, first + 3};
+        long[] ports = {first, first + 1, first, first + 2};
         var g = world.registry.registrations().get(own[0]).device().geometry();
-        var stations = List.of(new ColumnUnit.Station(Port.FEED, 0, ports[0], own[0], Account.empty(m)), new ColumnUnit.Station(Port.OFF_GAS, 0, ports[2], own[2], Account.empty(m)),
+        var stations = List.of(new ColumnUnit.Station(Port.FEED, 0, 0, own[0], Account.empty(m)), new ColumnUnit.Station(Port.OFF_GAS, 0, 0, own[2], Account.empty(m)),
                 new ColumnUnit.Station(Port.BOTTOMS, 0, ports[3], own[3], Account.empty(m)), new ColumnUnit.Station(Port.SOLVENT, 0, ports[1], own[1], Account.empty(m)));
-        world.ledger.column(new ColumnUnit(unit, new PhysicalFluidTopology.Position(EventPathWorld.DIM, 9, 70, 0), true, plant.setpoints(), stations, ColumnUnit.Totals.empty(m)));
+        world.ledger.column(new ColumnUnit(unit, new PhysicalFluidTopology.Position(EventPathWorld.DIM, 9, 70, 0), true, plant.setpoints(), stations, ColumnUnit.Totals.empty(m), List.of(), null, false, 0,
+                ColumnUnit.Utilities.NONE, ColumnUnit.Members.NONE, 0, 0, com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL, ports[0]));
         world.registry.submit(List.of(
-                new WorldTopologyLedger.Edit(ports[0], new WorldTopologyLedger.Registration(port(ports[0], 7, 0, Kind.VOID, Direction.WEST, g), new FluidDeviceSpec(1, 318, bottom, plant.gas()), 0)),
+                new WorldTopologyLedger.Edit(ports[0], FluidWorldAuthority.gasSpace(ports[0], new FluidWorldAuthority.GasSpace(GAS_SPACE, 8, cold(model, .97 * top)), spot(Port.FEED, own[0], 7, 0, Direction.WEST),
+                        spot(Port.OFF_GAS, own[2], 11, 8, Direction.EAST), g, FluidDeviceSpec.nitrogen(world.catalog).composition(), null)),
                 new WorldTopologyLedger.Edit(ports[1], new WorldTopologyLedger.Registration(port(ports[1], 7, 20, Kind.VOID, Direction.WEST, g), new FluidDeviceSpec(1, 323, top, solvent), 0)),
-                new WorldTopologyLedger.Edit(ports[2], new WorldTopologyLedger.Registration(port(ports[2], 11, 8, Kind.GENERATOR, Direction.EAST, g), new FluidDeviceSpec(1, 323, top, plant.gas()), 0)),
-                new WorldTopologyLedger.Edit(ports[3], new WorldTopologyLedger.Registration(port(ports[3], 11, 12, Kind.GENERATOR, Direction.EAST, g), new FluidDeviceSpec(1, 320, bottom, solvent), 0))), first + 4, null);
+                new WorldTopologyLedger.Edit(ports[3], new WorldTopologyLedger.Registration(port(ports[3], 11, 12, Kind.GENERATOR, Direction.EAST, g), new FluidDeviceSpec(1, 320, bottom, solvent), 0))), first + 3, null);
         var solves = new Solves(plant.design());
         return wired(new Rig(world, ops, tally, solves, plant, unit, ports, valves));
     }
 
     private static Rig wired(Rig r) {
         r.solves.world = r.world;
-        r.solves.gas = r.ports[0];
+        r.solves.ops = r.ops;
         r.ops.solves(r.solves);
         r.ops.refresh();
         r.world.columns = r.ops;
@@ -250,20 +282,23 @@ class AbsorberRunTest {
         double[] arrived = new double[n], out = new double[n], none = new double[n];
         double given = 0;
         for (var s : u.stations()) {
-            double[] a = s.account().moles(), b = r.tally.movedMoles.getOrDefault(s.device(), none);
+            long at = s.port() == Port.FEED ? u.vessel() : s.device();
+            double[] a = s.account().moles(), b = r.tally.movedMoles.getOrDefault(at, none);
             for (int c = 0; c < n; c++) if (s.port().inlet()) arrived[c] += -b[c] - a[c];
             else out[c] += a[c] + b[c];
-            if (!s.port().inlet()) given += s.account().energy() + r.tally.movedEnergy.getOrDefault(s.device(), 0.);
+            if (s.port() == Port.BOTTOMS) given += s.account().energy() + r.tally.movedEnergy.getOrDefault(at, 0.);
         }
         double[] taken = totals.taken().moles(), made = totals.produced().moles(), before = taken, after = made;
+        // What the solvent gives the gas is freed on its way: the inlets close with their bound gas taken apart.
         if (r.plant.amine() != null) {
             var service = WaterTrays.on(AbsorberTestCase.AXIS);
             before = service.apparent(taken);
             after = service.apparent(made);
+            arrived = service.apparent(arrived);
         }
         double scale = totals.taken().total(), in = 0, products = 0, parts = 0;
         for (int c = 0; c < n; c++) {
-            in = Math.max(in, Math.abs(arrived[c] - taken[c]));
+            in = Math.max(in, Math.abs(arrived[c] - before[c]));
             products = Math.max(products, Math.abs(out[c] - made[c]));
             parts = Math.max(parts, Math.abs(after[c] - before[c]));
         }
@@ -273,6 +308,7 @@ class AbsorberRunTest {
                 energy / Math.abs(totals.taken().energy()), totals.taken().energy(), r.solves.asked());
         assertTrue(in < 1e-9 * scale && products < 1e-9 * scale && parts < 1e-9 * scale, "the moles close");
         assertEquals(0, energy, 1e-9 * Math.abs(totals.taken().energy()), "the energy closes");
+        assertEquals(0, held(r, Port.OFF_GAS), 0, "the treated gas waits nowhere");
         assertTrue(r.world.held.isEmpty(), "no island held: " + r.world.held);
         assertEquals(0, r.ops.clamped(), "no account's clamp made moles");
     }
@@ -312,50 +348,33 @@ class AbsorberRunTest {
         assertEquals(323.15, solvent.temperature(), 1);
     }
 
-    /**
-     * S37: no condenser, no receiver: the treated gas is at 95 % of what the trays pass within five cycles of the first gas, whenever in a
-     * cycle its line solves. What chose the buffer's four cycles: at every phase the line rests, and a gas that swings every 40 s is not cut.
-     */
+    /** The gas passes as it comes, whenever in a cycle its line solves: a swing of a fifth every 40 s goes through at the column's pressure, and at a steady gas the loop rests. */
     @Test
-    void theTreatedGasFollowsItsMake() {
-        for (int stands : new int[] {20, 40, 60, 80, 100}) {
+    void theGasPassesAsItComes() {
+        for (int stands : new int[] {20, 60, 100}) {
             var r = rig(AbsorberTestCase.treater(), Built.FULL, stands);
-            double gave = given(r, Port.OFF_GAS);
-            int first = -1, reached = -1;
-            for (int c = 0; c < 9; c++) {
-                r.cycles(1);
-                var run = r.run();
-                double made = run.last == null ? 0 : run.last.products().get(run.lastTable.product(Port.OFF_GAS, 0)).total(), all = given(r, Port.OFF_GAS), out = all - gave;
-                gave = all;
-                if (first < 0 && made > 0) first = c;
-                if (first < 0) continue;
-                System.out.printf(Locale.ROOT, "ABSORBER_MAKE line at %d, cycle %d: made %.1f mol/s, given %.1f, held %.0f mol%n", stands, c - first, made / r.seconds(), out / r.seconds(), held(r, Port.OFF_GAS));
-                if (reached < 0 && out >= .95 * made) reached = c - first;
-                assertTrue(held(r, Port.OFF_GAS) < 3 * 265 * r.seconds(), "no receiver fills: " + held(r, Port.OFF_GAS));
-            }
-            assertTrue(reached > 0 && reached <= 5, "line at " + stands + ": 95 % of the make in cycle " + reached);
-            r.cycles(50);
-            int rested = 0, cut = 0;
+            r.cycles(260); // the first gas leaves the gas space, a minute's flow of it
+            int rested = 0;
             for (int c = 0; c < 200; c++) {
                 r.cycles(1);
-                if (r.world.coordinator.certified(r.world.registry.owner(r.ports[2]))) rested++;
+                if (r.world.coordinator.certified(r.world.registry.owner(r.ports[0]))) rested++;
             }
+            double low = 1e9, high = 0, least = 1e9, most = 0, top = r.plant.design().topPressurePascal();
             for (int c = 0; c < 240; c++) {
                 r.hold(0, 1 + .2 * Math.sin(2 * Math.PI * c / 8));
                 r.cycles(1);
-                if (r.says(Condition.PRODUCT_FULL)) cut++;
+                low = Math.min(low, r.pressure());
+                high = Math.max(high, r.pressure());
+                least = Math.min(least, flow(r));
+                most = Math.max(most, flow(r));
             }
-            System.out.printf(Locale.ROOT, "ABSORBER_PHASE line at %d: 95 %% of the make in cycle %d, at rest over %d of 200 cycles, a 40 s swing cut in %d of 240%n", stands, reached, rested, cut);
+            System.out.printf(Locale.ROOT, "ABSORBER_PASS line at %d: at rest over %d of 200 cycles; in a 40 s swing %.3f to %.3f bar, treated gas %.3f to %.3f kg/s of %.3f%n", stands, rested, low / 1e5, high / 1e5, least, most, mass(r.plant.gas()));
             assertTrue(rested > 150, "line at " + stands + " rests over " + rested + " of 200 cycles");
-            assertEquals(0, cut, "line at " + stands + ": a 40 s swing is not cut");
-            closes(r, "ABSORBER_MAKE");
+            assertEquals(top, low, .01 * top);
+            assertEquals(top, high, .01 * top);
+            assertTrue(most > 1.1 * least, "the swing goes through");
+            closes(r, "ABSORBER_PASS");
         }
-    }
-
-    /** Mol a port's line has taken from its account since the rig stood. */
-    private static double given(Rig r, Port port) {
-        var moved = r.tally.movedMoles.get(r.column().station(port, 0).device());
-        return moved == null ? 0 : Arrays.stream(moved).sum();
     }
 
     /** Row 2 and proof 4 of section 12: whichever stream comes first passes, and the same column stands at the end. */
@@ -441,7 +460,6 @@ class AbsorberRunTest {
             run(r, 40, 20, "ABSORBER_FLOW");
             assertEquals(265 * share, r.run().last.feedMoles() / r.seconds(), 5);
             assertEquals(1.35, mass(r.run().last.solvent().moles()) / r.seconds(), .01, "nothing follows the gas");
-            assertTrue(held(r, Port.FEED) < 2 * 265 * share * r.seconds(), "the account does not grow");
             assertFalse(r.says(Condition.FEED_SHORT));
         }
         r.cycles(DriftBands.LIGHTER_STANDING);
@@ -452,20 +470,17 @@ class AbsorberRunTest {
         for (int period : new int[] {8, 12, 60, 240}) {
             int asked = r.solves.asked();
             double worst = 0, best = 1e9, under = 0;
-            int full = 0;
             for (int c = 0; c < 240; c++) {
                 r.hold(0, 1 + .2 * Math.sin(2 * Math.PI * c / period));
                 r.cycles(1);
                 double shown = r.top(H2S), at = Math.max(0, Math.min(11.999, (r.run().last.feedMoles() / r.seconds() / 265 - .8) * 30));
                 worst = Math.max(worst, shown);
                 best = Math.min(best, shown);
-                if (r.says(Condition.PRODUCT_FULL)) full++;
                 under = Math.max(under, truth[(int) at] * (1 - at % 1) + truth[(int) at + 1] * (at % 1) - shown);
             }
             int count = r.solves.asked() - asked;
-            System.out.printf(Locale.ROOT, "ABSORBER_SWING of 20 %% every %.0f s: %d solves in %.0f process seconds, the treated gas between %.2f and %.2f ppm, at most %.1f under a fresh solve, cut by a full buffer in %d cycles%n",
-                    period * r.seconds(), count, 240 * r.seconds(), best, worst, under, full);
-            assertEquals(0, full, "the treated gas's short buffer never cuts a swing (S37)");
+            System.out.printf(Locale.ROOT, "ABSORBER_SWING of 20 %% every %.0f s: %d solves in %.0f process seconds, the treated gas between %.2f and %.2f ppm, at most %.1f under a fresh solve%n",
+                    period * r.seconds(), count, 240 * r.seconds(), best, worst, under);
             for (var line : r.solves.log.subList(asked, r.solves.asked())) System.out.println("ABSORBER_SWING   " + line);
             assertTrue(count <= (period < 24 ? 0 : 12), "a swing of " + period + " cycles asked " + count);
             // The peak's own fresh solve is the measure: it gives 128 ppm, 34 times the trough's.
@@ -508,136 +523,142 @@ class AbsorberRunTest {
         }
     }
 
-    /** Proof 3 of section 12: at two and a half times the design's gas nothing limits; at nine times the trays' flood does, and says so (it stands at seven and a third with this solvent). */
+    /** At two and a half times the design's gas nothing limits. At nine times the trays flood (it stands at seven and a third with this solvent): a notice, and the gas goes on. */
     @Test
-    void onlyTheTraysLimitTheGas() {
-        var r = rig(AbsorberTestCase.treater(), Built.FULL);
+    void theTraysSayTheyFloodAndCutNothing() {
+        var r = rig(AbsorberTestCase.treater(), new Built(1, 1, 40e5, Map.of()));
         run(r, 50, 50, "ABSORBER_MORE");
         r.hold(0, 2.5);
         run(r, 150, 25, "ABSORBER_MORE");
         assertEquals(2.5 * 265, r.run().last.feedMoles() / r.seconds(), 8);
-        assertFalse(r.says(Condition.PRODUCT_FULL) || r.says(Condition.FLOODING), r.ops.conditions(r.unit)::toString);
+        assertFalse(r.says(Condition.HIGH_LOAD), r.ops.conditions(r.unit)::toString);
         r.hold(0, 7);
         run(r, 100, 25, "ABSORBER_NEAR");
         assertEquals(7 * 265, r.run().last.feedMoles() / r.seconds(), 20);
-        assertTrue(r.says(Condition.HIGH_LOAD), r.ops.conditions(r.unit)::toString);
+        var near = Condition.find(r.ops.conditions(r.unit), Condition.HIGH_LOAD);
+        assertNotNull(near, r.ops.conditions(r.unit)::toString);
+        assertTrue(near.value() < 1, near::toString);
         r.hold(0, 9);
         run(r, 150, 25, "ABSORBER_FLOODS");
-        double carried = r.run().lastTable.flood().fraction(r.run().last.feedMoles() / r.seconds());
-        System.out.printf(Locale.ROOT, "ABSORBER_FLOODS %.0f mol/s at %.3f of flood; %s%n", r.run().last.feedMoles() / r.seconds(), carried, r.ops.conditions(r.unit));
-        assertTrue(r.says(Condition.FLOODING), r.ops.conditions(r.unit)::toString);
-        assertFalse(r.says(Condition.PRODUCT_FULL), r.ops.conditions(r.unit)::toString);
-        assertEquals(1, carried, 1e-6);
-        assertTrue(r.ops.status(r.unit).contains("LIMITED: flooding"), r.ops.status(r.unit));
+        var floods = Condition.find(r.ops.conditions(r.unit), Condition.HIGH_LOAD);
+        System.out.printf(Locale.ROOT, "ABSORBER_FLOODS %.0f mol/s; %s%n", r.run().last.feedMoles() / r.seconds(), r.ops.conditions(r.unit));
+        assertTrue(floods != null && floods.value() > 1 && floods.text().contains("floods"), r.ops.conditions(r.unit)::toString);
+        assertEquals(9 * 265, r.run().last.feedMoles() / r.seconds(), 25, "nothing is cut");
         assertEquals(1.35, mass(r.run().last.solvent().moles()) / r.seconds(), .01, "the solvent goes on");
         closes(r, "ABSORBER_FLOODS");
     }
 
-    /** Proof 2 of section 12: the treated gas's line shut and opened. */
+    /** The treated gas's line shut and opened: the gas space rises to what its gas line stands at, and nothing passes; the solvent goes on. Open again it all passes, treated. */
     @Test
-    void aBlockedTreatedGasClosesTheGasInletAlone() {
+    void aBlockedTreatedGasRaisesTheGasSpace() {
         var r = rig(AbsorberTestCase.treater(), Built.FULL);
         run(r, 50, 50, "ABSORBER_BLOCK");
-        double before = r.top(H2S);
+        double before = r.top(H2S), top = r.plant.design().topPressurePascal();
         r.hold(2, 0);
-        int cut = 0;
-        while (cut < 40 && r.run().last.feedMoles() > 1e-6) {
-            r.cycles(1);
-            cut++;
-            System.out.printf(Locale.ROOT, "ABSORBER_SHUT cycle %d: gas taken %.1f mol/s, treated gas held %.0f mol%n", cut, r.run().last.feedMoles() / r.seconds(), held(r, Port.OFF_GAS));
-        }
-        assertTrue(cut <= 5, "the gas has no receiver to fill (S37): " + cut + " cycles");
-        run(r, 80 - cut, 10, "ABSORBER_BLOCK");
-        assertEquals(0, r.run().last.feedMoles(), 1e-6);
-        assertTrue(r.says(Condition.PRODUCT_FULL), r.ops.conditions(r.unit)::toString);
+        run(r, 80, 10, "ABSORBER_BLOCK");
+        System.out.printf(Locale.ROOT, "ABSORBER_BLOCK the gas space stands at %.2f bar%n", r.pressure() / 1e5);
+        assertEquals(top + 5e5, r.pressure(), .1e5, "its line's own pressure");
+        assertEquals(0, r.run().last.feedMoles(), 1e-3 * 265 * r.seconds());
         assertEquals(1.35, mass(r.run().last.solvent().moles()) / r.seconds(), .01, "the solvent goes on");
-        assertTrue(held(r, Port.FEED) < 12 * 265 * r.seconds(), "the account stays bounded: " + held(r, Port.FEED));
-        r.hold(2, 1000);
-        int back = 0;
-        while (back < 40 && r.run().last.feedMoles() < .95 * 265 * r.seconds()) {
+        r.open();
+        double worst = 0;
+        for (int c = 0; c < 20; c++) {
             r.cycles(1);
-            back++;
+            if (r.run().last.feedMoles() > 0) worst = Math.max(worst, r.top(H2S));
         }
-        assertTrue(back <= 6, "the gas is back in cycle " + back);
-        run(r, 60 - back, 10, "ABSORBER_FREED");
+        run(r, 40, 10, "ABSORBER_FREED");
+        System.out.printf(Locale.ROOT, "ABSORBER_FREED at most %.1f ppm on the way, %.2f after, %.2f before%n", worst, r.top(H2S), before);
         assertEquals(265, r.run().last.feedMoles() / r.seconds(), 3, "the flow of before");
+        assertEquals(top, r.pressure(), .01 * top);
         assertEquals(before, r.top(H2S), .05 * before);
         closes(r, "ABSORBER_BLOCK");
     }
 
-    /**
-     * S45: no vessel at the gas's nozzle either. A treated gas's line that takes less than the column makes sets its flow: the outlet's room fills, the gas's
-     * line feels it within a few cycles, and there both rest, whenever in a cycle the lines solve, with nothing limited. The line open again finds a cycle's gas.
-     */
+    /** A treated gas's line that takes less than comes: the gas space rises until the gas line gives just that, and there both rest, with nothing limited. */
     @Test
-    void aLineThatTakesLessReachesTheGasLine() {
-        for (double[] c : new double[][] {{20, .2}, {40, .2}, {60, .2}, {80, .2}, {100, .2}, {40, .01}}) {
-            int stands = (int) c[0];
-            double less = c[1];
-            var r = rig(AbsorberTestCase.treater(), Built.FULL, stands);
+    void aLineThatTakesLessRaisesTheGasSpace() {
+        for (double[] c : new double[][] {{20, .2}, {100, .2}, {40, .01}}) {
+            var r = rig(AbsorberTestCase.treater(), Built.FULL, (int) c[0]);
             r.cycles(60);
-            double steady = r.run().last.feedMoles(), arrived = -given(r, Port.FEED);
-            // The valve's own mass flow: the treated gas's, less that share, over the rich solvent's it is stated by.
-            r.hold(2, (1 - less) * mass(r.run().last.products().get(0).moles()) / r.seconds() / mass(r.plant.solvent()));
-            int full = -1, felt = -1, solves = r.solves.asked();
-            for (int cycle = 1; cycle <= 600; cycle++) {
+            double steady = r.run().last.feedMoles(), top = r.plant.design().topPressurePascal(), line = flow(r);
+            r.hold(2, (1 - c[1]) * line / mass(r.plant.gas()));
+            r.cycles(600);
+            int rested = 0;
+            for (int cycle = 0; cycle < 200; cycle++) {
                 r.cycles(1);
-                double all = -given(r, Port.FEED), came = all - arrived;
-                arrived = all;
-                if (full < 0 && r.says(Condition.PRODUCT_FULL)) full = cycle;
-                if (full >= 0 && felt < 0 && came < (1 - .5 * less) * steady) felt = cycle - full;
+                if (r.world.coordinator.certified(r.world.registry.owner(r.ports[0]))) rested++;
             }
-            int rested = 0, limited = 0;
-            // A line at rest is solved again now and then, the treated gas's for some 17 cycles in 370.
-            for (int cycle = 0; cycle < 400; cycle++) {
-                r.cycles(1);
-                if (r.world.coordinator.certified(r.world.registry.owner(r.ports[0])) && r.world.coordinator.certified(r.world.registry.owner(r.ports[2]))) rested++;
-                if (r.says(Condition.PRODUCT_FULL) || r.says(Condition.FLOODING)) limited++;
-            }
-            double left = r.run().levels.get(r.ports[0]).peekLast().held() / steady, taken = r.run().last.feedMoles() / steady;
-            assertTrue(full > 0 && felt >= 0 && felt <= (less > .1 ? 6 : 100), "line at " + stands + ": full in cycle " + full + ", felt " + felt + " later");
-            assertEquals(1 - less, taken, .004, "what its line takes");
-            assertEquals(1 - less, left, .02, "a cycle of what it takes waits");
-            assertEquals(0, limited, "the line sets the flow, nothing is limited");
-            assertTrue(rested > 340, "rests over " + rested + " of 400 cycles");
-            r.hold(2, 1000);
-            double peak = 0;
-            for (int cycle = 0; cycle < 20; cycle++) {
-                r.cycles(1);
-                peak = Math.max(peak, r.run().last.feedMoles() / steady);
-            }
-            r.cycles(20);
-            System.out.printf(Locale.ROOT, "ABSORBER_LESS line at %d, %.0f %% less: full in cycle %d, felt %d later, %.3f cycles wait, %.3f taken, at rest over %d of 400, %d solves; open again: at most %.2f%n",
-                    stands, 100 * less, full, felt, left, taken, rested, r.solves.asked() - solves, peak);
-            assertTrue(peak < 2, "no more than the waiting cycle on top: " + peak);
-            assertEquals(steady, r.run().last.feedMoles(), 1e-6 * steady, "the flow of before");
+            double taken = r.run().last.feedMoles() / steady, stands = r.pressure();
+            var said = r.ops.conditions(r.unit);
+            r.open();
+            r.cycles(40);
+            System.out.printf(Locale.ROOT, "ABSORBER_LESS line at %.0f, %.0f %% less: %.3f taken at %.2f bar, at rest over %d of 200; %s%n", c[0], 100 * c[1], taken, stands / 1e5, rested, said);
+            assertEquals(1 - c[1], taken, .004, "what its line takes");
+            assertTrue(stands > top && stands <= top + 5.01e5, "at " + stands);
+            assertTrue(said.stream().allMatch(x -> x.condition() == Condition.ADVISORY), said::toString);
+            assertTrue(rested > 150, "rests over " + rested + " of 200 cycles");
+            assertEquals(steady, r.run().last.feedMoles(), 1e-3 * steady, "the flow of before");
             closes(r, "ABSORBER_LESS");
         }
     }
 
-    /**
-     * A line that took next to nothing asks for all of the gas again (T-502 behind K-501, 2026-12-27): the full account gives it at once, by the make it holds and
-     * not by the last one, which it closed down itself; the gas behind it is back before the account has run out.
-     */
+    /** The column stands at the pressure of its gas lines: 5 bar over its design its table is solved there, and its solvent inlet and its bottoms follow it, as they come back with it. */
     @Test
-    void aFullAccountGivesWhatItsLineAsksAgain() {
-        for (double share : new double[] {.02, 0}) for (int stands : new int[] {20, 40, 60, 80, 100}) {
-            var r = rig(AbsorberTestCase.treater(), Built.FULL, stands);
-            r.cycles(60);
-            double least = share * mass(r.run().last.products().get(0).moles()) / r.seconds() / mass(r.plant.solvent());
-            asksAgain(r, () -> r.hold(2, least), () -> r.hold(2, 1000), String.format(Locale.ROOT, "valve at %.0f %%, line at %d", 100 * share, stands));
+    void itsSolveAndItsLiquidPortsFollowItsPressure() {
+        var r = rig(AbsorberTestCase.treater(), Built.FULL);
+        r.cycles(60);
+        double solvent = port(r, 1), rich = port(r, 3), clean = r.top(H2S), top = r.plant.design().topPressurePascal();
+        for (double bar : new double[] {51, 47}) {
+            int asked = r.solves.asked();
+            r.law(2, FlowControl.ValveSource.PRESSURE, bar * 1e5);
+            r.cycles(80);
+            double at = r.run().table.products().get(r.run().table.product(Port.OFF_GAS, 0)).pressure();
+            System.out.printf(Locale.ROOT, "ABSORBER_PRESSURE %.2f bar, table of %.2f bar, treated %.3f ppm, solvent inlet %.2f bar, bottoms %.2f bar; %s%n", r.pressure() / 1e5, at / 1e5, r.top(H2S), port(r, 1) / 1e5, port(r, 3) / 1e5,
+                    r.solves.log.subList(asked, r.solves.asked()));
+            assertEquals(bar * 1e5, r.pressure(), 1e3);
+            assertEquals(bar * 1e5, at, .02e5, "the table's own pressure");
+            assertTrue(r.solves.jobs.subList(asked, r.solves.asked()).stream().anyMatch(j -> j.trigger() == DriftBands.Trigger.PRESSURE), "the pressure asks");
+            assertEquals(solvent + bar * 1e5 - top, port(r, 1), ColumnOperation.FOLLOW_PASCAL);
+            assertEquals(rich + bar * 1e5 - top, port(r, 3), ColumnOperation.FOLLOW_PASCAL);
+            assertEquals(port(r, 1) - solvent, port(r, 3) - rich, 1, "both by one step");
         }
+        assertEquals(clean, r.top(H2S), .05 * clean, "as before");
+        closes(r, "ABSORBER_PRESSURE");
     }
 
-    /** The same behind a compressor, which takes its own volume of what stands at its suction. */
+    /** The pressure the node of a liquid port stands at, Pa. */
+    private static double port(Rig r, int which) {
+        return r.world.coordinator.lastResult(r.world.registry.owner(r.ports[which])).orElseThrow().graph().reservoirs().stream().filter(n -> n.id() == r.ports[which]).findFirst().orElseThrow().state().pressure();
+    }
+
+    /** Behind a compressor: turned down it draws less and the gas space rises, turned up again it draws its volume of the gas space at once, and the gas is treated all the while. */
     @Test
-    void aFullAccountGivesWhatItsCompressorAsksAgain() {
+    void aCompressorDrawsTheGasSpace() {
         var plant = AbsorberTestCase.treater();
-        double volume = 265 * 8.314 * 323 / (plant.design().topPressurePascal() - 2e5) * 1.05;
-        for (int stands : new int[] {20, 60, 100}) {
+        double volume = 265 * 8.314 * 323 / plant.design().topPressurePascal() * 1.05;
+        for (int stands : new int[] {20, 60}) {
             var r = rig(plant, new Built(1, 1, 5e5, Map.of(), new FlowControl.Compressor(volume, 1.2)), stands);
+            r.cycles(80);
+            double before = r.top(H2S), line = flow(r), worst = 0;
+            displace(r, .02 * volume);
+            r.cycles(30);
+            double least = flow(r), stood = r.pressure();
+            displace(r, volume);
+            var flow = new StringBuilder();
+            double second = 0;
+            for (int cycle = 0; cycle < 20; cycle++) {
+                r.cycles(1);
+                if (cycle == 1) second = flow(r);
+                if (cycle < 8) flow.append(String.format(Locale.ROOT, " %.2f", flow(r) / line));
+                if (r.run().last.feedMoles() > 0) worst = Math.max(worst, r.top(H2S));
+            }
             r.cycles(60);
-            asksAgain(r, () -> displace(r, .02 * volume), () -> displace(r, volume), "compressor, line at " + stands);
+            System.out.printf(Locale.ROOT, "ABSORBER_AGAIN line at %d: turned down to %.3f it stood at %.2f bar; again%s; at most %.1f ppm for %.1f%n", stands, least / line, stood / 1e5, flow, worst, before);
+            assertTrue(least < .1 * line, "it was turned down");
+            assertTrue(second >= .95 * line, "all it draws in the second cycle: " + second / line);
+            assertTrue(worst < 60, "treated on the way: " + worst);
+            assertEquals(line, flow(r), .02 * line);
+            closes(r, "ABSORBER_AGAIN");
         }
     }
 
@@ -647,50 +668,17 @@ class AbsorberRunTest {
                 at.revision() + 1))), r.world.ledger.nextIdentity(), null);
     }
 
-    /** kg/s in the treated gas's line over its last slice. */
+    /** kg/s in the treated gas's line at the end of its last slice. */
     private static double flow(Rig r) {
-        double[] flows = r.world.coordinator.lastResult(r.world.registry.owner(r.ports[2])).orElseThrow().averageMassFlows();
-        return Math.abs(flows[flows.length - 1]);
-    }
-
-    private static void asksAgain(Rig r, Runnable less, Runnable all, String label) {
-        double steady = r.run().last.feedMoles(), before = r.top(H2S), line = flow(r);
-        less.run();
-        int full = 0;
-        for (int after = 0; after < 10; full++) {
-            r.cycles(1);
-            if (after > 0 || r.says(Condition.PRODUCT_FULL)) after++;
-            assertTrue(full < 60, label + ": the account fills");
+        long owner = r.world.registry.owner(r.ports[0]);
+        var result = r.world.coordinator.lastResult(owner).orElseThrow();
+        var graph = result.graph();
+        for (int e = 0; e < graph.pipes().size(); e++) {
+            var pipe = graph.pipes().get(e);
+            for (int end = 0; end < 2; end++) if (graph.reservoirs().get(end == 0 ? pipe.first() : pipe.second()).id() == r.ports[0] && (end == 0 ? pipe.firstPort() : pipe.secondPort()) == PassiveNetwork.PhasePort.VAPOR)
+                return Math.abs(result.averageMassFlows()[e]);
         }
-        double held = held(r, Port.OFF_GAS) / steady, peak = 0, through = 0, worst = 0;
-        all.run();
-        var flow = new StringBuilder();
-        double[] each = new double[20];
-        for (int cycle = 0; cycle < each.length; cycle++) {
-            r.cycles(1);
-            each[cycle] = flow(r) / line;
-            peak = Math.max(peak, each[cycle]);
-            through = Math.max(through, r.run().last.feedMoles() / steady);
-            if (r.run().last.feedMoles() > 0) worst = Math.max(worst, r.top(H2S));
-            if (cycle < 10) flow.append(String.format(Locale.ROOT, " %.2f", each[cycle]));
-        }
-        System.out.printf(Locale.ROOT, "ABSORBER_AGAIN %s: %.2f cycles held; gives%s; at most %.2f, through the trays %.2f, treated gas %.1f ppm for %.1f%n", label, held, flow, peak, through, worst, before);
-        for (int cycle = 2; cycle < each.length; cycle++) assertTrue(each[cycle] > .9, label + ": cycle " + cycle + " gives " + each[cycle]);
-        assertTrue(each[1] >= .95, label + ": all it is asked in the second cycle: " + each[1]);
-        r.cycles(40);
-        assertEquals(steady, r.run().last.feedMoles(), 1e-3 * steady, "the flow of before");
-        closes(r, "ABSORBER_AGAIN");
-    }
-
-    /** The parent's notice: a gas line under the column's own pressure says so, with both. */
-    @Test
-    void aGasLineUnderTheColumnsPressureSaysBoth() {
-        var r = rig(AbsorberTestCase.treater(), new Built(1, 1, -2e5, Map.of()));
-        run(r, 20, 5, "ABSORBER_LOW");
-        assertEquals(0, r.run().last.feedMoles(), 1e-6);
-        var said = Condition.find(r.ops.conditions(r.unit), Condition.LOW_LINE);
-        assertNotNull(said, r.ops.conditions(r.unit)::toString);
-        assertEquals("the gas line stands at 45.00 bar, under the column's 47.10 bar: raise its pressure", said.text());
+        throw new AssertionError("no treated gas line");
     }
 
     /** F1b in a plant: a solvent full of salts foams, the trays say so and by what, and the solve holds it. */
@@ -705,7 +693,7 @@ class AbsorberRunTest {
         assertEquals(foaming.factor(), r.run().table.solvent().foaming().factor(), .02);
         var tags = r.world.model.tagModel();
         for (int q = 0; q < tags.tagCount(); q++) if (tags.tags().get(q).id().equals("degraded_amine")) {
-            assertEquals(0, r.tally.at(r.ports[2])[q], 0, "nothing dissolved leaves with the gas");
+            assertEquals(0, r.tally.at(r.ports[0])[q], 0, "nothing dissolved leaves with the gas");
             assertTrue(r.tally.at(r.ports[3])[q] > 0);
         }
         closes(r, "ABSORBER_SALTS");
@@ -900,40 +888,23 @@ class AbsorberRunTest {
         assertFalse(r.says(Condition.SOLVE_REFUSED));
     }
 
-    /**
-     * The treated gas's line runs on when the first solved table puts the solvent's vapour in it, and when the gas brings a trace of a compound
-     * its line never carried, whenever in a cycle it solves: it gives what its list carries, and the rest waits in the account.
-     */
+    /** The gas brings a trace of a compound its line never carried: it goes by with the gas, and the solvent's vapour with it, and nothing stands. */
     @Test
-    void aNewCompoundDoesNotStopTheTreatedGas() {
-        for (int stands : new int[] {20, 40, 60, 80, 100}) {
+    void aNewCompoundGoesByWithTheGas() {
+        for (int stands : new int[] {20, 60}) {
             var r = rig(AbsorberTestCase.treater(), Built.FULL, stands);
-            long treated = r.ports[2];
             r.cycles(40);
             assertFalse(r.run().table.untreated());
-            assertTrue(carries(r, treated, AbsorberTestCase.MDEA), "its line carries the solvent's vapour");
-            assertEquals(List.of(), r.tally.stood.get(treated), "line at " + stands + ": slices the treated gas stood in as the first solved table took force");
-            closes(r, "ABSORBER_GROWS");
-
             int propane = AbsorberTestCase.AXIS.indexOf("Propane");
             double[] gas = r.plant.gas().clone();
             assertEquals(0, gas[propane], 0);
             gas[propane] = 1e-4 * Arrays.stream(gas).sum();
-            var source = r.world.ledger.latestAt(new PhysicalFluidTopology.Position(EventPathWorld.DIM, 0, 64, 0));
-            var spec = source.spec();
-            r.world.registry.submit(List.of(new WorldTopologyLedger.Edit(source.device().id(), new WorldTopologyLedger.Registration(source.device(), new FluidDeviceSpec(1, spec.temperature(), spec.pressure(), gas), source.revision() + 1))),
-                    r.world.ledger.nextIdentity(), null);
-            int waited = 0;
-            // Tick by tick through the cycles in which the propane waits for the list.
-            for (int t = 0; t < 600; t++) {
-                r.world.runTo(r.world.ledger.onlineTick() + 1);
-                if (r.column().station(Port.OFF_GAS, 0).account().moles()[propane] > 0 && !carries(r, treated, "Propane") && waited++ % 10 == 0) closes(r, "ABSORBER_WAITS");
-            }
-            r.cycles(24);
-            System.out.printf(Locale.ROOT, "ABSORBER_GROWS line at %d: the propane waited %d ticks, %.0f ppm of it in the treated gas; slices stood in %s%n", stands, waited, r.top("Propane"), r.tally.stood.get(treated));
-            assertTrue(waited > 0, "the case has a compound that waits");
-            assertTrue(carries(r, treated, "Propane"), "its line carries the propane");
-            assertEquals(List.of(), r.tally.stood.get(treated), "line at " + stands + ": slices the treated gas stood in as the propane came");
+            source(r, 0, spec -> new FluidDeviceSpec(1, spec.temperature(), spec.pressure(), gas));
+            r.cycles(60);
+            System.out.printf(Locale.ROOT, "ABSORBER_GROWS line at %d: %.0f ppm of propane in the treated gas, its line carries the amine: %s%n", stands, r.top("Propane"), carries(r, r.ports[0], AbsorberTestCase.MDEA));
+            assertTrue(carries(r, r.ports[0], "Propane"), "its line carries the propane");
+            assertEquals(100, r.top("Propane"), 10);
+            assertEquals(265, r.run().last.feedMoles() / r.seconds(), 3);
             closes(r, "ABSORBER_GROWS");
         }
     }

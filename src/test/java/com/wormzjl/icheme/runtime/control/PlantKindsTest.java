@@ -126,7 +126,8 @@ class PlantKindsTest {
         var induced = EquipmentShape.unit(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER, 8, 2, heading, 0);
         var natural = EquipmentShape.unit(EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER, 40, CoolingTower.naturalHeight(40), heading, 0);
 
-        assertEquals(Set.of("bottom/1", "bottom/2", "overflow"), drawnPorts(tank));
+        assertEquals(Set.of("in/1", "in/2", "in/3", "in/4", "out/1", "out/2", "out/3", "out/4", "overflow"), drawnPorts(tank));
+        assertEquals(Set.of("in/1", "in/2", "out/1", "out/2", "overflow"), drawnPorts(EquipmentShape.storage(EquipmentShape.Kind.TANK, 4, 4, heading, 0)));
         assertTrue(drawnPorts(drum).containsAll(Set.of("side/1", "side/2")));
         var blanket = new PlantSheet.Stream("blanket", PlantSheet.End.open("Nitrogen"), new PlantSheet.End("unit", "blanket", ""), 51);
         var relief = new PlantSheet.Stream("relief", new PlantSheet.End("unit", "relief", ""), PlantSheet.End.open("Flare"), 52);
@@ -154,15 +155,16 @@ class PlantKindsTest {
     }
 
     @Test
-    void aBuiltNozzleTakesItsDirectionFromItsRoleAndATanksBottomNozzlesAgree() {
+    void aBuiltNozzleTakesItsDirectionFromItsRole() {
         var in = com.wormzjl.icheme.science.flowsheet.Port.Direction.IN;
         var out = com.wormzjl.icheme.science.flowsheet.Port.Direction.OUT;
-        // D12: a tank's bottom nozzles share one role, filled and drawn alike; unconnected, its phase rule (it draws the liquid
-        // first) makes each an outlet, bottom/2 as bottom/1.
+        // A storage tank's inlets and outlets by their roles (batch 2026-12-25-amine-absorption).
         var tank = EquipmentShape.storage(EquipmentShape.Kind.TANK, 12, 8, EquipmentShape.Heading.NORTH, 0);
         var tankParams = PlantKinds.params(tank);
-        assertEquals(out, direction("storage_tank", tankParams, "bottom/1"));
-        assertEquals(out, direction("storage_tank", tankParams, "bottom/2"));
+        for (int i = 1; i <= 4; i++) {
+            assertEquals(in, direction("storage_tank", tankParams, "in/" + i));
+            assertEquals(out, direction("storage_tank", tankParams, "out/" + i));
+        }
         assertEquals(out, direction("storage_tank", tankParams, "overflow"));
         // A fired heater's coils and fuel by their roles.
         var heater = PlantKinds.params(EquipmentShape.unit(EquipmentShape.Kind.CABIN_HEATER, 4, 6, EquipmentShape.Heading.NORTH, 3));

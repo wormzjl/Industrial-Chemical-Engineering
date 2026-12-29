@@ -290,14 +290,21 @@ final class Placement {
     WorldTopologyLedger.Registration placePurifier(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Purifier purifier) {
         return placeVessel(node,ports,volume,levelHeight,false,geometry,null,0,0,0,0,null,null,java.util.Objects.requireNonNull(purifier),null);
     }
+    /** A storage tank (batch 2026-12-25-amine-absorption): an open vessel, a storage unit off every island, placed holding {@code charge} (null: empty). */
+    WorldTopologyLedger.Registration placeStorage(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,@org.jetbrains.annotations.Nullable StartingCharge charge) {
+        return placeVessel(node,ports,volume,levelHeight,true,geometry,null,0,0,0,0,null,null,null,charge,true);
+    }
     private WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure,double designFeed,double designRatio,FluidDeviceSpec.Boiler boiler) {
         return placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea,operatingPressure,designFeed,designRatio,boiler,null,null,null);
     }
     private WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure,double designFeed,double designRatio,FluidDeviceSpec.Boiler boiler,FluidDeviceSpec.Reactor reactor,FluidDeviceSpec.Purifier purifier,@org.jetbrains.annotations.Nullable StartingCharge charge) {
+        return placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea,operatingPressure,designFeed,designRatio,boiler,reactor,purifier,charge,false);
+    }
+    private WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure,double designFeed,double designRatio,FluidDeviceSpec.Boiler boiler,FluidDeviceSpec.Reactor reactor,FluidDeviceSpec.Purifier purifier,@org.jetbrains.annotations.Nullable StartingCharge charge,boolean storage) {
         long id=authority.topology.nextIdentity();
         var device=PhysicalFluidTopology.Device.builder(id,node,TopologyCompiler.Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,
                 new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).ports(ports).build();
-        var spec=new FluidDeviceSpec(volume,298.15,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE,FluidDeviceSpec.nitrogen(authority.catalog).composition(),SlurryFeed.NONE,levelHeight,open,geometry,tower).withGridArea(gridArea).withDesalter(operatingPressure,0,0).withDesalterFeed(designFeed,designRatio,0,0).withBoiler(boiler).withReactor(reactor).withPurifier(purifier);
+        var spec=new FluidDeviceSpec(volume,298.15,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE,FluidDeviceSpec.nitrogen(authority.catalog).composition(),SlurryFeed.NONE,levelHeight,open,geometry,tower).withGridArea(gridArea).withDesalter(operatingPressure,0,0).withDesalterFeed(designFeed,designRatio,0,0).withBoiler(boiler).withReactor(reactor).withPurifier(purifier).withStorage(storage);
         var record=new WorldTopologyLedger.Registration(device,spec,0,charge);
         authority.submit(List.of(new WorldTopologyLedger.Edit(id,record)),Math.addExact(id,1));return record;
     }
@@ -325,8 +332,8 @@ final class Placement {
         boolean was=cutUnit(old),now=cutUnit(new WorldTopologyLedger.Registration(device,spec,old.revision()));
         if(was!=now)throw new IllegalArgumentException("Device "+device.id()+" would turn "+(was?"from a unit into a vessel":"from a vessel into a unit")+" in place: a service change is a rebuild");
     }
-    /** Whether {@code r} is a cut unit: a boiler, a desalter, a trickle-bed reactor or a gas purifier, whose contents are its accounts, not an island's node. */
-    static boolean cutUnit(WorldTopologyLedger.Registration r){return BoilerCut.cut(r)||DesalterCut.cut(r)||ReactorCut.cut(r)||PurifierCut.cut(r);}
+    /** Whether {@code r} is a cut unit: a boiler, a desalter, a trickle-bed reactor, a gas purifier or a storage tank, whose contents are its accounts, not an island's node. */
+    static boolean cutUnit(WorldTopologyLedger.Registration r){return BoilerCut.cut(r)||DesalterCut.cut(r)||ReactorCut.cut(r)||PurifierCut.cut(r)||StorageCut.cut(r);}
     /**
      * Fits a closed vessel's gas blanketing valve, its gas inlet {@code port} (role {@code BLANKET}), or removes it
      * ({@code port} null), as one queued ledger event (batch 2026-11-11-gas-blanketing). A fitted valve starts at

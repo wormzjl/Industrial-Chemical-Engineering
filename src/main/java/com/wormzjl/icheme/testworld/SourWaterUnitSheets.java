@@ -24,7 +24,8 @@ public final class SourWaterUnitSheets {
 
     /**
      * U-700: the sour waters let their hydrogen go in D-701 and are pumped through E-701, where the stripped water warms them, onto T-701's second tray. The
-     * kettle's steam carries the ammonia and the hydrogen sulfide out of its top; the condenser returns all of its water.
+     * kettle's steam carries the ammonia and the hydrogen sulfide out of its top; the condenser returns all of its water. The stripped water is cooled in A-701 and collects in D-702, from which
+     * P-702 sends the three units their wash water; the rest leaves.
      */
     public static Flowsheet stripping(MaterialCatalog catalog) {
         var s = new HydroUnitSheets.Sheet();
@@ -42,9 +43,19 @@ public final class SourWaterUnitSheets {
         s.stream(SourWaterUnit.CONDENSATE, SourWaterUnit.STRIPPER, "reboiler_b", null, null);
         s.guess("stripped 1", SourWaterUnit.STRIPPER, ColumnUnit.BOTTOMS, SourWaterUnit.EXCHANGER, "shell_a",
                 water(SourWaterUnit.WATER_BOILS, SourWaterUnit.COLUMN_PRESSURE + SourWaterUnit.TRAYS * HydroUnit.TRAY_DROP, SourWaterUnit.water() * WATER_MASS));
-        s.stream(SourWaterUnit.STRIPPED, SourWaterUnit.EXCHANGER, "shell_b", null, null);
-        // Size all proposes a standing receiver: the rig's lies.
-        return s.build(catalog, List.of(), FlowsheetSolver.Settings.DEFAULT, SizingFacts.NONE.with(SourWaterUnit.RECEIVER, chosen(SourWaterUnit.RECEIVER_SIZE)));
+        s.unit(SourWaterUnit.WASH_COOLER, "cooler", 220, 260, HydroUnitSheets.cooler(SourWaterUnit.WASH_TEMPERATURE, .1e5));
+        s.unit(SourWaterUnit.WASH_DRUM, "drum", 320, 250, HydroUnitSheets.drum(SourWaterUnit.WASH_DRUM_PRESSURE));
+        s.unit(SourWaterUnit.WASH_SPLIT, "splitter", 420, 280, HydroUnitSheets.flows("wash", SourWaterUnit.washed(), "excess"));
+        s.unit(SourWaterUnit.WASH_PUMP, "pump", 500, 250, HydroUnitSheets.outlet(SourWaterUnit.WASH_HEADER));
+        s.stream("stripped 2", SourWaterUnit.EXCHANGER, "shell_b", SourWaterUnit.WASH_COOLER, "a");
+        s.stream("stripped 3", SourWaterUnit.WASH_COOLER, "b", SourWaterUnit.WASH_DRUM, "in");
+        s.stream("wash 1", SourWaterUnit.WASH_DRUM, "water", SourWaterUnit.WASH_SPLIT, "in");
+        s.stream("wash 2", SourWaterUnit.WASH_SPLIT, "out/wash", SourWaterUnit.WASH_PUMP, "in");
+        s.stream(SourWaterUnit.WASH, SourWaterUnit.WASH_PUMP, "out", null, null);
+        s.stream(SourWaterUnit.STRIPPED, SourWaterUnit.WASH_SPLIT, "out/excess", null, null);
+        // Size all proposes standing drums where no oil comes: the rig's lie.
+        return s.build(catalog, List.of(), FlowsheetSolver.Settings.DEFAULT, SizingFacts.NONE.with(SourWaterUnit.RECEIVER, chosen(SourWaterUnit.RECEIVER_SIZE)).with(SourWaterUnit.WASH_DRUM, chosen(SourWaterUnit.WASH_DRUM_SIZE))
+                .with(SourWaterUnit.KETTLE, HydroUnitSheets.kept(null, SourWaterUnit.KETTLE_SIZE)));
     }
 
     private static SizingFacts.UnitFacts chosen(DrumSizing.Size size) {

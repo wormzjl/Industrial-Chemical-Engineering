@@ -62,7 +62,9 @@ public final class PassiveIntervalSolver {
     public record Result(PassiveNetwork graph,double advancedSeconds,double[] averageMassFlows,int acceptedSubsteps,int rejectedSubsteps,
                          double pumpWorkJoule,List<ConservativeTransport.BoundaryTransfer> boundaries,Map<String,Integer> rejectionReasons,
                          List<FlowControl.Mode> endpointModes,double[] endpointHeads,double[] endpointFlows,List<PipeTransfer> pipeTransfers,List<PassiveStepSolver.PipeObservation> observations,Map<Long,TowerExchange.Rates> towers,
-                         List<TagTransport.Boundary> tagBoundaries,double[] startStates) {
+                         List<TagTransport.Boundary> tagBoundaries,double[] startStates,Map<Long,PortAnswer> portAnswers) {
+        /** Without port answers ({@link PortAnswer}): the record's parameter list before {@code portAnswers}. */
+        public Result(PassiveNetwork graph,double advancedSeconds,double[] averageMassFlows,int acceptedSubsteps,int rejectedSubsteps,double pumpWorkJoule,List<ConservativeTransport.BoundaryTransfer> boundaries,Map<String,Integer> rejectionReasons,List<FlowControl.Mode> endpointModes,double[] endpointHeads,double[] endpointFlows,List<PipeTransfer> pipeTransfers,List<PassiveStepSolver.PipeObservation> observations,Map<Long,TowerExchange.Rates> towers,List<TagTransport.Boundary> tagBoundaries,double[] startStates){this(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries,startStates,Map.of());}
         /**
          * {@code startStates}: per node of {@code graph}, in its order, the temperature (K) and pressure (Pa) the interval
          * started from after its start refresh ({@code InventoryEquilibrium.Refreshed}), {@code 2 n} values; empty where the
@@ -73,7 +75,7 @@ public final class PassiveIntervalSolver {
         /** An interval whose tags crossed no boundary ({@link TagTransport}): the record's parameter list before {@code tagBoundaries}. */
         public Result(PassiveNetwork graph,double advancedSeconds,double[] averageMassFlows,int acceptedSubsteps,int rejectedSubsteps,double pumpWorkJoule,List<ConservativeTransport.BoundaryTransfer> boundaries,Map<String,Integer> rejectionReasons,List<FlowControl.Mode> endpointModes,double[] endpointHeads,double[] endpointFlows,List<PipeTransfer> pipeTransfers,List<PassiveStepSolver.PipeObservation> observations,Map<Long,TowerExchange.Rates> towers){this(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,List.of());}
         public Result(PassiveNetwork graph,double advancedSeconds,double[] averageMassFlows,int acceptedSubsteps,int rejectedSubsteps,double pumpWorkJoule,List<ConservativeTransport.BoundaryTransfer> boundaries,Map<String,Integer> rejectionReasons,List<FlowControl.Mode> endpointModes,double[] endpointHeads,double[] endpointFlows,List<PipeTransfer> pipeTransfers){this(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,List.of(),Map.of());}
-        public Result {towers=Map.copyOf(towers);observations=List.copyOf(observations);averageMassFlows=averageMassFlows.clone();boundaries=List.copyOf(boundaries);rejectionReasons=Collections.unmodifiableMap(new LinkedHashMap<>(rejectionReasons));endpointModes=List.copyOf(endpointModes);endpointHeads=endpointHeads.clone();endpointFlows=endpointFlows.clone();pipeTransfers=List.copyOf(pipeTransfers);tagBoundaries=List.copyOf(tagBoundaries);
+        public Result {towers=Map.copyOf(towers);observations=List.copyOf(observations);averageMassFlows=averageMassFlows.clone();boundaries=List.copyOf(boundaries);rejectionReasons=Collections.unmodifiableMap(new LinkedHashMap<>(rejectionReasons));endpointModes=List.copyOf(endpointModes);endpointHeads=endpointHeads.clone();endpointFlows=endpointFlows.clone();pipeTransfers=List.copyOf(pipeTransfers);tagBoundaries=List.copyOf(tagBoundaries);portAnswers=Map.copyOf(portAnswers);
             startStates=startStates.clone();
             if(startStates.length!=0&&startStates.length!=2*graph.reservoirs().size())throw new IllegalArgumentException("An interval's start states hold "+startStates.length+" values for "+graph.reservoirs().size()+" nodes");
             for(double v:startStates)if(!(v>0)||!Double.isFinite(v))throw new IllegalArgumentException("Invalid start state "+v);
@@ -89,18 +91,20 @@ public final class PassiveIntervalSolver {
             return withStartStates(values);
         }
         /** This interval with {@code values} as its start states ({@link #startStates}). */
-        public Result withStartStates(double[] values){return new Result(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries,values);}
+        public Result withStartStates(double[] values){return new Result(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries,values,portAnswers);}
+        /** This interval with what its ports told ({@link PortAnswer}), by port id. */
+        public Result withPortAnswers(Map<Long,PortAnswer> answers){return answers.isEmpty()&&portAnswers.isEmpty()?this:new Result(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries,startStates,answers);}
         @Override public double[] averageMassFlows(){return averageMassFlows.clone();}
         @Override public double[] endpointHeads(){return endpointHeads.clone();}
         /** This interval with {@code records} and {@code tags}, booked at the instant it started from, ahead of its own. */
         public Result withRecords(List<ConservativeTransport.BoundaryTransfer> records,List<TagTransport.Boundary> tags) {
             var all=new ArrayList<>(records);all.addAll(boundaries);var allTags=new ArrayList<>(tags);allTags.addAll(tagBoundaries);
-            return new Result(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,all,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,allTags,startStates);
+            return new Result(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,all,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,allTags,startStates,portAnswers);
         }
         /** This interval with its request-scoped transfers resolved: its graph without them, what they moved kept in its boundaries. */
         public Result resolved() {
             if(graph.scheduledTransfers().isEmpty())return this;
-            return new Result(new PassiveNetwork(graph.reservoirs(),graph.pipes(),List.of()),advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries,startStates);
+            return new Result(new PassiveNetwork(graph.reservoirs(),graph.pipes(),List.of()),advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries,startStates,portAnswers);
         }
         /** This interval with its graph's pipes of {@code ids} taken from {@code from} ({@link PassiveNetwork#onPipes}), everything
          * else as it is: a restated heat side's committed interval carried onto its new pipe (batch 2026-12-01-fouling-step-cold-restart). */
@@ -111,7 +115,7 @@ public final class PassiveIntervalSolver {
         /** This interval on {@code swapped}, the same graph with another part restated; itself on its own. */
         public Result on(PassiveNetwork swapped) {
             if(swapped==graph)return this;
-            return new Result(swapped,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries,startStates);
+            return new Result(swapped,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries,startStates,portAnswers);
         }
         /** The mass flows (kg/s) of the interval's last accepted step: the flows at its end state, which the next job's first
          * step starts from ({@link #replayStart}). The mass the interval transported is {@link #averageMassFlows}. */
@@ -158,7 +162,7 @@ public final class PassiveIntervalSolver {
         var waters=new WaterReadings.Reading[1][];
         var result=kept.around(()->solveKept(initial,duration,settings,checkpoint,startingStep,reads,ports,waters));
         var tagged=TagTransport.apply(model.tagModel(),planned(initial,result.graph(),ports),result,plan);
-        return tagged.on(WaterReadings.on(tagged.graph(),waters[0],model));
+        return tagged.on(WaterReadings.on(tagged.graph(),waters[0],model)).withPortAnswers(implicit.answers());
     }
     /**
      * {@code initial} with each planned outlet's generator holding the tags its plan gave it ({@link PassiveStepSolver#ports},
@@ -185,7 +189,7 @@ public final class PassiveIntervalSolver {
         // WP5v: each node's particle vector from its own contents at the interval's start; every stream leaving it reads it.
         implicit.particles(NetworkReduction.particles(model,initial));
         var committed=PassiveNetwork.sizeJunctionHoldups(initial,model);
-        committed=implicit.ports(committed,ports,checkpoint);
+        committed=implicit.ports(committed,ports,checkpoint);implicit.ask(ports);
         committed=implicit.couple(committed,reads,carriedFlows(committed),duration,checkpoint);
         // Owner decision D33, amended by D62: a transport closure is reconsidered at each interval start, so the interval
         // starts with every one read open, and every path reads that start: the rest test, the slice's inlet decision, the
@@ -333,7 +337,8 @@ public final class PassiveIntervalSolver {
      * max(100 Pa, P0)) or mass (over m0) is at most {@link #STATE_CAP}; otherwise it is refused and the step halved. A
      * change that halving did not reduce (at least 0.9 of the refused change at twice the step) is an algebraic jump of
      * the node's state, not a trajectory error, and the step that shows it is accepted (water entering a dry gas tank
-     * drops its pressure about 5 % at any step size). A step at or below the transition floor is accepted whatever its
+     * drops its pressure about 5 % at any step size). Two refused changes, one at half the other's step, say how the change falls with the step: the
+     * halvings that they say are refused too are not tried ({@link #halvings}). A step at or below the transition floor is accepted whatever its
      * change. No rule on accepted-mode transitions: a symmetric pair of void edges opens and closes together, and a
      * one-transition rule halved every event to the floor.</li>
      * <li>Growth: after an accepted step the estimate grows by {@code clamp(0.9 sqrt(cap/change), 0.5, 2)} (2 at zero
@@ -374,6 +379,8 @@ public final class PassiveIntervalSolver {
         int transitionRejects=0;double beforeTransition=0;SolidEventIntegrator.Transition declared=null;
         // The last refused state change and its step, for the algebraic-jump test.
         double previousStateChange=0,previousStateStep=0;
+        // How often the next refused step is halved.
+        int halvings=1;
         // Runs already reopened for the attempted step (same t0 and step).
         var reopened=new HashSet<PassiveNetwork.Pipe.Identity>();double reopenElapsed=-1,reopenStep=-1;
         // The start time whose junction buffers were last settled ({@link JunctionCrystals#settle}): once per start time; and
@@ -442,7 +449,7 @@ public final class PassiveIntervalSolver {
                 boolean jump=change>STATE_CAP&&previousStateChange>0&&step<=.51*previousStateStep&&change>=.9*previousStateChange;
                 boolean ok=step<=transitionFloor||change<=STATE_CAP||jump;
                 SolverDiagnostics.attempt(attempt,step,ok,ok&&jump&&step>transitionFloor?"be-jump":ok&&step<=transitionFloor&&change>STATE_CAP?"be-floor":"be-state",change);
-                if(!ok){previousStateChange=change;previousStateStep=step;throw new StateChangeRejection("Backward-Euler state change "+change);}
+                if(!ok){halvings=halvings(previousStateChange,previousStateStep,change,step);previousStateChange=change;previousStateStep=step;throw new StateChangeRejection("Backward-Euler state change "+change);}
                 // HEAT_CONTROL_PLAN.md section 9: an air cooler holding an outlet temperature carries the air share that made its booked
                 // heat; section 10: a fitted bypass's regulating valve the flow it booked.
                 if(SolverDiagnostics.ENABLED){var valves=new HashMap<Long,String>();
@@ -456,7 +463,7 @@ public final class PassiveIntervalSolver {
                 // The cold-start graphs are read only while the structure is cold, and the step solver's last solve only
                 // by a test of the Jacobian; a retained island keeps neither (review 8.7 (c) E2). The step solver keeps
                 // its last pass's node bundles, retired (PassiveStepSolver.preparedPass; batch 2026-11-15-fluid-step-cost, S2).
-                coldSeed=null;coldSeedFor=null;implicit.releaseLastSolve();
+                coldSeed=null;coldSeedFor=null;
                 work+=result.pumpWorkJoule();boundaries.addAll(result.boundaries());pipeTransfers.add(result.pipeTransfers(),1);
                 if(flush!=null)boundaries.addAll(flush.boundaries());
                 var flows=result.massFlows();for(int i=0;i<transferred.length;i++)transferred[i]+=step*flows[i];
@@ -468,6 +475,9 @@ public final class PassiveIntervalSolver {
                 if(elapsed<duration&&NetworkReduction.atRest(accepted,model,flows,implicit.sliceRefused(accepted))) {
                     SolverDiagnostics.count(SolverDiagnostics.restStops);elapsed=duration;
                 }
+                // What the interval's end tells of the ports asked for is read while the last solve still stands.
+                if(elapsed>=duration)implicit.answer(result,checkpoint);
+                implicit.releaseLastSolve();
             }catch(SolidEventIntegrator.Transition transition) {
                 // A rejection kind of its own. The step is not accepted, so no accepted step contains a
                 // state past the transition, a deposition within its bound aside ({@link #settlesWithin});
@@ -492,7 +502,7 @@ public final class PassiveIntervalSolver {
                 if(hold!=null){rejectionReasons.merge(hold.reasonKey(),1,Integer::sum);lastHold=hold;holdRejections++;}
                 else count(rejectionReasons,String.valueOf(rejected.getMessage()).replaceAll("[-+]?[0-9]+(?:\\.[0-9]+)?(?:[Ee][-+]?[0-9]+)?","#"));
                 lastWasHold=hold!=null;
-                rejectedCount++;consecutiveRejects++;h=step*.5;
+                rejectedCount++;consecutiveRejects++;h=Math.scalb(step,-halvings);halvings=1;
                 if(consecutiveRejects==1)beforeRejects=step;
                 if(consecutiveRejects>=20||elapsed+h==elapsed) {
                     // Refinement exhausted: no step can be solved from this start. Once per start time the junction buffers
@@ -522,6 +532,17 @@ public final class PassiveIntervalSolver {
         double normalizer=declared==null?duration:elapsed;
         for(int i=0;i<transferred.length;i++)transferred[i]/=normalizer;
         return new Prefix(new Result(accepted,elapsed,transferred,acceptedCount,rejectedCount,work,boundaries,rejectionReasons,last.modes(),last.devicePressureChanges(),last.massFlows(),pipeTransfers.snapshot(),last.observations(),last.towers()),declared);
+    }
+    /**
+     * How often a step of {@code step} seconds, refused for its state {@code change}, is halved: once, or, where the refusal before it was {@code before} at twice the
+     * step ({@code beforeStep}), as often as the change needs to come under {@link #STATE_CAP} if it goes on falling as it did (batch 2026-12-25-amine-absorption). A 21 m3 drum
+     * filled at 0.25 bar a second changes by 5 % in 0.24 s, and halving from 4 s asked six solves of a network of three hundred connections for the one that passed.
+     */
+    private static int halvings(double before,double beforeStep,double change,double step) {
+        if(!(before>change)||step!=.5*beforeStep)return 1;
+        double falls=before/change;int n=1;
+        for(double next=change/falls;next>STATE_CAP&&n<30;next/=falls)n++;
+        return n;
     }
     /**
      * Whether {@code found}, seen at the end of a step of {@code step} seconds, closes at that end without a search (owner

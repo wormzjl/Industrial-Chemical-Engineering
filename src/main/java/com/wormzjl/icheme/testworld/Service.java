@@ -127,7 +127,7 @@ enum Service {
             case HydroUnit.MAKEUP, "make-up 1", "make-up 2", "make-up 3", "make-up 4", "make-up 5", "make-up 6", HydroUnitRig.SPILLBACK, LoopAbsorber.GAS, LoopAbsorber.PURGE, HydroUnit.RECYCLE, HydroUnit.TREAT_GAS, HydroUnit.HYDROGEN, HydroUnit.QUENCH -> HYDROGEN;
             case HydroDieselRig.FUEL, HydroUnitRig.RELIEF, HydroUnit.FLASH_GAS -> FUEL_GAS;
             case "separator oil", "flashed oil", HydroUnit.STRIPPER_FEED, "feed", CrudeUnitPlant.BOTTOMS -> OIL;
-            case HydroUnit.WASH_WATER -> WATER;
+            case HydroUnit.WASH_WATER, HydroUnit.WASHED -> WATER;
             case HydroUnit.SOUR_WATER -> WASTE_WATER;
             default -> column(name);
         };
@@ -144,8 +144,8 @@ enum Service {
             case HydroResidueRig.FUEL, HydroUnitRig.RELIEF, HydroResidueUnit.FLASH_GAS, HydroResidueUnit.OFF_GAS -> FUEL_GAS;
             case "cold oil 2", "cold oil 3", "overhead 1", "overhead 2", "hot flash gas 2", "distillate 1", HydroResidueUnit.DISTILLATE -> OIL;
             case HydroResidueUnit.STEAM -> STEAM;
-            case HydroResidueUnit.WASH_WATER -> WATER;
-            case HydroResidueUnit.SOUR_WATER, HydroResidueUnit.OVERHEAD_WATER -> WASTE_WATER;
+            case HydroResidueUnit.WASH_WATER, HydroResidueUnit.WASHED -> WATER;
+            case HydroResidueUnit.SOUR_WATER, HydroResidueUnit.WATER_SUCTION, HydroResidueUnit.OVERHEAD_WATER -> WASTE_WATER;
             default -> null;
         };
     }
@@ -164,7 +164,7 @@ enum Service {
                     HydroCrackerUnit.DRUM_GAS, HydroCrackerUnit.FLASH_GAS -> FUEL_GAS;
             case "flashing oil 1", HydroCrackerUnit.DRUM_FEED, HydroCrackerUnit.CLEAN_OIL, "clean oil 2", HydroCrackerUnit.CLEAN_CHARGE, "flashing oil 3", "product oil 1",
                     "product oil 2", "crossover 3", HydroCrackerUnit.COLUMN_FEED, "feed", CrudeUnitPlant.BOTTOMS -> OIL;
-            case HydroCrackerUnit.WASH_WATER, HydroCrackerUnit.WASH_WATER_2 -> WATER;
+            case HydroCrackerUnit.WASH_WATER, HydroCrackerUnit.WASH_WATER_2, HydroCrackerUnit.WASHED, HydroCrackerUnit.WASHED_2 -> WATER;
             case HydroCrackerUnit.SOUR_WATER, HydroCrackerUnit.SOUR_WATER_2 -> WASTE_WATER;
             default -> column(name);
         };
@@ -190,14 +190,17 @@ enum Service {
         };
     }
 
-    /** What U-700's line {@code name} carries: sour water until the stripper, water behind it. Its column's reflux is sour water. */
+    /** What U-700's line {@code name} carries, and the water's lines between it and the three units: sour water until the stripper, water behind it. Its column's reflux is sour water. */
     static @Nullable Service sourWater(String name) {
+        if (SourWaterUnit.WATERS.stream().anyMatch(w -> w.line().equals(name))) return WASTE_WATER;
+        if (SourWaterUnit.WASHES.stream().anyMatch(w -> w.line().equals(name))) return WATER;
         return switch (name) {
             case SourWaterUnit.FEED, SourWaterUnit.STORED, "sour 1", "sour 2", SourWaterUnit.COLUMN_FEED, "feed", "receiver out", "reflux" -> WASTE_WATER;
-            case CrudeUnitPlant.BOTTOMS, "stripped 1", SourWaterUnit.STRIPPED, SourWaterUnit.CONDENSATE -> WATER;
+            case CrudeUnitPlant.BOTTOMS, "stripped 1", "stripped 2", "stripped 3", SourWaterUnit.STRIPPED, "wash 1", SourWaterUnit.WASH, SourWaterUnit.WASH_SPILLBACK, SourWaterUnit.SOFT_WATER,
+                    SourWaterUnit.CONDENSATE -> WATER;
             case SourWaterUnit.DRUM_GAS, SourWaterUnit.SOUR_GAS, "overhead" -> FUEL_GAS;
             case SourWaterUnit.STEAM -> STEAM;
-            case SourWaterUnit.NITROGEN -> NITROGEN;
+            case SourWaterUnit.NITROGEN, SourWaterUnit.WASH_NITROGEN, SourWaterUnit.VENT -> NITROGEN;
             default -> column(name);
         };
     }

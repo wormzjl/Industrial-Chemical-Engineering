@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
 import com.wormzjl.icheme.science.flowsheet.sizing.DrumSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.SizingFacts;
+import com.wormzjl.icheme.science.flowsheet.sizing.UnitType;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -73,7 +74,8 @@ public final class TreatingUnitSheets {
             y += 60;
         }
         // Size all proposes a drum without a boot where no oil comes, and a standing receiver: the boot parts the oil that may come, and the rig's receiver lies.
-        return s.build(catalog, List.of(), FlowsheetSolver.Settings.DEFAULT, SizingFacts.NONE.with(TreatingUnit.FLASH_DRUM, chosen(TreatingUnit.FLASH_DRUM_SIZE)).with(TreatingUnit.RECEIVER, chosen(TreatingUnit.RECEIVER_SIZE)));
+        return s.build(catalog, List.of(), FlowsheetSolver.Settings.DEFAULT, SizingFacts.NONE.with(TreatingUnit.FLASH_DRUM, chosen(TreatingUnit.FLASH_DRUM_SIZE)).with(TreatingUnit.RECEIVER, chosen(TreatingUnit.RECEIVER_SIZE))
+                .with(TreatingUnit.KETTLE, HydroUnitSheets.kept(null, TreatingUnit.KETTLE_SIZE)).with(TreatingUnit.LEAN_COOLER, HydroUnitSheets.kept(UnitType.AIR_COOLER, TreatingUnit.COOLER_SIZE)));
     }
 
     private static SizingFacts.UnitFacts chosen(DrumSizing.Size size) {

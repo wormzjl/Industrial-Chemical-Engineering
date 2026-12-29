@@ -91,3 +91,25 @@ turned or mirrored by a transform (ruled out: headings and nozzles would need on
   station stands at its unit's battery limit on the corridor road.
 - The boxes' sizes: estimated 150 x 110 (U-500), 140 x 90 (U-400), 120 x 80 (U-300), 100 x 76 (U-600), 70 x 76 (U-700),
   60 x 76 (U-800). The unit notes give the real ones.
+
+**Answers from the code** (2026-12-29, read, nothing run; short class names, "RG" = `science/equipment/RackGeometry`).
+
+*The Pipe Rack block*
+- It is one block, `PipeRackBlock` (51), always placed as a "grid" bay (105). A pipe lies in the bay's own cell, not on it and not as a pipe block: a lane kept by `PipeRackBlockEntity` (77) and registered at that cell with a lane number.
+- One bay takes four positions side by side (RG 50, 367): lines to 0.15 m bore take one, 0.2 to 0.3 two, 0.35 and 0.45 three, 0.6 four. Lines on both axes may share a bay where their pipes do not overlap (RG 761).
+- A lane has exactly two ends (RG 629; `PipeRoute.hostJoints` 793): no tee on a rack. Valves and other pipeline fittings go only on pipe blocks (`PipelineFittingItem` 43). Tees, control valves and their meters stand beside the rack.
+- The block makes its own steel: a bent at every second block, from the rack's origin (RG 523). The spacing cannot be set. It has no support rule, so a bay may hang free, but a bay with no bay under it draws concrete feet under its posts (RG 1791, 2015). A bent to the ground is a stack of bays.
+- `PlantBuilder` places no rack and lays no lane: `lay` (581) registers lane 0 and sets pipe blocks. The registry call it uses takes lanes (`FluidWorldAuthority` 835, 842). The laying tool's way is `LineLaying.search` (92), then `FluidLineBackend.register`; it already prefers racks (`PipeRoute` 329), at most 128 cells a line (157).
+
+*Cables*
+- No length limit found in the cable facts, the bus (`DataBus`) or `YardKit.cable` (219); only the tool's 128 cells a run. No signal loss or delay by length. The cost is one block and one saved fact a cell, and the whole bus is worked out again after a change of cables or sockets (`ControlHosts` 577).
+- A station's cable is searched only inside its site box, today the unit's box and the strip to the station (`UnitStation` 85), and all chunks of that box are held until the settings are in. A station at the south end needs a box that reaches it; the search visits every free cell nearer than the socket (`CableTree.shortestRun`).
+
+*`RouteSearch`*
+- It cannot be held to a set of cells today; its `allowed` (30) means something else: the cells that may stand beside other lines. Smallest change: one more set, tested where `top` is (172), passed through `PlantBuilder.path` (563).
+- That alone does not give lanes: it refuses a cell beside another line (161), so lanes one block apart are refused, and a rack's cell, which is not air (172). `UnitLines.cells` lays fixed cells without a search and has neither limit.
+
+*Where sections 1 to 4 differ from the code*
+- 1 and 2: "bents every 6" is not the block's steel, see above. Tiers at 6 and 8 are one frame only with bays at 7 between them. 3: "a lane is one block of a tier's width" uses one of a bay's four positions for a small line.
+- 3 and L4: `UnitLines.collected` (43) ends each unit's line on the first with a tee, which a rack lane cannot take. 2.3: a cooler's bundle may stand at 9 (the limit is 16), but its own legs go to the ground (`AirCoolerDesign` 201).
+- 7: U-700's box is 149 x 76 since N5, not 70 x 76; U-500's is 245 x 160 as built, over the 200 of rule 5.

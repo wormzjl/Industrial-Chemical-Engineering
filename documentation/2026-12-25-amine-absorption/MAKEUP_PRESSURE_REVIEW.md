@@ -111,3 +111,61 @@ A machine draws a volume, so at a higher suction pressure it draws more mass. `G
 4. Of `Makeup` only `pressure` and `most` stay. `most` also bounds what a start sends over the set.
 5. The compressor has to run for the loop to fill: with it standing nothing is asked.
 6. A check valve between the transmitter and the make-up's tee, or between it and the compressor, ends the space there: put the transmitter on the compressor's side with the tee.
+
+## 7. A make-up that goes round first (2026-12-29)
+
+- **Expected.** Hydrogen let in behind a recycle compressor goes through the reactor before it reaches the separator, some cadences later. A controller has to be slow enough for that.
+- **What the law did [M].** U-300's separator swung between 46.15 and 46.65 bar for good, nine cadences round, its make-up between 0.017 and 0.063 kg/s. The law's balance takes a change of the valve as arrived
+  within the cadence, so it answered its own moves: with a detour of two cadences its poles lie outside the unit circle [C].
+- **The cure.** `GasPocket.round` says that the valve lets its gas in behind a machine, where no vessel of the pocket stands before a unit's port takes it. There the law keeps an estimate of what the pocket takes and
+  renews a tenth of it a cadence (`ROUND_PART`), and a cadence brings a twentieth of the lack, not a quarter (`ROUND_SHARE`). Elsewhere nothing changed.
+- **Chosen by calculation [C]:** gas 1 to 7 cadences late, mixed over 1 to 8, draws of 2 to 30 % of the pocket a cadence: all 110 cases stand. With 8 cadences and one of dead time 12 of the wider 200 do not.
+- **[M] on the rig** (`aMakeupThatGoesRoundFirstComesToRest`, U-300's draw and drum, gas 1, 3 and 6 cadences late): at rest within 0.1 % on its set; from empty, with a valve of twenty times the use, 2.8, 4.8 and 7.2 % over;
+  the use half as much again dips it 3.2 to 3.7 %.
+- **Found on the way:** the walk did not mark the node just behind a machine. A valve that enters there counted as outside the pocket, and a vessel there could be counted twice. Cured.
+- An absorber's gas space in the loop counts as the loop's gas, and the make-up covers what its solvent takes (`aLoopWithAnAbsorberIsHeldAtItsSet`).
+
+### 7.1 Three answers (2026-12-29, facts only)
+
+**What makes a valve "such a valve".** One test of the lines, `GasPocket.read` (`science/fluid/network/GasPocket.java` 92), all three true:
+1. the valve's outlet belongs to the pocket (`feeds`);
+2. the walk from the sensor reaches it only through a machine (`side`: what was reached before the first machine was crossed);
+3. open lines from the outlet, no machine between, meet no vessel that takes gas (`meets`, 96): only a unit's port stands there.
+
+No tag, no kind of unit. A make-up behind a compressor with a vessel there is no such valve (`aMakeupThatGoesRoundFirstComesToRest`, its last lines). `HoldLaws` reads it at 215 and 441.
+
+**Where the two numbers come from.** They are chosen, not derived. A linear model of the loop (`tmp/fill-law/w.py`; gas late by 1 to 8 cadences, mixed over 1 to 8, draws of 2 to 30 % of the pocket a cadence, with and without a cadence of dead time)
+was run over 66 pairs of numbers in three forms [C]. Of its 110 cases with a detour up to 7 cadences in all:
+
+| Part renewed a cadence | Share of the lack | Unstable of 110 | Median cadences to a tenth of the dip |
+|---|---|---|---|
+| 0.1 | 0.05 (built) | 0 | 61 |
+| 0.1 | 0.02 / 0.03 | 0 / 0 | 133 / 93 |
+| 0.15 | 0.05 | 0 | 52 |
+
+0.1 with 0.05 leaves 12 of the wider 200 unstable, 0.15 with 0.05 leaves 21. A detour longer than some seven cadences (140 s of process time) is not covered.
+
+**With the make-up at the recycle compressor's suction the case would not arise.**
+- That line is joined to the separator by open lines and the absorber's gas space, and the walk goes through both (`GasPocketTest.aPocketRunsThroughAContactVessel`). Hydrogen let in there takes the place of gas the machine would draw from the separator,
+  so the pressure answers within the cadence and the ordinary law holds *(read; the suction cases of `PressureFillLawTest` show it for a suction drum)*. V-503 lets its gas in so today.
+- It would have to join behind the purge's branch, or 1 % of it leaves with the purge.
+- The price *(computed)*: the recycle machine carries the make-up too, 10 % more gas in U-300 and 33 % in U-400, some 110 kW on K-401. The train's last stage goes to 1.05 times 138 bar for 152, some 15 % less, about 160 kW at its 1,080. The two nearly
+  cancel, and K-401's and K-301's sizes would have to be looked at.
+- `ROUND_SHARE`, `ROUND_PART` and `GasPocket.round` would then have no user in the test world. A player may still build it the other way.
+
+## 8. U-300 alone on the new sizes (N4, 2026-12-29)
+
+*Measured*: batch `review-hydro-diesel`, 38,200 ticks, commit `4756f6aca`; no missed mark, no safety valve open.
+
+| | |
+|---|---|
+| Come-up | hydrogen to R-301 at tick 501, wash water 504, oil 1,301, levels at their sets 2,701, stripper gas 3,757 |
+| At rest | D-301 46.5 bar, make-up 0.052 kg/s, no purge on pressure; T-302's gas 1.35 ppm of hydrogen sulfide (1.45 on the sheet, limit 5); hottest thermowell 319 C |
+| Make-up out for 600 ticks | D-301 falls to 43.9 bar |
+| Oil out for 600 ticks | 41.4 bar, then 49.7 when the oil is back; the safety valve opens at 52.5 |
+| Wash water out for 600 ticks | P-302 stops: 0 rpm, 0 kW, suction at 1.0 bar. It starts by itself when the water is back; D-301 does not move |
+
+**Valves under a loop that are built open** *(read)*. Quench valves were, and took all of U-400's gas; they are now built shut (`f6b54d949`). Still built at their flow at rest: the make-up valves and purges, whose loop reads a vessel's own gauge from the
+first tick; the exchangers' throttles (E-501, E-503, E-505, U-400's bypass), which wait for a line's probe but only move heat; the two reboilers' condensate valves, at their most on purpose. Level valves and the water make-up are built shut.
+
+**Not covered:** U-600 and U-700 were not run on the new sizes; U-400 and U-500 wait for their new form.

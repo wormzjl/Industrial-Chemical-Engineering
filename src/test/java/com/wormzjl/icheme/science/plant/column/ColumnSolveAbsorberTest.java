@@ -22,12 +22,7 @@ class ColumnSolveAbsorberTest {
         var ref = solved.table().reference();
         var gas = new Account(times(c.gas(), SECONDS), ref.feedEnthalpy() * Arrays.stream(c.gas()).sum() * SECONDS);
         var solvent = new Account(times(c.solvent(), SECONDS), ref.solvent().enthalpy() * Arrays.stream(c.solvent()).sum() * SECONDS);
-        var h = solved.enthalpy();
-        var step = ColumnCycle.contact(solved.table(), SECONDS, gas, solvent, solvent.total(), new double[] {1e9, 1e9}, 1, (k, n) -> {
-            double t = 0;
-            for (int i = 0; i < n.length; i++) t += h[k][i] * n[i];
-            return t;
-        });
+        var step = PassedGas.cycle(solved.table(), SECONDS, gas, solvent, solvent.total(), 1e9, 1, solved.enthalpy()[solved.table().product(Port.OFF_GAS, 0)]);
         double[] in = gas.plus(solvent).moles(), out = step.products().get(0).plus(step.products().get(1)).moles();
         if (c.amine() != null) {
             var service = WaterTrays.on(AXIS);
@@ -140,8 +135,8 @@ class ColumnSolveAbsorberTest {
         }
         // More of both streams alike is the throughput's.
         double more = 1.25;
-        var step = ColumnCycle.contact(table, SECONDS, account(times(c.gas(), more), table.reference().feedEnthalpy()), account(times(c.solvent(), more), table.reference().solvent().enthalpy()),
-                more * Arrays.stream(c.solvent()).sum() * SECONDS, new double[] {1e12, 1e12}, 1, (k, n) -> 0);
+        var step = PassedGas.cycle(table, SECONDS, account(times(c.gas(), more), table.reference().feedEnthalpy()), account(times(c.solvent(), more), table.reference().solvent().enthalpy()),
+                more * Arrays.stream(c.solvent()).sum() * SECONDS, 1e12, 1, new double[AXIS.size()]);
         var crossing = DriftBands.check(table, step, demand * SECONDS).orElseThrow();
         assertEquals(DriftBands.Trigger.THROUGHPUT, crossing.trigger());
         assertEquals(DriftBands.HEAVIER_STANDING, crossing.standing());
@@ -199,8 +194,8 @@ class ColumnSolveAbsorberTest {
         for (int cycle = 0; cycle < 5; cycle++) assertTrue(DriftBands.asks(table, heavier, demand, stood, null).isEmpty());
         assertEquals(DriftBands.Trigger.LOADING, DriftBands.asks(table, heavier, demand, stood, null).orElseThrow().trigger());
         // Every band stands, the feed's own as the load's: 2 K warmer.
-        var warm = ColumnCycle.contact(table, SECONDS, account(c.gas(), table.reference().feedEnthalpy() + 2 * table.reference().enthalpySlope()), account(c.solvent(), table.reference().solvent().enthalpy()),
-                Arrays.stream(c.solvent()).sum() * SECONDS, new double[] {1e12, 1e12}, 1, (k, n) -> 0);
+        var warm = PassedGas.cycle(table, SECONDS, account(c.gas(), table.reference().feedEnthalpy() + 2 * table.reference().enthalpySlope()), account(c.solvent(), table.reference().solvent().enthalpy()),
+                Arrays.stream(c.solvent()).sum() * SECONDS, 1e12, 1, new double[AXIS.size()]);
         assertEquals(6, first(table, demand, cycle -> warm, DriftBands.Trigger.ENTHALPY));
         // A gas that grows by a tenth of the design's every cycle has left the band at its first and is no cycle as the one before.
         assertEquals(12, first(table, demand, cycle -> taken(table, c, 1 + .1 * cycle), DriftBands.Trigger.SOLVENT_RATIO));
@@ -273,8 +268,8 @@ class ColumnSolveAbsorberTest {
     }
 
     private static ColumnCycle.Step taken(SplitTable table, AbsorberTestCase c, double gas) {
-        return ColumnCycle.contact(table, SECONDS, account(times(c.gas(), gas), table.reference().feedEnthalpy()), account(c.solvent(), table.reference().solvent().enthalpy()),
-                Arrays.stream(c.solvent()).sum() * SECONDS, new double[] {1e12, 1e12}, 1, (k, n) -> 0);
+        return PassedGas.cycle(table, SECONDS, account(times(c.gas(), gas), table.reference().feedEnthalpy()), account(c.solvent(), table.reference().solvent().enthalpy()),
+                Arrays.stream(c.solvent()).sum() * SECONDS, 1e12, 1, new double[AXIS.size()]);
     }
 
     private static Account account(double[] perSecond, double enthalpy) {
@@ -348,13 +343,9 @@ class ColumnSolveAbsorberTest {
             }
             var outcome = c.solve(SolventFoaming.Dirt.NONE, before.lagged());
             var warm = assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString);
-            // On the values of the state before it goes on until it stands, as a running column asks again: its first solve still has that state's efficiencies.
-            for (int further = 1; !warm.settled(); further++) {
-                assertTrue(further < 5, "settles");
-                outcome = c.solve(SolventFoaming.Dirt.NONE, warm.lagged());
-                warm = assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString);
-            }
-            assertEquals(ppm, 1e6 * share(cycle(c, warm).products().get(0), H2S), .1 * ppm);
+            // On the values of the state before the job goes on until its trays stand: one pass alone read 23 % off.
+            assertTrue(warm.settled(), "settles in its job");
+            assertEquals(ppm, 1e6 * share(cycle(c, warm).products().get(0), H2S), .027 * ppm);
         }
     }
 

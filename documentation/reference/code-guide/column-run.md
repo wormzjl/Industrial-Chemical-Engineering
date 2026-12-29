@@ -87,8 +87,14 @@ their own (`rebound`). Set points are per mole of the network's feed, its gas bo
 - `save` stores the table with its solvent part (state format 59), so a reload runs on it. The feed's lagged numbers are not saved.
 - The outlets of a column with a solvent take the last credit's flow while the level stands within the deadband (`credited`), so a
   steady loop's lines rest; a crude column's outlets ask as before.
-- An absorber has two inlets: `cycle` takes both accounts to `ColumnCycle.contact`, `levels` opens the gas valve while the account
-  empties and asks the solvent's set flow always. A gas line under the column's own pressure is a notice that names both, bar.
+- **An absorber's gas** is no account of the unit. The column holds one registered closed vessel, its gas space (`ColumnUnit.vessel`, a fact; `ColumnStarts` gives its size, the shell's gas volume): the gas
+  nozzle is its bulk end, the treated gas's its vapour end, and the two valves at them are the player's.
+  - Each dispatch the unit puts a `GasContact` on that node (`ContactLaw`, from the last cycle's gas and the set solvent): the share of each compound that stays in the gas, what the solvent gives it, the energy of
+    a mole taken. `ContactExchange` applies it to the gas that arrives in a step, in the Newton's rows and in the booking alike. What was caught is booked `CONTACT`, the liquid that came or condensed `DRAIN`.
+  - `cycle` takes what was caught since the last one and the set solvent to `ColumnCycle.contact`. What the gas took out of the solvent comes out of the bottoms' account, and of the solvent's where that is empty.
+  - The solve is made at the gas space's pressure. The solvent inlet and the bottoms stand as far off the pressure they were placed at as the gas space off the design's, in steps of 0.2 bar (`follows`, `FOLLOW_PASCAL`).
+  - Limits: a gas space that is empty passes its first step's gas untreated; amine vapour stays in the solvent where the gas's island does not carry the compound. An absorber without a gas space (an older save) stands
+    until it is stopped and started again.
 - The feed's strong ions are read from its account's tags each cycle; the job carries them (`ColumnSolve.Taken`).
 - In the split of the tags, every dissolved tag that is no gas's ion goes to the bottoms' water: chloride, caustic, salts. `TopSplit` is an
   oil column's and gets nothing here.
@@ -151,8 +157,8 @@ a product or a utility side after one cycle plus how late its island is. The bat
 (`Stills.FENCE_TICKS`).
 
 - A cycle at tick t waits until each inlet's island is through t, and each outlet's and the water side's through
-  t − fence, that is t (`portsThrough`; `IslandCoordinator.through` is true for a committed, held, parked or suspended island, and
-  with no island; a certified island is materialised to the tick asked, not to the moment the cycle looks, so its replay
+  t − fence, that is t (`portsThrough`; `IslandCoordinator.through` is true for a committed, parked or suspended island, for one whose hold no retry passes, and
+  with no island; a held island that is still retried is late, and the cycle waits; a certified island is materialised to the tick asked, not to the moment the cycle looks, so its replay
   is dated by the cycle's tick however late the other ports' jobs complete). It sees an arrival only up to t: `available` is the account less later arrivals, and a
   span across t is shared by time.
 - A slice starting at s reads a port's level as of s − fence (`Level` logs) and waits (`ready`) until the run has
@@ -203,7 +209,7 @@ finds no crystal; a set-point solve that finds one is refused as `SETPOINT_REFUS
 
 **Plans** (`plans`, at an island's dispatch):
 
-- Inlet (`inletPlan`): rate from the level as of the fence, aiming to keep `inletAimSeconds(unit, port)` of the set rate, 6 cycles (`INLET_AIM_CYCLES`), and 1 of what an absorber took of its gas (`GAS_INLET_CYCLES`: no vessel stands at that nozzle):
+- Inlet (`inletPlan`): rate from the level as of the fence, aiming to keep `inletAimSeconds(unit, port)` of the set rate, 6 cycles (`INLET_AIM_CYCLES`):
   gain = clamp(1 + (aim − held)/aim, 0, 2), target = rate × gain × molar mass (`inletTarget`); a target under
   `LEAST_CYCLES` (a thousandth) of the design feed at that molar mass is no stream and plans 0, so a full account's valve
   closes instead of regulating a vanishing target (at a fence of 0 the gain only approaches 0). A level loop on the feed
@@ -430,8 +436,7 @@ nothing books.
 **Time factor.** A cycle is `CYCLE_TICKS` online ticks and advances `cycleSeconds()` of process time; every per-cycle
 rate divides by it. The windows are counts of cycles, so they answer in the same play time at any factor
 (`inletAimSeconds(unit, port)`, `bufferSeconds(unit, port)`, `condenserHoldSeconds()`). A product's buffer is its receiver's level, 24 cycles
-(`BUFFER_CYCLES`), and its outlet aims at half of it. An absorber's treated gas has no receiver: 4 cycles (`GAS_CYCLES`), the
-least that covers a cycle's make and the outlet line's slices, which start up to a cycle after the column's. A make under
+(`BUFFER_CYCLES`), and its outlet aims at half of it. An absorber's gas has neither: it goes by in the network. A make under
 `LEAST_CYCLES` of the design's counts as none, and its outlet gives what the account holds over a cycle (`giveRate`).
 
 **Instruments.** `ColumnSolve.Solved` carries the accepted `V3ColumnInspection` to the apply tick; `ColumnOperation`

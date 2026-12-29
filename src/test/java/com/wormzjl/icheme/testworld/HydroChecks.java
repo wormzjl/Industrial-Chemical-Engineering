@@ -154,6 +154,23 @@ final class HydroChecks {
         });
     }
 
+    /** Each of {@code units} holds {@link HydroUnit#DESIGN_MARGIN} over the surface it needs, and a kettle its flux as far under its limit. */
+    static void spare(HydroSizing.Case at, String... units) {
+        for (String unit : units) {
+            int read = 0;
+            for (var r : at.sized().units().get(unit).rating().readings()) switch (r.limit()) {
+                case EXCHANGER_SURFACE, AIR_COOLER_SURFACE -> {
+                    read++;
+                    assertTrue(r.value() >= HydroUnit.DESIGN_MARGIN * r.low(), () -> unit + ": " + r);
+                }
+                case KETTLE_FLUX -> assertTrue(HydroUnit.DESIGN_MARGIN * r.value() <= r.high(), () -> unit + ": " + r);
+                default -> {
+                }
+            }
+            assertEquals(1, read, unit);
+        }
+    }
+
     /** {@code again}, sized now, is {@code held}. */
     static void sizes(HydroUnit.Sized held, HydroUnit.Sized again) {
         assertEquals(held.units(), again.units());

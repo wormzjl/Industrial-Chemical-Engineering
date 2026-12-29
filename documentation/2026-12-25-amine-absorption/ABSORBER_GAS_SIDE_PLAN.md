@@ -147,3 +147,140 @@ sum; the treated gas at rest differs from the present table by more than its ban
 
 **Not checked [C]:** where the shell's gas volume is best read from the shape; how a vessel of two ports indexes on the port lane; the ledger's path
 for contents on Stop; whether the operation page's packet changes.
+
+## 9. Steps 1 and 2 as written (2026-12-29; not compiled, no test run)
+
+No graph holds a contact, so nothing in the game changes.
+
+- **Step 1**: `GasContact` (shares kept, amounts given per mole of gas, the energy a mole leaves with, the share that met no solvent) and `ContactLaw`
+  (those shares from `SplitTable.meet`). `ContactLawTest`.
+- **Step 2**: `ContactExchange`, read by the Newton's rows (`StepEquations`) and by the booking (`ConservativeTransport`). The contact is a slice input on
+  `PassiveNetwork.Inventory`, never saved, and only for a closed vessel. `ContactExchangeTest`, one test in `GasPocketTest`.
+
+Where step 2 differs from section 8's list, open to veto:
+
+| Section 8 says | Written | Why |
+|---|---|---|
+| A port class | None: gas that arrives at a `BULK` end meets the solvent; the top nozzle is a `VAPOR` end | A vessel's inlet is a `BULK` end already, a backward flow leaves through it as from any vessel, and no switch over the port classes changes |
+| A boundary kind | Two, `CONTACT` (what the solvent took and gave) and `DRAIN` (the liquid that came with the gas) | The unit has two accounts for them, and tags leave with the gas in the one and with the liquid in the other |
+| The emptying case | A contact vessel is never read as running dry inside a step | The fitting that would stand for it has no solvent. It holds gas, so only a line that sucks it to nothing reaches the case: the step is then cut, not held |
+
+Limits of step 2, stated: a vessel that holds nothing at a step's start takes that step's gas untreated; arriving solids stay in the vessel; tags leave at the
+vessel's mixture, not at the arriving stream's; **condensate that forms inside the vessel is not drained yet** (section 5's least proven part: it belongs to
+step 4, with the sump).
+
+A stored reference can move only through the longer list of boundary kinds in the tag pass, where the two new rows are zero **[read, not run]**.
+
+## 10. What changed under the plan, and the rulings on it (2026-12-29, at 37fab5adc)
+
+Read in the code. These replace sections 3, 6 and 8 where they differ.
+
+1. **Section 6, U-300's gas.** No purge valve holds the separator: the purge is a flow valve behind the absorber, and the 47 bar valve on D-301 is the relief alone. T-302 holds D-301 at 46.5 bar today. With X only the relief
+   and the make-up on the separator's pressure bound the loop. *Ruled: that is the aim; the relief's set comes from the design basis. Until then it stays at 47 bar, marked.*
+2. **Section 6, the make-up.** Its most is what its train gives (0.063, 0.755 and 0.807 kg/s) from a 22 bar header behind a check valve. The 26 s for 1 bar are to be computed again.
+3. **The starting charge.** The absorbers' gas spaces take about 30, 360 and 190 kg of hydrogen (9, 38 and 21 m3 at 320 K, 97 % of the set). *Ruled: a gas space of the loop is built cold at 97 % of its set, as
+   the drums it joins are, with no player's way to it; step 3 gives a column's vessel the way to take it.*
+4. **Section 3, the aims** (4 cycles for the treated gas, 1 for its inlet) stand. Option Z was built in `ColumnOperation.giveRate`, not in `UnitCut.outflow`; step 4 removes that form. *It stays for the bottoms: a rich line shut and opened again stayed shut without it (section 13). It goes when that case has another cure.*
+5. **Section 3, `SplitTable.meet`.** The gas an amine takes has a limit by loading, so the law takes the solvent as an input. *Agreed; step 1 does.*
+6. **Section 3, `DriftBands`** has still no pressure band; "standing 6 cycles" is now `HEAVIER_STANDING`.
+7. **Section 3, boundary kinds.** `AQUEOUS` came behind `MINT`, and the contact's kinds behind that. They cross the island's boundary, so they are rates in the certificate, not conversions.
+8. **Section 3, formats.** State 61, facts 37, `icheme-53`. The certificate's replay revision is `replay-3`; it moves when a graph first holds a contact.
+9. **Section 8, step 2** has more places to serve: the rest rule, the start curves, the tag pass, the water readings. As written, the rest rule needs nothing: a contact acts on what arrives, and at rest nothing does.
+10. The line numbers of section 3 have moved; the tower's exchange that X copies stands.
+
+## 11. The design values for steps 3 to 7, and what they meet today (2026-12-29)
+
+Ruled by the main thread from `HYDROPROCESSING_DESIGN_BASIS.md` (batch branch, `84663bcf1`, not merged here yet). Nothing below is built. **[M]** measured in the stored runs `tmp/hydrogen-unit/runs/`, **[R]** read, **[C]** computed.
+
+| Value | U-300 | U-400 | U-500 |
+|---|---|---|---|
+| Safety valve on the high-pressure separator, bar | 52.5 | 153.5 | 145.5 on D-501 (131 bar), until the common loop stands |
+| The valve it replaces, bar [R] | 47 | 145 | 131 |
+| Alarm / oil stopped, C | 416 / 427 | 425 / 440 | 416 / 427 |
+| Today [R] | 420 / 490 | 420 / 490 | 420 / 490 |
+| Hottest bed on the way up, C [M] | 323 | **448 to 449** | 419 |
+| Hottest bed after an outage, C [M] | 324 | **458 to 459** | 422 |
+
+1. **U-400 goes over 440 C today**, on the way up (tick 3,500 to 3,600) and as its feed comes back. With the new limit alone its oil would stop at each start. So the quench on each bed's inlet temperature comes first and the limits
+   after it, in one proof. If the new quench does not keep the start under 440 C, that is a finding for the main thread, not a reason to move the limit.
+2. **The make-up's pressure part reads the relief's set** (`ControlExamples.Makeup.settling` [R]). With the relief far off, the time is bound by the loop's own delay: 127, 185 and 210 s. The pressure then stands off its set
+   by up to 0.24, 0.97 and 2.1 bar where the loop uses 5 % less than its sheet [C]. All stay under the safety valves; whether 2.1 bar in U-500 is wanted is the main thread's.
+3. **D-503 has no valve of its own**, today and in this step: V-503 lets its gas to K-501's suction. By the same rule it would be 158 bar (142 bar working).
+4. **R-502 on aged catalyst** takes hydrogen at 430 C, over the 427 C limit. With oil its wells read less; before the oil comes the limit may bar the start. To be seen in the aged review.
+
+## 12. Step 3 as built (2026-12-29)
+
+No Start asks for a gas space yet (step 4 does), so nothing in the game changes. Tests run by direct call beside the joined review; the picks follow it.
+
+- **One vessel, two nozzles.** A column's gas space is a registered closed vessel on the port lane: its gas nozzle (a bulk end, where the solvent is) at its node inside the gas valve,
+  its top nozzle (a vapour end) inside the treated gas's valve. The index finds it at both cells, as any vessel of several ports, so the two valves meet it as they met the two ports.
+- **The unit names it** (`ColumnUnit.vessel`, a fact, appended). The gas inlet's and the treated gas's stations keep their accounts and valves and have no port of their own.
+- **Start** places it, or takes a stopped column's again with what it holds, in the size the column has now (`FluidWorldAuthority.gasSpace`, `GasSpace`: the shell's gas volume, the height between the
+  nozzles, and what it is built holding, read once).
+- **Stop** holds it: it joins nothing, keeps its gas bit for bit, and leaves its two cells to the pipe blocks the column held. Holding is no fact, so a load from the facts
+  sets it by the run switch. A dismantled column takes it along, booked as a removed vessel.
+- Section 8's two open questions are answered: a vessel of two ports indexes on the port lane by its ports' cells, and the ledger's path for its contents is every vessel's.
+
+Tests: `ColumnSuspensionTest.aColumnsGasSpacePassesTheGasAndKeepsItWhileItIsStopped`, `.aGasSpaceHasItsTwoNozzles`; `FluidFactsCompatTest.aColumnsGasSpaceSurvivesBothLoads` and the corpus image `schema-37-gas-space`.
+
+## 13. Steps 4 to 6 as built (2026-12-29)
+
+**Step 4, the column on the vessel.**
+- The gas goes by in the network. Each cycle the unit plans what the solvent does to it (`ContactLaw`, from the last cycle's gas and solvent) as a slice input on the gas space; the cycle (`ColumnCycle.contact`)
+  takes what was caught since the last one and the set solvent, and makes the bottoms of both.
+- **Books.** What the solvent caught and the liquid that fell join the gas inlet's account. What the gas took out of the solvent (water, mostly) comes out of the liquid that ran down: the bottoms' account, and only
+  where that is empty the solvent's. Charged to the waiting solvent, as first written, it moved the solvent's flow by when in a cycle the gas space booked, and the loop rested 11 of 200 cycles; now 191 **[M]**.
+- **Gone:** the gas inlet's and the treated gas's buffers and aims, the gas valves' plans, the cut of the gas by a full outlet and by the flood, the notice of a gas line under the column's pressure. The column's two gas valves
+  are the player's.
+- **Option Z stays**, against section 10.4: it is no rule of the gas. A bottoms line shut and opened again stayed shut without it **[M]**: a full account and a choked column hold each other down at any outlet.
+- **Flood** is the notice of a high load ("tray 15 floods, at 160 % of its limit") and the flooding alarm; it cuts nothing.
+- **Start.** A player's start builds the gas space empty, and its lines fill it; the test world's rigs give it cold hydrogen at 97 % of its set, as their loops' drums.
+- An absorber of an older save has no gas space: it stands and asks to be stopped and started again.
+- **Condensate** that forms in the gas space falls to the sump each step, with its energy (`OpenVessel.floor`).
+- Limit, stated: amine vapour the solvent would give to a gas whose island does not carry the compound stays in the solvent.
+
+**Step 5, pressure.** The solve is made at the gas space's pressure. A band of 5 % on it asks a new one once it has stood six cycles (`DriftBands.PRESSURE_BAND`). The solvent inlet and the bottoms stand as far off the
+pressure they were placed at as the gas space off the design's, in steps of 0.2 bar.
+
+**Step 6, views.** The page, the nozzles' and the column's pressure sensors read the gas space and the ports that follow it.
+
+## 14. Step 7 as built (2026-12-29)
+
+**In the rigs.** The make-up holds the cold separator's pressure by the engine's own law (`HydroControls.fill`, 4 blocks for the program's 22; `MAKEUP_PRESSURE_REVIEW.md` section 7 for what the law lacked); U-500's holds D-503, and V-503 lets
+on to the treating loop what holds D-501. Safety valves at 52.5, 153.5 and 145.5 bar in the place of the vents. Bed limits as ruled. Each quench follows the last thermowell of the bed above, and its loop on the bed under it trims that.
+A fault of step 4 came to light in the first run: the world sent an absorber's solve to a worker by its gas port, which it has no more, so the solve never ran (cured, `ColumnOperation.feedIsland`).
+
+**Runs, each unit alone [M].**
+
+| | U-300 | U-400 | U-500 |
+|---|---|---|---|
+| Marks | all, nothing held | not reached | not reached |
+| Separator, set / most on the way up | 46.5 / 49.5 | 138 / 149.9 | D-501 130.5 / 134.9, D-503 142 / 145.0 |
+| Safety valve | shut throughout | shut | shut |
+| Treated gas at rest | 2.2 ppm (2.3 before) | - | - |
+| Hottest thermowell | 316 C | 464 and 491 C, limit 440 | over 427 C in R-501 |
+
+- **U-300** comes to rest at 46.5 bar. The slower balance dips it to 44.0 bar as the reaction takes hold and brings it back in some 8,000 ticks.
+- **U-400 and R-501 do not start under the ruled limits.** Oil comes to the last bed hardly converted while the beds above are still cool, and that bed then rises 85 K for its 31 K at rest, its inlet near its set. A quench on the inlet
+  does not see that. To be cured with the reactors of `HYDROPROCESSING_REALISM_PLAN.md`; the limits stand.
+- **The loops go over their sets as they warm up**, with the make-up shut. At 150 bar U-400's solvent cannot enter T-401. Asked of the main thread: the purge opens on the pressure, 2 % over the set.
+
+**Ruled after the runs** (2026-12-29): the bed limits stand and the cure is the realism package's (an override from each bed's own outlet, the quench sized on the start). The purge opens on the pressure too, from 2 % over the set, by the larger of its two outputs.
+D-503 gets its own safety valve at 158 bar; the 145.5 is D-501's. **The partial commit of a cut-off job is dropped**: the retry runs the ticks that job had passed, from the smallest step it had accepted (`986553ff0`).
+
+**The lean pumps against the vent's pressure** (read, computed; the pumps are P-602 to P-604; there is no P-601). They are plunger pumps, whose flow does not fall with the pressure.
+
+| Pump, absorber | Built to give, bar | Absorber at rest / at the vent's 2 % over | Left for the line and some 1.2 bar of lift | Speed |
+|---|---|---|---|---|
+| P-602, T-302 | 52 | 46.5 / 47.4 | 4.6 | 167 of 300 rpm, 9 kW [M] |
+| P-603, T-401 | 150 | 138 / 140.8 | 9.2 | 179 of 300 rpm, 281 kW [M] |
+| P-604, T-502 | 136 | 130.5 / 133.1 | 2.9 | **280 of 300 rpm**, 120 kW [M] |
+
+All three lift enough. **P-604 has 7 % of flow to spare, not 20**: PP-30 turns at 280 rpm for its 6.64 kg/s. The next size is PP-100, or the solvent's rate comes down when U-500 is sized again. At the 149.9 bar U-400 reached without the vent, P-603 does not: that is the zero solvent of its run. **Which vessel carries which safety valve:** D-301 52.5, D-402 153.5, D-501 145.5. D-503 (142 bar) has none; it gets 158.
+
+**Written unbuilt, 2026-12-29: the split range and D-503's valve.**
+- One box a loop (`HydroControls.fill`, 9 blocks for 4): the make-up as before; the purge passes the larger of its purity flow and a flow that rises from 0 at 2 % over the set (47.4, 140.8, 144.8 bar) to the make-up's most at 5 % over (48.8, 144.9, 149.1). It is proportional to the pressure as it
+  reads, so it comes at once. The 5 % and the most are my choice; the safety valves stand some 11 % over. With no reading both valves stand as they are.
+- U-500's purge leaves the treating loop but goes by D-503's pressure, as ruled: V-503 fills D-501 from D-503 while the purge empties it.
+- D-503's own safety valve at 158 bar, on its gas line. In the old layout only; the rebuilt U-500 has one separator and one valve.
+- Every review now fails where a safety valve has let out more than 0.1 kg, on the way up or in an outage (`UnitRun`). The band is accepted (ruled 07:54): at 5 % the loop stands at 0.945 of the safety valve's set.

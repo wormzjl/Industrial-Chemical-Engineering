@@ -29,7 +29,7 @@ class PressureFillLawTest {
 
         /** The pressure at its sensor: a vessel's, or a line's as an instrument on it reads. */
         double reads() {
-            if (sensor == rig.drum && rig.compressor == 0) return rig.pressure(sensor);
+            if (sensor == rig.drum && (rig.compressor == 0 || rig.round)) return rig.pressure(sensor);
             var line = rig.reading(sensor);
             return line == null ? 1e5 : line.pressure();
         }
@@ -127,6 +127,24 @@ class PressureFillLawTest {
 
     @Test void aLoopsPressureIsHeldThroughItsCompressor() { holds("loop", true, 0, .01); }
 
+    /** An absorber's gas space in the loop takes 2 % of the gas that comes round: the make-up covers that too, and the pressure stands on its set. */
+    @Test void aLoopWithAnAbsorberIsHeldAtItsSet() {
+        var rig = rig(true, false, true);
+        var loop = new Loop(rig, state(), rig.drum, rig.valve);
+        run(rig, 45, 0, loop).print("loop before its absorber, from empty");
+        rig.set(rig.outlet, .5);
+        run(rig, 30, 0, loop).print("loop before its absorber, 0.5 kg/s taken");
+        rig.absorbs(.02);
+        var on = run(rig, 45, 0, loop);
+        on.print("loop, its absorber on");
+        assertTrue(on.under(0) < .01, "under by " + on.under(0));
+        assertTrue(on.off(40) < .0005, "it stands: " + on.off(40));
+        // The make-up joins ahead of the absorber: 2 % of it and of what the compressor sends round, 0.067 m3/s of the drum's gas.
+        assertEquals((.5 + .02 * .067 * rig.gas(rig.drum) / 10) / .98, on.last(), 2e-3, "the make-up covers what the solvent takes");
+        var pocket = rig.pocket(rig.drum, rig.valve, SET, SET);
+        assertEquals(rig.gas(rig.drum) + rig.gas(rig.vessel), pocket.held(), 1e-9 * pocket.held(), "the absorber's gas is the loop's");
+        assertTrue(pocket.feeds());
+    }
     @Test void aCadenceOfDeadTimeLeavesItStable() { holds("drum, a cadence late", false, 1, .02); }
 
     @Test void nothingBehindTheValveWindsNothingUp() {
@@ -255,6 +273,46 @@ class PressureFillLawTest {
             loops(0, mixed, 55);
             loops(1, mixed, 85);
         }
+    }
+
+    /**
+     * U-300's loop: the make-up joins behind the recycle compressor, and a reactor takes it before it reaches the drum, {@code round} cadences later. From empty and with the use half as much
+     * again the pressure comes to its set and stands there.
+     */
+    @Test void aMakeupThatGoesRoundFirstComesToRest() {
+        for (int round : new int[] {1, 3, 6}) {
+            var rig = PressureFillRig.round(.155, 30);
+            rig.cadence();
+            rig.cadence();
+            var loop = new Loop(rig, state(), rig.drum, rig.valve);
+            loop.set = 46.5e5;
+            var back = new ArrayDeque<>(Collections.nCopies(round, 0.0));
+            double use = .05, most = 0, dip = 0, last = 0;
+            for (int k = 0; k < 420; k++) {
+                if (k == 210) use = .075;
+                var drawn = rig.reading(rig.compressor);
+                var fed = rig.reading(rig.valve);
+                back.add(Math.max(0, (drawn == null ? 0 : drawn.massFlow()) + (fed == null ? 0 : fed.massFlow()) - use));
+                rig.set(rig.inlet, back.remove());
+                rig.set(rig.valve, Math.min(1, loop.decide().out().value()));
+                rig.cadence();
+                double off = loop.reads() / loop.set - 1;
+                if (k >= 210) dip = Math.min(dip, off);
+                most = Math.max(most, off);
+                if (k == 209 || k == 419) {
+                    assertEquals(0, off, 1e-3, "at its set, " + round + " cadences round");
+                    assertEquals(last, off, 1e-4, "it stands");
+                    assertEquals(use, rig.reading(rig.valve).massFlow(), .03 * use);
+                }
+                last = off;
+            }
+            assertTrue(rig.pocket(rig.drum, rig.valve, loop.set, loop.set).round(), "nothing the valve fills stands before the user");
+            System.out.printf("PRESSURE_FILL round after %d cadences: most over %.2f %%, dip with the use half as much again %.2f %%%n", round, 100 * most, 100 * dip);
+            assertTrue(most < .1, "over by " + most);
+            rig.sound("round");
+        }
+        var joined = rig(true, false, true);
+        assertFalse(joined.pocket(joined.drum, joined.valve, SET, SET).round(), "a vessel behind the machine takes the make-up at once");
     }
 
     @Test void aMachineThatStandsAsksForNothing() {

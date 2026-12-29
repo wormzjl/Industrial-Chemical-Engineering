@@ -13,7 +13,8 @@ import java.util.*;
  * <li><em>Facts</em>, at a cadence where an edit was accepted, a box was added or removed, the held set or the bus revision
  * changed: every box (claims and links may have moved).</li>
  * <li><em>Heartbeat</em>, at every cadence ({@link #heartbeat}): a box that reads an equipment channel, a program that holds a
- * timer, a ramp or a totalizer, a box that writes a diverter's outlet, and a box whose last status was not a plain
+ * timer, a ramp or a totalizer, a box that writes a diverter's outlet, a box one of whose sensors stands on no network (nothing commits
+ * there, so its lost signal would never be read), and a box whose last status was not a plain
  * {@link #SETTLED} one.</li>
  * <li><em>Start</em>: every box at the service's first cadence (no run state is saved).</li>
  * </ol>
@@ -102,16 +103,21 @@ final class ControlDue {
         if (panel.holdsHand()) return false;
         if (panel.program() == null) {
             var input = inputs.get(panel.settings().sensor());
-            return input != null && input.physical() == null;
+            return input != null && silent(input, plant);
         }
         for (var block : panel.program().program().blocks()) {
             if (block instanceof Block.Timer || block instanceof Block.Ramp || block instanceof Block.Totalizer) return true;
             if (block instanceof Block.Tag tag) {
                 var input = inputs.get(tag.tag());
-                if (input != null && input.physical() == null) return true;
+                if (input != null && silent(input, plant)) return true;
             }
         }
         return false;
+    }
+
+    /** Whether no commit tells of {@code input}: an equipment channel, or an installed sensor on a line that belongs to no network. */
+    private static boolean silent(ControlInput input, Plant plant) {
+        return input.physical() == null || plant.owner(input.host()) == null;
     }
 
     /** The boxes of {@code panels} due at a decision point where {@code islands} committed (rule 1), in id order. */

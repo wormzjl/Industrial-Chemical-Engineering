@@ -48,6 +48,24 @@ class WallViewsTest {
         assertNull(v.framed(), "nothing framed: fit all");
     }
 
+    /** An alarm not acknowledged leads; else the wall says that a network of its plant is held. A held reading keeps its value, muted. */
+    @Test
+    void aHeldNetworkIsSaidAndItsReadingsStandMuted() {
+        var view = view(null);
+        view.putBoolean("held", true);
+        assertTrue(WallViews.of(view, ProgramUnits.SI, T).alarm().startsWith("control.flowsheet.status.unacknowledged"));
+        view.remove("alarms");
+        var values = new ListTag();
+        var row = row(new UUID(0, 9), "PT-0009", "ABSOLUTE_PASCAL", 4.7e6, 0);
+        row.putBoolean("stale", true);
+        values.add(row);
+        view.put("values", values);
+        var v = WallViews.of(view, ProgramUnits.SI, T);
+        assertEquals("control.flowsheet.status.held", v.alarm());
+        assertEquals(1, v.values().getFirst().tone());
+        assertNotEquals("—", v.values().getFirst().value());
+    }
+
     @Test
     void theFramedPartComesFromTheViewsFacts() {
         var v = WallViews.of(view(new WallFacts.View(10, 20, 30, 40)), ProgramUnits.SI, T);

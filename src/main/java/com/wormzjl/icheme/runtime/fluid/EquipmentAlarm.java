@@ -88,8 +88,8 @@ public enum EquipmentAlarm {
     /** The alarm a column's condition raises, or null: a pending solve, a refused set point and the notices raise none. */
     public static EquipmentAlarm of(Condition condition) {
         return switch (condition) {
-            // An absorber's solvent under its set, or a gas line under its pressure (batch 2026-12-25-amine-absorption).
-            case FEED_SHORT, SOLVENT_SHORT, LOW_LINE -> LOW_FEED;
+            // An absorber's solvent under its set (batch 2026-12-25-amine-absorption).
+            case FEED_SHORT, SOLVENT_SHORT -> LOW_FEED;
             case STEAM_SHORT, MOTIVE_SHORT -> LOW_STEAM;
             case PRODUCT_FULL -> BLOCKED;
             case COOLING_SHORT, PUMPAROUND_SHORT -> COOLING_LIMITED;
@@ -107,7 +107,8 @@ public enum EquipmentAlarm {
     public static Set<EquipmentAlarm> column(List<Condition.Active> conditions) {
         var out = EnumSet.noneOf(EquipmentAlarm.class);
         for (var c : conditions) {
-            var alarm = of(c.condition());
+            // An absorber's trays flood and cut nothing: the notice of its load, over its limit.
+            var alarm = c.condition() == Condition.HIGH_LOAD && c.value() > 1 ? FLOODING : of(c.condition());
             if (alarm != null) out.add(alarm);
         }
         return out;

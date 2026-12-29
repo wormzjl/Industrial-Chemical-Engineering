@@ -158,6 +158,10 @@ public final class PhysicalRegistry {
         for(var r:records)if(PurifierCut.cut(r)){var list=new ArrayList<PhysicalFluidTopology.OutletValve>();
             for(var n:PurifierCut.Nozzle.values())list.add(new PhysicalFluidTopology.OutletValve(n.port(),n.index(),FlowControl.ControlValve.port(),n.inlet(),n.ordinal()));
             outlets.put(r.device().id(),List.copyOf(list));}
+        // A storage tank's: its inlets inward, its outlets and its overflow outward (StorageCut.Nozzle); a small tank has no port for some. Their valves stand wide open.
+        for(var r:records)if(StorageCut.cut(r)){var list=new ArrayList<PhysicalFluidTopology.OutletValve>();
+            for(var n:StorageCut.Nozzle.values())list.add(new PhysicalFluidTopology.OutletValve(n.port(),n.index(),FlowControl.ControlValve.port(),n.inlet(),n.ordinal()));
+            outlets.put(r.device().id(),List.copyOf(list));}
         for(var r:records)if(DesalterCut.cut(r))
             outlets.put(r.device().id(),List.of(new PhysicalFluidTopology.OutletValve(PassiveNetwork.PhasePort.BOOT_HC,FlowControl.ControlValve.port()),
                     new PhysicalFluidTopology.OutletValve(PassiveNetwork.PhasePort.BOOT_WATER,FlowControl.ControlValve.port()),
@@ -212,7 +216,7 @@ public final class PhysicalRegistry {
         for(var r:topology.latest().values())if(r.device().filter())cakes.putIfAbsent(r.device().id(),emptyFilter);
         var active=topology.active();
         for(var entry:stock.entrySet()){var r=active.get(entry.getKey());if(r!=null&&r.device().fixed()){fixedStates.put(entry.getKey(),entry.getValue());fixedModels.put(entry.getKey(),stockModels.get(entry.getKey()));}}
-        addBurnerSinks(active.values(),stock,model);DesalterCut.boundaries(active.values(),stock,model);BoilerCut.boundaries(active.values(),stock,model);ReactorCut.boundaries(active.values(),stock,model);PurifierCut.boundaries(active.values(),stock,model);
+        addBurnerSinks(active.values(),stock,model);DesalterCut.boundaries(active.values(),stock,model);BoilerCut.boundaries(active.values(),stock,model);ReactorCut.boundaries(active.values(),stock,model);PurifierCut.boundaries(active.values(),stock,model);StorageCut.boundaries(active.values(),stock,model);
         var devices=active.values().stream().map(WorldTopologyLedger.Registration::device).toList();
         // A disconnected filter's ports stand at the ambient (NetworkReduction.ambient), as an empty vessel does.
         var ambient=com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model);
@@ -407,7 +411,7 @@ public final class PhysicalRegistry {
     }
     /**
      * Whether {@code record} divides the networks at it: a generator or a void (owner decision D17), or a cut unit (a desalter, a
-     * boiler, a reactor, a gas purifier), whose lines end at port nodes of their own. An edit that does not edit it ends there, and
+     * boiler, a reactor, a gas purifier, a storage tank), whose lines end at port nodes of their own. An edit that does not edit it ends there, and
      * the networks beyond keep their results; an edit of it changes every network at it (owner, 2026-12-24: such equipment divides
      * a plant's networks).
      */
@@ -649,11 +653,13 @@ public final class PhysicalRegistry {
         var constructed=new ArrayList<PassiveNetwork.Reservoir>();var destroyed=new ArrayList<PassiveNetwork.Reservoir>();
         // The vessels placed with a charge: it is booked at them, a record of their island's first interval, and not as constructed.
         var charged=new HashSet<Long>();
+        // The storage tanks placed with one: it is their unit's, and booked where the batch is committed.
+        var startingFills=new LinkedHashMap<Long,PassiveNetwork.Reservoir>();
         var ruptures=new ArrayList<Runnable>();
         for(var event:events)for(var edit:event.edits()) {
             var old=current(changed,active,edit.id());var replacement=edit.replacement();
             if(replacement==null) {
-                changed.put(edit.id(),Optional.empty());var previous=stock.remove(edit.id());
+                changed.put(edit.id(),Optional.empty());startingFills.remove(edit.id());var previous=stock.remove(edit.id());
                 if(edit.rupture()&&old!=null)ruptures.add(host.prepareRupture(old,previous==null?null:IslandSets.paddedNode(previous,models.get(edit.id()),model)));
                 if(previous!=null&&previous.kind()==PassiveNetwork.NodeKind.RESERVOIR){destroyed.add(IslandSets.paddedNode(previous,models.get(edit.id()),model));if(additions.remove(edit.id())==null)removed.put(edit.id(),previous);
                     // Placed with its charge and gone again in one batch: no island books it.
@@ -661,7 +667,10 @@ public final class PhysicalRegistry {
             } else {
                 changed.put(edit.id(),Optional.of(replacement));
                 // A desalter unit's vessel is no node: its contents are the unit's (DesalterUnit), whatever its edit.
-                if(Placement.cutUnit(replacement)||Placement.cutUnit(old))continue;
+                if(Placement.cutUnit(replacement)||Placement.cutUnit(old)) {
+                    if(replacement.charge()!=null)startingFills.put(edit.id(),initialize(replacement));
+                    continue;
+                }
                 boolean moved=old!=null&&!old.device().position().equals(replacement.device().position()),respecified=old==null||!old.spec().equals(replacement.spec());
                 if(old!=null&&old.device().kind()==com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.RESERVOIR) {
                     // A vessel rebuilt where it now stands or to another size (a layout refresh, batch
@@ -728,7 +737,7 @@ public final class PhysicalRegistry {
                 componentCakes.put(id,cake);
             }
         }
-        addBurnerSinks(component.values(),componentStock,model);DesalterCut.boundaries(component.values(),componentStock,model);BoilerCut.boundaries(component.values(),componentStock,model);ReactorCut.boundaries(component.values(),componentStock,model);PurifierCut.boundaries(component.values(),componentStock,model);
+        addBurnerSinks(component.values(),componentStock,model);DesalterCut.boundaries(component.values(),componentStock,model);BoilerCut.boundaries(component.values(),componentStock,model);ReactorCut.boundaries(component.values(),componentStock,model);PurifierCut.boundaries(component.values(),componentStock,model);StorageCut.boundaries(component.values(),componentStock,model);
         var compiled=PhysicalFluidTopology.compile(component.values().stream().map(WorldTopologyLedger.Registration::device).toList(),componentStock,componentCakes,
                 com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model),flowmeters,reliefs(component.values()),closedSides(component.values()),fouling(component.values()),outlets(component.values()));
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.topologyBatches);FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.topologyEvents,events.size());
@@ -802,6 +811,9 @@ public final class PhysicalRegistry {
         var samples=samples(affected,replacementMembers,coordinator);
         host.topology(batch.dimension(),eventIds,affected,replacements,batch.tick(),topology.onlineTick(),additions,removed.keySet(),recovered==null?Map.of():Map.of(PhysicalFluidTopology.filterIdentity(recoveredFilter),released),()->{
             topology.commit(prepared);
+            for(var entry:startingFills.entrySet()) {
+                var unit=StorageUnit.placed(entry.getValue(),model.tagModel());topology.storage(unit);topology.minted(unit.contents());
+            }
             for(long id:component.keySet()){diagnostics.remove(id);pipeViews.remove(id);tankContacts.remove(id);}
             for(long id:removedDevices){diagnostics.remove(id);pipeViews.remove(id);tankContacts.remove(id);owners.remove(id);fixedOwners.remove(id);fixedStates.remove(id);fixedModels.remove(id);}
             diagnostics.putAll(compiled.diagnostics());pipeViews.putAll(compiled.pipeViews());tankContacts.putAll(compiled.tankContacts());
@@ -846,7 +858,7 @@ public final class PhysicalRegistry {
         var set=IslandSets.held(island.graph(),model,origins);
         // What its lines keep, and what the records of its fills state.
         // A water that holds a gas as ions alone brings the gas they come back to.
-        for(var lines:List.of(carried,lost))for(var held:lines){IslandSets.amounts(held.node(),held.model(),set);IslandSets.ions(held.node(),held.model(),set);}
+        for(var lines:List.of(carried,lost))for(var held:lines){IslandSets.amounts(held.node(),held.model(),set);IslandSets.ions(held.node().inventory(),held.model(),set);}
         for(long original:kept)keep(host.coordinator().model(original),set);
         // A cut desalter's generator delivers what its accounts hold (DesalterCut.compounds), as a column outlet does.
         // Its unit's kind is the registration this compile holds (batch review F1): the unit's own batch included.

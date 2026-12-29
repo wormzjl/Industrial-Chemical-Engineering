@@ -360,7 +360,7 @@ public final class PlantBuilder {
         return place(shape, design, null, dx, dy, dz);
     }
 
-    /** {@link #place(EquipmentShape, com.wormzjl.icheme.science.reactor.ReactorDesign, int, int, int)}, a drum built holding {@code charge} (null: empty). */
+    /** {@link #place(EquipmentShape, com.wormzjl.icheme.science.reactor.ReactorDesign, int, int, int)}, a drum or a storage tank built holding {@code charge} (null: empty). */
     public Vessel place(EquipmentShape shape, com.wormzjl.icheme.science.reactor.@Nullable ReactorDesign design, com.wormzjl.icheme.runtime.fluid.@Nullable StartingCharge charge, int dx, int dy, int dz) {
         if (design != null && !com.wormzjl.icheme.science.equipment.ReactorLayout.builds(design, shape)) throw new IllegalArgumentException("The shape is not the reactor design's");
         var origin = base.offset(dx, dy, dz);

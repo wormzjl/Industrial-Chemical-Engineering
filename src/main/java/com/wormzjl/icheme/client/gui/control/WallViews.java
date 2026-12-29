@@ -48,6 +48,8 @@ public final class WallViews {
         String line = open.isEmpty() ? "" : open.size() == 1 ? t.get("control.flowsheet.status.unacknowledged", open.getFirst())
                 : t.get("control.flowsheet.status.unacknowledged.many", open.size(), open.getFirst());
 
+        if (line.isEmpty() && view.getBoolean("held")) line = t.get("control.flowsheet.status.held");
+
         PlantSheet plant = null;
         var shown = new HashMap<String, PlantOverlay.Shown>();
         if (view.contains("plant", Tag.TAG_COMPOUND)) {
@@ -64,7 +66,7 @@ public final class WallViews {
                     var row = live.get(b.key());
                     var value = row == null ? new String[]{"—", ""} : value(row, u);
                     int alarm = alarmByInstance.getOrDefault(b.key(), 0);
-                    shown.put(b.key(), new PlantOverlay.Shown((value[0] + " " + value[1]).strip(), alarm > 0 ? alarm : value[0].equals("—") ? 1 : 0));
+                    shown.put(b.key(), new PlantOverlay.Shown((value[0] + " " + value[1]).strip(), alarm > 0 ? alarm : value[0].equals("—") || row.getBoolean("stale") ? 1 : 0));
                 }
         }
 
@@ -82,8 +84,8 @@ public final class WallViews {
 
     /**
      * A console's recorded readings' rows (its view's {@code recorded}, a wall's {@code values}) as readouts, in their order, in the
-     * client's units: a reading in alarm with its alarm's word and tone (2 not acknowledged, 3 acknowledged), one with no signal
-     * muted, one no longer on the network with the gone word; a bar where the row has a span.
+     * client's units: a reading in alarm with its alarm's word and tone (2 not acknowledged, 3 acknowledged), one with no signal, or
+     * held, muted, one no longer on the network with the gone word; a bar where the row has a span.
      */
     public static List<ValueStrip.Readout> readouts(List<CompoundTag> rows, List<CompoundTag> alarms, ProgramUnits u, HeatControlColumn.Texts t) {
         var out = new ArrayList<ValueStrip.Readout>();
@@ -106,7 +108,7 @@ public final class WallViews {
                     ? Math.clamp(row.getDouble("value") / row.getDouble("span"), 0, 1) : Double.NaN;
             boolean reached = row.contains("id", Tag.TAG_STRING);
             out.add(new ValueStrip.Readout(key, reached ? row.getString("id") : t.get("control.dcs.trends.gone"), mode,
-                    row.getString("name"), value[0], value[1], fraction, alarm > 0 ? alarm : has ? 0 : 1));
+                    row.getString("name"), value[0], value[1], fraction, alarm > 0 ? alarm : has && !row.getBoolean("stale") ? 0 : 1));
         }
         return out;
     }

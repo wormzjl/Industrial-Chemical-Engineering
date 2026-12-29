@@ -2,8 +2,11 @@ package com.wormzjl.icheme.fluid.gametest;
 
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.testworld.CrudeUnitPlant;
+import com.wormzjl.icheme.testworld.HydroUnit;
 import com.wormzjl.icheme.testworld.ReactionTestWorld;
 import com.wormzjl.icheme.testworld.ReactionTestWorld.Built;
+import com.wormzjl.icheme.testworld.SourWaterRig;
+import com.wormzjl.icheme.testworld.SourWaterUnit;
 import com.wormzjl.icheme.testworld.TreatingRig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -36,6 +39,8 @@ public final class ReactionReviewWorld {
     private static final int WATCHED = 2400, IDLE = 1200;
     /** Online ticks between two reports, and those a unit may take to its marks: twice the 5 minutes of play it is to take. */
     private static final int REPORT = 600, COMES_UP = 12000;
+    /** How far what reaches U-700's drum may lie from what the units let down to it, as a share of it. */
+    private static final double SOUR_BAND = .1;
 
     /**
      * The world's first load up to the settings: every unit built, fitted and its Control station cabled, side by side; then
@@ -125,7 +130,8 @@ public final class ReactionReviewWorld {
 
     /**
      * The same build, then the world's own settings: each unit's go in and it reaches all its marks by its own controls. Then the solvent goes round: within {@link UnitRun#SETTLING} ticks every
-     * absorber treats its gas and U-600 stands at its sets on {@link UnitRun#REPORTS} reports in a row, and no island is held.
+     * absorber treats its gas, the units' waters go round by U-700, and U-600 and U-700 stand at their sets on {@link UnitRun#REPORTS} reports in a row, and no island is held. Then one wash pump, P-302, is
+     * stopped at its box for a report and let run again, and they come back to the same. At the end the longest accepted job of each network, by its counters.
      */
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-reaction-world")
     public static void theReactionWorldsUnitsStart(GameTestHelper helper) {
@@ -135,13 +141,15 @@ public final class ReactionReviewWorld {
         var ended = new LinkedHashMap<Built<?>, Boolean>();
         var left = new LinkedHashMap<Built<?>, java.util.Map<String, java.util.function.BooleanSupplier>>();
         long[] next = {0}, up = {-1};
-        int[] good = {0};
+        // The outage: 0 before it, 1 while the pump stands, 2 after.
+        int[] good = {0}, outage = {0};
         if (failure[0] == null) ReactionTestWorld.set(units, true, ended::put);
         var watch = units.isEmpty() ? null : new RigWatch(units.getFirst().rig);
         helper.startSequence().thenWaitUntil(() -> {
             if (failure[0] == null) {
                 long now = units.getFirst().rig.plant.world.onlineTick();
                 units.getFirst().rig.tools.paced();
+                watch.book();
                 watch.keep("joined", now, units.getFirst().rig.tools.heldIslands());
                 for (var unit : units) if (unit.rig.setAt() >= 0) {
                     left.computeIfAbsent(unit, u -> new LinkedHashMap<>(u.rig.marks())).entrySet().removeIf(mark -> {
@@ -154,11 +162,22 @@ public final class ReactionReviewWorld {
                 if (up[0] < 0 && left.size() == units.size() && left.values().stream().allMatch(java.util.Map::isEmpty)) up[0] = now;
                 if (now >= next[0]) {
                     next[0] = now + REPORT;
-                    if (up[0] >= 0) {
+                    if (outage[0] == 1) {
+                        outage[0] = 2;
+                        up[0] = now;
+                        pump(units, true);
+                        IChemE.LOGGER.info("reaction_review t={} {} back", now, HydroUnit.WASH_PUMP);
+                    } else if (up[0] >= 0) {
                         var misses = misses(units);
                         good[0] = misses.isEmpty() ? good[0] + 1 : 0;
                         IChemE.LOGGER.info("reaction_review t={} treating good={} misses={}", now, good[0], misses);
                         if (good[0] < UnitRun.REPORTS && now - up[0] > UnitRun.SETTLING) failure[0] = "the gas is not treated: " + misses;
+                        if (good[0] == UnitRun.REPORTS && outage[0] == 0) {
+                            outage[0] = 1;
+                            good[0] = 0;
+                            pump(units, false);
+                            IChemE.LOGGER.info("reaction_review t={} {} off for {} ticks", now, HydroUnit.WASH_PUMP, REPORT);
+                        }
                     }
                     for (var unit : units) IChemE.LOGGER.info("reaction_review t={} unit={} set={} {}", now, unit.unit.name(), ended.get(unit), status(unit));
                 }
@@ -174,6 +193,9 @@ public final class ReactionReviewWorld {
                 var held = units.getFirst().rig.tools.heldIslands();
                 if (!held.isEmpty()) wrong.add("held: " + held);
             }
+            if (watch != null) watch.costs().forEach(line -> IChemE.LOGGER.info("reaction_review cost {}", line));
+            if (watch != null) watch.longest.forEach((id, job) -> IChemE.LOGGER.info("reaction_review jobs island={} nodes={} accepted={} longest={} s of the 45, {} of it, to t={} {}", id, job.nodes(), watch.accepted.get(id),
+                    job.seconds(), job.seconds() / 45, job.tick(), job.counters()));
             for (var unit : units) {
                 IChemE.LOGGER.info("reaction_review end unit={} set={} {}", unit.unit.name(), ended.get(unit), status(unit));
                 unit.rig.plant.release();
@@ -182,13 +204,25 @@ public final class ReactionReviewWorld {
         }).thenSucceed();
     }
 
-    /** What is away from the solvent's duty, each absorber's and all of U-600's, each loop's purge and what U-800 takes of them, and what a relief vents. */
+    /** U-300's wash pump stopped at its box, as an operator stops it, or let run. */
+    private static void pump(List<Built<?>> units, boolean on) {
+        for (var unit : units) if (unit.unit.name().equals("U-300")) new RigWatch(unit.rig).permitted(HydroUnit.WASH_PUMP, on);
+    }
+
+    /** What is away from the solvent's duty, each absorber's and all of U-600's, from the waters', each wash's and all of U-700's, each loop's purge and what U-800 takes of them, and what a relief vents. */
     private static List<String> misses(List<Built<?>> units) {
         var out = new ArrayList<String>();
         for (var unit : units) {
             if (unit.rig.absorber != null) out.addAll(unit.rig.absorberMisses());
             out.addAll(unit.rig.ventMisses());
             out.addAll(unit.rig.purgeMisses());
+            out.addAll(unit.rig.washMisses());
+            if (unit.rig instanceof SourWaterRig water) {
+                out.addAll(water.misses());
+                double sour = 0, drum = water.crossing(SourWaterUnit.FEED);
+                for (var w : SourWaterUnit.WATERS) for (var from : units) if (from.unit.name().equals(w.unit())) sour += from.rig.crossing(w.stream());
+                if (!(Math.abs(drum / sour - 1) <= SOUR_BAND)) out.add("D-701 gets " + drum + " kg/s of the units' " + sour);
+            }
             if (unit.rig instanceof TreatingRig treating) out.addAll(treating.misses());
         }
         return out;
@@ -199,7 +233,7 @@ public final class ReactionReviewWorld {
         try {
             var units = ReactionTestWorld.build(helper.getLevel(), spawn(helper), ReactionTestWorld.UNITS);
             if (units.size() < ReactionTestWorld.UNITS.size()) failure[0] = "only " + units.stream().map(u -> u.unit.name()).toList() + " built (reaction_test_world lines in the log)";
-            else if (units.stream().noneMatch(u -> u.lines != null)) failure[0] = "no lines between the units (reaction_test_world lines in the log)";
+            else if (units.stream().filter(u -> u.lines != null).count() < 3) failure[0] = "lines between the units are missing (reaction_test_world lines in the log)";
             return units;
         } catch (RuntimeException e) {
             failure[0] = "build: " + e.getMessage();

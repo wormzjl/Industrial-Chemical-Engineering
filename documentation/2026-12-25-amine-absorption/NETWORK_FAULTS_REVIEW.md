@@ -836,3 +836,369 @@ On its own first steps of 4 s the replay solves with and without the rule, on th
 - `reactor status=AHEAD` comes five times, all of R-502 and all within 200 ticks of those two.
 
 **Open:** what these two jobs lack, and one of U-400 alone on a feed's return (tick 15,900, 19.5 of 20 s done, the last rung six times). The saves of the first two are in `tmp/h2-low/snaps/joined2`. A cut-off job that hands its accepted steps on would have carried two of the three forward.
+
+## 18. U-400's loop is held in its feed outage on the combined code (the causes: section 19)
+
+From the stored log alone (2026-12-29; the column proof's run, `tmp/u400-hold/` of its worktree); nothing replayed, nothing built. *Measured* is read
+off that log or off my run on 0c18c0827 (`tmp/hydrogen-unit/runs/u400-short.txt`), *computed* follows from them, a *candidate* is not shown.
+
+**The place in the review.** The feed stops at tick 15,100 for 600 ticks (120 s of process time) and is back at 15,700. Eight of the nine lost jobs lie
+in the outage, not in the return: slices from 15,500, 15,550 and 15,571; the ninth is 16,100 to 16,200. The network is U-400's own of 48 nodes and 50 pipes: R-401's effluent, E-401,
+the drums, the let-down train and the column's feed.
+
+**Expected, in numbers** (*measured* at 15,501 unless said). No oil comes, so the reactor's effluent is hydrogen alone.
+
+| What | Value | What it must do |
+|---|---|---|
+| R-401's feed, hydrogen, effluent | 0; 1.73; 35.2 falling to 4.16 kg/s | a gas of an eighth of the design flow |
+| The reactor's foot | 405, 274, 111, 63 degC over the outage | the effluent cools; oil in the lines stands |
+| E-401's bypass set | 24.6 kg/s, from the third job 10.0, its least | more than arrives: the valve stands wide open |
+| E-401 | 0.73 kg/s through it, 3.43 past it | its other side, the feed, stands still |
+| D-401 | 138.2 bar; 319, 315, 302, 295 degC; level 22.8 of the 25 it holds | V-401 shut; it gives 7.7 kg/s of gas on 4.16 in, so some 3.5 kg/s boils off its oil |
+| Its cooling | 9 MW over 20 s is 180 MJ on 4.9 t at 2.9 kJ/(kg K): 13 K (*computed*) | as measured: the drum is right |
+| D-403, D-405 | 5.82 bar under a set of 6; 1.33 under 1.40 | their gas valves shut: off gas 0.41 to 0.016 kg/s |
+| P-402 | 0.0054 falling to 0.0042 m3/s | the train runs dry |
+
+Nothing here is impossible or fast: every flow falls towards zero or a shut valve. The plant's right answer is a loop that idles on its gas.
+
+**What the passes show** (*measured*). Slices of 100, 50, 25, 12 and 6 ticks from 15,550 and 24, 12 and 6 from 15,571 accept no step; the first, 15,500 to
+15,600, takes 14.00 of its 20 s in 4 steps and refuses 7 (181 passes, 85 failed); the last, from 16,100, takes 7.75 s in 5. Each spends 2.4 to 4.2 million
+state calls. In every one the last rung opened all the regulating flow valves, 3 to 8 times; the rule that opens the short one alone (section 17) fired in none. The slices
+of 3 ticks after each group, and 16,100 to 16,150, went through: the state is solvable, and no saved state is bad.
+
+**On the code before the water chemistry's merge** the same review runs alike to 0.05 % up to 15,501 and takes the same slice with 9 steps accepted and 3
+refused, the next with 13 and 8, and loses one job at 15,900 as the feed returns. So the instant is marginal on both; what the combined code changes there is not shown.
+
+**Its consequence** was the unit that ran on: R-401 against the held network, its effluent account from 190 to 1,132 kg, P-401 and K-401 stopped by 16,201. Units now wait
+([HOLD_CONTAINMENT_PLAN.md](HOLD_CONTAINMENT_PLAN.md), section 3), which takes that away and not the lost jobs.
+
+**Candidates**, none shown:
+1. *E-401's bypass ring at next to no flow, its other side standing* (section 14's place): the flow through the shell turns between passes, and each turn draws another heat curve.
+2. *The let-down train's valves at zero flow*, their drums' pressures just under their sets: a valve that shuts and opens between passes.
+3. *A phase that comes or goes* in the cooling effluent and its wash water.
+4. *The last rung itself*: it opens the let-down valves from 138 to 6 bar at once, a point with no root near, as in section 17; no valve shows its inlet under its outlet, so
+   the rule before it has nothing to name. This one makes a failed pass worse and does not start it.
+
+**The one replay that would tell** (save 15,501, alone, once, when Gradle is given): of every failed pass the row with the largest residual and its fitting, the modes that change
+between passes, the valves each rung opens, E-401's flows by sign. Expected if 1: the row is a fitting of the ring; if 2: a row of D-403 or D-405; if 3: a phase set that alternates at one node.
+
+## 19. Fixed: the two causes of U-400's hold, and a third unit's cut-offs
+
+Replayed offline from the saves of this branch's own U-400 run (`tmp/u400-feed-outage/`), 2026-12-29. None of section 18's four candidates was the start;
+the fourth, the last rung, makes it dearer.
+
+**A siphon that breaks** (*measured* on save 15,701). Without feed D-405 stands at 1.15 bar and D-406 at 1.39: the 7 m of condensate in A-402's outlet
+(0.25 bar) hold the difference. When that leg lets go, the overhead line's flow turns round and gas refills D-405 in under a second. The rows that fail are
+the energy balances of that line's two fittings and the edge through A-402. A step passes it 0.008 to 0.09 s at a time: 9 steps accepted and 9 refused on the
+way down to them, 0.39 of 20 s, then the 45 s limit. Nothing of it was kept, and the halved slices began the same 0.39 s anew three times. Started at the step
+that passed, the same 20 s took 22 steps and 12 of the 45 s offline.
+
+*Built:* the retry of a job the limit cut off runs the whole ticks that job had passed, not half its slice, and starts at the smallest step it had accepted
+(`IslandCoordinator.passedTicks`, `RetainedSolver.afterCutOff`); the slices after it go on from the largest step the last one took until they are whole again.
+A job's accepted steps are still not committed: the ports' plans, the coupled heat sides' reads and the reactions are stated for its whole slice. Only islands
+whose job was cut off see it.
+
+**A refusal at one temperature** (*measured* on the mixture the log now names). At 374.21 K and 138.2 bar the engine found "a further fluid phase" in the loop's
+hydrogen (0.1 % water, a trace of amine and residue); 0.01 K to either side it answers a gas with 7e-6 of liquid. The trial for a watery liquid stood on a saddle
+of the tangent-plane distance (0.887, far from any phase): its curvature is slightly negative in one direction, so Newton was refused at every point and the
+substitution moved it by 1e-13 a step, 1,000 steps long.
+
+*Built:* past the ordinary 100 steps a trial shifts its Hessian until it is positive definite and takes that step (`TangentPlaneStability.newtonStep`). It is off the
+saddle in 24 steps and ends at the gas itself. A trial that ends inside 100 steps is unchanged to the bit. `SaddleTrialTest` holds the point between its neighbours.
+
+**U-500's long hydrogen outage** (*measured* on save 29,701). With the oil to R-502 stopped the column still draws its smallest feed, 0.47 kg/s, and drains D-504 in
+2,000 ticks. Its gas then blows through the feed line and its two heaters into fittings of 117 kg of residue vapour at 711 K. A job accepted 0.7 to 1.7 s of its
+20 s, and 19 jobs were lost in a row.
+
+## 20. Fixed: three causes that held the joined world from its first minute
+
+First joined run of U-300 to U-700 (HEAD 049daf872, 2026-12-29, stopped at tick 5,577). One island of 238, then 286 nodes held from tick 540, again from 600 and from
+4,402. Replayed offline from the saves at 542, 701 and 4,702 (`tmp/joined-singular/`). The first cut-off line: `island=14799 slice=600-601 passes=419 failed_passes=121
+state_calls=3466743 steps_accepted=0 steps_refused=16 step=3.052e-06 opened_short=2 opened_all=33`.
+
+**A valve onto a line the solve had shut** (*measured*, save 542). P-702 stands without water, so nothing enters the wash header and its fittings keep the pressure they were
+laid out at, 50 bar. Expected: P-702's spillback opens at 5 bar and gives nothing; the fittings behind it stand at D-702's pressure. The code shut D-702's nozzle for the
+solve, because the drum holds nothing yet and the start's pressures point out of it. A regulating valve states its inlet's pressure or a flow, so the fittings between
+the two had no row for their pressure: singular at every step size (rank 1,113 of 1,114).
+*Built:* after the closures a solve takes on its start's pressures, and again after those of a valve's opening, the only way on from a regulating valve is taken back
+(`OneWayClosures.openSealedOutlets`). A pressure valve a failed pass opens takes its line with it, as one a converged pass opens did already.
+
+**A header whose flows balance** (*measured*, save 4,702). U-400's make-up machine K-402 (three stages) gave 0.75450356649 kg/s and the valve behind it takes 0.75450356640.
+Expected: whatever the machine gives over the valve's take lifts the header to its spillback's set, 159.6 bar, and goes back. The rule that opens the spillback after a
+failed pass asks whether the set flows balance, and they did, to 1.2e-10; the header stood at the machine's own relief rise, 499 bar, where Newton stalls.
+*Built:* where that rule finds nothing, a shut pressure valve out of such a header opens, once a solve, if the failed pass has the header over its set
+(`DeviceModes.liftForLevel`).
+
+**A retry that began where nothing had passed** (*measured*). After a job with no accepted step the retry started at half the smallest step refused: 6e-6, 7e-10, 2e-14 s. Such
+steps hold faults of their own (below), and no retry could pass. *Built:* the retry starts small only where a small step had been accepted (`RetainedSolver.afterCutOff`).
+
+| Replay of the held job | before | after |
+|---|---|---|
+| save 542 | singular; 10 steps tried, 6 accepted | 2 steps, none refused, 11 passes |
+| save 701 | 188 passes, 2.14 M state calls | 50 passes, 0.44 M |
+| save 4,702, first step 0.2 s | no step accepted in 45 s | 13 steps, none refused, 89 passes, 0.89 M |
+| save 4,702, whole first step | 143 passes, 1.77 M | 128 passes, 1.47 M |
+
+**Open:** started at 1.6 ms, save 4,702 still finds no step (Newton stalls at residuals of 30 to 1,200); no job starts there now. U-800's raw gas main asks four passes
+more a solve: with its outlet shut each of its four valves is tried open in turn, singular between.
+Tests: `OpeningValveTest.theOnlyWayOnFromARegulatingValveStaysOpen`, `.aSpillbackOpensWhereTheIterateStandsOverItsSet`.
+
+## 21. The joined world's second run: a pump that starts into an empty line (2026-12-29)
+
+**Expected.** U-500's boot pump starts at a tenth of its speed and pushes sour water into its header, which never held anything. The water fills the line's fittings and runs on.
+
+**What the code did** (measured, save of tick 4,476, network 14,851 at tick 3,500). The header's fittings are placeholders: they stand for an unfilled line and hold a guess, nitrogen (section 24).
+A placeholder takes what a *converged* pass brings it. Laid out as nitrogen, the fittings had no unknown for the water, their energy rows ran from 12 to 5,000 K, and no pass converged at any step size
+from 4 s to 0.1 s. Thirteen jobs in a row were cut off at the 45 s limit with no step accepted, and the network stood from tick 3,500 to the end of the run.
+
+**Two rules, no special case.**
+
+1. Where a pass fails, the placeholders that a pump starting in this step reaches take what it lifts, once in a solve (`StartSeeds.startedPumps`). Lines that converge as before do not reach the rule. A pump whose own suction is still a placeholder
+   fills nothing: it has nothing to lift (`StillLineWorldTest`; the first form primed such a pump, found by the picks).
+2. A step refused after such a take never filled the line, so the next, shorter try starts from the point the refused one started from (`PassiveStepSolver.beforeTake`). It started from the island's
+   balance before, which has no answer on this network; the balance's last flows shut the line behind the pump, and every shorter step failed as the first had.
+
+**Replays of the held jobs, on the working tree** (measured, the job's own sets and the 45 s limit):
+
+| Job | Before | After |
+|---|---|---|
+| 14,851 at 3,500, 20 s | 0 steps accepted, 4.1 M state calls | 40 steps accepted, cut off near its end |
+| 14,846 at 2,233, 6.4 s | 0 steps accepted, 5.2 M state calls | 6 steps accepted, 0.67 M state calls, complete |
+
+The first job's steps are short because D-504 (20.9 m3) presses up from 1 bar on its first let-down gas, 4 % in a step; a cut-off job goes on in a shorter slice. Its replay needs the columns, the heat in
+transit and each pump's live speed; without them the job converges, which cost two wrong readings.
+
+**Test:** `PlaceholderTakeClosureTest.aRefusedStepsTakeLeavesTheNextStepWhereItStarted`.
+
+**Then open, cured in section 22:** U-800's raw gas main costs 6 to 10 extra passes in each step while its outlet valve is shut (its import valve opens first, and the three purge valves are shut one by one after a singular pass each).
+
+**Picks** since 986553ff0 (603 classes, 2,297 tests): three failures. Two in `StillLineWorldTest`, cured above and run again; `SimulatorColumnsTest` in Chinese waits for the translation commit.
+
+## 22. The joined world's third run: steps that cost too much, and a trickle over standing water (2026-12-29)
+
+**Expected.** U-800's product comes on at tick 3,300 while U-500's first oil flashes in D-504. That drum has 20.9 m3 and stands at 1.2 bar; its let-down gas raises it by 0.25 bar a second. A step that changes it by 5 % at most is
+0.15 to 0.25 s, so a slice of 20 s takes some forty steps as it fills. At 3 passes a step that fits the job's 45 s.
+
+**What the code did** (measured, run on 82e5e39ee). The hydrogen network (island 14,850: U-300, U-400, U-500 and U-800, 300 connections) was cut off in 14 jobs. The first: slice 3,300 to 3,400, 56 passes, 20 of them failed, 4.09 M state calls, no step accepted.
+Its steps took 17 to 20 passes. U-700's sour gas line (island 14,857, three nodes) held at 5,325 for good. U-500 never reached its off gas.
+
+**What was tried again and again, and the rule for each.** No rule names a unit.
+
+| # | Physics | The code | Rule |
+|---|---|---|---|
+| 1 | A gas main whose user takes nothing fills to its strongest supply and stands. | Three purge valves and the import regulated at their sets into it. The balance has no root, so 3 passes failed and 6 more put the valves back, in every step. | Such a set of valves is seen before the pass (`DeviceModes.levelHasNoRoot`), and of several inlets with no way out only the strongest stays open. An inlet the others leave less than nothing starts shut (`ControlConstraints.shutLines`), and so does a valve set to 0. |
+| 2 | A drum that changes by 41 % in 2 s and 82 % in 4 s changes by 5 % in 0.24 s. | The step was halved once for each refusal: six solves for the one that passed. | Two refusals at half size say how the change falls; the sizes they rule out are not tried (`PassiveIntervalSolver.halvings`). |
+| 3 | P-403 at a tenth of its speed lifts 0.3 m; its empty line climbs 15 m. It stands. | The empty line's first fitting showed the air it was built on, so the pump started in every step, was filled in after three failed passes, and shut. | A pump before an empty line is asked for the pressure and the height where that line ends (`DeviceModes.emptyLine`). |
+| 4 | The little wash water that comes with D-504's oil goes into 20 m3 of gas. | The step's first pass gave the drum a water phase of its own, which has no root: 3 to 5 failed passes, and valves shut on the way. | A phase the vessel takes up does not enter (`StartSeeds.takesUp`: one flash of what it holds and what comes). |
+| 5 | Wet gas at 40 °C enters a fitting of steam at 95 °C. Water condenses. | The fitting was laid out as gas, and its Newton went to 66 K. | A stalled fitting of gas starts again from its own flash, as one of two phases did (`PhaseActiveSet.stalled`). |
+| 6 | One valve asks for more than its line brings. | A failed pass at the first, guessed step size opened all thirty flow valves of the network; the passes after it ran heater coils at 100 times their flow and cost half the job. | At a guessed size the last rung opens a valve only where one alone regulates. After five refusals it is climbed as before. |
+| 7 | 0.035 kg/s of sour gas, 33 K colder than before, passes over 20 g of water standing in a wide fitting. | Section 11's rule mixes what last passed into a flow less than a gauge resolves; the books pass what comes alone. While both are one gas that is the same. Another gas had no booked state in equilibrium at the rows' temperature: refused at all 20 sizes. | Such a fitting is stated once more on what now arrives (`PhaseActiveSet.overtaken`). |
+
+A refused step that had filled a pump's empty line fills it before the next try's first pass (`PassiveStepSolver.fillsFirst`), which spares that try the three failures.
+
+**Replays of the held jobs** (measured, each job's own sets, the 45 s limit; the last two start cold from their save, which the game did not):
+
+| Job | In the run | With the rules |
+|---|---|---|
+| 14,850 at 3,300, 20 s | 0 steps accepted, 4.09 M state calls | complete: 40 steps, 119 passes, 3.08 M |
+| 14,850 at 5,300, 20 s | 10 steps, 2.29 M | complete: 33 steps, 98 passes, 2.16 M |
+| 14,857 at 5,325, 20 s | held for good | complete: 3 steps, 6 passes |
+| 14,850 at 3,400, 20 s | 0 steps, 3.68 M | 3 steps accepted, cut off at 4.25 M |
+| 14,850 at 4,100, 20 s | 0 steps, 3.27 M | 1 step accepted, cut off at 5.03 M |
+
+**What is left of the cost** in the last two (measured): several column outlets that open in one step open one pass after the other, and the first oil in a line full of gas has no root at 4 s, where 2 s passes.
+
+**Tests:** `JoinedMainTest` (rules 1, 2 and 3), `FittingVolumeTest.anotherGasOverStandingWater` (rule 7). Rules 4 to 6 are read off the replays alone. **Picks** since 82e5e39ee: 2,140 tests, one failure, the Chinese line of
+`SimulatorColumnsTest` that waits for the translation commit.
+
+## 23. The joined world's fourth run: a pump that waited for its line, and its drive for the pump (2026-12-29)
+
+Run on `058d1531d`, stopped by hand at tick 8,950: U-700 never fed its stripper, so nothing more could be proved.
+
+- **Expected.** P-701 lifts 7.2 l/s of sour water 15 m into T-701. Its drive finds the speed: some 85 % of its rated one.
+- **What happened [M].** P-701 turned at 40 %, falling to 36 %, and passed nothing from tick 2,950 on. D-701 took 3.5 to 6.0 kg/s and filled: 44 % at 4,150, 73 % at 6,550, full at 7,900. Every slice after that was cut off.
+- **Cause, a fault of section 22's own rule.** A pump under an empty line now opens only when it can lift to the node the line comes to. Its drive still read the head booked at the shut pump, which was that to the line's
+  first fitting: 40 kPa, against 150. The drive held the speed for 40, and the pump waited for 150.
+- **Cure.** A mover that stands before an empty line books the head that line asks (`DeviceModes.askEmptyLines`), the one its mode is judged by. `JoinedMainTest.aPumpThatCannotLiftIntoItsEmptyLineStands` reads it; on the run's
+  own save of tick 3,900 the booked head goes from 40 to 150 kPa **[M]**.
+- **Cut-offs before that [M]:** slice 3,100 of island 14850 (75 passes, 3.54 M state calls; no save) and 3,800 of 14853 (172 passes, 3.57 M). Tests ran beside the review at both ticks. Alone, slice 3,800 completes: 160 passes,
+  9 of 14 steps, 3.69 M state calls.
+- **Open:** a drum full of liquid whose gas line then takes the liquid holds its island (saves `joined-8001`, `-8401`, `-8801`; the gas line's two fittings run to 5,010 K and 10 K in the Newton). It is an upset the run
+  no longer reaches; it is a fault all the same.
+
+## 24. Lines that never held anything: facts (2026-12-29, nothing built)
+
+*Read* in the code unless marked.
+
+**What a placeholder holds.** A line's fittings are built on the state of the network's first boundary, the one with the lowest identity (`PhysicalFluidTopology` 871-890).
+- Where that is a cut unit's port, or an empty vessel, they are placeholders on nitrogen at **that boundary's pressure** (`UnitPorts.Kind.boundaries`: `NetworkReduction.ambient(model, pressure)`, 298 K).
+- **The wash header's 50 bar** is such a pressure: a port of R-301, whose outlet set is 50 bar. *Measured*: 5,000 kPa in the save. *Inferred*: that it is this port, the only one at 50.00 bar. U-300's reactor so set the pressure shown by an empty water line of U-700.
+- A placeholder under its rest takes the pressure at which it drains into its lowest receiver (`BalanceStart.Start.rest`); one without a rest keeps the port's (`balanceStarts`, `if(Double.isNaN(rest))`).
+- **The 57 kg was my misreading** (section 21 is corrected): 56.84 kg is the *state's* extent, 1 m3 of nitrogen at 50 bar, and is the same at every bore. The fitting's own buffer is scaled to its size (`PassiveNetwork.mintedJunction`):
+  20 m times its bore's area at the game's time factor of 4, so 9 kg at 50 bar in a 0.1 m line *(computed)*, 0.2 at 1 bar. That is still nitrogen no one put there.
+
+**When it takes its contents** (`StartSeeds.taken`): when a pass's flows bring it 1e-6 kg/s or more from a node that is no placeholder, in one of two places: at the solve's start from the start flows (`arrivingPhases`), or after a pass that **converged**
+(`PassiveStepSolver` 1140). It is then filled whole, sized on what came, and booked as one `MINT` at the fitting (`StartSeeds.minted`).
+
+**Why that did not fire**
+
+| Line | Why |
+|---|---|
+| P-503's and the boot pump's header | The pump starts in this step, so the start flows bring nothing. The first pass holds the fittings as nitrogen and has no unknown for water. It cannot converge, so the second place is never reached. |
+| The wash header's spillback | Nothing flows yet, rightly. But the header's *shown* 50 bar stands over the spillback's set of 5, so the valve regulates (`DeviceModes.nextMode` reads the state) onto a nozzle that is shut. No fill was missing; an empty line had a pressure. |
+
+**My cures were three patches of one gap**: `startedPumps`, `emptyLine` with `askEmptyLines`, and `fillsFirst`. Each tells one reader that a placeholder's state is no fact.
+
+**What stands against the one rule** (a line that never held anything has no unknowns, and is filled whole at the first flow into it)
+1. *A pass's nodes are fixed when its equations are built* (`StepEquations`). There is a way: `PhaseActiveSet.emptyingGraph` already gives a pass a graph whose nodes are other than the step's. The unfilled part would be left out there.
+2. *What opens the line.* With no unknown there, a mover or a valve needs the pressure at the line's far end. `emptyLine` gives it for a mover. A valve, a passive end and a vessel's nozzle need the same question.
+3. *Everything that reads a pressure must know "none"*: mode decisions, `levelHasNoRoot`, `ControlConstraints.shutLines`, `GasPocket` (which has a case already), a sensor (it would read "no reading") and the screens.
+4. *A branch*: the fill stops at a shut valve, so a line fills in parts, each at its own first flow. Where two supplies meet in one step, `taken` mixes them.
+5. *The amount does not change*: today's take mints the same volume. Neither does the save: the mark is stored (`FluidCheckpointCodec` 687).
+6. *Rest*: a network certified at rest would hold nodes no pass solved; `StillLines` and the certificates read every node.
+
+It would remove `startedPumps`, `askEmptyLines`, `fillsFirst`, the second pass after a take, and the ambient's booking in `minted`.
+
+## 25. Open design item: the ladder after a failed pass (2026-12-29, not rebuilt now)
+
+**The one statement its device rungs are instances of:** *after a failed pass, a device whose own law contradicts its mode at the pass's state changes mode.*
+
+| Order | Rung (`PassiveStepSolver`) | Since | What it says | Under the statement |
+|---|---|---|---|---|
+| 1 | a struck phase comes back (840) | before | the phase was needed | no: phases |
+| 2 | `startedPumps` (845) | this batch | a starting pump's empty line takes what it lifts | no: goes with section 24's rule |
+| 3 | `shutReversed` (854) | this batch | a pressure valve runs backwards: shut | yes |
+| 4 | `openForLevel` (856) | 24 Dec | set flows round a pocket do not balance | no: a statement on a pocket, not on a device |
+| 5 | `liftForLevel` (858) | this batch | a shut pressure valve stands over its set: open | yes |
+| 6 | `cavitates` (861) | before | a pump's suction is under its vapour pressure | yes |
+| 7 | `flashes`, `runsDry` (864, 871) | before | a node changes phase, a vessel empties | no: phases |
+| 8 | `openStarved` (877) | 11 Nov | a flow valve on a dry supply: open | yes |
+| 9 | a refuted phase, `foldedIterate` (891, 893) | before | | no: phases |
+| 10 | `openPumping` (895, 927) | 24 Dec | a flow valve is asked to pump: open | yes |
+| 11 | `throttle`, `bubbleFlashes`, `stalled` (903, 912, 923) | before; `stalled` for gas this batch | a new start for the pass | no: starts |
+| 12 | `openFailedRegulators` (928) | 16 Nov | every regulating flow valve: open | no: it asks nothing |
+
+Before the pass, by the same sums as rung 4: `levelHasNoRoot` (this batch).
+
+**What each new rung makes unnecessary**
+- `openPumping`, asked first, takes the case `openFailedRegulators` was built for (one valve asked for more than its line passes). `openStarved` is its special case, a line that brings nothing.
+- `shutReversed` and `liftForLevel` replace nothing older: no rung moved a pressure valve before, but `openForLevel` where the sums say so.
+- **`openFailedRegulators` was still reached after my cures** [M]: once each in two of the seven cut-off jobs of the fourth run. In the third run's longest and cut-off jobs, 16 of 146 reached it. So it cannot go yet; which valve was wrong there is not known.
+
+## 26. Answers owed (2026-12-29)
+
+**The stability trial** (`9101cf7ac`, `TangentPlaneStability.newtonStep`, 480-530). A trial that ran past the ordinary 100 steps stood at a saddle, where substitution gains 1e-13 a step. There, and only past step 100, the least of a row of shifts (1e-6, times 4)
+that makes the Hessian positive definite is added to its diagonal. The step still descends. *Owed until I may run*: how many trials pass 100 steps over the picks, before and after. No reference moved in the picks run then.
+
+**Why a trial without an answer was read as a further phase: the code still says so.** `FluidThermodynamics.adopt` (1204-1210) throws `UnsupportedPhases`, a hold, for `UNSTABLE_PRODUCT` *and* for `UNRESOLVED_PRODUCT` ("not excluded"). The first is a finding, the
+second a numerical guard, and a guard may not hold. **Proposed:** `UNRESOLVED_PRODUCT` falls through to the exception below it (did not converge), which refuses the step; a shorter one asks at another state. One condition goes. `V3FeedFlash` 102 has
+the same reading for a column's feed.
+
+**U-500's marks, old and new** (`u500-short`, 28 Dec 21:24; `tmp/u500-hydrogen-outage/log.txt`, 29 Dec 02:32) [M]
+
+| Mark | Old | New | | Mark | Old | New |
+|---|---|---|---|---|---|---|
+| Hydrogen to R-502 | 601 | 601 | | Naphtha, jet, diesel | 4,059 | 5,087 |
+| Hydrogen to R-501 | 1,201 | 1,108 | | Column water | 4,101 | 5,001 |
+| Oil on R-501 | 1,901 | 1,901 | | Levels at their sets | 4,401 | 4,401 |
+| Oil on R-502 | 2,801 | 2,901 | | Off gas | 4,813 | 5,513 |
+| Unconverted oil | 3,503 | 3,503 | | Wash by P-503, P-504 | - | 3,801, 5,901 |
+
+- **The first late mark, column water, waits for converted oil.** T-501 passes its feed on ("the feed leaves as bottoms") until 4,500, against 3,600. R-502 stands 10 to 16 K colder from 3,300 to 4,000, so it converts less. Its oil comes 26 K colder (289 against
+  315 C at 4,001), from a D-502 that is 29 K colder (252 against 281).
+- **D-502 is colder because E-501 takes more of the effluent**: 1.8 kg/s against 0.3 from the first oil on, 3.9 against 0.7 at 4,001. So the feed comes in 23 K hotter and D-502's feed 29 K colder. By 11,900 both runs stand alike (4.5 and 4.3 kg/s, 250 and
+  244 C): the old run was the one far from its rest, and came up on heat it later gave away.
+- **What sent E-501's loop another way is not known.** Between the runs, programs began to count time by their readings (`ProgramRun.clock`), and the wash water came by pumps. *Candidate*: the first.
+- **A second finding:** the wash pumps' drives climb by 4 to 6 % a cadence. P-504 needs 2,500 ticks from 0.40 to 1.04 kg/s, P-503 1,900 from 0.45 to 1.80, where the valves gave their set at once. For that time the water does not follow the oil.
+
+**The wash water does not explain U-500's late products; the first water and the boots, in ticks** [M]
+
+| | Old: a flow valve on a 140 bar supply | New: a pump on the 5 bar header |
+|---|---|---|
+| Permissive (suction over 2.5 bar) | - | met by 200 (4.8 bar) |
+| First water, R-501's and R-502's effluent | 1,401 and 2,801 at the latest, with the oil, at the full rate | 200, both at 0.275 kg/s, the pump's lowest speed |
+| Full rate | the same | 3,301 and 5,401 |
+| D-501's boot at its 50 %, sour water leaves | 3,301 | 4,001 to 4,401 |
+| D-503's boot at its 50 % | 4,001 | 4,001 |
+
+- The water joins the effluents behind E-501 and E-505, so it cannot change what those take. And from 1,301 to 2,001 both runs show **the same feed temperature** (67, 219, 248, 255, 257, 258 C) while E-501's loop asks 0.30 kg/s in one and 1.80 in the other.
+  The same reading gave another answer, so it is the loop. That points at the one change made to every program between the runs, the clock of N1. *Not proved*: one replay of the come-up with the loop's own state would.
+- The drums' boots are filled later, and no late product waits for them.
+
+**Found: a plunger pump's drive creeps up to its speed (an engine fault, not cured)**
+- **Expected.** A variable-speed motor gives its full torque at any speed under its base speed. A plunger pump asks the same torque at any speed, set by its pressure. P-503's motor has 38 % more than that, P-504's 27 % *(computed from the steps)*. It is at its speed in seconds.
+- **What the code does.** Below its set speed a drive takes `SpeedControl.powerLimited`: speed times (power it can give / power asked) to the power 1/6, a step damped for loads that go with the cube of the speed. For a plunger both powers go with the speed, so
+  the ratio never changes: 1.38 and 1.27 give 5.5 and 4.0 % a slice for ever [M: 1.054 to 1.056 and 1.036 to 1.041]. It says CURRENT LIMITED with torque to spare. From lowest speed to P-504's set it takes 2,500 ticks.
+- **Proposed.** `ShaftTrain.limited`: where the motor gives more than the load asks and the load's machine is a positive displacement one, the set speed at once, as when the load fits. All plunger pumps move, the lean solvent's three too.
+
+**The hydrogen outage that dries D-504.** Yes, it is a real course: with R-502's oil stopped D-504 gets nothing, the column goes on drawing its least feed, and gas follows the last oil through the heaters. A plant stops it with a low-low level switch that shuts
+the column's feed valve, against gas breaking through from 8 bar into a column at 1.7. U-500 has the level loop alone, whose least is 0.47 kg/s. *Proposed for the realism package*: that switch on D-504, with the feed heater's fuel.
+
+**A player's own line gets the same first pressure as the wash header where its network meets a cut unit** (a reactor, purifier, boiler, desalter or tower): that unit's port has the lowest identity and gives the state. With no such unit the empty line stands at 1 atm, whatever its two
+ends hold: a line between a 1.2 bar drum and a 49 bar pump does too. *Proposed*, if the one rule of section 24 is not built: `PhysicalFluidTopology` 885 builds an unfilled line on 1 atm always.
+
+## 27. Written after the rulings of 07:43 (2026-12-29, nothing compiled, no test run)
+
+**A lost signal: the logic trips, but the box is not scanned (engine fault, cure not built).**
+- **Expected.** A pump's low suction switch that loses its signal stops the pump.
+- **What the code does** *(read)*. A program with no timer and only installed sensors is scanned when a network of one of its devices commits (`ControlDue.committed`), or at a cadence while its status is no plain one (`heartbeat`). U-300's supply was shut whole: its line had no
+  source, fell out of the compiled networks with P-302, and no network owned either device. The last status was CONTROLLING, so the box had no reason to scan. Its last word, run, stood. *Measured*: the box wrote no status after the outage. The permissive itself
+  stops on no reading, and a test holds that (`HydroControlsTest.aWashPumpStandsWithoutItsHeader`).
+- **Whom it meets.** Any player's box without a timer whose sensors stand on a line that loses its last source. In the test world that is the three wash pumps; the low level switches read drums, which keep their networks.
+- **Proposed**: a box one of whose installed sensors stands on no network is on the heartbeat. It then reads no signal, its handles take their own fail action, and NO SIGNAL keeps it scanned. One condition in `ControlDue`, with its test: `tmp/unbuilt/lost-signal-scan.patch`.
+
+**The program clock is cleared by reading** (point 6). What each part does when a reading that stood for five cadences comes back:
+
+| Part | Over the clock's jump |
+|---|---|
+| Timer, totalizer | count the time that passed, as ruled |
+| Search law (every temperature loop, E-501's) | **has no integral.** One scan makes at most one move, at most a quarter of the span. The time only ages the wait for the last move's answer |
+| The engine's own laws (level, flow, pressure) | do not read the program's clock: they go by the ticks of their own two readings, as before the change |
+| My make-up's slower balance | averages what the loop takes over the time between its readings: 10 % a cadence, 47 % after six. An average of a flow that was measured over that time, no sum |
+| Ramp | **moves by its rate times the whole jump**, six cadences' worth. No program of the mod's own has one; a player may |
+
+- So nothing makes up missed moves. The test is written: `ProgramRunTest.aLoopWhoseReadingStoodMovesOnceWhenItComesBack`.
+- **What the change did do**: before it a loop took looks and moves on a reading that stood; now it waits. E-501's loop therefore makes fewer moves while the unit comes up *(inferred, for U-500's difference; not proved)*.
+- **One side effect stays**: a stand lengthens the quiet time the law learns, up to the stand's length, and that fades by 2 % a move. The same held before.
+- **For the ramp** I propose no change: a held network catches up on the time it stood, so the ramp counts time the process passed too.
+
+**`V3FeedFlash` 102: nothing to build.** A column whose feed's flash has no answer gets a failed solve (`V3ColumnCalculator` 686: not converged). The column keeps the table it has and says SOLVE REFUSED with the table's age; it is asked again when its feed
+leaves the bands. On its first solve it waits for another state. No network is held. *Read.*
+
+**`UNRESOLVED_PRODUCT` refuses the step: one consequence.** The start seeds keep their guess where a flash gives a *hold*, in five places (`StartSeeds` four, `StepEquations` 705), and let any other refusal through. So a seed whose flash is unresolved now refuses the step, where it kept its guess before; the step is tried shorter.
+The seed is only a guess, so its flash's failure of either kind says nothing of the step. *Proposed*: those five catch every refused flash. Not written.
+
+**The plunger drive as written.** Each machine law states whether it asks the same torque at every speed (`MachineLaw.constantTorque`; a plunger pump does, and so does every frame). Where all of a train's load does, and the motor has the torque, the drive goes to
+min(set, speed at which the rating is spent) in one step; a gearbox's limit goes by the same law. Two things to know:
+- **The reciprocating compressors move too**, not the plunger pumps alone: the make-up machines are frames.
+- **An undersized motor on a line whose drop grows with the flow** can go up at once and come down damped, again and again. The damped step came to rest there. A motor picked for its machine never meets it.
+
+**Counters.** The stability trials past 100 steps are counted by `tmp/unbuilt/trial-count.patch` over the picks, never committed: trials past 100, those where a shifted step was taken, those without an answer. The second number is exactly the trials that go another way than before.
+
+**Ruled 07:54 and written, still unbuilt.**
+- **The scan cure is in**, with a test on a real interlock program: its meter's line belongs to no network, the box is due, and its scan writes the stop. That the drive then stops in the world is not run yet.
+- **A start guess is kept for any refused flash**, in five places: what arrives in an empty vessel (`StartSeeds` 312), a junction's mixture of its stock and what arrives (335), a junction's take (451), a junction's own split at a tried pressure (658), a seed whose phase was drawn off
+  (`StepEquations` 705). A refused flash of a result still refuses the step. **The sixth is no such guess** (a vessel's own first one, `StartSeeds` 67; read 2026-12-29, nothing built):
+  - *No flash stands there that could fail.* The vessel's phases and amounts are its committed ones; only 1e-12 of its amount of each compound that can reach it is put beside them (`repartition`). It flashes only a state that holds no fluid, which the line above has left out,
+    and the two evaluations of what arrives (`arrivingInVessel`, `takesUp`) already keep the seed when refused. What can still fail is the state itself, at the vessel's own temperature and pressure, and then nothing can be solved from it.
+  - *The traces are read*: by `PhaseLayout.support` (which phases a compound has unknowns in), by `PhaseLayout.encode` (the unknown's start: above zero with the trace, on the boundary at zero without it), and by a frozen draw's stream, which has a rule of its own to book none of it (`ConservativeTransport` 362).
+- **A motor too small for its line** tries its set once. After it had to step down it closes in by the damped step until it stands on its set, or its machine is booked on another network, as after every topology change. A changed set alone does not free it: on the same line a higher set
+  cannot be held either, and a lower one it can hold is reached at once or by the damped step. Engine state, one flag a train, not saved: a load tries once more.
+- **No safety valve lets out more than 0.1 kg over a review's whole run**, its outages included.
+
+## 28. Those cures under Gradle, and U-400's start (2026-12-29)
+
+*Measured*, on package R merged (`83d442c76`): 4,693 tests of the picks since `0be3cd87d`. Six failed. Three are package R's plant limits, one is the translation commit's, and two were mine and are cured:
+- the make-up's slow balance (`HoldLaws`) called `Math.pow` where the engine's mathematics must be the deterministic one;
+- the unfilled line's test stood a valve on a unit's port with no pipe between, so nothing was joined.
+
+The stability trials (section 19) counted over the same run and the sheets beside it: 69 went past 100 steps, 65 of them were led off their saddle, none was left open.
+
+**U-400 did not start, and passed on luck before.** *Measured* in the save of tick 6,701: all the gas K-401 gave, 1.93 kg/s, went through the reactor's quench, and none to its top.
+- *Read:* a quench valve was built open to its share at rest, 2.5 kg/s for the three. Its loop leaves it there while no thermowell reads, and none reads until gas has come to the top.
+- *Why now and not before (inferred):* the line to the top is built at 1 atm since section 27, where it stood at the reactor's own 150 bar and let a first breath through.
+- *Cure:* a reactor of the plant is built with its quench valves shut; each loop opens its own. U-400 then has hydrogen on the bed 101 ticks after its settings (before: 301) and oil 901 after.
+- *Seen beside it, not cured:* the line to the top never took hydrogen, for it had no flow. It stood at the header's pressure and weighed as the nitrogen it is built on: 49 kPa up to the nozzle at 150 bar, where hydrogen weighs 3. With more to give than that a
+  compressor still gets through. That is one more reader for the open rule of section 24. A form was tried and taken back: a line that stands open to gas over 1 atm fills with it, hop by hop (`tmp/unbuilt/pressed.patch`). It filled the line.
+
+U-400 alone then runs until its third bed reaches 501 °C at tick 2,901, the known fault its new reactors cure. It has no job cut off to there; its feed outage, where the cut-offs were, is not reached in this form.

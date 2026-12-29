@@ -58,6 +58,25 @@ class RetainedSolverTest {
         assertFalse(tally.line().contains("at=5.000/"),tally.line());
     }
 
+    /** The handle after a job that was cut off starts its first job at the smallest step that one had accepted; those after it at the largest the last one took, until the slice is whole again. */
+    @Test void theRetryOfACutOffJobStartsWhereItsStepsPassed() {
+        var model=model();var cut=new RetainedSolver();var graph=graph(model);var settings=PassiveIntervalSolver.Settings.defaults();
+        var small=new PassiveIntervalSolver.Settings(.25,settings.maximumStep(),settings.maximumAttempts());
+        cut.solve(model,graph,5,settings,()->{});var plain=cut.tally().line();
+        assertThrows(IllegalStateException.class,()->cut.solve(model,graph,5,small,()->{if(cut.tally().line().contains("steps_accepted=2 "))throw new IllegalStateException("cut");}));
+        assertEquals(.25,cut.tally().smallest());
+        var retry=RetainedSolver.afterCutOff(cut);
+        // A retry cut off before its first step ended keeps the size.
+        assertThrows(IllegalStateException.class,()->retry.solve(model,graph,5,settings,()->{throw new IllegalStateException("cut");}));
+        assertEquals(.25,RetainedSolver.afterCutOff(retry).startsAt());
+        retry.solve(model,graph,5,settings,()->{});
+        assertTrue(retry.tally().line().contains(" sizes=0.2500,"),retry.tally().line());
+        assertEquals(retry.tally().largest(),retry.startsAt(),"the slices after it go on from the largest step it took");
+        retry.startAnew();
+        retry.solve(model,graph,5,settings,()->{});
+        assertEquals(plain.split("sizes=")[1],retry.tally().line().split("sizes=")[1]);
+    }
+
     @Test void aRetainedSolverIsExclusiveAndIsHandedBackAfterEveryOutcome() {
         var model=model();var retained=new RetainedSolver();var settings=PassiveIntervalSolver.Settings.defaults();
         var graph=graph(model);var concurrent=new AtomicReference<Throwable>();
