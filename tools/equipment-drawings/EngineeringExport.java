@@ -281,6 +281,24 @@ public class EngineeringExport {
   for (int z = 0; z <= 12; z += 6) for (int y = 0; y < 5; y++) for (int x = 0; x <= 2; x += 2) raised.put(new RackBay(x, y, z), null);
   rackGrid("PIPE_RACK_GRID_RAISED", raised, Map.of("bay arrangement", "A tier at 5, legs every six bays"));
 
+  // A piled rack as a unit of the reaction test world has it: tiers at 5 and 7 with their lines, the legs' columns between them.
+  var piled = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  addRackBays(piled, 5, 0, 3, 13);
+  addRackBays(piled, 7, 0, 3, 13);
+  for (int z = 0; z <= 12; z += 6) for (int x = 0; x <= 2; x += 2) {
+   for (int y = 0; y < 5; y++) piled.put(new RackBay(x, y, z), null);
+   piled.put(new RackBay(x, 6, z), null);
+  }
+  for (int z = 0; z < 13; z++) {
+   int joined = (z > 0 ? 1 << 2 : 0) | (z < 12 ? 1 << 3 : 0);
+   piled.put(new RackBay(0, 5, z), rackLane(0, .3, alongZ, joined));
+   piled.put(new RackBay(1, 5, z), rackLane(1, .2, alongZ, joined));
+   piled.put(new RackBay(2, 5, z), rackLane(0, .15, alongZ, joined));
+   piled.put(new RackBay(0, 7, z), rackLane(1, .25, alongZ, joined));
+   piled.put(new RackBay(2, 7, z), rackLane(2, .1, alongZ, joined));
+  }
+  rackGrid("PIPE_RACK_GRID_PILED", piled, Map.of("bay arrangement", "Tiers at 5 and 7, three bays wide, legs every six bays"));
+
   int westSeam = java.util.stream.IntStream.range(0, RackGeometry.OPTIONS)
     .filter(option -> RackGeometry.seamSide(option) == 4).findFirst().orElseThrow();
   for (int z = 0; z < 4; z++) {

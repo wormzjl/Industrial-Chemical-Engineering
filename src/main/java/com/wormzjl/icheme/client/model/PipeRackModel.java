@@ -81,8 +81,9 @@ public final class PipeRackModel implements IDynamicBakedModel {
     private record Look(RackGeometry.Rack rack, List<LineLook> lanes, List<RackGeometry.Lane> occupied,
                         List<RackGeometry.Lane> spanning, int headroom, boolean millFinish) {}
 
-    private static final Look ITEM_LOOK = new Look(new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID),
-            List.of(), List.of(), List.of(), 0, false);
+    /** The item shows a bay as it stands in a rack: its frame and four posts. */
+    private static final Look ITEM_LOOK = new Look(RackGeometry.framed(new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID),
+            RackGeometry.itemSteel(), RackGeometry.BEAM_TOP), List.of(), List.of(), List.of(), 0, false);
 
     private final TextureAtlasSprite[][] paintedSprites;
     private final PipeMillSprites millSprites;
