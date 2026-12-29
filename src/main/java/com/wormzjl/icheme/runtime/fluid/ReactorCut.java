@@ -282,7 +282,8 @@ public final class ReactorCut extends LoggedUnitCut<ReactorCut.Nozzle, ReactorUn
         if (x == null || !(x.outletSet() > 0)) return Double.NaN;
         double own = standing(p, x), stands = node.state().pressure();
         if (!Double.isFinite(own) || Math.abs(stands - own) <= SAME) return Double.NaN;
-        boolean move = Math.abs(stands - own) > STEP;
+        // One that took nothing stands at the outlet set at once: a step's worth of drop left on it shuts a line that has no more to give.
+        boolean move = Math.abs(stands - own) > STEP || own == x.outletSet();
         for (var n : Nozzle.values()) {
             if (move) break;
             if (n == Nozzle.EFFLUENT || n == p.nozzle()) continue;

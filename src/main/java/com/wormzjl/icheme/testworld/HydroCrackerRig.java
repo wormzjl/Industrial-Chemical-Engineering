@@ -65,7 +65,9 @@ public final class HydroCrackerRig extends HydroUnitRig {
     static final BlockPos LEAN_END = new BlockPos(22, 0, TREATING + 18), RICH_END = new BlockPos(22, 0, TREATING + 22), MAKEUP_END = trainEnd(BELOW.getX(), 40),
             PURGE_END = new BlockPos(22, 0, TREATING + 26), SOUR_END = new BlockPos(22, 0, TREATING + 30), WASH_END = new BlockPos(22, 0, TREATING + 34);
     /** The shutoff valves on H-502's fuel, on H-503's and on D-504's oil; R-501's gas valve. */
-    static final String FUEL_SHUTOFF = "XV-502", COLUMN_FUEL_SHUTOFF = "XV-503", COLUMN_FEED_SHUTOFF = "XV-504", TREATER_GAS_VALVE = "HYDROGEN TO R-501";
+    static final String FUEL_SHUTOFF = "XV-502", COLUMN_FUEL_SHUTOFF = "XV-503", COLUMN_FEED_SHUTOFF = "XV-504", TREATER_GAS_VALVE = "HYDROGEN TO R-501", CRACKER_GAS_VALVE = "HYDROGEN TO R-502";
+    /** What K-501's header stands at before R-502's heater, Pa: the way to R-502 has no set flow of its own, and the bed that lets the gas through easiest would take it all from the other. Over R-501's inlet it leaves its valve and the quenches' something to work with. */
+    static final double HEADER_PRESSURE = 139e5;
     /** The heaters' fuel gas, H-501's, H-502's and H-503's; E-501's bypass line, its effluent's valve; T-501's stripping steam. */
     static final String FUEL = "FUEL GAS 1", OIL_FUEL = "FUEL GAS 2", COLUMN_FUEL = "FUEL GAS 3", FEED_BYPASS = "treated bypass 1", FEED_HEAT = "EFFLUENT TO E-501";
     public static final String STEAM = "steam";
@@ -321,7 +323,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         line(TREAT_GAS, gasDischarge, gasSides2.tubeIn, sized.bore(TREAT_GAS), GASES);
         branch("hydrogen 1", TREAT_GAS, gasSides.tubeIn, true, sized.bore("hydrogen 1"), GASES);
         branch(TREATER_QUENCH, TREAT_GAS, quench, true, sized.bore(TREATER_QUENCH), GASES);
-        branch(CRACKER_QUENCH, TREAT_GAS, quench2, false, sized.bore(CRACKER_QUENCH), GASES);
+        branch(CRACKER_QUENCH, TREAT_GAS, quench2, true, sized.bore(CRACKER_QUENCH), GASES);
         line(TREATER_HYDROGEN, gasSides.tubeOut, hydrogen, sized.bore(TREATER_HYDROGEN));
         line(CRACKER_HYDROGEN, gasSides2.tubeOut, hydrogen2, sized.bore(CRACKER_HYDROGEN));
         line(SOUR_WATER, boot, at.get(SOUR_WATER), sized.bore(SOUR_WATER), LIQUIDS);
@@ -387,6 +389,8 @@ public final class HydroCrackerRig extends HydroUnitRig {
         valve(RELIEF, RELIEF, true, Duty.PRESSURE, relief(SEPARATOR_PRESSURE));
         valve(LoopAbsorber.PURGE, LoopAbsorber.PURGE, true, Duty.FLOW, mass(LoopAbsorber.PURGE));
         valve(TREATER_GAS_VALVE, "hydrogen 1", true, Duty.FLOW, mass("hydrogen 1"));
+        valve(CRACKER_GAS_VALVE, TREAT_GAS, false, Duty.PRESSURE, HEADER_PRESSURE);
+        lastOn(CRACKER_GAS_VALVE, TREAT_GAS);
         valve(FLASH_GAS, FLASH_GAS, true, Duty.PRESSURE, FLASH_PRESSURE);
         valve(TREATER_LETDOWN, "flashing oil 1", false, Duty.LEVEL, 0);
         valve(SOUR_WATER, SOUR_WATER, true, Duty.LEVEL, 0);

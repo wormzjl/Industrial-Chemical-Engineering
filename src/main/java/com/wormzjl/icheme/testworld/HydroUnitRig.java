@@ -1021,6 +1021,12 @@ public abstract class HydroUnitRig {
         throw new IllegalStateException("No straight pipe for " + name + " on " + line);
     }
 
+    /** Refuses a rig whose valve {@code name} on the line {@code line} has a tee behind it: a header's back pressure valve stands after everything that lives off the header. */
+    void lastOn(String name, String line) {
+        var path = lines.get(line);
+        for (int i = path.indexOf(valves.get(name).at()) + 1; i < path.size(); i++) if (tees.contains(path.get(i))) throw new IllegalStateException(name + " has a tee of " + line + " behind it, at pipe " + i + " of " + path.size());
+    }
+
     /** The check valves by their names: where each stands, and the way it lets the stream through. */
     private final Map<String, End> checks = new LinkedHashMap<>();
 
