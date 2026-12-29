@@ -120,7 +120,9 @@ final class HydroCrackerSheet {
         s.stream("hydrogen 1", GAS_SPLIT, "out/top1", TREAT_GAS_EXCHANGER, "tube_a");
         s.stream(TREATER_HYDROGEN, TREAT_GAS_EXCHANGER, "tube_b", TREATER, TrickleBedUnit.HYDROGEN);
         s.stream(CRACKER_QUENCH, GAS_SPLIT, "out/quench2", CRACKER, TrickleBedUnit.QUENCH);
-        s.stream("hydrogen 3", GAS_SPLIT, "out/top2", CRACKER_GAS_EXCHANGER, "tube_a");
+        s.unit(CRACKER_GAS_VALVE, "valve", 610, 520, HydroUnitSheets.outlet(CRACKER_GAS_PRESSURE));
+        s.stream("hydrogen 3", GAS_SPLIT, "out/top2", CRACKER_GAS_VALVE, "a");
+        s.stream("hydrogen 5", CRACKER_GAS_VALVE, "b", CRACKER_GAS_EXCHANGER, "tube_a");
         s.stream(CRACKER_HYDROGEN, CRACKER_GAS_EXCHANGER, "tube_b", CRACKER, TrickleBedUnit.HYDROGEN);
 
         // The oil to T-501, and its bottoms' two ways.

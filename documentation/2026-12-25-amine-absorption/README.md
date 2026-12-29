@@ -609,6 +609,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: a column's bottoms outlet stands under the liquid in its sump and skirt (the sump's normal level down to the outlet's cell, at the density the solve found); none before the first solve and none under a kettle.
 - 2026-12-29: U-500's feed loop had never worked: a motor's power cable had replaced a cell of its data cable. The motors' cable ends are kept free, a cable replaces nothing, and a rig refuses a data cable that no longer joins its sockets. D-504 holds its level, T-501 runs on its table and gives every product; P-502's suction leg stays full of gas (open).
 - 2026-12-29: the column audit's own flash of a drum asks the plain flash where liquid and vapour start as one fluid: a fractionator whose naphtha has no light ends is accepted (COLUMN_FAULTS_REVIEW, section 8).
+- 2026-12-29: R-502's gas valve is on U-500's sheet as V-502, 0.2 m, holding K-501's header at 138 bar for R-501 ([HYDROPROCESSING_DESIGN_BASIS.md](HYDROPROCESSING_DESIGN_BASIS.md), section 8)
 
 ## Open items
 
