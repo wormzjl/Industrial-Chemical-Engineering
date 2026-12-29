@@ -462,7 +462,8 @@ final class DeviceModes {
     }
     /**
      * What an empty line asks of the mover {@code edge} before it: the pressure of the node it would come to, over its {@code suction}'s, and the column of what it lifts,
-     * of {@code density}, up to there; of several the least. NaN where its discharge is no placeholder, or the line ends nowhere. The placeholders hold what they were
+     * of {@code density}, up to there; of several the least. NaN where its discharge is no placeholder, or the line ends nowhere, or at another mover: what stands past
+     * that one is its own to lift to (three compressors in a row, each asked for the header's 112 bar, never started). The placeholders hold what they were
      * built on and say nothing of it (batch 2026-12-25-amine-absorption): a pump at a tenth of its speed under a line that climbs 15 m found its first fitting at the
      * air's pressure, started at every step, was filled in after three passes without a root, and shut on the column it then stood under.
      */
@@ -475,7 +476,7 @@ final class DeviceModes {
             for(int e=0;e<graph.pipes().size();e++) {
                 var line=graph.pipes().get(e);boolean forward=line.first()==at;if(e==edge||!forward&&line.second()!=at)continue;
                 int next=forward?line.second():line.first();
-                if(seen[next]||setShut(line.control(),false)||!PassiveStepSolver.boundaryAllowed(graph,line,forward?1:-1))continue;
+                if(seen[next]||line.control() instanceof FlowControl.Mover||setShut(line.control(),false)||!PassiveStepSolver.boundaryAllowed(graph,line,forward?1:-1))continue;
                 seen[next]=true;if(placeholder(graph,next)){reached.add(next);continue;}
                 var end=graph.reservoirs().get(next);
                 double asks=end.state().pressure()-PortStreams.columnEndPressure(model,first,pipe.firstPort(),suction,density)+density*GRAVITY*(end.elevation()-first.elevation());
