@@ -255,3 +255,46 @@ and R-502 grow); then `HydroCrackerUnit`, the hydrogen, sour water and treating 
 
 Oil hotter than its equilibrium keeps its hydrogen. The reverse rate is not built in this batch (ruled 2026-12-29). It matters where an oil saturated in a cool bed enters a hot one at low pressure, a diesel unit over some 380 C at 50 bar: the equilibrium share there is 0.55 at 390 C and 0.31 at 420 C, against 0.86 at 345 C. At 138 bar it is 0.98, 0.90 and 0.78.
 A second point *(read)*: the rate is taken per volume of bed and shared over the catalyst by the pellet's own bulk density, so a light, wide-pored grade saturates as much per cubic metre as a dense one at equal sites. The sulfur and nitrogen rates count kilograms.
+
+### 6.10 Proposal: what holds back saturation on a heavy oil (for the owner; nothing built)
+
+**The three candidates.**
+
+| | In the code *(read)* | Verdict |
+|---|---|---|
+| a. Nitrogen on the hydrogenation sites | Saturation has no such term. Only cracking has one (`RateTerms.nitrogenInhibition`), in the same form | Real, printed in the literature; cures check a, not check b |
+| b. The sulfur step's hydrogen counted twice | What sulfur's hydrogen leaves on the oil goes on `hydrogen_taken`, which the next zone's saturation starts from. Only inside one zone the two do not see each other | Small; not pursued |
+| c. Which rings saturate | Every aromatic carbon of a cut saturates at one rate | Real: the last ring of a system is slower by more than ten times. With a it cures check b too |
+
+**Source** for both: Girgis and Gates, Ind. Eng. Chem. Res. 30 (1991) 2021, a review; the paper is in the catalyst batch's folder. Its two laws:
+- *Sites* (page 2046, Lo 1981; naphthalene over nickel-molybdenum, 350 C, 35 atm): `k / (1 + 2.7 C_aromatics + 1000 C_nitrogen + 400 C_ammonia)`, in L/mol of liquid. The three constants were read on the page.
+- *Rings* (page 2025, Sapre and Gates 1981; cobalt-molybdenum, 325 C, 75 atm): naphthalene to tetralin 5.78e-5 L/(g s), tetralin onward 1.8e-6 together, 0.031 of it; benzene is at 0.049. The constants come from the batch's notes of the figures; the text says "an order of magnitude".
+
+**The form.** One rate for every oil, in the record: the site term above, and two steps in a row. The first 0.4 of a cut's capacity (naphthalene's 2 of 5 moles of hydrogen) saturates at the full rate, the rest at 0.031 of it once the first is done. No new tag and no saved field: the share held says which step a cut is at.
+The one fitted constant stays on its one point (13 % at 345 C, 5 MPa, 1.67 /h) and goes from 0.233 to 5.74 per hour. The pores' step of `tmp/unbuilt/saturation-pores.patch` goes in with it; it was not in this trial, and at the higher constant it may count for more.
+
+**Numbers** *(computed with a scratch copy of the law tool: one temperature, the whole bed; the simulator's own runs of 6.2 gave 1.77 and 2.53 for today's a and b)*. All hydrogen, wt% of the oil:
+
+| | Today | Sites alone | Rings alone | Both | Source |
+|---|---|---|---|---|---|
+| a. residue, 358 C, 0.53 /h | 1.89 | 0.93 | 1.39 | **0.91** | 0.75 to 1.0 |
+| b. residue, 390 C, 0.17 /h | 2.28 | 2.25 | 1.63 | **1.52** | 1.67 |
+| U-400 near its ruled point, 400 C, 0.32 /h | 2.20 | 2.20 | 1.59 | 1.50 | |
+| Gas oil unit, 380 C, 53 bar | 0.45 | 0.40 | 0.45 | 0.41 | within a fifth of today's, which met the 251 kJ |
+| R-501 | 1.67 | 1.75 | 1.10 | 1.10 | |
+| R-502, 10 ppm of nitrogen | 1.25 | 1.58 | 0.91 | 0.97 | |
+| U-300 | 0.26 | 0.45 | 0.25 | **0.36** | |
+
+Neither residue point was used in any fit; both land inside the fifth that was asked.
+
+**What it does to the units.** U-400, R-501 and R-502 use a third, a third and a fifth less hydrogen and give so much less heat. **U-300 uses some 40 % more**: once its little nitrogen is gone the sites are free. Its rises, its quench and its make-up are to be looked at again.
+
+**How firm it is.**
+- The paper says itself that quantitative agreement between laboratories is lacking. Ho 1984 gives constants a thousand times weaker (0.9 and 0.085 L/mol): with them check a stays at 1.31. The form is sound, the size of Lo's constant is one laboratory's.
+- With 710 instead of 1000 (indole, the same page) a and b move by 0.03 at most; with the ring ratio at 0.049, by 0.1.
+- The site constants have no temperature in the source. The 0.4 takes naphthalene for every aromatic; three rings (0.57) give b 1.74.
+- Check b was run with 0.6 of the sites left at 1,000 h, taken, not computed. The model still strips a residue of nearly all its nitrogen at b; no source was at hand for that.
+
+**Cost.** One division per march call and the ammonia dissolved in the oil, which needs its solubility (hydrogen sulfide's was taken here). A change of the record `saturation` to revision 2 with new fields; every table with it is solved again. The law tool, its fixture and the tests named in 6.6 move.
+
+*Proposed:* build both together with the pores' step. The other way is to keep the model, size U-400 on it and state its heat as an open fault.

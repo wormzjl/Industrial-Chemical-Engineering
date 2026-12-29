@@ -551,6 +551,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - - 2026-12-29: the low-low level switch of a drum is written for U-500's new rig (`HydroControls.lowLow`, `HydroUnitRig.lowLow`): one switch shuts the column's feed and its heater's fuel; no rig uses it yet, no Gradle run
 - - 2026-12-29: the saturation proposal is withdrawn: with the pellet's pores in the law tool a diesel's cuts reach 0.998 of the pellet and a residue's 0.89 to 0.94, so the form cures nothing; the hand calculation behind it was wrong. No code changed.
 - - 2026-12-29: U-500's sheet and rig on one hydrogen loop are written, compiled and not run; P-502 takes T-501's bottoms at a set flow, never more than the column makes; D-504's low-low level shuts the column's feed and its heater's fuel. Nothing uses them yet ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.8).
+- - 2026-12-29: proposal for saturation on heavy oil: nitrogen, ammonia and aromatics on the hydrogenation sites, and the last ring slower than the first (Girgis and Gates 1991). Both residue points come in without a fit (0.91 and 1.52 wt% of hydrogen); U-300 would use some 40 % more. Nothing built ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.10).
 
 ## Open items
 
