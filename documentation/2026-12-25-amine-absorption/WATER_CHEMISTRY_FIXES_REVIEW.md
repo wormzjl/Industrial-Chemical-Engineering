@@ -1,6 +1,6 @@
 # The fixes of the water chemistry's review (package R)
 
-2026-12-29, `claude/amine-column-proof-c4b33c`. The findings are [WATER_CHEMISTRY_REVIEW.md](WATER_CHEMISTRY_REVIEW.md)'s. **Written, not proved: no Gradle run yet.**
+2026-12-29, `claude/amine-column-proof-c4b33c`. The findings are [WATER_CHEMISTRY_REVIEW.md](WATER_CHEMISTRY_REVIEW.md)'s. **Proved under Gradle and in both game reviews; three limits of the plants fail and wait for their sizing (last section).**
 Marks: *measured* = seen in a probe on classes built by `javac` alone, for guidance; *read* = the code says so.
 
 ## What was wrong, and what it does now
@@ -45,11 +45,41 @@ Two choices beyond the ruling: water's own anion is a base, for else a caustic w
 | `AqueousLawTest`, states with 4.5 to 10 mol/kg | pressures -0.63 to +0.55 %, pH up to +0.028 | 1e-10 |
 | `TrayRateLawTest`, hydrogen sulfide's rows | see above; 0.959 to 0.954 into MEA, 0.946 to 0.854 into DEA at 2 bar | 1e-9 |
 | `TrayRateLawTest`, carbon dioxide's rows | not moved | 1e-9 |
+| `V3AbsorberEfficienciesTest`, recycle gas on MDEA | tray 1 0.897 to 0.862, tray 10 0.826 to 0.642 | 0.01 |
+| `V3AbsorberRunTest`, a quarter less solvent, dirty | treated gas 0.822 to 1.678 mol/s | 0.04 |
+| `V3FoamingTest`, percent of flood | clean 0.659 to 0.666, dirty 1.108 to 1.119 | 0.005, 0.01 |
+| `V3FoamingTest`, the sweep | the looser bound (1e-3) holds from 0.99 of flood on the top tray, for 1: one solvent of 648 reads 0.9996, and the next ones carry 4e-5 less | |
+| `V3RatedTraysTest`, hydrogen sulfide on the reference stripper | 0.9 on every tray to 0.42 to 0.63 (tray 2: 0.416 and 0.494; tray 5: 0.550 and 0.618) | 0.01 |
+| `V3RatedTraysTest`, ammonia left over equilibrium trays' | 1.22 to 1.52 (162 to 202 mg/kg); with less ammonia 2.33, inside its 2.3 | 0.03 |
+| The test treater (`AbsorberRunTest`, `ColumnSolveAbsorberTest`, `FlowsheetAbsorberTest`) | 3.6 to 8.4 ppm; running 3.7 to 8.2 | 5 % to 0.5 ppm |
+| The same, fresh solves at 0.8, 1.1, 1.2, 1.3, 1.5 of its gas | 2.9, 6.7, 54, 340, 1,019 to 3.7, 25, 128, 400, 1,036 ppm; the table reads at most 119 ppm too clean near the limit, for 50 | 120 |
+| `AbsorberRunTest`, a swing of 20 % | at most 102 ppm under a fresh solve, for 47: now bounded by the peak's own fresh solve | 0.9 of it |
+| `ColumnSolveAbsorberTest`, the gas of an outage | 6.8 ppm; its band is 0.3 to 10, was 5; a warm start is followed until it stands, for its first solve is 23 % off | 10 % |
 
-Two column tests fail until their values are restated from the Gradle run. In a probe *(measured, for guidance)*:
-- `V3RatedTraysTest.aStrippersGasesAreFilmLimited`: hydrogen sulfide on the reference stripper's trays 0.42 and 0.55 for 0.9 (two trays seen); its water keeps 202 mg/kg of ammonia for 162.
-- `V3AbsorberEfficienciesTest.theRecycleGasOnItsOwnEfficiencies`: the top tray 0.862 for 0.897.
+Not from this package, found by its run: `AqueousSolventDataTest` (18 Henry records, was 15) and `TagSetTest` (the ions of sulfur dioxide and the mercaptans are accounts) were left behind by the
+packages of those compounds. Their own runs lost a test process to the known fault of the JDK's compiler on `Stills::arrive`, with every class it had left, and the loss was not seen then. It happened again
+here; the 343 classes it left were run after it.
 
-Ammonia still meets the gas film alone (S51), 0.95 a tray in the same stripper, though it too passes a proton both ways. Not in the ruling, not built.
+## The proof under Gradle
+2,553 tests of `select`'s picks since `4b74ce6b4` with the save and compound tests that the lane leaves out. No `FULL` line. All pass but four:
+- **T-302's treated gas**, `HydroDieselUnitTest.theSheetMakesThePlansProducts`: 6.85 ppm on a limit of 5.
+- **T-601's lean loading**, `TreatingUnitTest.theAbsorbersGetTheirLeanSolvent`: 0.00373 on 0.0033 within 10 %.
+- **T-701's ammonia**, `SourWaterUnitTest.theWaterIsStripped`: 69 mg/kg for 55, over the test's 60; the unit's limit of 100 holds.
+- `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese`: a line without its translation, as before; the translation commit's.
 
-The units' hydrogen sulfide (T-302, T-401, T-502, U-600's absorber) and T-601's lean loading are measured in the Gradle run.
+The first three are the plants' sizing. Neither the law nor a limit was touched. No stored case is stale by its test (each stream within 0.2 %); they show the old hydrogen sulfide until they are made again with the new sizes.
+
+| | Sheet, old to new | Joined world, old to new |
+|---|---|---|
+| T-302, treated gas, ppm of hydrogen sulfide | 2.16 to 6.85 | 2.65 to 8.21 |
+| T-401 | 0.46 to 0.46 | 0.56 to 0.68 |
+| T-502 | 0.52 to 0.54 | 0.62 to 0.79 |
+| T-601, lean loading | 0.00334 to 0.00373 | 0.0034 to 0.0038 |
+| T-701, ammonia in the stripped water, mg/kg | 55 to 69 | not in this world |
+| T-701, hydrogen sulfide in it, mg/kg | 2.1 to 3.9 | not in this world |
+
+U-600 has no absorber of its own in the code. The sheets take the lean solvent at 0.0033; the world's comes at 0.0038, so its gas is worse than the sheets'.
+
+Both game runs passed with no job cut off and none held: `review-reaction-build`, and `review-reaction-world` to tick 15,537 (before 16,759). The three units and U-600 reach every mark within 6,301 ticks (before 6,457).
+
+Open: ammonia still meets the gas film alone (S51), 0.95 a tray, though it too passes a proton both ways. Not in the ruling, not built.
