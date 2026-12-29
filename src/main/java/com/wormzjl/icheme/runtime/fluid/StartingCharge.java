@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.StorageTable;
 import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -11,8 +12,8 @@ import java.util.Objects;
 import java.util.TreeMap;
 
 /**
- * What a closed vessel is placed holding (owner, 2026-12-28): its amounts, mol by compound id ({@code Water} for the water), and its temperature, K. Its pressure
- * follows from the vessel's volume by the flash. A vessel whose placing names none is placed empty (decision D54). It is read once, when the placing applies: the applied
+ * What a closed vessel or a storage tank is placed holding (owner, 2026-12-28): its amounts, mol by compound id ({@code Water} for the water), and its temperature, K. A
+ * vessel's pressure follows from its volume by the flash; a tank's is the atmosphere's over it, and its charge is its unit's ({@link StorageUnit}). A vessel whose placing names none is placed empty (decision D54). It is read once, when the placing applies: the applied
  * registration no longer names it, so neither a load nor a rebuild gives it again. What it puts in is booked as one {@code MINT} record at the vessel
  * ({@link LineCarry}), as a line's first fill is at its fitting, and not as constructed stock. No player's action names one.
  */
@@ -40,14 +41,20 @@ public record StartingCharge(Map<String, Double> moles, double temperature) {
     PassiveNetwork.Reservoir in(PassiveNetwork.Reservoir empty, WorldTopologyLedger.Registration record, FluidThermodynamics model) {
         var spec = record.spec();
         if (record.device().kind() != TopologyCompiler.Kind.RESERVOIR) throw new IllegalArgumentException("Only a vessel is placed with a starting charge");
-        if (Placement.cutUnit(record)) throw new IllegalArgumentException("A unit holds its accounts: it is placed with no starting charge");
-        if (spec.vented()) throw new IllegalArgumentException("An open vessel is placed with no starting charge");
+        boolean tank = StorageCut.cut(record);
+        if (!tank && Placement.cutUnit(record)) throw new IllegalArgumentException("A unit holds its accounts: it is placed with no starting charge");
+        if (!tank && spec.vented()) throw new IllegalArgumentException("An open vessel is placed with no starting charge");
         var ids = model.components();
         var amounts = new double[ids.size()];
         for (var entry : moles.entrySet()) {
             int c = ids.indexOf(entry.getKey());
             if (c < 0) throw new IllegalArgumentException("A starting charge of " + entry.getKey() + ", which the property data has not");
             amounts[c] = entry.getValue();
+        }
+        if (tank) {
+            var open = model.flashTP(temperature, StorageTable.surface(record.device().position().y(), spec.levelHeight()), amounts, () -> { });
+            if (!(open.volume() <= spec.volume())) throw new IllegalArgumentException("A starting charge of " + open.volume() + " m³ in a tank of " + spec.volume());
+            return new PassiveNetwork.Reservoir(empty.id(), empty.elevation(), open, empty.kind(), empty.inventory().with(amounts, open.internalEnergy(), SolidInventory.EMPTY));
         }
         var state = state(model, amounts, spec.volume());
         // The charge fills the vessel to its wall, which holds it from now on.

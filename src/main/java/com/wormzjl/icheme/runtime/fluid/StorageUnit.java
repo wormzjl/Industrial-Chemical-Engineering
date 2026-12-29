@@ -1,6 +1,9 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
+import com.wormzjl.icheme.science.plant.column.ColumnCycle;
+import com.wormzjl.icheme.science.solute.TagModel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -59,6 +62,13 @@ public record StorageUnit(long id, DesalterUnit.Held contents, @Nullable State s
     /** A tank that holds nothing, on a list of {@code components}. */
     static StorageUnit empty(long id, int components) {
         return new StorageUnit(id, DesalterUnit.Held.empty(components), null);
+    }
+
+    /** The unit of a tank placed holding {@code node}'s inventory ({@link StartingCharge}). */
+    static StorageUnit placed(PassiveNetwork.Reservoir node, TagModel axis) {
+        var held = node.inventory();
+        var tags = held.tags() == null ? null : AccountTags.of(held.tags(), null, axis);
+        return new StorageUnit(node.id(), new DesalterUnit.Held(new ColumnCycle.Account(held.moles(), held.internalEnergy()), held.solids(), tags), null);
     }
 
     /** The contents, whichever nozzle asks. */

@@ -22,6 +22,8 @@ import com.wormzjl.icheme.runtime.ProcessSolveJobs.PurifierCommand;
 import com.wormzjl.icheme.runtime.ProcessSolveJobs.PurifierSolveResult;
 import com.wormzjl.icheme.runtime.ProcessSolveJobs.ReactorCommand;
 import com.wormzjl.icheme.runtime.ProcessSolveJobs.ReactorSolveResult;
+import com.wormzjl.icheme.runtime.ProcessSolveJobs.StorageCommand;
+import com.wormzjl.icheme.runtime.ProcessSolveJobs.StorageSolveResult;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -117,6 +119,11 @@ public final class ProcessSolveServices {
 
     /** A bed cycle of an adsorber set (batch 2026-12-25-pressure-swing-adsorption, W2): {@link com.wormzjl.icheme.science.adsorption.SwingJob#solve} under the solve deadline. */
     public static AdmissionResult submitPurifier(MinecraftServer server,PurifierRequest request,PurifierCommand command) {
+        requireServerThread(server);Objects.requireNonNull(request);Objects.requireNonNull(command);
+        return submit(server,request,command,command.model().hydrocarbon.revision());
+    }
+    /** A storage tank's table (batch 2026-12-25-amine-absorption): {@link com.wormzjl.icheme.science.fluid.network.StorageTable#solve} under the solve deadline. */
+    public static AdmissionResult submitStorage(MinecraftServer server,StorageRequest request,StorageCommand command) {
         requireServerThread(server);Objects.requireNonNull(request);Objects.requireNonNull(command);
         return submit(server,request,command,command.model().hydrocarbon.revision());
     }
@@ -373,6 +380,10 @@ public final class ProcessSolveServices {
                 // A worker failure, a cancellation or the deadline: no outcome (null), the worker did not finish it.
                 var outcome=completion.result().map(value->{if(!(value instanceof PurifierSolveResult purifier))throw new IllegalStateException("Purifier request completed with a different result family");return purifier.outcome();}).orElse(null);
                 result.add(new PurifierCompletion(purifierRequest,outcome));
+            } else if(context.request() instanceof StorageRequest storageRequest) {
+                // A worker failure, a cancellation or the deadline: no outcome (null), the worker did not finish it.
+                var outcome=completion.result().map(value->{if(!(value instanceof StorageSolveResult storage))throw new IllegalStateException("Storage request completed with a different result family");return storage.outcome();}).orElse(null);
+                result.add(new StorageCompletion(storageRequest,outcome));
             } else if(context.request() instanceof PollutionRequest pollutionRequest) {
                 var outcome=completion.result().map(value->{if(!(value instanceof PollutionSolveResult pollution))throw new IllegalStateException("Pollution request completed with a different result family");return pollution;})
                         .orElseGet(()->new PollutionSolveResult(java.util.Optional.empty(),completion.status().name()+(completion.detail()==null?"":": "+completion.detail())));
@@ -419,7 +430,7 @@ public final class ProcessSolveServices {
     }
 
     /** Stable block identity; no loaded level or block entity is retained. */
-    public sealed interface SolveTarget permits FluidIslandTarget,ColumnUnitTarget,StillTarget,DesalterTarget,ReactorTarget,PurifierTarget,PollutionTarget {}
+    public sealed interface SolveTarget permits FluidIslandTarget,ColumnUnitTarget,StillTarget,DesalterTarget,ReactorTarget,PurifierTarget,StorageTarget,PollutionTarget {}
 
     /** A running column unit, by its identity (batch 2026-10-28-column-operation). */
     public record ColumnUnitTarget(ResourceKey<Level> dimension,long unit) implements SolveTarget {
@@ -481,6 +492,18 @@ public final class ProcessSolveServices {
     public record PurifierCompletion(PurifierRequest request,com.wormzjl.icheme.science.adsorption.SwingJob.Outcome outcome) implements ProcessSolveCompletion {
         public PurifierCompletion {Objects.requireNonNull(request);}
     }
+    /** A storage tank's unit, by its vessel's identity (batch 2026-12-25-amine-absorption). */
+    public record StorageTarget(ResourceKey<Level> dimension,long unit) implements SolveTarget {
+        public StorageTarget {Objects.requireNonNull(dimension);if(unit<=0)throw new IllegalArgumentException("Invalid storage identity");}
+    }
+    /** Server-only delivery context of a storage tank's table; the handler gets the outcome, null for a worker failure or a shutdown. */
+    public record StorageRequest(long requestId,StorageTarget target,long inputRevision,java.util.function.Consumer<com.wormzjl.icheme.science.fluid.network.StorageTable.Outcome> handler) implements ProcessSolveRequest {
+        public StorageRequest {Objects.requireNonNull(target);Objects.requireNonNull(handler);if(requestId<=0||inputRevision<0)throw new IllegalArgumentException("Invalid storage request stamp");}
+    }
+    /** {@code outcome}: null where the worker did not finish the table. */
+    public record StorageCompletion(StorageRequest request,com.wormzjl.icheme.science.fluid.network.StorageTable.Outcome outcome) implements ProcessSolveCompletion {
+        public StorageCompletion {Objects.requireNonNull(request);}
+    }
 
     /** A dimension's pollution field (batch 2026-11-15-pollution-system, WP3): one pass at a time per dimension. */
     public record PollutionTarget(ResourceKey<Level> dimension) implements SolveTarget {
@@ -499,7 +522,7 @@ public final class ProcessSolveServices {
     }
 
     /** Immutable server-thread request context retained until exactly one terminal completion is drained. */
-    public sealed interface ProcessSolveRequest permits FluidIslandRequest,ColumnUnitRequest,StillRequest,DesalterRequest,ReactorRequest,PurifierRequest,PollutionRequest {
+    public sealed interface ProcessSolveRequest permits FluidIslandRequest,ColumnUnitRequest,StillRequest,DesalterRequest,ReactorRequest,PurifierRequest,StorageRequest,PollutionRequest {
         long requestId();
 
         SolveTarget target();
@@ -524,7 +547,7 @@ public final class ProcessSolveServices {
     }
 
     /** Marker for the central router; only it may drain the shared completion queue. */
-    public sealed interface ProcessSolveCompletion permits FluidIslandCompletion,ColumnUnitCompletion,StillCompletion,DesalterCompletion,ReactorCompletion,PurifierCompletion,PollutionCompletion {}
+    public sealed interface ProcessSolveCompletion permits FluidIslandCompletion,ColumnUnitCompletion,StillCompletion,DesalterCompletion,ReactorCompletion,PurifierCompletion,StorageCompletion,PollutionCompletion {}
 
     public record AdmissionResult(Admission admission, Diagnostics diagnostics) {
         public AdmissionResult {
