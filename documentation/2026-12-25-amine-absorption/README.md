@@ -603,6 +603,9 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: U-400 and U-500 stand and join beside their racks; a line that goes onto a rack behind its boundary valve has left the assembly (T-401 was never complete); an absorber's ground written down from its corner, U-300's too.
 - 2026-12-29: a left-out junction test is held since `86ed2d3fc` (section 18.5): a standing fitting whose two statements send the gas opposite ways; cured the same day, nothing flows past it in such a step (`PhaseActiveSet.turned`), and the test is back in the lane
 - 2026-12-29: a trace of a cut too heavy to move no longer stops a gas's line (T3 of `ABSORBER_EQUIPMENT_REVIEW.md`): the gas leaves a vessel or a source alone and the liquid stays; a fitting keeps the old rule
+- 2026-12-29: a machine before an empty line is not asked for what stands past the next machine (`228a97703`); the plant thread's case of three compressors on motors is a left-out test for the column thread.
+- 2026-12-29: a bed's pressure drop is its own law at the flow it takes now, and none at rest; all inlets of a bed stand on one flow, and the page reads the same drop.
+- 2026-12-29: quench sets are shares of the volume the loop's compressor moves, and a quench opens at once and closes in 200 s of process; U-400 comes to its rest with both reactors under 415 C.
 
 ## Open items
 
