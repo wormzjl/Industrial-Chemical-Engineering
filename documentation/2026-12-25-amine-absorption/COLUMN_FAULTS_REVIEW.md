@@ -420,6 +420,8 @@ a longer step counts more of the gas that stands above the tee (*candidate*).
 | Option | Effect | Assumes |
 |---|---|---|
 | A. A pump that outruns its supply starts the step on its suction limit; gas its own pull made does not take its lift, gas that arrives does | the state above, in any plant | that the two gases can be told apart: by the flash at the pressure before the pull |
-| B. P-502's drive holds T-501's level, or a least suction pressure | the pump does not outrun its column, as in a real unit; other plants stay exposed | nothing |
+| B. P-502 keeps to the 98 % of T-501's bottoms the unit's own program allows it, or its drive holds a least suction pressure | the pump does not outrun its column, as in a real unit; other plants stay exposed | nothing |
+
+The program that keeps P-502 at 98 % of the bottoms is in the plant (*read*: `HydroCrackerRig.RECYCLE_SHARE`), and in this save it did not: the pump is set to 0.0530 m3/s where the column gives 0.031, and the bleed that should pass the rest is shut. Why is not traced.
 
 Recommended: B now, A with the self-venting suction of section 14, for both are about gas in a pump's leg.
