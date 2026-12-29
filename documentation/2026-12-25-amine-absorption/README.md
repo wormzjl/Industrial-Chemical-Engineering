@@ -634,6 +634,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-30: The purges' main before X-801 has a relief to the fuel gas at 28 bar: X-801's ask follows its product, and every other end had a set flow ([TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md)).
 - 2026-12-30: The eighth joined run, on `350b00b8c`, is red by one mark, "oil on R-502"; two networks held for a time, and P-502 is starved while T-501's sump fills ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.21).
 - 2026-12-30: P-502 takes 98 % of the volume T-501's outlet gives, by a meter on the bottoms' line, no longer of what the column makes ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.22).
+- 2026-12-30: The ninth joined run, on `cf4ac69c8`, holds no network and is red by two marks of U-500, "oil on R-502" and "the column on its table" ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.23).
 
 ## Open items
 

@@ -644,3 +644,18 @@ starts and stands on what the column makes: behind a standing pump the meter rea
 
 The figures before are at a make of 29.3 and 26 kg/s, with the speed from the pressures at the pump's two fittings.
 
+### 6.23 The ninth joined run, on `cf4ac69c8`: red, by two marks of U-500; no network held (2026-12-30)
+
+*Measured.* No hold, no job cut off, no error line of a column or network; the run took 7 minutes, the eighth 24. Every mark was reached but U-500's "oil on R-502" (34.1 of the 37.6 kg/s it needs, at tick
+12,655) and "the column on its table" (T-501 at 86 % of its feed for the 90 it needs; the eighth run reached it at 12,685). The relief on the purges' main passed 0.140 kg/s at tick 4,255 and 0.007 at 4,855.
+
+**The recycle oil builds up slowly.** T-501's feed is the fresh oil and what R-502 gives back, so R-502's oil, T-501's feed and the make rise together. *Computed*, an exponential through the last five readings:
+
+| Run | R-502's oil at the end, kg/s | It rises to | Time constant, ticks | It passes 37.6 at tick |
+|---|---|---|---|---|
+| 8 | 36.0 | 38.3 | 2,500 | 15,700 |
+| 9 | 34.1 | 37.3 | 3,000 | not on this fit |
+
+**P-502's new program cost oil on the way up.** Between ticks 6,055 and 7,255 the bleed passed 4.8 to 5.5 kg/s, and at 6,655 P-502 turned at 2,495 rpm and gave 0.06 kg/s. The bleed took 2.8 t in the run, 1.3 t in
+the eighth. While the outlet gives little more than the bleed can pass, the bleed can take it all; the saves chained in 6.22 did not show this. *Candidate*, not traced: the drive's speed a little under what the pump needs to lift.
+
