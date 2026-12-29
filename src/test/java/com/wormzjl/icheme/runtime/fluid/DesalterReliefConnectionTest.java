@@ -80,7 +80,7 @@ class DesalterReliefConnectionTest {
 
     /**
      * A line that never held anything stands at 1 atm, whatever a unit's port on its network is set to (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 24: a wash
-     * header stood at the 50 bar of a reactor's outlet behind a pump at rest, and its spillback, set at 5, opened on it). The oil port is set to 5 bar behind a shut valve; the line
+     * header stood at the 50 bar of a reactor's outlet behind a pump at rest, and its spillback, set at 5, opened on it). The oil port is set to 5 bar behind a valve that opens at 6; the line
      * between that and a spillback set at 3 bar holds nothing, so the spillback stays shut.
      */
     @Test
@@ -89,10 +89,10 @@ class DesalterReliefConnectionTest {
         var spec = FluidDeviceSpec.nitrogen(MaterialCatalog.bundled()).withGridArea(20).withDesalter(CONTROL_PRESSURE, 0, 0);
         var model = FluidTestSupport.networkModel();
         var ambient = model.initialNitrogenCharge(1, 298.15, 101_325, () -> {});
-        var shut = new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, 0, new java.util.UUID(8, 1), 0);
+        var shut = new FlowControl.PressureValve(600_000);
         var spillback = new FlowControl.PressureValve(300_000);
-        var devices = List.of(desalter, Device.builder(10, at(1, 0, 0), Kind.VALVE, Direction.EAST, PIPE, shut).build(), device(11, at(2, 0, 0), Kind.PIPE).build(),
-                Device.builder(12, at(3, 0, 0), Kind.VALVE, Direction.EAST, PIPE, spillback).build(), device(13, at(4, 0, 0), Kind.RESERVOIR).build());
+        var devices = List.of(desalter, device(9, at(1, 0, 0), Kind.PIPE).build(), Device.builder(10, at(2, 0, 0), Kind.VALVE, Direction.EAST, PIPE, shut).build(), device(11, at(3, 0, 0), Kind.PIPE).build(),
+                Device.builder(12, at(4, 0, 0), Kind.VALVE, Direction.EAST, PIPE, spillback).build(), device(14, at(5, 0, 0), Kind.PIPE).build(), device(13, at(6, 0, 0), Kind.RESERVOIR).build());
         var states = new HashMap<Long, PassiveNetwork.Reservoir>();
         states.put(13L, new PassiveNetwork.Reservoir(13, 0, model.initialNitrogenCharge(1, 298.15, 120_000, () -> {})));
         DesalterCut.boundaries(List.of(new WorldTopologyLedger.Registration(desalter, spec, 0)), states, model);
