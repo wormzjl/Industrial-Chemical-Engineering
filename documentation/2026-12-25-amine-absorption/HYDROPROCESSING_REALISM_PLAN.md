@@ -753,7 +753,7 @@ So the feed stands 3 to 17 times outside the band, also where the table is 200 t
 
 **Where the swing comes from.** The line carries D-403's oil, with about 1 % hydrogen by moles, and D-403's gas, which brings the feed's hydrogen to some 20 %. Between `joined-7801` and `joined-7926` the oil went
 from 25.9 to 28.1 kg/s and the gas from 0.49 to 0.46. The level valve moves the oil to hold D-403 within 24.9 to 25.3 % of its height. *Candidate* for what moves the drum's inflow: R-402's last bed, whose outlet read
-365 to 405 °C after 19,000.
+369 to 405 °C after 19,000.
 
 **What the column runs on meanwhile.** *Read*: the last solved table. Its rows split what the cycle takes, component by component, and sum to one, so mass and energy close. *Computed*: two tables 600 ticks apart send 3.27 and
 3.47 % of the same feed to the distillate, 0.05 kg/s of 26. The cost is a solve every 600 ticks for a column that never settles, not a wrong balance.
