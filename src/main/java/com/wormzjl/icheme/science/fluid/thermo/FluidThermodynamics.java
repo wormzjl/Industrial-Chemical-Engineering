@@ -661,7 +661,8 @@ public final class FluidThermodynamics {
     public static final int GAS=0,OIL=1,AQUEOUS=2;
     public static boolean holdsPhase(State state,int phase){return NetworkStreams.holdsPhase(state,phase);}
     public static boolean holdsFluid(State state){return NetworkStreams.holdsFluid(state);}
-    public static boolean bulkDrawsGas(State state){return NetworkStreams.bulkDrawsGas(state);}
+    public boolean bulkDrawsGas(State state,double[] particles,boolean room){return NetworkStreams.bulkDrawsGas(this,state,particles,room);}
+    public static boolean bulkDrawsGas(State state,boolean lies){return NetworkStreams.bulkDrawsGas(state,lies);}
     public static double phaseSolidShare(State state,int phase){return NetworkStreams.phaseSolidShare(state,phase);}
     /** The own density (no solids) of the liquid in storage slot {@code slot}: its fluid mass over its volume. */
     private double liquidPhaseDensityOfSlot(State state,int slot){return slotMass(state,slot)/state.slotVolume(slot);}

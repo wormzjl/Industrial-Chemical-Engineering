@@ -600,6 +600,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: the reversed check valve's cure and both readings run ([CHECK_VALVE_CUT_PLAN.md](CHECK_VALVE_CUT_PLAN.md), section 18.3): no case that passed fails, the readings are right, three cases stay held by a second fault, whose cure is proposed
 - 2026-12-29: the second fault cured and run (section 18.4): of two lines with one forbidden flow at a junction the plain one is shut; no network of the four cases is held
 - 2026-12-29: a left-out junction test is held since `86ed2d3fc` (section 18.5): a standing fitting whose two statements send the gas opposite ways; cured the same day, nothing flows past it in such a step (`PhaseActiveSet.turned`), and the test is back in the lane
+- 2026-12-29: a trace of a cut too heavy to move no longer stops a gas's line (T3 of `ABSORBER_EQUIPMENT_REVIEW.md`): the gas leaves a vessel or a source alone and the liquid stays; a fitting keeps the old rule
 
 ## Open items
 
@@ -612,7 +613,8 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - The owner's: no line, sheet or nozzle counts ionised sulfide for the attack of ammonium bisulfide (`CorrosionStandard`), and since W1 most of a sour water's sulfide is an ion: the reference water at 5 bar reads 0.06 mm/year where 0.27 would stand with its ions counted.
 - The sour water stripper's salt notice uses Lewis' constant 12 K past its stated 300 K (`SOUR_WATER_SERVICE_PLAN.md`, section 3): a readable table of measured pressures at 20 to 45 °C would check it.
 - An edit of nothing but a running source's salts has no effect: `FluidDeviceSpec.equals` leaves `contents` out (T2 of `ABSORBER_EQUIPMENT_REVIEW.md`).
-- A trace of the heaviest cut in a gas at 45 °C stops the gas's line (T3 there; `HeavyOilInAGasLineTest`).
+- The gas alone over an immobile liquid (T3 there) widens owner decision D33: open to the owner's veto. Left by it: such a liquid inside a line still shuts it (T3a), a liquid that moves
+  stays beside one that does not (T3b), and a line with a trace of `crude_pc12` never rests (T3c).
 - A plunger pump whose drive holds a discharge pressure does not answer, and a player gets no word of it. Measured on P-603: its valve set from 14.1 to 17 kg/s, the pump stays at 148 of 300 rpm
   and 14.02 kg/s, the valve wide open, 143.7 bar of rise for a set discharge of 150. `ShaftTrains.Duty.pressureShare` asks for a step of speed under `ShaftTrain.SPEED_DEADBAND` (0.4 % of slip over
   250 bar). The owner's: whether that mode is refused on a plunger pump, with a reason.

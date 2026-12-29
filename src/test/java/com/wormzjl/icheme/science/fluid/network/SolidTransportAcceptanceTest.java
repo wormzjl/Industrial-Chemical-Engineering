@@ -61,11 +61,11 @@ class SolidTransportAcceptanceTest {
      */
     @Test void aBulkEndOnDryParticlesPassesTheGasAndKeepsTheParticles() {
         var gas=model.initialNitrogenCharge(1,298.15,101325,()->{});var dusty=gas.withSolids(stock(1,1));
-        assertTrue(FluidThermodynamics.bulkDrawsGas(dusty));assertFalse(FluidThermodynamics.bulkDrawsGas(gas));
-        assertEquals(FluidThermodynamics.GAS,PhaseDraw.leading(model,dusty,PassiveNetwork.PhasePort.BULK),"the bulk end is the GAS outlet");
+        for(boolean room:new boolean[]{true,false}){assertTrue(model.bulkDrawsGas(dusty,model.defaultParticles(),room));assertFalse(model.bulkDrawsGas(gas,model.defaultParticles(),room));}
+        assertEquals(FluidThermodynamics.GAS,PhaseDraw.leading(model,dusty,PortEnd.bulk(1)),"the bulk end is the GAS outlet");
         assertTrue(check(dusty,pipe(),1,SolidMobility.Outlet.GAS).allowed());
         var traces=gas.withSolids(stock(64,1e-12));
-        assertEquals(FluidThermodynamics.GAS,PhaseDraw.leading(model,traces,PassiveNetwork.PhasePort.BULK));
+        assertEquals(FluidThermodynamics.GAS,PhaseDraw.leading(model,traces,PortEnd.bulk(1)));
         assertEquals(64,traces.solids().populations().size());assertTrue(traces.mass()>gas.mass());
         // One step into a void at half the pressure: the gas leaves through the bulk end, the particles stay in the tank.
         var graph=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,0,dusty),

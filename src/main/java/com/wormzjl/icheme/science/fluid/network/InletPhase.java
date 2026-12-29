@@ -252,15 +252,20 @@ public final class InletPhase {
      * The volume (m3) of each phase stream ({@link FluidThermodynamics#phaseVolume}, solids with their liquid) drawn from
      * {@code node} through its end {@code from} for a target volume {@code volume}, the port's priority fill shared among the
      * vessel's phase-port outlets ({@link PhaseDraw#fill}, a LIQUID end's {@link PhaseDraw#fillMixed}); null for the bulk (a
-     * BULK end, or a vessel holding none of the phases). With no target volume, a unit volume of what the end draws at a
+     * BULK end, but for a gas that goes alone over a liquid ({@link PhaseDraw#order}), or a vessel holding none of the phases; dry
+     * solids beside a gas are measured with it, since they refuse a compressor). With no target volume, a unit volume of what the end draws at a
      * vanishing flow: the leading phase alone, or the two liquids in their shares.
      */
     private static double[] draw(FluidThermodynamics model,PassiveNetwork graph,int node,PortEnd from,double volume) {
-        var port=from.port();if(port==PassiveNetwork.PhasePort.BULK)return null;
-        var state=graph.reservoirs().get(node).state();double oil=PhaseDraw.oilShare(model,state,from);
+        var port=from.port();var state=graph.reservoirs().get(node).state();
+        if(port==PassiveNetwork.PhasePort.BULK) {
+            if(!(state.condensedVolume()>0)||PhaseDraw.leading(model,state,from)<0)return null;
+            double[] gas=new double[3];gas[FluidThermodynamics.GAS]=volume>0?volume:1;return gas;
+        }
+        double oil=PhaseDraw.oilShare(model,state,from);
         if(!(volume>0)) {
             if(PhaseDraw.mixed(oil)){var sample=new double[3];sample[FluidThermodynamics.OIL]=oil;sample[FluidThermodynamics.AQUEOUS]=1-oil;return sample;}
-            int leading=PhaseDraw.leading(model,state,port,oil);if(leading<0)return null;
+            int leading=PhaseDraw.leading(model,state,from,oil);if(leading<0)return null;
             double[] drawn=new double[3];drawn[leading]=1;return drawn;
         }
         // The vessel's phase-port ends that may carry outflow from it by the static rule: each phase is shared among them.
@@ -269,7 +274,7 @@ public final class InletPhase {
             if((end==0?pipe.first():pipe.second())!=node||(end==0?pipe.firstPort():pipe.secondPort())==PassiveNetwork.PhasePort.BULK)continue;
             if(PassiveStepSolver.boundaryAllowed(graph,pipe,end==0?1:-1))ends++;
         }
-        return port==PassiveNetwork.PhasePort.LIQUID?PhaseDraw.fillMixed(state,volume,Math.max(1,ends),oil):PhaseDraw.fill(state,PhaseDraw.order(model,state,port),volume,Math.max(1,ends));
+        return port==PassiveNetwork.PhasePort.LIQUID?PhaseDraw.fillMixed(state,volume,Math.max(1,ends),oil):PhaseDraw.fill(state,PhaseDraw.order(model,state,from),volume,Math.max(1,ends));
     }
 
     /** What a stream delivers to a device that draws all of it: the three measures on its bulk, never dry, as from a
