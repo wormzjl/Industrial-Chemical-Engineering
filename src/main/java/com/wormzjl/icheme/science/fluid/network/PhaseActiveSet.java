@@ -334,6 +334,8 @@ final class PhaseActiveSet {
      * <p>What it holds is the step's start state: a step that starts from a balance has the junctions of {@code graph} at what arrives there.
      * <p>A fitting that enters the solve standing ({@link #standing}) is read again at the point: one that would not be stated so now is stated as it
      * is, once a solve ({@code settled}). Where no more arrives than a gauge resolves, nothing speaks against its standing: it stays.
+     * <p>At {@link #NO_FLOW} nothing arrives, and a fitting is not stated. The sign of 1e-38 kg/s chose which neighbour's fluid stood over the oil of one, and it showed
+     * methane at 343 K over oil at 749, or a fluid no phase of which had a root (coking seed 441).</p>
      */
     ConservativeTransport.Emptying @Nullable [] full(PassiveNetwork graph,List<FluidThermodynamics.State> states,double[] flows,ConservativeTransport.Emptying @Nullable [] full,boolean[] settled,double dt,Runnable checkpoint) {
         ConservativeTransport.Emptying[] result=null;double[] areas=null;
@@ -344,7 +346,7 @@ final class PhaseActiveSet {
             var held=contents(node,solver.constants.inputStates.get(i),checkpoint);var filled=filled(node,held,areas[i],dt);
             // The state of one that stands is what passes, not the mixture. It has no room for more while what it holds alone fills it, in a step of any length.
             var arriving=arriving(graph,i,states,flows);
-            if(stood&&(arriving==null||arriving.mass()<=full[i].least()))continue;
+            if(arriving==null||arriving.mass()<=(stood?full[i].least():NO_FLOW))continue;
             double ends=stood?OVERFULL*filled.stock()*held.volume()/held.mass()>=filled.volume()?Double.POSITIVE_INFINITY:0:filled.stock()*states.get(i).volume()/states.get(i).mass();
             var does=Arrives.MIXES;
             if(filled.volume()>0&&ends>OVERFULL*filled.volume()) {
@@ -514,6 +516,8 @@ final class PhaseActiveSet {
         double over=filled.stock()*own.volume()/own.mass()-filled.volume();
         return over>filled.over()?new ConservativeTransport.Emptying(filled.stock(),0,filled.volume(),over,filled.seconds()):filled;
     }
+    /** The flow, kg/s, up to which a pass does not tell a flow from none: what it lets pass the wrong way through a one-way end. A gauge's flow is no such floor: a gas trickle under it empties a fitting of its water in minutes. */
+    private static final double NO_FLOW=1e-10;
     /** What {@code arriving} does to a fitting that would end the step over its volume: mix with what it holds, carry that along, or pass over it. */
     enum Arrives { MIXES, SWEEPS, PASSES }
     /** What reaches a fitting: moles/s, kg/s, m3/s and its temperature, K, by mass. */

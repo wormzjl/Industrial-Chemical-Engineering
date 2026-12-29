@@ -1400,3 +1400,21 @@ Held in the same run (island 16867), replayed from the save.
 **The rule** (`MoverSuction.filled`, called where the solve adopts a fill, `PassiveStepSolver.adopt`). A mover whose own fitting or whose supplier was filled reads its suction again, on what the fitting now holds. There is no second limit. The vapour lock stands as the solve began: it decides the start modes.
 
 **Now** (*measured*): 0.489 kg/s with the suction at 0.69 bar, the pump on its suction limit, from three saves of the run. **Test:** `PlungerPumpMoverTest.aPumpOnALineThatFillsInTheStepStandsOnItsSuctionLimit`, the save's pressures and set.
+
+## 38. Coking seed 441, held at rest: built (2026-12-30)
+
+**Expected.** A tank of oil under gas, fittings of hot oil and of cold methane, three supplies that can give nothing at this pressure. Nothing flows, so each fitting shows what it holds.
+
+**What the code did** (*measured* on the island rebuilt from the campaign's report). The solve ends on flows of 1e-26 to 1e-42 kg/s, whose signs mean nothing. A fitting that ends over its volume is stated full, and by what arrives: the sign chose the methane beside it. The fitting then showed methane at 343 K over 749 K oil, or a mixture
+whose liquid has no root at its temperature, which was refused at every step size. The rule for a fitting that already stood asked for a flow a gauge resolves; the rule for one newly stated asked for any flow but 0.
+
+**The rule** (`PhaseActiveSet.full`, `NO_FLOW`). At 1e-10 kg/s nothing arrives: it is what a pass already lets go the wrong way through a one-way end. One condition; the booking is as it was.
+
+*Tried and dropped:* the gauge's own flow as the floor for both. It is no nothing: a gas trickle under it, 1 to 10 g/s here, empties fittings of their water in minutes, and 7 of the 26 cases of `FittingVolumeTest` fail. `overtaken` and `turned` stay for the same reason: they are for such trickles.
+
+| 240 rebuilt cases (40 tank pressures, 3 step lengths, 2 starts) | Before | Now |
+|---|---|---|
+| Refused | 24 | 0 |
+| Fitting shows 343 to 350 K | 51 | 0 |
+
+**Test:** `RestingFittingTest`, the island with its tank at five pressures. The seed itself was not run again.
