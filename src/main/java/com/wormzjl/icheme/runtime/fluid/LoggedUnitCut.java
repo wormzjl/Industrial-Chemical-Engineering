@@ -145,6 +145,18 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     /** The compounds an outlet's island carries whatever the unit holds. */
     abstract Collection<String> always();
 
+    /** Told what outlet {@code p} gave ({@code out}), its account already less it. */
+    void given(UnitPorts.Port<N> p, Contents out) {
+    }
+
+    /**
+     * Whether island {@code island} at one of the unit's ports has booked all its cycle at {@code tick} waits for
+     * ({@link IslandCoordinator#through}): a held network that is still retried is waited for.
+     */
+    boolean through(long island, long tick) {
+        return coordinator.through(island, tick);
+    }
+
     /** Told where an island stood as it booked {@code moved} at its ports. */
     void arriving(PassiveNetwork graph, List<Transfer> moved) {
     }
@@ -358,6 +370,11 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
             return new PortPlan(node.id(), node.id(), Double.isFinite(target) ? Math.max(0, target) : 0, 0, null).at(inletPressure(p, r, node));
         }
         if (!kind.cut().test(r)) return PortAccounts.idle(node, node.id());
+        return gives(island, node, p, start, seconds);
+    }
+
+    /** Outlet {@code p}'s plan over {@code seconds} from {@code start}: what its unit's law gives of its account. */
+    PortPlan gives(long island, PassiveNetwork.Reservoir node, UnitPorts.Port<N> p, long start, double seconds) {
         return give(island, node, p.unit(), asOf(p.unit(), p.nozzle(), start), made(p, start), () -> carried(island, p, start), seconds, outflow(p, start), true);
     }
 
@@ -465,6 +482,7 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         // The saved state's logs follow every booking, not only the cycle's save: a save between two cycles carries what the
         // islands booked since the last one, which the account already holds.
         ledger.put.accept(u.with(p.nozzle(), s.held()).withLogs(logs(p.unit())));
+        if (s.out() != null) given(p, s.out());
     }
 
     // ---------------- the decisions ----------------
@@ -505,7 +523,7 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     final boolean portsThrough(long unit, long tick) {
         for (var n : kind.nozzles()) {
             Long island = owner.apply(kind.identity(unit, n, true));
-            if (island != null && !coordinator.through(island, tick)) return false;
+            if (island != null && !through(island, tick)) return false;
         }
         return true;
     }
