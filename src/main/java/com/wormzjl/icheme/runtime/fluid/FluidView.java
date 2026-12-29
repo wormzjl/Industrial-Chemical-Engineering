@@ -748,9 +748,9 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
         public PipeInfo withCheck(@org.jetbrains.annotations.Nullable Check value){return new PipeInfo(contents,connections,junction,changedDirection,reading,netMassKg,netMoles,value);}
         public PipeInfo withConnections(List<PipeConnection> value){return new PipeInfo(contents,value,junction,changedDirection,reading,netMassKg,netMoles,check);}
     }
-    /** A pipe's check valve (batch 2026-12-25-amine-absorption), display data: what it holds, kg; whether it passes; whether its flow has settled. */
-    public record Check(double kilograms,boolean passes,boolean settled) {
-        public Check {if(!Double.isFinite(kilograms)||kilograms<0)throw new IllegalArgumentException("Invalid check valve reading");}
+    /** A pipe's check valve (batch 2026-12-25-amine-absorption), display data: its unit boundary mark; and for one that parts its line what it holds, kg, whether it passes and whether its flow has settled. */
+    public record Check(PhysicalFluidTopology.UnitBoundary boundary,double kilograms,boolean passes,boolean settled) {
+        public Check {Objects.requireNonNull(boundary);if(!Double.isFinite(kilograms)||kilograms<0)throw new IllegalArgumentException("Invalid check valve reading");}
     }
     /**
      * A hydraulic observation. A pipe carries its line-gauge temperature and pressure at the block. A mover carries the

@@ -367,6 +367,8 @@ final class FluidFacts {
                 .list(d.heat()==null?List.<HeatUnit>of():List.of(d.heat()),FluidFacts::heatUnit).count(d.suspendedBy());
         // What a vessel is placed holding (batch 2026-12-25-amine-absorption), appended inside schema 37: written only by a placing that names it.
         var charge=r.charge();if(charge!=null)f.record(q->q.list(charge.moles().entrySet(),(e,n)->e.text(n.getKey()).f64(n.getValue())).f64(charge.temperature()));
+        // A check valve's unit boundary (the same batch), appended after it inside schema 37: written only for a marked one, an empty record then standing for no charge.
+        if(d.unitBoundary()!=PhysicalFluidTopology.UnitBoundary.NONE){if(charge==null)f.record(q->{});f.name(d.unitBoundary());}
     }
     /**
      * A trickle-bed reactor's facts ({@link FluidDeviceSpec.Reactor}): its diameter and zone heights, a retired list
@@ -437,9 +439,10 @@ final class FluidFacts {
         // A heat side's unit, an optional value.
         var heat=f.list(List.<HeatUnit>of(),FluidFacts::heatUnit);if(heat.size()>1)throw f.invalid("heat units "+heat.size());
         long suspendedBy=f.count(0);
-        var charge=f.optional().record(null,q->{var moles=new HashMap<String,Double>();
+        var charge=f.optional().record(null,q->{if(q.empty())return null;var moles=new HashMap<String,Double>();
             for(var n:q.list(List.<Map.Entry<String,Double>>of(),e->Map.entry(required(e.text(null),e,"charged compound"),e.f64(0))))if(moles.put(n.getKey(),n.getValue())!=null)throw q.invalid("duplicate charged compound "+n.getKey());
             double temperature=q.f64(0);return valid(q,"starting charge",()->new StartingCharge(moles,temperature));});
+        var unitBoundary=f.name(PhysicalFluidTopology.UnitBoundary.class,PhysicalFluidTopology.UnitBoundary.NONE);
         required(position,f,"device position");required(kind,f,"device kind");required(facing,f,"device facing");required(geometry,f,"device geometry");required(spec,f,"device spec");
         if (!heat.isEmpty() && heat.getFirst().unit() == com.wormzjl.icheme.science.equipment.HeatSides.Unit.FIRED_HEATER
                 && heat.getFirst().side() == com.wormzjl.icheme.science.equipment.HeatSides.Side.BURNER
@@ -447,7 +450,7 @@ final class FluidFacts {
             throw f.invalid("registration " + id + ": furnace burner without a fuel receiver");
         if((kind==TopologyCompiler.Kind.PUMP||kind==TopologyCompiler.Kind.COMPRESSOR)&&ports.isEmpty())
             throw f.invalid("registration "+id+": a one-block "+kind.name().toLowerCase(Locale.ROOT)+", which this build no longer has");
-        return valid(f,"registration "+id,()->new WorldTopologyLedger.Registration(new PhysicalFluidTopology.Device(id,position,kind,facing,geometry,control,ports,generatorEnabled,cutoff,filter,(int)joints,(int)slots,points,heat.isEmpty()?null:heat.getFirst(),suspendedBy,false),spec,revision,charge));
+        return valid(f,"registration "+id,()->new WorldTopologyLedger.Registration(new PhysicalFluidTopology.Device(id,position,kind,facing,geometry,control,ports,generatorEnabled,cutoff,filter,(int)joints,(int)slots,points,heat.isEmpty()?null:heat.getFirst(),suspendedBy,false,unitBoundary),spec,revision,charge));
     }
     /** A column's set points; an absorber's solvent flow, kg/s, after the optional mark (batch 2026-12-25-amine-absorption), written only when set. */
     static Fields setpoints(Fields q,com.wormzjl.icheme.science.plant.column.Setpoints s) {
@@ -1586,8 +1589,8 @@ final class FluidFacts {
         for(long id:purifiers.keySet())if(!PurifierCut.cut(registrations.get(id)))ledger.removePurifier(id);
         // A storage tank likewise.
         for(long id:storages.keySet())if(!StorageCut.cut(registrations.get(id)))ledger.removeStorage(id);
-        // A check valve likewise.
-        for(long id:checks.keySet())if(!CheckCut.valve(registrations.get(id)))ledger.removeCheck(id);
+        // A check valve likewise; one that is no unit boundary any more keeps the trace it did not pass on.
+        for(long id:checks.keySet())if(!CheckCut.fitted(registrations.get(id)))ledger.removeCheck(id);
         // A dismantled column whose release was still queued leaves now, its accounts booked as destroyed.
         for(var u:columns.values())if(u.leaving()){ledger.column(ColumnOperation.explicit(u,model.tagModel()));ledger.removeColumn(u.id());}
         snapshot=ledger.snapshot();

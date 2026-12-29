@@ -70,6 +70,12 @@ public final class PhysicalFluidTopology {
         public Cutoff toggled(){return switch(this){case OPEN->CLOSED;case CLOSED->OPEN;case CHECK->CHECK;case NONE->throw new IllegalStateException("No pipe cutoff installed");};}
         public static Cutoff fromCode(int code){return switch(code){case 0->NONE;case 1->OPEN;case 2->CLOSED;case 3->CHECK;default->throw new IllegalArgumentException("Unknown pipe cutoff "+code);};}
     }
+    /**
+     * Whether a check valve is a unit boundary (batch 2026-12-25-amine-absorption; the owner: "Builder marks it"), as its builder marks it on its page. {@code NONE}, the behaviour
+     * before the field existed: it stands in one network, solved in the step. {@code MARKED}: it parts its line there ({@link CheckCut}). {@code JOINING}: its mark was
+     * taken off and it still parts: it takes nothing more, passes what stands in it on, and is {@code NONE} once it holds nothing ({@link CheckCut#join}). Saved by name.
+     */
+    public enum UnitBoundary { NONE, MARKED, JOINING }
     public static FlowControl.Mover defaultMover(TopologyCompiler.Kind kind){return switch(kind){case PUMP->new FlowControl.Pump(.01,500000);case COMPRESSOR->new FlowControl.Compressor(.05,3);default->throw new IllegalArgumentException("Not a mover");};}
     /** The most ports a vessel registers. */
     public static final int MAXIMUM_PORTS=64;
@@ -94,16 +100,18 @@ public final class PhysicalFluidTopology {
      * because another block stands in its cell. It keeps what it holds and joins nothing, as built or not, until the
      * re-alignment places it and releases it. Holding is state: it is saved in the topology unit's state section, never
      * in its facts, and a load from facts releases it until its chunk is re-aligned.</p>
+     *
+     * <p>{@code unitBoundary}: a check valve's mark ({@link UnitBoundary}), {@code NONE} for every other device.</p>
      */
     public record Device(long id,Position position,TopologyCompiler.Kind kind,Direction facing,
                          PipeResistance.Geometry geometry,FlowControl control,List<Port> ports,boolean generatorEnabled,Cutoff cutoff,boolean inlineFilter,int joints,int slots,long points,HeatUnit heat,
-                         long suspendedBy,boolean held) {
+                         long suspendedBy,boolean held,UnitBoundary unitBoundary) {
         /**
          * A device built from the six fields every device states; each other field keeps its default unless set: no ports,
          * a generator switched on (an authoring convenience: world placement switches a generator off explicitly), no
          * cutoff, no inline filter, every face a joint ({@link #ALL_FACES}), no rack lane (0 slots, 0 points), no heat unit
          * (every kind but {@link TopologyCompiler.Kind#HEAT_SIDE}, a burner, a kettle's shell and a still's pot), no running
-         * column holding it ({@code suspendedBy} 0) and placed ({@code held} false). The facts codec states every field and
+         * column holding it ({@code suspendedBy} 0), placed ({@code held} false) and no unit boundary. The facts codec states every field and
          * uses the canonical constructor.
          */
         public static Builder builder(long id,Position position,TopologyCompiler.Kind kind,Direction facing,PipeResistance.Geometry geometry,FlowControl control) {
@@ -114,7 +122,7 @@ public final class PhysicalFluidTopology {
             private final long id;private final Position position;private final TopologyCompiler.Kind kind;private final Direction facing;
             private final PipeResistance.Geometry geometry;private final FlowControl control;
             private List<Port> ports=List.of();private boolean generatorEnabled=true;private Cutoff cutoff=Cutoff.NONE;private boolean inlineFilter;
-            private int joints=ALL_FACES,slots;private long points;private HeatUnit heat;private long suspendedBy;private boolean held;
+            private int joints=ALL_FACES,slots;private long points;private HeatUnit heat;private long suspendedBy;private boolean held;private UnitBoundary unitBoundary=UnitBoundary.NONE;
             private Builder(long id,Position position,TopologyCompiler.Kind kind,Direction facing,PipeResistance.Geometry geometry,FlowControl control) {
                 this.id=id;this.position=position;this.kind=kind;this.facing=facing;this.geometry=geometry;this.control=control;
             }
@@ -128,12 +136,14 @@ public final class PhysicalFluidTopology {
             public Builder heat(HeatUnit value){heat=value;return this;}
             public Builder suspendedBy(long value){suspendedBy=value;return this;}
             public Builder held(boolean value){held=value;return this;}
-            public Device build(){return new Device(id,position,kind,facing,geometry,control,ports,generatorEnabled,cutoff,inlineFilter,joints,slots,points,heat,suspendedBy,held);}
+            public Builder unitBoundary(UnitBoundary value){unitBoundary=value;return this;}
+            public Device build(){return new Device(id,position,kind,facing,geometry,control,ports,generatorEnabled,cutoff,inlineFilter,joints,slots,points,heat,suspendedBy,held,unitBoundary);}
         }
         public Device {
             if(id<=0)throw new IllegalArgumentException("Physical identities must be positive");
             Objects.requireNonNull(position);Objects.requireNonNull(kind);Objects.requireNonNull(facing);Objects.requireNonNull(geometry);Objects.requireNonNull(control);
             Objects.requireNonNull(cutoff);
+            if(Objects.requireNonNull(unitBoundary)!=UnitBoundary.NONE&&cutoff!=Cutoff.CHECK)throw new IllegalArgumentException("Only a check valve is a unit boundary");
             if((joints&~ALL_FACES)!=0)throw new IllegalArgumentException("Invalid pipe joints "+joints);
             // A diverter valve (batch 2026-11-09-batch-distiller) joins its inlet and the one outlet it is set to.
             if(kind==TopologyCompiler.Kind.DIVERTER_VALVE&&(!ports.isEmpty()||diverterOutlet(facing,joints)<0))throw new IllegalArgumentException("A diverter valve joins its inlet and one of its outlets");
@@ -295,8 +305,10 @@ public final class PhysicalFluidTopology {
         public boolean stillPot(){return kind==TopologyCompiler.Kind.RESERVOIR&&heat!=null&&heat.unit()==com.wormzjl.icheme.science.equipment.HeatSides.Unit.STILL;}
         /** Includes an installed filter without changing the mechanical host identity. */
         public boolean filter(){return inlineFilter||kind==TopologyCompiler.Kind.FILTER;}
-        /** Whether it parts the networks at its own cell: a pipe with a check valve ({@link CheckCut}). It is no node of either; it belongs to both. */
-        public boolean parts(){return cutoff==Cutoff.CHECK;}
+        /** Whether it parts the networks at its own cell: a pipe with a check valve marked a unit boundary ({@link CheckCut}). It is no node of either; it belongs to both. */
+        public boolean parts(){return unitBoundary!=UnitBoundary.NONE;}
+        /** This check valve with mark {@code value}. */
+        public Device withUnitBoundary(UnitBoundary value){return new Device(id,position,kind,facing,geometry,control,ports,generatorEnabled,cutoff,inlineFilter,joints,slots,points,heat,suspendedBy,held,value);}
         /** Mechanical pipes compile through the existing valve or filter law when fitted. */
         public TopologyCompiler.Kind hydraulicKind(){
             if(inlineFilter)return TopologyCompiler.Kind.FILTER;
@@ -312,23 +324,23 @@ public final class PhysicalFluidTopology {
             if(kind==TopologyCompiler.Kind.PIPE&&control instanceof FlowControl.Machine m&&value.diameter()!=geometry.diameter()) {
                 var fixed=com.wormzjl.icheme.science.fluid.network.InlineMovers.design(value.diameter(),m.liquid());changed=new FlowControl.Machine(fixed.law(),1,m.enabled());
             }
-            return new Device(id,position,kind,facing,value,changed,ports,generatorEnabled,cutoff,inlineFilter,joints,slots,points,heat,suspendedBy,held);
+            return new Device(id,position,kind,facing,value,changed,ports,generatorEnabled,cutoff,inlineFilter,joints,slots,points,heat,suspendedBy,held,unitBoundary);
         }
-        public Device withFacing(Direction value){return new Device(id,position,kind,value,geometry,control,ports,generatorEnabled,cutoff,inlineFilter,joints,slots,points,heat,suspendedBy,held);}
-        public Device withControl(FlowControl value){return new Device(id,position,kind,facing,geometry,value,ports,generatorEnabled,cutoff,inlineFilter,joints,slots,points,heat,suspendedBy,held);}
-        public Device withCutoff(Direction axis,Cutoff value){return new Device(id,position,kind,axis,geometry,control,ports,generatorEnabled,value,inlineFilter,joints,slots,points,heat,suspendedBy,held);}
-        public Device withInlineFilter(Direction axis,boolean installed){return new Device(id,position,kind,axis,geometry,control,ports,generatorEnabled,cutoff,installed,joints,slots,points,heat,suspendedBy,held);}
+        public Device withFacing(Direction value){return new Device(id,position,kind,value,geometry,control,ports,generatorEnabled,cutoff,inlineFilter,joints,slots,points,heat,suspendedBy,held,unitBoundary);}
+        public Device withControl(FlowControl value){return new Device(id,position,kind,facing,geometry,value,ports,generatorEnabled,cutoff,inlineFilter,joints,slots,points,heat,suspendedBy,held,unitBoundary);}
+        public Device withCutoff(Direction axis,Cutoff value){return new Device(id,position,kind,axis,geometry,control,ports,generatorEnabled,value,inlineFilter,joints,slots,points,heat,suspendedBy,held,value==Cutoff.CHECK?unitBoundary:UnitBoundary.NONE);}
+        public Device withInlineFilter(Direction axis,boolean installed){return new Device(id,position,kind,axis,geometry,control,ports,generatorEnabled,cutoff,installed,joints,slots,points,heat,suspendedBy,held,unitBoundary);}
         /** The same device standing at {@code value} with {@code nozzles}: a layout refresh rebuilding a vessel or a machine (decision D7). */
-        public Device withPlacement(Position value,List<Port> nozzles){return new Device(id,value,kind,facing,geometry,control,nozzles,generatorEnabled,cutoff,inlineFilter,joints,slots,points,heat,suspendedBy,held);}
+        public Device withPlacement(Position value,List<Port> nozzles){return new Device(id,value,kind,facing,geometry,control,nozzles,generatorEnabled,cutoff,inlineFilter,joints,slots,points,heat,suspendedBy,held,unitBoundary);}
         /** The same pipe with another joint set: a line laid to one of its faces (a tee or an extension). */
-        public Device withJoints(int value){return new Device(id,position,kind,facing,geometry,control,ports,generatorEnabled,cutoff,inlineFilter,value,slots,points,heat,suspendedBy,held);}
-        public Device withGeneratorEnabled(boolean value){return new Device(id,position,kind,facing,geometry,control,ports,value,cutoff,inlineFilter,joints,slots,points,heat,suspendedBy,held);}
+        public Device withJoints(int value){return new Device(id,position,kind,facing,geometry,control,ports,generatorEnabled,cutoff,inlineFilter,value,slots,points,heat,suspendedBy,held,unitBoundary);}
+        public Device withGeneratorEnabled(boolean value){return new Device(id,position,kind,facing,geometry,control,ports,value,cutoff,inlineFilter,joints,slots,points,heat,suspendedBy,held,unitBoundary);}
         /** The same heat side with {@code value}: a control or transit edit, or a partner found (batch 2026-10-27-heat-exchanger-design). */
-        public Device withHeat(HeatUnit value){return new Device(id,position,kind,facing,geometry,control,ports,generatorEnabled,cutoff,inlineFilter,joints,slots,points,value,suspendedBy,held);}
+        public Device withHeat(HeatUnit value){return new Device(id,position,kind,facing,geometry,control,ports,generatorEnabled,cutoff,inlineFilter,joints,slots,points,value,suspendedBy,held,unitBoundary);}
         /** The same device held by the running column unit {@code unit} (0: released). */
-        public Device withSuspendedBy(long unit){return new Device(id,position,kind,facing,geometry,control,ports,generatorEnabled,cutoff,inlineFilter,joints,slots,points,heat,unit,held);}
+        public Device withSuspendedBy(long unit){return new Device(id,position,kind,facing,geometry,control,ports,generatorEnabled,cutoff,inlineFilter,joints,slots,points,heat,unit,held,unitBoundary);}
         /** The same device held out of the world ({@link #held}), or released. */
-        public Device withHeld(boolean value){return new Device(id,position,kind,facing,geometry,control,ports,generatorEnabled,cutoff,inlineFilter,joints,slots,points,heat,suspendedBy,value);}
+        public Device withHeld(boolean value){return new Device(id,position,kind,facing,geometry,control,ports,generatorEnabled,cutoff,inlineFilter,joints,slots,points,heat,suspendedBy,value,unitBoundary);}
         /**
          * Whether a running column holds this device (batch 2026-10-28-column-operation, plan 4.1): it stands where it was,
          * with what it holds, and joins nothing until the column stops; the column's ports take its place at the valves.
@@ -894,8 +906,9 @@ public final class PhysicalFluidTopology {
                 links.add(new TopologyCompiler.Link(linkId,middle,other.id,half(other,d)));linkDirections.put(linkId,direction);if(other.outletAt(next,opposite(direction)))outletLinks.add(linkId);if(other.motiveAt(next,opposite(direction)))motiveLinks.add(linkId);linkOwner.put(linkId++,other.id);
             }
         }
-        // A pipe carrying a pressure safety valve keeps its pressure node: the valve reads it.
-        var kept=new HashSet<Long>();
+        // A check valve that parts nothing keeps its pressure node, its mask on the runs beside it.
+        var kept=new HashSet<Long>();for(var d:physical.values())if(d.cutoff==Cutoff.CHECK&&!d.parts())kept.add(d.id);
+        // A pipe carrying a pressure safety valve keeps its pressure node, as an inline check does: the valve reads it.
         for(var d:physical.values())if(d.kind==TopologyCompiler.Kind.PIPE&&!d.parts()&&reliefs.containsKey(d.id)&&reliefs.get(d.id).face()!=null)kept.add(d.id);
         var reliefPipes=new HashSet<Long>();
         var compiled=TopologyCompiler.compile(nodes,links,kept);var byLink=new HashMap<Long,TopologyCompiler.Link>();for(var link:links)byLink.put(link.id(),link);
@@ -1012,7 +1025,7 @@ public final class PhysicalFluidTopology {
                         // A chimney's stack (batch 2026-11-10-chimney), or a flare's tip bore (owner D6), is the last section of the run into its tip.
                         if(far!=null&&(far.chimney()||far.flare())){var all=new ArrayList<>(sections);if(reliefStart)all.add(far.geometry());else all.addFirst(far.geometry());sections=List.copyOf(all);}
                         pipes.add(new PassiveNetwork.Pipe(pipeId,from,to,sections,valve).withPorts(fromPort,farPort)
-                                .withForbiddenDirections(reliefCut).withActuatorArea((reliefStart?sections.getFirst():sections.getLast()).area()));
+                                .withForbiddenDirections(reliefCut | checkRestrictions(start,end,startLink,endLink,points,reliefEnd)).withActuatorArea((reliefStart?sections.getFirst():sections.getLast()).area()));
                         mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,reliefStart);reliefPipes.add(pipeId);
                         if(start!=null&&start.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(start.id,k->new HashMap<>()).put(pipeId,tankContacts.get(startLink.id()));
                         if(end!=null&&end.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(end.id,k->new HashMap<>()).put(pipeId,tankContacts.get(endLink.id()));
@@ -1031,7 +1044,7 @@ public final class PhysicalFluidTopology {
                         pipes.add(new PassiveNetwork.Pipe(pipeId,to,middle,halves,control(far,compiled.invalidPumpCycles())).withPorts(farPort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!outletStart,true);
                     } else {
                         pipes.add(new PassiveNetwork.Pipe(pipeId,from,to,sections,outlet.control).withPorts(PassiveNetwork.PhasePort.BULK,farPort)
-                                .withActuatorArea((outletStart?sections.getFirst():sections.getLast()).area()));
+                                .withForbiddenDirections(checkRestrictions(start,end,startLink,endLink,points,outletEnd)).withActuatorArea((outletStart?sections.getFirst():sections.getLast()).area()));
                         mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,outletStart);
                         // A converter's fill meets its vessel directly (batch 2026-11-12-fluid-conversion): the run is that tank's connection.
                         if(far!=null&&far.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(far.id,k->new HashMap<>()).put(pipeId,tankContacts.get(farLink.id()));
@@ -1057,7 +1070,7 @@ public final class PhysicalFluidTopology {
                         if(burner.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(burner.id,k->new HashMap<>()).put(pipeId,tankContacts.get((burnerEnd?endLink:startLink).id()));
                     } else {
                         pipes.add(new PassiveNetwork.Pipe(pipeId,source,sink,sections,sinkValve).withPorts(sourcePort,sinkPort)
-                                .withActuatorArea((burnerEnd?sections.getLast():sections.getFirst()).area()));
+                                .withForbiddenDirections(checkRestrictions(start,end,startLink,endLink,points,burnerStart)).withActuatorArea((burnerEnd?sections.getLast():sections.getFirst()).area()));
                         mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,burnerEnd);
                         // Either end may be a tank: a blanketed vessel, or a tank feeding the valve or the burners.
                         if(start!=null&&start.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(start.id,k->new HashMap<>()).put(pipeId,tankContacts.get(startLink.id()));
@@ -1077,7 +1090,8 @@ public final class PhysicalFluidTopology {
                     } else {
                         // The ports follow the ends through the swap: a run driven from its end is stated from b to a.
                         pipes.add(new PassiveNetwork.Pipe(pipeId,fromEnd?b:a,fromEnd?a:b,sections,fromStart?control(start,compiled.invalidPumpCycles()):fromEnd?control(end,compiled.invalidPumpCycles()):new FlowControl.Passive())
-                                .withPorts(fromEnd?endPort:startPort,fromEnd?startPort:endPort));
+                                .withPorts(fromEnd?endPort:startPort,fromEnd?startPort:endPort)
+                                .withForbiddenDirections(checkRestrictions(start,end,startLink,endLink,points,fromEnd)));
                         mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!fromEnd);
                         // A tank is never an actuator, so only a run with at most one driven end has a tank end.
                         if(start!=null&&start.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(start.id,k->new HashMap<>()).put(pipeId,tankContacts.get(startLink.id()));
@@ -1218,6 +1232,13 @@ public final class PhysicalFluidTopology {
         }
     }
 
+    /** Restrictions are in the run's traversal order, then swapped with a discharge-driven end. */
+    private static int checkRestrictions(Device start,Device end,TopologyCompiler.Link first,TopologyCompiler.Link last,Map<Long,Point> points,boolean reversed) {
+        int mask=0;
+        if(start!=null&&start.cutoff==Cutoff.CHECK)mask|=positiveSide(start,points.get(other(first,start.id)))?2:1;
+        if(end!=null&&end.cutoff==Cutoff.CHECK)mask|=positiveSide(end,points.get(other(last,end.id)))?1:2;
+        return reversed?((mask&1)<<1)|((mask&2)>>1):mask;
+    }
     /** Both directions of the run out of a unit's safety outlet {@code node} that gives nothing of its own (a desalter's, on its pressure valve's law); none otherwise. */
     private static int closed(long node, FlowControl valve) {
         return UnitPorts.reliefOwner(node) != 0 && !(valve instanceof FlowControl.ControlValve) ? 3 : 0;

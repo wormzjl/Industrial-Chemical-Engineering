@@ -18,11 +18,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.function.LongFunction;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Every check valve, as a cut between two networks (batch 2026-12-25-amine-absorption, {@code CHECK_VALVE_CUT_PLAN.md}). Its pipe is no node: its
+ * Every check valve its builder marked a unit boundary ({@link PhysicalFluidTopology.UnitBoundary}), as a cut between two networks (batch 2026-12-25-amine-absorption, {@code
+ * CHECK_VALVE_CUT_PLAN.md}); one without the mark is a mask in one network and no business of this class. Its pipe is no node: its
  * upstream line ends in a void at the pipe's cell, its downstream line starts at a generator there ({@link PhysicalFluidTopology.Device#parts}), and what
  * passes stands in the valve's stock for one to two cycles on the way ({@link CheckUnit}).
  * <ul>
@@ -36,7 +38,9 @@ import org.jetbrains.annotations.Nullable;
  * ({@link PortAnswer#resting}). A replayed interval passes the flow its line last told.</li>
  * <li>A shown pressure stands while the move would change its line's flow by less than the valves' deadband, so that a steady line rests ({@link #bound}).</li>
  * </ul>
- * A valve turned round keeps its stock, which goes on the other way; one removed leaves with it, booked as destroyed. Arithmetic on the server thread; the
+ * A valve turned round keeps its stock, which goes on the other way; one removed leaves with it, booked as destroyed. One whose mark is taken off destroys nothing: it takes
+ * no more, gives what it holds as one without an upstream line does, and joins its two networks once it holds no more than {@link #TRACE_KG}, under which no plan gives
+ * ({@link #join}). That trace stays its stock, a fact: the start of the next one if it is marked again, and gone with the valve if it is taken off. Arithmetic on the server thread; the
  * stock is a fact, the rest state.
  */
 public final class CheckCut extends UnitCut {
@@ -68,12 +72,24 @@ public final class CheckCut extends UnitCut {
 
     private final Map<Long, Run> runs = new TreeMap<>();
     private long crossed;
+    /** The valves whose mark was taken off, asked every tick whether they hold nothing more. */
+    private final Set<Long> joining = new TreeSet<>();
 
     public CheckCut(WorldTopologyLedger topology, IslandCoordinator coordinator, LongFunction<Long> owner, FluidThermodynamics world) {
         super("check", topology, coordinator, owner, world);
+        for (var r : topology.latest().values()) if (joining(r)) joining.add(r.device().id());
     }
 
-    /** Whether {@code r} is a pipe with a check valve. */
+    /** Whether {@code r} is a pipe with a check valve, marked or not. */
+    public static boolean fitted(WorldTopologyLedger.@Nullable Registration r) {
+        return r != null && r.device().cutoff() == PhysicalFluidTopology.Cutoff.CHECK;
+    }
+
+    private static boolean joining(WorldTopologyLedger.@Nullable Registration r) {
+        return r != null && r.device().unitBoundary() == PhysicalFluidTopology.UnitBoundary.JOINING;
+    }
+
+    /** Whether {@code r} is a pipe with a check valve that parts its line. */
     public static boolean valve(WorldTopologyLedger.@Nullable Registration r) {
         return r != null && r.device().parts();
     }
@@ -210,6 +226,35 @@ public final class CheckCut extends UnitCut {
         return found;
     }
 
+    // ---------------- the mark ----------------
+
+    /**
+     * Marks check valve {@code id} a unit boundary, or takes the mark off, on what is queued for it: the edit to submit, or null where nothing changes. A marked valve
+     * parts its line as a newly fitted one; one that loses its mark goes on parting it until it holds nothing ({@link #join}).
+     */
+    public WorldTopologyLedger.@Nullable Edit mark(long id, boolean boundary) {
+        var r = topology.latest().get(id);
+        if (!fitted(r)) return null;
+        var now = r.device().unitBoundary();
+        var next = boundary ? PhysicalFluidTopology.UnitBoundary.MARKED : now == PhysicalFluidTopology.UnitBoundary.NONE ? now : PhysicalFluidTopology.UnitBoundary.JOINING;
+        if (next == now) return null;
+        if (!boundary) joining.add(id);
+        return marked(r, next);
+    }
+
+    private static WorldTopologyLedger.Edit marked(WorldTopologyLedger.Registration r, PhysicalFluidTopology.UnitBoundary next) {
+        return new WorldTopologyLedger.Edit(r.device().id(), new WorldTopologyLedger.Registration(r.device().withUnitBoundary(next), r.spec(), Math.addExact(r.revision(), 1)));
+    }
+
+    /** Submits the edit that joins the networks of each valve whose mark is off and which holds nothing more. */
+    public void join(Consumer<List<WorldTopologyLedger.Edit>> submit) {
+        for (long id : List.copyOf(joining)) {
+            var r = topology.latest().get(id);
+            if (!joining(r)) joining.remove(id);
+            else if (!topology.pending(id) && !(mass(unit(id).stock().account().moles()) > TRACE_KG)) submit.accept(List.of(marked(r, PhysicalFluidTopology.UnitBoundary.NONE)));
+        }
+    }
+
     // ---------------- runs ----------------
 
     /** Valve {@code id}'s run: the one it has, else from its saved state, else a new one; a new one too where it was turned round, on the same cycles. */
@@ -265,13 +310,16 @@ public final class CheckCut extends UnitCut {
         long id = UnitPorts.device(node.id());
         var r = run(id);
         var offer = r.law == null ? null : r.law.offer();
+        boolean joining = joining(topology.active().get(id));
         if (inlet(node.id())) {
-            // A valve with no line behind it lets nothing in.
-            double most = offer == null || owner.apply(port(id, false)) == null ? 0 : Math.min(ReactorCut.MOST_INTAKE, offer.voidFlow());
+            // A valve with no line behind it lets nothing in, nor does one whose mark is off.
+            double most = joining || offer == null || owner.apply(port(id, false)) == null ? 0 : Math.min(ReactorCut.MOST_INTAKE, offer.voidFlow());
             return new PortPlan(node.id(), node.id(), most, 0, null).at(offer == null ? Double.NaN : stepped(node, offer.voidPressure(), bound(node, r.up, r.law.upR()))).asking();
         }
         var c = contents(unit(id).stock());
-        double kg = mass(c.moles()), pascal = offer == null ? Double.NaN : stepped(node, offer.givePressure(), bound(node, r.down, r.law.downR()));
+        // What a joining valve still holds stands against its source, as it will once the two are one line.
+        double shown = offer == null ? Double.NaN : joining && r.up.told != null ? Math.max(offer.givePressure(), r.up.told.still()) : offer.givePressure();
+        double kg = mass(c.moles()), pascal = offer == null ? Double.NaN : stepped(node, shown, bound(node, r.down, r.law.downR()));
         if (offer == null || !(offer.giveFlow() > 0) || !(kg > TRACE_KG)) return PortAccounts.idle(node, node.id()).at(pascal).asking();
         double rate = Math.min(Math.min(ReactorCut.MOST_INTAKE, offer.giveFlow()), CheckLaw.OFFERED * kg / seconds);
         return give(island, node, id, c, null, () -> listed(island, c), seconds, new Outflow(rate, 0), true).at(pascal).asking();
@@ -329,10 +377,16 @@ public final class CheckCut extends UnitCut {
 
     // ---------------- the cycle ----------------
 
-    /** Each valve's cycles that are due, once both its lines have booked through them. One taken off its pipe, or gone with it, leaves first, its stock booked as destroyed. */
+    /** Each valve's cycles that are due, once both its lines have booked through them. One taken off its pipe, or gone with it, leaves first, its stock booked as destroyed; one that joined its networks keeps its trace alone. */
     @Override public void decide() {
         long now = coordinator.now();
-        for (long id : new ArrayList<>(topology.checks().keySet())) if (!valve(topology.active().get(id))) topology.removeCheck(id);
+        for (long id : new ArrayList<>(topology.checks().keySet())) {
+            var r = topology.active().get(id);
+            if (valve(r)) continue;
+            var u = topology.check(id);
+            if (!fitted(r) || u.stock().empty()) topology.removeCheck(id);
+            else if (u.state() != null) topology.check(u.withState(null));
+        }
         runs.keySet().removeIf(id -> !valve(topology.active().get(id)));
         for (var each : List.copyOf(runs.values())) {
             var r = run(each.unit);
@@ -359,10 +413,10 @@ public final class CheckCut extends UnitCut {
     private void cycle(Run r) {
         boolean above = owner.apply(port(r.unit, true)) != null, below = owner.apply(port(r.unit, false)) != null;
         if (below && r.down.told != null && (r.law != null || above && r.up.told != null)) {
-            // An upstream line that is gone tells no pressure at all: the stock leaves at its own.
-            var up = above && r.up.told != null ? side(r.up) : new CheckLaw.Side(0, 0, LEAST_PASCAL, 0, Double.NaN);
+            // An upstream line that is gone tells no pressure at all: the stock leaves at its own. So it does from a valve whose mark is off.
+            var up = above && r.up.told != null && !joining(topology.active().get(r.unit)) ? side(r.up) : new CheckLaw.Side(0, 0, LEAST_PASCAL, 0, Double.NaN);
             var down = side(r.down);
-            r.law = r.law == null ? CheckLaw.State.start(up.still(), down.still())
+            r.law = r.law == null ? CheckLaw.State.start(side(r.up).still(), down.still())
                     : CheckLaw.cycle(r.law, time.seconds(CYCLE_TICKS), mass(unit(r.unit).stock().account().moles()), up, down);
         }
         r.up.kilograms = r.down.kilograms = 0;

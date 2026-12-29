@@ -2464,6 +2464,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
     }
     /** Whether automated shutoff valve {@code id} stands open by hand, as queued (its mass target above 0). */
     public boolean actuatedValveOpen(long id){owned();var r=registrations().get(id);return r!=null&&r.device().control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve v&&v.onOffValve()&&v.massTarget()>0;}
+    /** Marks check valve {@code id} a unit boundary or takes the mark off, one queued edit on what is queued for it ({@link CheckCut#mark}); its event, or null where nothing changes. */
+    public WorldTopologyLedger.Event unitBoundary(long id,boolean boundary) {
+        owned();var edit=checks.mark(id,boundary);return edit==null?null:submit(List.of(edit),topology.nextIdentity());
+    }
     /** Rapid clicks toggle the latest queued value, never the older drawn lever. */
     public void togglePipeCutoff(long id) {
         owned();registry.togglePipeCutoff(id);
@@ -2599,6 +2603,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         towers.grow(this::engineEdit);
         // So does a check valve that holds a compound its downstream line lacks.
         checks.grow(this::engineEdit);
+        // One whose unit boundary mark was taken off joins its two networks once it holds nothing more.
+        checks.join(this::engineEdit);
         // So does a vessel holding the ions of an acid or base its island does not list (WP4b-2, Reactions.ions).
         reactions.grow(this::engineEdit);
         // A converter's queued settings (W4), each a fact its island reads at its next slice.
