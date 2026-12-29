@@ -113,3 +113,157 @@ turned or mirrored by a transform (ruled out: headings and nozzles would need on
 - 1 and 2: "bents every 6" is not the block's steel, see above. Tiers at 6 and 8 are one frame only with bays at 7 between them. 3: "a lane is one block of a tier's width" uses one of a bay's four positions for a small line.
 - 3 and L4: `UnitLines.collected` (43) ends each unit's line on the first with a tee, which a rack lane cannot take. 2.3: a cooler's bundle may stand at 9 (the limit is 16), but its own legs go to the ground (`AirCoolerDesign` 201).
 - 7: U-700's box is 149 x 76 since N5, not 70 x 76; U-500's is 245 x 160 as built, over the 200 of rule 5.
+
+## 8. The unit notes of step L1 (2026-12-29, written for the main thread to read; nothing built)
+
+**How to read them.** `d` is a place's distance from the unit's battery limit, outward from the main rack; N and S are the rows north and south of the
+unit rack's centre line. A west unit's `d` grows to the west, an east unit's to the east. Each place is the item's middle. Sizes are the blocks
+the present sizes take *(computed with the game's own shapes)*; U-400's and U-500's grow or shrink with their next sizing, and the order stays.
+The places were checked by a script for every pair in a unit *(computed)*: heater 15 from all but its reactor, 22 from compressors; compressors 7; vessels,
+exchangers and columns 2 or more; 3 off the rack. The column blocks (28 x 28) are the room a column's rig takes with its condenser, drum, reflux pump and kettle.
+
+**The plot.** West from the north: U-500 165 x 81, U-400 139 x 80, U-300 118 x 74; 275 long with the roads. East: U-800 26 x 32 (30 with its rack), U-600 70 x 61, U-700 66 x 61;
+194 long. No side passes 200. The corridor is 36 as in section 1.
+
+**Four points that differ from sections 1 to 3, for a ruling**
+
+1. **Air coolers stand beside the rack, not over it.** A cooler carries its own legs to the ground, a pair at least every 6 blocks *(read, `AirCoolerDesign`,
+   `POST_SPAN`)*, so an 8 wide rack does not pass between them, and there is no deck to put one on. A row beside the rack is practice too (basis, S5).
+2. **Lean solvent and wash water need a marked check valve at each unit as well.** The ruling of 12:30 names make-up, import, purge, sour water, and the amine
+   lines "where they join a common header". Every unit also hangs on U-600 by its lean line and on U-700 by the wash water. If those two stay joined, the
+   world stays one network *(inferred from the lines, not run)*. Proposed: marked, at each unit's battery limit. A check valve against the high-pressure loop's
+   backflow on both services is usual *(remembered, not read)*. The wash pumps' own check valves inside the units stay unmarked, as ruled.
+3. **U-500's two charge heaters stand at the two far corners**, each beside its own reactor, so neither hot line crosses the unit. Both corners are upwind.
+   Its column heater H-503 stands alone in the outer north row, 15 from all but T-501.
+4. **The joints of a header stand on the ground at the battery limits**, since a lane takes no tee and no valve *(read, section 7)*: a header is a chain of lanes from
+   limit to limit. At a limit each line comes down, passes its marked check valve, its meter and its tee, and goes up to its tier.
+
+**Battery limit.** The same in each unit, `d` 0 to 4: first the lines to other units with their marked check valves, then the world's own supplies and sinks.
+
+| Line | Main rack tier | Marked check valve at |
+|---|---|---|
+| Make-up hydrogen, U-800 to U-500, U-400, U-300 | 8 | the limit of each taking unit |
+| Hydrogen import | none, at U-800 | U-800's limit |
+| Purges to U-800 | 8 | the limit of each giving unit, behind its flow valve |
+| Lean solvent, one line a unit from its own pump | 6 | the limit of each taking unit (point 2) |
+| Rich solvent | 6 | the limit of each giving unit, ahead of the header |
+| Sour water: D-301, D-501, D-402 and U-400's overhead water | 6 | the limit of each giving unit, behind its level valve |
+| Wash water, U-700 to the three | 6 | the limit of each taking unit (point 2) |
+| Power and signal cables | 10 | |
+
+**The utilities have no plot.** This world has no boiler, tower or nitrogen plant: steam, fuel gas, nitrogen, soft water, cooling water and power are supplies
+at each unit's own edge *(read, the rigs)*. They stand in the battery limit's row and ride the unit rack's tier at 7. No common header (section 6).
+
+### U-300, diesel hydrotreater: west side, south end; box 118 x 74; rack from d 0 to 100
+
+| Item | d | Row | Stands next to, and why |
+|---|---|---|---|
+| H-301 heater, 7 x 7 | 110 | N, far corner, 32 off the centre | upwind; feeds R-301 |
+| R-301, 7 x 7 | 110 | N, across the rack's end | the heater; the outer road for its catalyst |
+| P-301 charge pump | 97 | N edge | E-301, which takes its oil |
+| E-301, E-302, E-303 | 90, 83, 76 | N | the effluent's order; bundles pulled north |
+| P-302 wash pump | 73 | N edge | the wash enters ahead of A-301 |
+| A-301 effluent air cooler, 7 x 17 | 66 | N | between E-303 and its separator |
+| D-301 high-pressure separator | 55 | N | its cooler; water boot |
+| T-302 loop absorber | 48 | N | D-301's gas; relief off that line |
+| D-302 low-pressure separator | 41 | N | takes D-301's oil |
+| T-301 stripper with its own items | 20 | N | the low-pressure end, by the main rack |
+| K-301 recycle compressor | 52 | S | across from T-302, whose gas it takes |
+| K-303, K-302 make-up | 68, 83 | S | in one compressor row; the last stage beside K-301 |
+| A-303, A-302 their coolers | 68, 83 | S, outer | each behind its frame, 7 off it |
+
+**On the unit rack at 5:** feed, charge to E-301, flashed oil to E-303, rich and lean solvent, sour and wash water, diesel, naphtha, stripper water.
+**At 7:** make-up, purge, treat gas to E-302, quench, flash gas, off gas, relief, fuel gas, steam.
+**Not on it:** H-301 to R-301 to E-301, E-302, E-303, A-301 and D-301: nozzle to nozzle.
+
+### U-400, residue desulfurisation: west side, middle; box 139 x 80; rack from d 0 to 118
+
+| Item | d | Row | Stands next to, and why |
+|---|---|---|---|
+| H-401, 9 x 9 | 130 | N, far corner, 32 off the centre | upwind; feeds R-401 |
+| R-401, R-402, 9 x 9 | 130 | across the rack's end, 9 N and 8 S | one row on the outer road; the line between them is the shortest there is |
+| P-401 charge pump | 113 | N edge | E-401 |
+| E-402, E-401 | 107, 100 | N | the effluent meets the hydrogen first, then the oil |
+| D-401 hot separator | 92 | N | behind E-401 |
+| P-404 wash pump | 87 | N edge | the wash enters ahead of A-401 |
+| A-401, 9 x 21 | 80 | N | between the hot and the cold separator |
+| D-402 cold separator, T-401 absorber | 68, 61 | N | A-401; its gas goes to T-401 |
+| D-403, D-404 flash drums | 53, 46 | N | the end of the high-pressure section |
+| The product columns' plot, 30 x 32 | 26 | N | kept free; D-405, A-402, D-406, P-402 and P-403 stand in it until the columns come |
+| K-401 recycle compressor | 65 | S | across from T-401 |
+| K-404, K-403, K-402 make-up | 82, 97, 113 | S | towards K-401 stage by stage; 22 from H-401 |
+| A-405, A-404, A-403 | 82, 97, 112 | S, outer | each behind its frame |
+
+**On the unit rack at 5:** feed, charge, rich and lean solvent, both sour waters, wash water, fuel oil, distillate. **At 7:** make-up, purge, treat gas to E-402,
+the two quench lines and the gas between the reactors, flash gas, off gas, relief, fuel gas, steam.
+**Not on it:** the heater, both reactors, E-402, E-401, D-401 and D-401's oil to D-403.
+The quench lines are 60 to 70 long: they carry cold gas and are the loops' own lines, so their volume is part of the control's answer *(for the run, not known)*.
+
+### U-500, hydrocracker on one loop: west side, north end; box 165 x 81; rack from d 0 to 146
+
+| Item | d | Row | Stands next to, and why |
+|---|---|---|---|
+| H-501, R-501 | 156 | N, 32 and 9 off the centre | far corner; the treating stage |
+| R-502, H-502 | 156 | S, 8 and 32 off the centre | far corner; the cracking stage |
+| P-501 charge pump | 139 | N edge | E-501 |
+| E-501, E-504 | 135, 128 | N | R-501's effluent: oil, then hydrogen |
+| E-502, E-506 | 120, 114 | N | R-502's effluent: hydrogen, then T-501's feed |
+| P-503 wash pump | 110 | N edge | the wash enters the joined effluent ahead of A-501 |
+| A-501, about 18 x 16 | 98 | N | takes both effluents; it grows with the next sizing |
+| D-501, T-502 | 83, 76 | N | the one cold separator and the one absorber |
+| D-504 low-pressure drum | 68 | N | takes D-501's oil |
+| H-503 column heater, 11 x 11 | 46 | N, 28 off the centre | 15 from all but T-501, which it feeds |
+| T-501 with its own items, on a skirt of 10 | 16 | N | by the main rack: five products leave there |
+| P-502 recycle oil pump | 34 | S edge | T-501's bottoms fall to it; no high point in its suction |
+| K-501 recycle compressor | 74 | S | across from T-502 |
+| K-505, K-504, K-503 make-up | 92, 109, 126 | S | towards K-501 stage by stage; 22 from H-502 |
+| A-505, A-504, A-503 | 92, 109, 126 | S, outer | each behind its frame |
+
+**On the unit rack at 5:** feed, charge, recycle oil to H-502, D-504's oil to E-506, rich and lean solvent, sour and wash water, naphtha, jet, diesel, bleed, column water.
+**At 7:** make-up, purge, treat gas to E-502 and E-504, both quench lines, flash gas, off gas, relief, the three fuel lines, steam.
+**Not on it:** the heaters, both reactors, the four exchangers, A-501, D-501, and H-503 to T-501.
+R-502's effluent crosses the rack's end to E-502 on the ground side of the pipes, some 40 long: the longest hot line of the unit. The other choice, E-502 and E-506 in the south row,
+puts them between the reactors and the compressors and moves the make-up train 25 inward.
+
+### U-600, amine regeneration: east side, middle; box 70 x 61; rack from d 0 to 72
+
+| Item | d | Row | Stands next to, and why |
+|---|---|---|---|
+| D-601 rich flash drum | 20 | N | the rich header comes in here |
+| E-601 lean and rich exchanger | 28 | N | between the drum and T-601 |
+| T-601 with kettle, condenser, receiver, reflux pump | 52 | N | the far end: its acid gas leaves at the east edge, the sulfur plant's side |
+| A-601 lean cooler, 5 x 11 | 46 | S | takes the lean solvent behind E-601, back towards the pumps |
+| D-602 surge drum | 36 | S | under A-601's outlet; the make-up solution and water join ahead of it |
+| P-602, P-603, P-604 lean pumps | 29, 22, 14 | S edge | beside D-602, towards the main rack; the largest nearest the drum when it is laid |
+
+**On the unit rack at 5:** rich and lean solvent, skimmed oil, condensate, both make-ups. **At 7:** acid gas, flash gas, steam, nitrogen, vent.
+
+### U-700, sour water stripper: east side, south end; box 66 x 61; rack from d 0 to 68
+
+| Item | d | Row | Stands next to, and why |
+|---|---|---|---|
+| P-701 feed pump | 12 | N edge | D-701 |
+| D-701 sour water drum | 18 | N | the four waters come in here |
+| E-701 exchanger | 26 | N | between the drum and T-701 |
+| T-701 with kettle, condenser, receiver, reflux pump | 48 | N | the far end: its sour gas leaves at the east edge, beside U-600's acid gas |
+| A-701 wash water cooler, 3 x 11 | 40 | S | takes E-701's stripped water back towards the pump |
+| D-702 wash water drum | 30 | S | under A-701's outlet |
+| P-702 wash pump | 24 | S edge | D-702; its header goes out to the main rack |
+
+**On the unit rack at 5:** sour water, wash water, stripped water, stored water, soft water, condensate. **At 7:** sour gas, drum gas, steam, nitrogen, vent.
+
+### U-800, hydrogen: east side, north end; box 26 x 32; rack from d 0 to 30
+
+| Item | d | Row | Stands next to, and why |
+|---|---|---|---|
+| X-801 adsorbers with their valve rack, 7 x 24 | 18 | N, square to the rack | the only item; its adsorbent's side to the outer road |
+
+**Battery limit:** the header out, the import with its marked check valve, the purges in; raw gas and tail gas at the far end, on the east edge.
+**On the unit rack at 7:** all five. It stands across from U-500, the largest taker; U-400 is next on the same rack.
+
+### What these notes do not settle
+
+- The rigs' vertical places: the coolers must stay over their separators and the kettles over their columns' bottoms, as they are now.
+- Line lengths, and with them pump heads and bores: Size all once the coordinates are written.
+- Whether a station's cable reaches the south end in time: every free cell nearer than the socket is searched (section 7).
+- Order of building, as L3 has it: U-800, then U-700 and U-600, then U-300, U-400, U-500.

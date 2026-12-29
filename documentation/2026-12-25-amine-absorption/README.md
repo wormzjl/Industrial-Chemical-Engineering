@@ -568,6 +568,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - - 2026-12-29: U-300 sized again on saturation revision 2 (make-up 31.3 mol/s for 26.04) and passes alone with its four outages (`HYDROPROCESSING_REALISM_PLAN.md` 6.12). U-800 follows once U-500 and U-400 are sized.
 - - 2026-12-29: U-500's one-loop sheet settles on saturation revision 2. Finding: hydrocracking hands a cracked cut's resins to its products, so they pile up to 17 % of the recycle oil and cost R-502 some 2.4 times its catalyst; three options for a ruling (`HYDROPROCESSING_REALISM_PLAN.md` 6.13).
 - - 2026-12-29: On the acid sites a cracked cut's resins crack with it and its asphaltenes stay on it with their metals (option A of `HYDROPROCESSING_REALISM_PLAN.md` 6.13, ruled 13:00). Written and checked with plain Java; the Gradle picks are due.
+- - 2026-12-29: The layout's unit notes (`TEST_WORLD_LAYOUT_PLAN.md` section 8): every item's place in U-300 to U-800, checked by script against the spacing rules; four points for a ruling. U-400's two-reactor sheet settles fresh, 84 K over six beds (`HYDROPROCESSING_REALISM_PLAN.md` 6.14).
 
 ## Open items
 

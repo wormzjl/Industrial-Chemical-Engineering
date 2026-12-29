@@ -368,9 +368,13 @@ Every size is green but the condenser's, which is the smallest shell there is. A
 **In the game alone** *(measured, `review-hydro-diesel`)*: it comes up by itself, its last product at tick 3,757 of 6,000 allowed; four outages of 600 ticks are ridden through with no network held; the hottest thermowell is 326 C on the way up and 320 C at rest (alarm 416 C). Mass closes to 1.2e-4 of the feed.
 **The wash water's outage:** P-302's drive stops 101 ticks after the header is shut and starts again after it opens. The box stops it on a *low* suction reading (1.0 bar). A *lost* reading came only at tick 500, before the pump had run; so the drive's stop on a lost signal is still shown by the direct test alone.
 
+**Which outage loses the signal** *(read, `PhysicalRegistry.pipeReading`, `Sensor.read`; not run)*. None of a supply's: a pressure is read on every pipe its network has solved once, with flow
+or without, so a shut header reads low, not lost. The reading is gone only where the network has no solved interval yet with that pipe in it (what tick 500 showed), or where the
+meter or its cable is gone. So the run that shows the stop is one that cuts the cable of P-302's suction meter while the pump turns, and puts it back.
+
 U-800's sheet, sizes and stored case follow the three units' make-up; they are made again once, after U-500 and U-400. Until then `HydrogenUnitTest` fails in three of its tests.
 
-### 6.13 U-500's sheet on one loop settles; and a finding: the resins of a cracked cut do not crack (for a ruling, nothing changed)
+### 6.13 U-500's sheet on one loop settles; and a finding: the resins of a cracked cut do not crack (ruled 13:00: option A, as built below)
 
 **The sheet** *(measured on the simulator, revision 2; `HydroCrackerSheet`)*. The fresh sheet is steady; the one at 1,000 h has closed in its amounts, not yet in its contents.
 
@@ -399,3 +403,36 @@ U-800's sheet, sizes and stored case follow the three units' make-up; they are m
 | C | As it is | 232 m3, the pile-up stated as an open fault | none |
 
 A changes no record and no saved field; it moves results of any bed that hydrocracks an oil with resins.
+
+**As built** (option A; `BedCycle.crack`, `BedCycle.crackable`, `BedSolve`'s crackables). Checked with plain Java on two new tests, the three older ones of `BedCycleConservationTest`, and 34 methods of six
+other bed test classes, all passing *(measured before the 13:02 order; the Gradle picks are due)*.
+- **On the acid sites** the cut's resins crack in the same share as the rest of what can crack, and are resins no more; the cut's mass is as before. Asphaltenes, their cores, coke fines and
+  what a coil had already cracked are no part of what cracks there, and stay on the cut; so do the metals bound in the asphaltenes.
+- **Every atom:** the tag `resins` is a share of the cut's own mass, so its carbon and hydrogen are in the products already. Sulfur, nitrogen, acids and the free metals of the cracked part follow
+  the product cuts by mass, as before. Bound metals stay with the asphaltenes. `BedCycleConservationTest` closes them on a cut of 60 % resins and 30 % asphaltenes.
+- **The invariant:** `noCutHoldsMoreResinsAndAsphaltenesThanItself`, 900 cycles of both crackings, cuts of up to 95 % of both, extents to a thousandfold. It holds for cracking alone. Desulfurisation takes
+  a cut's sulfur and leaves its resins as they were, so a cut that is nearly all resins and asphaltenes can pass itself by that sulfur: 0.3 % in the one case met. Not changed.
+- **By heat the resins stay**, as before: there they have a law of their own (`resin_reaction`, to cores), which a bed does not run.
+- **The simplification:** a cut's resins crack as readily as the rest of it. Real recycle oil still gathers heavy aromatics made in the reactor, parts per million to tenths of a per cent; the model makes none, so
+  its bleed has less to do than a real one. Open item, not built.
+- **Still to measure:** R-502's size and share a pass at 1,000 h, the recycle oil's resins, R-501, and every moved reference.
+
+### 6.14 U-400's sheet with two reactors on revision 2
+
+Written: the two reactors, the gas between them, both quench lines, the hydrogen exchanger ahead of the oil's, the catalysts of section 6.4's lighter form (`HydroCatalysts.GUARD`, `ACTIVE_HDM`, `RESIDUE`).
+Its products are still the steam flash: the columns wait for the solver's cure.
+
+| Fresh, whole sheet, steady in 39 passes *(measured, option A in)* | |
+|---|---|
+| Catalyst | 374 m3 in two vessels of 4.5 m, 0.32 /h; beds 4, 3.2, 4.3 and 2, 3, 7 m |
+| Separator | 138 bar |
+| Inlet | 356 C |
+| Rises | 12, 15, 14 and 19, 12, 12 K; 84 K in all |
+| Hottest outlet | 403 C (alarm 425 C) |
+| Quench and gas between, of the loop's gas | 38 % |
+| Sulfur left in the oil behind R-402 | 78 ppm |
+| Hydrogen used | 166 mol/s |
+| Purge | 9 mol/s |
+| Fuel oil, distillate | 28.4 and 2.4 kg/s |
+
+The case at 1,000 h was running when the order of 13:02 came and was stopped: no figure. Not done: that case, its make-up (170 mol/s is an estimate), Size all, the rig, the stored case.
