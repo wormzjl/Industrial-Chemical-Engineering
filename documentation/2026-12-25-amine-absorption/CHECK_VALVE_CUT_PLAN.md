@@ -664,4 +664,20 @@ No case that passed before fails. No printed figure moved by more than 1e-12 of 
 **Counter** *(measured in the scratch copy)*: `ReversedCheckValveTest` takes 136 solves for 188,817.
 **Moved**: nothing pinned; no printed figure of the fluid tests by more than 1e-12 of itself but closures at rounding level.
 **The test worlds**: whether one of their networks takes the rule is not measured, for no test outside the game runs them. By reading, their check valves all point the way their pumps give. A running pump under a higher header, the closest case among the tests, never takes it *(measured, `ShutValveReadingTest`)*.
-**Seen beside it, not caused by it**: `JunctionSeedingGateTest.aBufferMintedOnWaterAndWashedByNitrogenCreatesNoMoreWaterThanItWasMintedWith`, on the left-out list with no failure in 20 lanes, is held (conservative reconstruction fails the equation gate, 3.78). It is held alike on the classes of `b169223c9`, before every valve commit of this section. Where it began is not known.
+**Seen beside it, not caused by it**: `JunctionSeedingGateTest.aBufferMintedOnWaterAndWashedByNitrogenCreatesNoMoreWaterThanItWasMintedWith`, on the left-out list with no failure in 20 lanes, is held (conservative reconstruction fails the equation gate, 3.78). It is held alike on the classes of `b169223c9`, before every valve commit of this section. Section 18.5 has where it began and why.
+
+### 18.5 The washed fitting that is held (2026-12-29): traced, nothing built
+
+**Where it began** *(measured, each tree's own classes)*: `86ed2d3fc`, "A gas too slow to carry a fitting's liquid along runs over it" (2026-12-28). Main (`15747a55c`) and that commit's parent `6f8275fa2` pass; it is held at tick 2,309 on `86ed2d3fc` and on the tip. The left-out list hid it: that commit's picks leave left-out methods out.
+
+**Physics.** The nitrogen source (332 kPa) has shut the water source (271 kPa) out, and the tank has reached the nitrogen's pressure. What moves is a slow circulation: tank, fitting 4, fitting 9, tank. It is driven by fitting 9's gas being heavier, for its buffer of 7 g still holds 1 g of water in 1.6 L. Once dry gas fills it both sides weigh the same, and the flow is none.
+
+**What the code does** *(measured)*. At 1.25 g/s fitting 9 ends the step over its volume with a gas too slow to sweep it, so it is stated as standing: its state is what passes, not its buffer. Its weight goes, and the flow falls under the 0.145 g/s a gauge resolves.
+- There the row fills up with what last passed, and the books take what arrives alone. They must: a blend in the books would create compounds.
+- With nitrogen as what passed last, the root is 0.0009 g/s backward, out of the tank, whose mixture is 94 % water: refused, 3.78.
+- Stated once more on what arrives (`overtaken`), it is wet and heavy again, and the root is 0.146 g/s forward, dry gas: refused, 0.62.
+- In all 384 refused tries the flow has turned its sign between the two, both under a gauge's resolution. No step size changes that, for a standing fitting's rows hold no time.
+
+The gate that refuses is the one of the hydraulic and energy rows. No water is made or lost by it.
+
+**Proposed, not ruled**: `overtaken` gets its missing answer. Where a fitting stated once more is refused again, and what arrives now comes the other way, the flow between is none: the fitting stands with nothing arriving, its connections shut for this step.
