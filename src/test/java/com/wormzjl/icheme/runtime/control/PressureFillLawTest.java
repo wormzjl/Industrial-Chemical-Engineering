@@ -46,6 +46,7 @@ class PressureFillLawTest {
                 public IslandCoordinator.Transported transported(long actuator) { return rig.transported(actuator); }
                 public long onlineTick() { return rig.tick(); }
                 public com.wormzjl.icheme.science.fluid.SimulationTime time() { return rig.time(); }
+                public CheckPath path(long source, long output, long tick) { return rig.path(source, output, tick); }
             }, state, key, settings, input, reading, ControlOutput.of(valve, ControlOutput.Kind.VALVE_MASS_FLOW), 0)
                     .hold(block, Signal.of(now, Dimension.PRESSURE), Signal.of(set, Dimension.PRESSURE), new double[4], PressureFillRig.SECONDS);
         }
@@ -124,6 +125,22 @@ class PressureFillLawTest {
     }
 
     @Test void aDrumsPressureIsReachedAndHeldAtWhatItGives() { holds("drum", false, 0, .01); }
+
+    /** The make-up valve before a check valve, the drum behind it: the pocket is read in the drum's network, and the drum comes to its set and stays there. */
+    @Test void aDrumsPressureIsHeldThroughACheckValve() {
+        var rig = rig(false, false, true).checked();
+        assertNotNull(rig.path(rig.drum, rig.valve, rig.tick()));
+        assertTrue(rig.pocket(rig.drum, rig.valve, SET, SET).feeds(), "the check valve's port feeds it");
+        var loop = new Loop(rig, state(), rig.drum, rig.valve);
+        loop.set = 100e5;
+        run(rig, 40, 0, loop).print("through a check valve, from empty to 100 bar");
+        loop.set = SET;
+        rig.set(rig.outlet, .5);
+        var up = run(rig, 60, 0, loop);
+        up.print("through a check valve, 100 to 138 bar at 0.5 kg/s");
+        assertTrue(up.off(50) < .005, "it stands: " + up.off(50));
+        assertEquals(.5, up.last(), .02);
+    }
 
     @Test void aLoopsPressureIsHeldThroughItsCompressor() { holds("loop", true, 0, .01); }
 

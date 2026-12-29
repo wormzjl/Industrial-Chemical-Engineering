@@ -283,6 +283,11 @@ class CheckCutTest {
         assertNotEquals(rig.side(true), rig.side(false));
         assertNotEquals(rig.w.registry.portOwner(CheckCut.port(first, true)), rig.side(true));
         for (var s : rig.w.coordinator.snapshots()) assertTrue(s.graph().reservoirs().stream().noneMatch(n -> n.id() == tank), "the tank is a node of none");
+        // A control loop's one process: over any number of check valves in a row, not over a unit.
+        long meter = rig.w.registry.at(at(3, 0)).orElseThrow().device().id();
+        assertEquals(new PhysicalRegistry.Reach(true, List.of(List.of(first), List.of(second))), rig.w.registry.reach(first, meter));
+        assertEquals(new PhysicalRegistry.Reach(false, List.of(List.of(second), List.of(first))), rig.w.registry.reach(meter, first));
+        org.junit.jupiter.api.Assertions.assertNull(rig.w.registry.reach(tank, meter), "the tank ends it");
         assertTrue(rig.w.held.isEmpty(), "no held network: " + rig.w.held);
         assertEquals(0, rig.w.checks.crossed());
     }
@@ -340,6 +345,7 @@ class CheckCutTest {
         rig.sink(16, 0);
         rig.watch(valves[0]);
         rig.cycles(30);
+        org.junit.jupiter.api.Assertions.assertNull(rig.w.registry.reach(valves[0], valves[1]), "two pumps' lines are no one process: no way with the flow leads from the one to the other");
         for (long valve : valves) {
             assertEquals(4.985, rig.w.checks.law(valve).swings().last(), .06, "each pump's set flow");
             assertTrue(rig.w.checks.shown(valve).settled(), "settled");
