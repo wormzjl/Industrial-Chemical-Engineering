@@ -10,6 +10,8 @@
 #   --all, base: every step whole, every test, and the campaign's 3 x 1000 seeds, whatever changed. Only on the
 #         owner's word: they need LANE_FULL=owner.
 #   LANE_SEEDS=<seeds> runs the campaign on those seeds (1-1000 for the full one) whether it is due or not.
+#   LANE_TIPS="<commit> ..." the merged tips whose threads ran their picks green: only the classes that the selection
+#         since every tip picks too are run (a test that already passed on the same code is not run again).
 # The lane measures no time and prints none (owner, 2026-11-16: "timing belongs to benchmark runs").
 # Every test run records what each test JVM loads (record.init.gradle) and adds the load sets of the classes that
 # passed to the load map, which the next lane selects from. A test class with no load set runs.
@@ -63,6 +65,15 @@ select_tests(){ [ -s "$SEL" ] && return 0
       'STEP regression due --all' 'STEP gametest due --all' 'STEP campaign due --all' > "$SEL"; return 0; fi
   gradle "$OUT/classes.gradle.txt" testClasses compileFluidGameTestJava || { echo "compile failed: $OUT/classes.gradle.txt"; exit 2; }
   node "$LANE/affected.mjs" select ${LANE_SINCE:+--since $LANE_SINCE} ${LANE_METHODS:+--methods $LANE_METHODS} > "$SEL" || { echo "selection failed"; exit 2; }
+  # LANE_TIPS: the merged tips whose threads ran their picks green (AGENTS.md: the final lane runs no test that already
+  # passed on the same code). A class stays only where the selection since every tip picks it too: it loads something
+  # that changed on more than one side, or in a commit made after the tips.
+  for tip in ${LANE_TIPS:-}; do
+    node "$LANE/affected.mjs" select --since "$tip" ${LANE_METHODS:+--methods $LANE_METHODS} > "$SEL.tip" || { echo "selection since $tip failed"; exit 2; }
+    if grep -q '^FULL' "$SEL.tip"; then echo "   since $tip: $(grep '^FULL' "$SEL.tip" | cut -c1-160); every pick stays"; continue; fi
+    awk 'NR==FNR{if(/^PICK /)k[$0]=1;next} !/^PICK /||k[$0]' "$SEL.tip" "$SEL" > "$SEL.kept" && mv "$SEL.kept" "$SEL"
+    echo "   since $tip: $(grep -c '^PICK [a-zA-Z]* [^!]' "$SEL") classes stay"; done
+  rm -f "$SEL.tip"
   grep -E '^(FULL|TASK|STEP|NOTE)' "$SEL" | cut -c1-200; }
 step_due(){ select_tests > /dev/null; grep -q "^STEP $1 due" "$SEL"; }
 why(){ grep "^STEP $1 " "$SEL" | cut -d' ' -f4-; }
