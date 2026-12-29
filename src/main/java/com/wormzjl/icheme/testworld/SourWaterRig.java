@@ -35,7 +35,7 @@ import static net.minecraft.core.Direction.*;
  * The waters collect in D-701, whose level the column's feed holds; P-701 runs at its duty behind that valve. Sour water from storage fills the drum to just under that level. Its pressure, with the kettle
  * on high saddles, brings the stripped water through E-701 and A-701 to D-702 without a pump. P-702 sends it on as the wash water of the three units, what they do not take going back over a
  * spillback that holds their header; soft water fills D-702 where the stripper gives too little, and what is left over leaves by a level valve of its own. Alone, the unit takes the five waters as one
- * stream of its own and gives the wash water to a void; in the reaction test world both ends are left open for {@link SourWaterLines}. The offsets below are from the stripper's column. Its rig
+ * stream of its own and gives the wash water to a void; in the reaction test world both ends are left open for {@link RackLines}. The offsets below are from the stripper's column. Its rig
  * ({@link CrudeUnitPlant.Rig}) stands on the same builder; its feed and its kettle's product and heat are this unit's, as {@link TreatingRig}'s are.
  */
 public final class SourWaterRig extends HydroUnitRig {

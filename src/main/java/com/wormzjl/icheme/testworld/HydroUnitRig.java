@@ -104,7 +104,7 @@ public abstract class HydroUnitRig {
         }
     }
 
-    /** An end of a line at the unit's edge that is left for the lines between the units ({@link TreatingLines}): the free cell they begin at, and the way out of the unit from it. */
+    /** An end of a line at the unit's edge that is left for the lines between the units ({@link RackLines}): the free cell they begin at, and the way out of the unit from it. */
     public record End(BlockPos at, Direction out) {
         /** The unit's own last pipe. */
         BlockPos pipe() {
@@ -487,9 +487,14 @@ public abstract class HydroUnitRig {
         return edge(stream, end, at.getX(), at.getY(), at.getZ(), way.getOpposite(), 1);
     }
 
-    /** From the plant's base, where a controller box of {@code tag} stands: in the row at ({@code x}, 0, {@code z}); beside a rack the free cell nearest to its middle on the side away from the rack. */
+    /** From the plant's base, where a controller box of {@code tag} stands: in the row at ({@code x}, 0, {@code z}); beside a rack as {@link #desk(String)} has it. */
     BlockPos desk(String tag, int x, int z) {
-        if (plan == null) return new BlockPos(x, 0, z);
+        return plan == null ? new BlockPos(x, 0, z) : desk(tag);
+    }
+
+    /** The same beside a rack: the free cell nearest to its middle on the side away from the rack. */
+    BlockPos desk(String tag) {
+        var plan = Objects.requireNonNull(this.plan, "a unit in the row");
         var item = plan.item(tag);
         boolean north = item.z1() < 0;
         int middle = (item.d0() + item.d1()) / 2;
@@ -1979,7 +1984,7 @@ public abstract class HydroUnitRig {
 
     /**
      * The wash waters {@code washes} and the sour waters {@code sours} where the unit stands alone: a supply of soft water at the wash header's pressure, voids at the sour line's; nothing where the
-     * unit is {@link #joined} and {@link SourWaterLines} brings the one and takes the other.
+     * unit is {@link #joined} and {@link RackLines} brings the one and takes the other.
      */
     void waterEnds(List<String> washes, List<String> sours) {
         if (joined) return;
@@ -2643,7 +2648,7 @@ public abstract class HydroUnitRig {
 
     /**
      * Adds to {@code wrong} each line that does not run as its ends say, from an outlet nozzle or a source to an inlet nozzle or a void, and each valve that does not stand with its outlet along its line.
-     * An end left open for the lines between the units says nothing here: they know which way it goes ({@link UnitLines#unjoined}).
+     * An end left open for the lines between the units says nothing here: they know which way it goes ({@link RackLines#unjoined}).
      */
     private void backwards(List<String> wrong) {
         var takes = new HashMap<BlockPos, Boolean>();

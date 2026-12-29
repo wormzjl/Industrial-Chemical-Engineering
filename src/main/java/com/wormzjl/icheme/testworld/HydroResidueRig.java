@@ -9,7 +9,6 @@ import com.wormzjl.icheme.science.material.MaterialRuntime;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,8 +36,6 @@ import static net.minecraft.core.Direction.*;
  * the sour water's line to U-700; P-404 brings the wash water from U-700's header to the loop's pressure.
  */
 public final class HydroResidueRig extends HydroUnitRig {
-    /** The box: the make-up's compression stands west of the feed. */
-    public static final BlockPos BELOW = new BlockPos(-20 - width(TRAIN), 0, -34), ABOVE = new BlockPos(212, 44, 43);
     /**
      * The recycle compressor's motor, kW, and its base speed, rpm. The frame takes 0.0319 m³ a turn, so its set flow, 0.219 m³/s, needs 411 rpm; at the sheet's rise it takes 433 kW there, 10,040 N·m.
      * A motor gives its full torque up to its base speed: 560 kW based at 410 rpm is 13,040 N·m.
@@ -53,12 +50,6 @@ public final class HydroResidueRig extends HydroUnitRig {
     private static final double COLD_LEVEL = 2.5, SMALL_LEVEL = 10;
     /** Where D-402's safety valve opens, Pa. */
     private static final double RELIEF_PRESSURE = relief(COLD_PRESSURE);
-    /** The solvent's two ends on the south edge, from the base. */
-    static final BlockPos LEAN_END = new BlockPos(117, 0, 40), RICH_END = new BlockPos(121, 0, 40);
-    /** Its hydrogen's two, the make-up from U-800's header and the purge to its feed. */
-    static final BlockPos MAKEUP_END = trainEnd(BELOW.getX(), 40), PURGE_END = new BlockPos(101, 0, 40);
-    /** Its waters' three, the wash water from U-700's header and the two sour waters to its drum. */
-    static final BlockPos WASH_END = new BlockPos(97, 0, 40), SOUR_END = new BlockPos(113, 0, 40), OVERHEAD_WATER_END = new BlockPos(157, 0, 40);
     /** The heaters' fuel gas lines, and H-402's shutoff valve. */
     static final String FUEL = "FUEL GAS", COLUMN_FUEL = "COLUMN FUEL GAS", FUEL_SHUTOFF = "XV-402";
     /** The columns' steam, each its own supply beside its column. */
@@ -79,14 +70,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         aged = !catalyst.isEmpty();
     }
 
-    /** The unit at {@code base}, on fresh catalyst, or each zone's in its state of {@code aged}, 1,000 h old, R-401's then R-402's, where it is not empty; nothing is placed yet. */
-    public static HydroResidueRig of(ServerLevel level, BlockPos base, List<CatalystState> aged) {
-        var plant = ColumnTestWorld.refineryBuilder(level, base, BELOW, ABOVE);
-        plant.services = Service::residue;
-        return new HydroResidueRig(plant, List.copyOf(aged));
-    }
-
-    /** The unit beside its rack, west of the main rack, its battery limit on the rack's centre line at {@code limit}, its catalyst as {@link #of} takes it; nothing is placed yet. */
+    /** The unit beside its rack, west of the main rack, its battery limit on the rack's centre line at {@code limit}, fresh, or each zone's catalyst in its state of {@code aged}, 1,000 h old, R-401's then R-402's, where it is not empty; nothing is placed yet. */
     public static HydroResidueRig racked(ServerLevel level, BlockPos limit, List<CatalystState> aged) {
         var side = RefineryPlot.Side.WEST;
         var plan = UnitPlans.residue(UnitPlans.feet(SIZED), RefineryPlot.NARROWEST);
@@ -116,14 +100,11 @@ public final class HydroResidueRig extends HydroUnitRig {
 
     /** The drums' saddles, m, over the lines out of their boots, and the standing flash's skirt; the two columns', over D-405's inlet and over the fuel oil's way to the rack. */
     private static final int SADDLES = 4, SKIRTS = 3, COLUMN_SKIRTS = 10;
-    /** The columns' bases in the row. */
-    private static final BlockPos STRIPPER_BASE = new BlockPos(152, 0, 0), FRACTIONATOR_BASE = new BlockPos(196, 0, 0);
-
     /** T-402 and T-403, each with its condenser, receiver and reflux pump, laid from a base of its own; their feeds, bottoms and T-402's gas and water end open for the unit's lines. */
     private void columnsPlaced() {
         var catalog = MaterialRuntime.active();
-        section(STRIPPER, racked() ? placeOf(STRIPPER) : STRIPPER_BASE, HydroResidueUnit.stripper(catalog, sized));
-        section(FRACTIONATOR, racked() ? placeOf(FRACTIONATOR) : FRACTIONATOR_BASE, HydroResidueUnit.fractionator(catalog, sized));
+        section(STRIPPER, placeOf(STRIPPER), HydroResidueUnit.stripper(catalog, sized));
+        section(FRACTIONATOR, placeOf(FRACTIONATOR), HydroResidueUnit.fractionator(catalog, sized));
         for (var column : sections) {
             var rig = column.tools();
             rig.skirt = COLUMN_SKIRTS;
@@ -158,50 +139,25 @@ public final class HydroResidueRig extends HydroUnitRig {
     }
 
     private void units() {
-        if (racked()) {
-            byPlan(CHARGE_PUMP, (front, x, z) -> pump(CHARGE_PUMP, front, x, z));
-            byPlan(HEATER, (front, x, z) -> heater(HEATER, front, x, z));
-            byPlan(REACTOR, (front, x, z) -> reactor(REACTOR, HydroResidueUnit.reactor(), front, x, z));
-            byPlan(SECOND_REACTOR, (front, x, z) -> reactor(SECOND_REACTOR, secondReactor(), front, x, z));
-            loaded();
-            for (var tag : List.of(HYDROGEN_EXCHANGER, FEED_EXCHANGER)) byPlan(tag, (front, x, z) -> exchanger(tag, front, x, z));
-            // An open line joins the two, so they are one gas space.
-            charged(ABSORBER.takesFrom(), HOT_SEPARATOR, COLD_SEPARATOR);
-            for (var tag : List.of(HOT_SEPARATOR, COLD_SEPARATOR, HOT_FLASH, SURGE_DRUM)) byPlan(tag, (front, x, z) -> drum(tag, front, SADDLES, x, z));
-            byPlan(COLD_FLASH, (front, x, z) -> standing(COLD_FLASH, front, SKIRTS, x, z));
-            byPlan(COLUMN_HEATER, (front, x, z) -> heater(COLUMN_HEATER, front, x, z));
-            byPlan(GAS_COOLER, (front, x, z) -> cooler(GAS_COOLER, front, x, z));
-            // Its four nozzles to the rack.
-            var at = placeOf(ABSORBER.tag());
-            absorber(ABSORBER, ABSORBER.design(MaterialRuntime.active(), streams, ABSORBER.pressure()), Heading.SOUTH, at.getX(), at.getZ());
-            byPlan(COMPRESSOR, (front, x, z) -> compressor(COMPRESSOR, front, COMPRESSOR_KILOWATTS, COMPRESSOR_SPEED, x, z));
-            byPlan(OIL_PUMP, (front, x, z) -> pump(OIL_PUMP, front, x, z));
-            byPlan(WASH_PUMP, (front, x, z) -> plunger(WASH_PUMP, front, WASH_KILOGRAMS / SourWaterUnit.WATER_DENSITY, HOT_PRESSURE, x, z));
-            train(TRAIN, streams, 0);
-            return;
-        }
-        pump(CHARGE_PUMP, Heading.NORTH, -8, 0);
-        heater(HEATER, Heading.NORTH, 4, 0);
-        reactor(REACTOR, HydroResidueUnit.reactor(), Heading.NORTH, 22, 0);
-        reactor(SECOND_REACTOR, secondReactor(), Heading.NORTH, 40, 0);
+        byPlan(CHARGE_PUMP, (front, x, z) -> pump(CHARGE_PUMP, front, x, z));
+        byPlan(HEATER, (front, x, z) -> heater(HEATER, front, x, z));
+        byPlan(REACTOR, (front, x, z) -> reactor(REACTOR, HydroResidueUnit.reactor(), front, x, z));
+        byPlan(SECOND_REACTOR, (front, x, z) -> reactor(SECOND_REACTOR, secondReactor(), front, x, z));
         loaded();
-        // The exchangers' channels to the south: the effluent runs in their shells on the north, what it heats on the south.
-        exchanger(HYDROGEN_EXCHANGER, Heading.SOUTH, 57, 0);
-        exchanger(FEED_EXCHANGER, Heading.SOUTH, 65, 0);
+        for (var tag : List.of(HYDROGEN_EXCHANGER, FEED_EXCHANGER)) byPlan(tag, (front, x, z) -> exchanger(tag, front, x, z));
         // An open line joins the two, so they are one gas space.
         charged(ABSORBER.takesFrom(), HOT_SEPARATOR, COLD_SEPARATOR);
-        drum(HOT_SEPARATOR, Heading.SOUTH, SADDLES, 74, 0);
-        cooler(GAS_COOLER, Heading.NORTH, 83, -16);
-        drum(COLD_SEPARATOR, Heading.SOUTH, SADDLES, 107, 0);
-        absorber(ABSORBER, ABSORBER.design(MaterialRuntime.active(), streams, ABSORBER.pressure()), Heading.NORTH, 117, 20);
-        compressor(COMPRESSOR, Heading.NORTH, COMPRESSOR_KILOWATTS, COMPRESSOR_SPEED, 86, 21);
-        drum(HOT_FLASH, Heading.SOUTH, SADDLES, 117, 0);
-        standing(COLD_FLASH, Heading.NORTH, SKIRTS, 126, 0);
-        drum(SURGE_DRUM, Heading.SOUTH, SADDLES, 168, 22);
-        pump(OIL_PUMP, Heading.NORTH, 160, 24);
-        heater(COLUMN_HEATER, Heading.NORTH, 178, 24);
-        plunger(WASH_PUMP, Heading.NORTH, WASH_KILOGRAMS / SourWaterUnit.WATER_DENSITY, HOT_PRESSURE, 76, -31);
-        train(TRAIN, streams, BELOW.getX());
+        for (var tag : List.of(HOT_SEPARATOR, COLD_SEPARATOR, HOT_FLASH, SURGE_DRUM)) byPlan(tag, (front, x, z) -> drum(tag, front, SADDLES, x, z));
+        byPlan(COLD_FLASH, (front, x, z) -> standing(COLD_FLASH, front, SKIRTS, x, z));
+        byPlan(COLUMN_HEATER, (front, x, z) -> heater(COLUMN_HEATER, front, x, z));
+        byPlan(GAS_COOLER, (front, x, z) -> cooler(GAS_COOLER, front, x, z));
+        // Its four nozzles to the rack.
+        var at = placeOf(ABSORBER.tag());
+        absorber(ABSORBER, ABSORBER.design(MaterialRuntime.active(), streams, ABSORBER.pressure()), Heading.SOUTH, at.getX(), at.getZ());
+        byPlan(COMPRESSOR, (front, x, z) -> compressor(COMPRESSOR, front, COMPRESSOR_KILOWATTS, COMPRESSOR_SPEED, x, z));
+        byPlan(OIL_PUMP, (front, x, z) -> pump(OIL_PUMP, front, x, z));
+        byPlan(WASH_PUMP, (front, x, z) -> plunger(WASH_PUMP, front, WASH_KILOGRAMS / SourWaterUnit.WATER_DENSITY, HOT_PRESSURE, x, z));
+        train(TRAIN, streams, 0);
     }
 
     /**
@@ -227,29 +183,9 @@ public final class HydroResidueRig extends HydroUnitRig {
         return out;
     }
 
-    /** The ends in the row. */
-    private Map<String, Lead> rowEnds() {
-        var out = new LinkedHashMap<String, Lead>();
-        out.put(FEED, edge(FEED, generator(), -18, 0, 3, EAST, 4));
-        out.put(FUEL, edge(FUEL, generator(), 10, 0, -14, SOUTH, 4));
-        out.put(WASH_WATER, openEdge(WASH_WATER, generator(), WASH_END, NORTH, 4));
-        out.put(COLUMN_FUEL, edge(COLUMN_FUEL, generator(), 186, 0, 40, NORTH, 4));
-        out.put(MAKEUP, openEdge(MAKEUP, generator(), MAKEUP_END, NORTH, 4));
-        out.put(LoopAbsorber.PURGE, openEdge(LoopAbsorber.PURGE, sink(), PURGE_END, NORTH, 4));
-        out.put(RELIEF, edge(RELIEF, sink(), 109, 0, 40, NORTH, 4));
-        out.put(SOUR_WATER, openEdge(SOUR_WATER, sink(), SOUR_END, NORTH, 4));
-        out.put(LoopAbsorber.LEAN, openEdge(LoopAbsorber.LEAN, generator(), LEAN_END, NORTH, 4));
-        out.put(LoopAbsorber.RICH, openEdge(LoopAbsorber.RICH, sink(), RICH_END, NORTH, 4));
-        out.put(FLASH_GAS, edge(FLASH_GAS, sink(), 127, 0, 40, NORTH, 4));
-        out.put(FUEL_OIL, edge(FUEL_OIL, sink(), 192, 0, 40, NORTH, 4));
-        out.put(OFF_GAS, edge(OFF_GAS, sink(), 149, 0, 40, NORTH, 4));
-        out.put(OVERHEAD_WATER, openEdge(OVERHEAD_WATER, sink(), OVERHEAD_WATER_END, NORTH, 4));
-        return out;
-    }
-
     private void lines() {
         // Every run out of a nozzle and off the edge first, so no line takes another's.
-        var at = racked() ? rackEnds() : rowEnds();
+        var at = rackEnds();
 
         var suction = lead(CHARGE_PUMP, Role.SUCTION);
         var discharge = lead(CHARGE_PUMP, Role.DISCHARGE);
@@ -392,29 +328,29 @@ public final class HydroResidueRig extends HydroUnitRig {
         level(HOT_FLASH, HOT_OIL_VALVE, LEVEL);
         level(COLD_FLASH, COLD_OIL_VALVE, SMALL_LEVEL);
         boot(COLD_SEPARATOR, SOUR_WATER, BOOT_LEVEL);
-        var desk = desk(OIL_PUMP, 156, 38);
+        var desk = desk(OIL_PUMP);
         lowLevel(OIL_PUMP, SURGE_DRUM, LEVEL, SPARE * OIL_VOLUME, desk.getX(), desk.getZ());
         // Without oil in its coils H-402 burns nothing.
         double stripped = streams.get(STRIPPED).mass();
-        desk = desk(COLUMN_HEATER, 176, 38);
+        desk = desk(COLUMN_HEATER);
         fuel(COLUMN_HEATER, FUEL_SHUTOFF, "stripped oil 3", FUEL_ON * stripped, FUEL_OFF * stripped, desk.getX(), desk.getZ());
-        desk = desk(WASH_PUMP, 72, -27);
+        desk = desk(WASH_PUMP);
         lowSuction(WASH_PUMP, WASH_WATER, desk.getX(), desk.getZ());
         desk = desk(TRAIN.frames().getLast(), 104, 14);
         refill(MAKEUP, COLD_SEPARATOR, COLD_PRESSURE, MAKEUP_MOST, LoopAbsorber.PURGE, desk.getX(), desk.getZ());
-        desk = desk(CHARGE_PUMP, -4, 14);
+        desk = desk(CHARGE_PUMP);
         permissive(CHARGE_PUMP, HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HOT_FLASH, REACTOR, desk.getX(), desk.getZ());
         inSeries(REACTOR, SECOND_REACTOR);
         // The gas a reactor's quench meets is all that went in above it: R-402 takes what R-401 lets out and the cold gas between them. Old catalyst has other temperatures.
         double oil = streams.get(CHARGE).mass(), first = streams.get(HYDROGEN).mass() + streams.get(QUENCH).mass();
         List<Double> outlets = aged ? COKED_OUTLETS_1 : OUTLETS_1, outlets2 = aged ? COKED_OUTLETS_2 : OUTLETS_2;
-        desk = desk(REACTOR, 15, 14);
+        desk = desk(REACTOR);
         quenches(REACTOR, COMPRESSOR, streams.get(TREAT_GAS), null, null, oil, first, QUENCH_FLOWS, outlets.subList(0, 2), aged ? COKED_INLETS_1 : INLETS_1, over(outlets.subList(1, 3)), desk.getX(), desk.getZ());
-        desk = desk(SECOND_REACTOR, 33, 14);
+        desk = desk(SECOND_REACTOR);
         quenches(SECOND_REACTOR, COMPRESSOR, streams.get(TREAT_GAS), REACTOR, INTERSTAGE, oil, first + streams.get(INTERSTAGE).mass(), SECOND_FLOWS, List.of(outlets.get(2), outlets2.get(0), outlets2.get(1)),
                 aged ? COKED_INLETS_2 : INLETS_2, over(outlets2), desk.getX(), desk.getZ());
         // The bypass holds the oil out of E-401; the heater adds what the reactor's inlet needs beyond it.
-        desk = desk(FEED_EXCHANGER, 53, 14);
+        desk = desk(FEED_EXCHANGER);
         cascade(BYPASS, "feed 2", FEED_PREHEAT, EFFLUENT, BYPASS_AHEAD, BYPASS_LEAST, BYPASS_MOST, desk.getX(), desk.getZ());
     }
 

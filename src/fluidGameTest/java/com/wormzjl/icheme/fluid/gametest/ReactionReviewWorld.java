@@ -1,19 +1,18 @@
 package com.wormzjl.icheme.fluid.gametest;
 
 import com.wormzjl.icheme.IChemE;
-import com.wormzjl.icheme.testworld.CrudeUnitPlant;
 import com.wormzjl.icheme.testworld.HydroUnit;
 import com.wormzjl.icheme.testworld.ReactionTestWorld;
 import com.wormzjl.icheme.testworld.ReactionTestWorld.Built;
+import com.wormzjl.icheme.testworld.RefineryWorld;
 import com.wormzjl.icheme.testworld.SourWaterRig;
 import com.wormzjl.icheme.testworld.SourWaterUnit;
 import com.wormzjl.icheme.testworld.TreatingRig;
-import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -21,7 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 
 /**
- * The reaction test world's own path ({@link ReactionTestWorld#build}, {@link ReactionTestWorld#set}) with all its units as a
+ * The reaction test world's own path ({@link ReactionTestWorld#begin}) with all its units as a
  * world to look at (batch 2026-12-23-test-world-hydroprocessing, P7), as {@link ColumnOperationReviewWorld}'s pair is the column
  * test world's: {@code runReviewWorldServer -PreviewBatch=<batch>}. Not a gate.
  */
@@ -53,7 +52,8 @@ public final class ReactionReviewWorld {
         int[] ticks = {0};
         long[] stood = {-1};
         boolean[] settled = {false};
-        var units = build(helper, failure);
+        var world = build(helper, failure);
+        var units = world == null ? List.<Built<?>>of() : world.units;
         var fitted = new HashSet<Built<?>>();
         var watch = units.isEmpty() ? null : new RigWatch(units.getFirst().rig);
         helper.startSequence().thenWaitUntil(() -> {
@@ -83,16 +83,40 @@ public final class ReactionReviewWorld {
         }).thenExecute(() -> {
             var wrong = new ArrayList<String>();
             if (failure[0] != null) wrong.add(failure[0]);
-            else wrong.addAll(loads(units, watch));
+            else {
+                wrong.addAll(loads(units, watch));
+                world.unjoined().forEach((where, what) -> wrong.add(where + ": " + what));
+            }
             for (var unit : units) {
-                var open = failure[0] == null ? unit.rig.unjoined() : null;
-                if (open != null) wrong.add(unit.unit.name() + ": " + open);
-                var between = failure[0] == null && unit.lines != null ? unit.lines.unjoined() : null;
-                if (between != null) wrong.add("between the units: " + between);
-                IChemE.LOGGER.info("reaction_review unit={} ticks={} devices={} structures={} chunks={} sockets={} unbound={} open={}", unit.unit.name(), ticks[0], unit.rig.plant.devices.size(), unit.rig.plant.structures.size(),
-                        unit.chunks().size(), unit.sockets(), unit.unbound(), open);
+                IChemE.LOGGER.info("reaction_review unit={} ticks={} devices={} structures={} chunks={} sockets={} unbound={}", unit.unit.name(), ticks[0], unit.rig.plant.devices.size(), unit.rig.plant.structures.size(),
+                        unit.chunks().size(), unit.sockets(), unit.unbound());
                 unit.rig.plant.release();
             }
+            if (world != null) world.release();
+            helper.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        }).thenSucceed();
+    }
+
+    /** The world as its first load makes it ({@link ReactionTestWorld#begin}), until every unit's settings are in, its station is cabled and no chunk is held for it any more. What the units do then is not looked at. */
+    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-reaction-start")
+    public static void theReactionWorldIsMade(GameTestHelper helper) {
+        if (ReviewBatch.skipped(helper, "review-reaction-start")) return;
+        var ended = new LinkedHashMap<Built<?>, Boolean>();
+        int[] held = {0, 0};
+        var world = ReactionTestWorld.begin(helper.getLevel(), RackReviewWorld.spawn(helper), true, chunks -> {
+            held[0] = Math.max(held[0], chunks.size());
+            held[1] = chunks.size();
+        }, ended::put);
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(ended.size() == world.units.size(), "Waiting for the settings")).thenExecute(() -> {
+            var wrong = new ArrayList<String>();
+            if (world.units.size() < ReactionTestWorld.UNITS.size()) wrong.add("only " + world.units.size() + " units built (refinery_world lines in the log)");
+            ended.forEach((unit, in) -> {
+                IChemE.LOGGER.info("reaction_review unit={} settings_in={} set_at={} cabled={} sockets={} unbound={}", unit.unit.name(), in, unit.rig.setAt(), unit.cabled(), unit.sockets(), unit.unbound());
+                if (!in) wrong.add(unit.unit.name() + "'s settings stopped (reaction_test_world lines in the log)");
+                if (!unit.cabled() || !unit.unbound().isEmpty()) wrong.add(unit.unit.name() + "'s Control station is not cabled to all");
+            });
+            world.unjoined().forEach((where, what) -> wrong.add(where + ": " + what));
+            if (held[0] == 0 || held[1] != 0) wrong.add(held[1] + " chunks still held of " + held[0]);
             helper.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         }).thenSucceed();
     }
@@ -137,12 +161,14 @@ public final class ReactionReviewWorld {
     public static void theReactionWorldsUnitsStart(GameTestHelper helper) {
         if (ReviewBatch.skipped(helper, "review-reaction-world")) return;
         String[] failure = {null};
-        var units = build(helper, failure);
+        var world = build(helper, failure);
+        var units = world == null ? List.<Built<?>>of() : world.units;
         var ended = new LinkedHashMap<Built<?>, Boolean>();
         var left = new LinkedHashMap<Built<?>, java.util.Map<String, java.util.function.BooleanSupplier>>();
         long[] next = {0}, up = {-1};
         // The outage: 0 before it, 1 while the pump stands, 2 after.
         int[] good = {0}, outage = {0};
+        var named = new HashSet<Long>();
         if (failure[0] == null) ReactionTestWorld.set(units, true, ended::put);
         var watch = units.isEmpty() ? null : new RigWatch(units.getFirst().rig);
         helper.startSequence().thenWaitUntil(() -> {
@@ -151,6 +177,7 @@ public final class ReactionReviewWorld {
                 units.getFirst().rig.tools.paced();
                 watch.book();
                 watch.keep("joined", now, units.getFirst().rig.tools.heldIslands());
+                held(units, now, named);
                 for (var unit : units) if (unit.rig.setAt() >= 0) {
                     left.computeIfAbsent(unit, u -> new LinkedHashMap<>(u.rig.marks())).entrySet().removeIf(mark -> {
                         if (!mark.getValue().getAsBoolean()) return false;
@@ -200,8 +227,36 @@ public final class ReactionReviewWorld {
                 IChemE.LOGGER.info("reaction_review end unit={} set={} {}", unit.unit.name(), ended.get(unit), status(unit));
                 unit.rig.plant.release();
             }
+            if (world != null) world.release();
             helper.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         }).thenSucceed();
+    }
+
+    /** Each network that is held now and was not {@code named} yet, in the log: the lines and the equipment of each unit that lie in it, and what each line carries, kg/s. */
+    private static void held(List<Built<?>> units, long now, HashSet<Long> named) {
+        var world = units.getFirst().rig.plant.world;
+        for (var s : world.diagnosticSnapshots()) {
+            if (!s.status().startsWith("HELD") || !named.add(s.id())) continue;
+            var in = new ArrayList<String>();
+            for (var unit : units) {
+                unit.rig.lines.forEach((line, cells) -> {
+                    if (cells.stream().anyMatch(at -> world.at(unit.rig.plant.position(line, at)).map(r -> Long.valueOf(s.id()).equals(world.islandOf(r.device().id()))).orElse(false)))
+                        in.add(unit.unit.name() + " line \"" + line + "\" " + String.format(java.util.Locale.ROOT, "%.4f", carries(unit, line)));
+                });
+                unit.rig.units.forEach((tag, vessel) -> {
+                    if (world.at(unit.rig.plant.position(vessel.origin())).map(r -> Long.valueOf(s.id()).equals(world.islandOf(r.device().id()))).orElse(false)) in.add(unit.unit.name() + " " + tag);
+                });
+            }
+            IChemE.LOGGER.info("reaction_review t={} held island={} {} holds {}", now, s.id(), s.status(), in);
+        }
+    }
+
+    private static double carries(Built<?> unit, String line) {
+        try {
+            return unit.rig.through(line);
+        } catch (RuntimeException none) {
+            return Double.NaN;
+        }
     }
 
     /** U-300's wash pump stopped at its box, as an operator stops it, or let run. */
@@ -228,17 +283,17 @@ public final class ReactionReviewWorld {
         return out;
     }
 
-    /** The world's units on clear ground, by the world's own build; {@code failure} where not all of them, or not the lines between them, stand. */
-    private static List<Built<?>> build(GameTestHelper helper, String[] failure) {
+    /** The world's plot on clear ground, by the world's own build; {@code failure} where not all of it stands. */
+    private static @Nullable RefineryWorld build(GameTestHelper helper, String[] failure) {
         try {
-            var units = ReactionTestWorld.build(helper.getLevel(), spawn(helper), ReactionTestWorld.UNITS);
-            if (units.size() < ReactionTestWorld.UNITS.size()) failure[0] = "only " + units.stream().map(u -> u.unit.name()).toList() + " built (reaction_test_world lines in the log)";
-            else if (units.stream().filter(u -> u.lines != null).count() < 3) failure[0] = "lines between the units are missing (reaction_test_world lines in the log)";
-            return units;
+            var world = RefineryWorld.build(helper.getLevel(), RackReviewWorld.spawn(helper), ReactionTestWorld.UNITS);
+            if (world.units.size() < ReactionTestWorld.UNITS.size()) failure[0] = "only " + world.units.stream().map(u -> u.unit.name()).toList() + " built (refinery_world lines in the log)";
+            else if (world.boundaries().isEmpty()) failure[0] = "the lines between the units are missing (refinery_world lines in the log)";
+            return world;
         } catch (RuntimeException e) {
             failure[0] = "build: " + e.getMessage();
             IChemE.LOGGER.error("reaction_review build failed", e);
-            return List.of();
+            return null;
         }
     }
 
@@ -249,19 +304,5 @@ public final class ReactionReviewWorld {
         } catch (RuntimeException none) {
             return "no reading: " + none;
         }
-    }
-
-    /** The spawn of a row of the world's units on clear ground north of the test's own structure block, as {@link HydroReviewWorld#rig} finds one unit's. */
-    private static BlockPos spawn(GameTestHelper helper) {
-        var level = helper.getLevel();
-        var row = ReactionTestWorld.ground(ReactionTestWorld.UNITS, BlockPos.ZERO);
-        var corner = helper.absolutePos(new BlockPos(-row.x0() + 48, 0, -row.z1() - 22));
-        for (int k = 0; k <= 16; k++) {
-            var at = corner.north(k * (row.z1() - row.z0() + 9));
-            level.getChunk(at.getX() >> 4, at.getZ() >> 4);
-            int ground = level.getHeight(Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ());
-            if (CrudeUnitPlant.clear(level, at.offset(row.low()), at.offset(row.high()), ground)) return new BlockPos(at.getX(), ground, at.getZ());
-        }
-        throw new IllegalStateException("No clear ground for the units north of " + corner.toShortString());
     }
 }
