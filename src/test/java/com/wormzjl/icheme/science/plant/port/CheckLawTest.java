@@ -258,7 +258,7 @@ class CheckLawTest {
 
     /**
      * The stated limit: four pumps that their line throttles to 2 of their 5 kg/s swing for ever, between .8 and 2.7 kg/s about the true flow. The valve
-     * says so, and none stands still for good.
+     * says so and goes on saying it, and none stands still for good.
      */
     @Test
     void fourPumpsOnAThrottledLineSayTheyAreNotSettled() {
@@ -268,7 +268,7 @@ class CheckLawTest {
             var flows = part.stream().mapToDouble(x -> x[0]).summaryStatistics();
             assertTrue(flows.getMax() - flows.getMin() > .8, "cycles from " + from + " settled after all: " + flows);
             assertEquals(2.15, flows.getAverage(), .3, "cycles from " + from + ": " + flows);
-            assertTrue(part.stream().anyMatch(x -> x[1] == 0), "cycles from " + from + " never read not settled");
+            assertTrue(part.stream().allMatch(x -> x[1] == 0), "cycles from " + from + " read settled");
         }
     }
 

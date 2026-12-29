@@ -43,7 +43,7 @@ public final class CheckLaw {
      * a slope that says nothing of its flow: taken as it is, the law stood at no flow for good. The smaller r moves the pressure by no more than this share.
      */
     static final double FAINT=1e-3;
-    /** The cycles of swinging after which a valve is not settled, and those of a steady flow that end the count. */
+    /** The cycles of swinging after which a valve reads not settled, and those of a steady flow that end the reading; and those that end the count before it shows. */
     public static final int RESTLESS=8;
     static final int STEADY=3;
     /** No flow, kg/s; the least pressure shown, Pa; a flow no line reaches: wide open. */
@@ -68,20 +68,21 @@ public final class CheckLaw {
     public record Offer(double voidPressure,double voidFlow,double givePressure,double giveFlow) {}
     /**
      * The swings of the flow given, for the page only: the flow {@code last} cycle and at its last {@code turn}, the size of the last {@code swing}
-     * between two turns, the way it goes, the cycles it has stood within a hundredth, and the cycles since its swings last halved.
+     * between two turns, the way it goes, the cycles it has stood within a hundredth, and the cycles since its swings last halved, both counted to
+     * {@link #RESTLESS}. At {@link #RESTLESS} the reading shows, and holds until the flow has stood for as many cycles.
      */
     public record Swings(double last,double turn,double swing,int way,int quiet,int restless) {
         static final Swings NONE=new Swings(0,0,0,0,0,0);
         Swings after(double given) {
-            double move=given-last;
+            double move=given-last;boolean shown=restless>=RESTLESS;int more=Math.min(RESTLESS,restless+1);
             if(!(Math.abs(move)>.01*Math.max(given,last))) {
-                if(quiet+1>=STEADY)return new Swings(given,turn,0,0,quiet+1,0);
-                return new Swings(given,turn,swing,way,quiet+1,swing>0?restless+1:restless);
+                int still=Math.min(RESTLESS,quiet+1);
+                return still>=(shown?RESTLESS:STEADY)?new Swings(given,turn,0,0,still,0):new Swings(given,turn,swing,way,still,swing>0?more:restless);
             }
             int now=move>0?1:-1;
-            if(now!=-way)return new Swings(given,now!=way?last:turn,swing,now,0,swing>0?restless+1:restless);
+            if(now!=-way)return new Swings(given,now!=way?last:turn,swing,now,0,swing>0?more:restless);
             double size=Math.abs(last-turn);
-            return new Swings(given,last,size,now,0,swing>0&&size>=.5*swing?restless+1:0);
+            return new Swings(given,last,size,now,0,shown||swing>0&&size>=.5*swing?more:0);
         }
     }
     /**
@@ -96,7 +97,7 @@ public final class CheckLaw {
             double shown=Math.max(FLOOR,pressure);
             return new State(true,Double.NaN,Double.NaN,0,0,Double.NaN,0,shown,new Offer(shown,OPEN,shown,0),Swings.NONE);
         }
-        /** Whether the flow has come to rest or its swings shrink: not where they have gone on without halving for {@link #RESTLESS} cycles. A reading, no action. */
+        /** Whether the flow has come to rest or its swings shrink: not from where they have gone on without halving for {@link #RESTLESS} cycles until the flow has stood for as many. A reading, no action. */
         public boolean settled(){return swings.restless()<RESTLESS;}
     }
     /** A side's local law: {@code e} the pressure without flow, {@code r}, the flow it stands for and whether it flowed. */
