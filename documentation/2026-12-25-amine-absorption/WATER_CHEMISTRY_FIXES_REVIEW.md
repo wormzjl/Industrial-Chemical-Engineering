@@ -61,7 +61,7 @@ packages of those compounds. Their own runs lost a test process to the known fau
 here; the 343 classes it left were run after it.
 
 ## The proof under Gradle
-2,553 tests of `select`'s picks since `4b74ce6b4` with the save and compound tests that the lane leaves out. No `FULL` line. All pass but four:
+4,787 tests of `select`'s picks since `4b74ce6b4` with the save and compound tests that the lane leaves out. No `FULL` line. All pass but four:
 - **T-302's treated gas**, `HydroDieselUnitTest.theSheetMakesThePlansProducts`: 6.85 ppm on a limit of 5.
 - **T-601's lean loading**, `TreatingUnitTest.theAbsorbersGetTheirLeanSolvent`: 0.00373 on 0.0033 within 10 %.
 - **T-701's ammonia**, `SourWaterUnitTest.theWaterIsStripped`: 69 mg/kg for 55, over the test's 60; the unit's limit of 100 holds.
