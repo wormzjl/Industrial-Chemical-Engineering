@@ -77,7 +77,7 @@ final class UnitPlans {
     }
 
     static UnitPlan diesel(Feet feet, int main) {
-        return UnitPlan.narrowest(RefineryPlot.first(Side.WEST, main), dieselLines(), width -> diesel(feet, new UnitPlan(width)));
+        return UnitPlan.piled(RefineryPlot.first(Side.WEST, main), dieselLines(), width -> diesel(feet, new UnitPlan(width)));
     }
 
     private static UnitPlan diesel(Feet feet, UnitPlan plan) {
@@ -90,7 +90,7 @@ final class UnitPlans {
     }
 
     static UnitPlan residue(Feet feet, int main) {
-        return UnitPlan.narrowest(RefineryPlot.first(Side.WEST, main), residueLines(), width -> residue(feet, new UnitPlan(width)));
+        return UnitPlan.piled(RefineryPlot.first(Side.WEST, main), residueLines(), width -> residue(feet, new UnitPlan(width)));
     }
 
     private static UnitPlan residue(Feet feet, UnitPlan plan) {
@@ -105,7 +105,7 @@ final class UnitPlans {
     }
 
     static UnitPlan cracker(Feet feet, int main) {
-        return UnitPlan.narrowest(RefineryPlot.first(Side.WEST, main), crackerLines(), width -> cracker(feet, new UnitPlan(width)));
+        return UnitPlan.piled(RefineryPlot.first(Side.WEST, main), crackerLines(), width -> cracker(feet, new UnitPlan(width)));
     }
 
     private static UnitPlan cracker(Feet feet, UnitPlan plan) {
@@ -123,7 +123,7 @@ final class UnitPlans {
     }
 
     static UnitPlan treating(Feet feet, int main) {
-        return UnitPlan.narrowest(RefineryPlot.first(Side.EAST, main), treatingLines(), width -> treating(feet, new UnitPlan(width)));
+        return UnitPlan.piled(RefineryPlot.first(Side.EAST, main), treatingLines(), width -> treating(feet, new UnitPlan(width)));
     }
 
     private static UnitPlan treating(Feet feet, UnitPlan plan) {
@@ -138,7 +138,7 @@ final class UnitPlans {
     }
 
     static UnitPlan sourWater(Feet feet, int main) {
-        return UnitPlan.narrowest(RefineryPlot.first(Side.EAST, main), sourWaterLines(), width -> sourWater(feet, new UnitPlan(width)));
+        return UnitPlan.piled(RefineryPlot.first(Side.EAST, main), sourWaterLines(), width -> sourWater(feet, new UnitPlan(width)));
     }
 
     private static UnitPlan sourWater(Feet feet, UnitPlan plan) {
@@ -151,7 +151,7 @@ final class UnitPlans {
     }
 
     static UnitPlan hydrogen(Feet feet, int main) {
-        return UnitPlan.narrowest(RefineryPlot.first(Side.EAST, main), hydrogenLines(), width -> hydrogen(feet, new UnitPlan(width)));
+        return UnitPlan.piled(RefineryPlot.first(Side.EAST, main), hydrogenLines(), width -> hydrogen(feet, new UnitPlan(width)));
     }
 
     private static UnitPlan hydrogen(Feet feet, UnitPlan plan) {
@@ -196,7 +196,7 @@ final class UnitPlans {
 
     // ---- the lines on the racks ----------------------------------------------------------------------------------------------
 
-    private static final int LIQUIDS = HydroUnitRig.LIQUIDS, GASES = HydroUnitRig.GASES;
+    private static final int LIQUIDS = RackTiers.LIQUIDS, GASES = RackTiers.GASES;
     private static final String LIMIT = UnitPlan.LIMIT_END, FAR = UnitPlan.FAR_END;
 
     private static Carried liquid(String line, double bore, String from, String to) {
@@ -211,7 +211,7 @@ final class UnitPlans {
     private static List<Carried> between(String unit) {
         var out = new ArrayList<Carried>();
         for (var pump : TreatingUnit.LEAN_PUMPS) if (pump.unit().equals(unit)) out.add(liquid(pump.lean(), TreatingUnit.SIZED.bore(pump.lean()), UnitPlan.CORRIDOR, LIMIT));
-        for (var header : RackLines.Header.values()) out.add(new Carried(header.stream, header.tier, RackLines.trunk(header), LIMIT, UnitPlan.CORRIDOR));
+        for (var header : RackLines.Header.values()) out.add(new Carried(header.stream, header.kind, RackLines.trunk(header), LIMIT, UnitPlan.CORRIDOR));
         return out;
     }
 

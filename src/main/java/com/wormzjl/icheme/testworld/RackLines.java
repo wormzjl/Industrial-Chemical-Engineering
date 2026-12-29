@@ -29,36 +29,39 @@ import java.util.function.Function;
  * solvent, the sour waters and the wash water, along the main rack.
  *
  * <p>At a unit's battery limit each has its station on the ground ({@link #STUB}): the check valve that parts the unit from the line, then its meter. From there it goes by the unit's own rack to the main one. A
- * line that many units give to or take from is one line from the unit farthest from its {@link Header#home}, which gives or takes for all: beside each unit on its way it comes down to the ground under the main
+ * line that many units give to or take from is one line from the unit farthest from its {@link Header#home}, which gives or takes for all: beside each unit on its way it comes down to the ground beside the main
  * rack, where that unit's line ends on it with a tee, as a lane takes none, and goes up again. Where units lie on both sides of the home, the second side's line ends on the first's beside the home.
+ *
+ * <p>The ground under every rack stays clear. The lines meet in the narrow ground between the racks, so all their ways are found before any is laid: one that finds none goes first the next time.
  */
 final class RackLines {
     /** Pipes of a station, from the unit's end to the edge of its road: on its first the check valve, on its third the meter, on its fifth the tee of a second stream of the same unit. */
     static final int STUB = 6, CHECK = 0, METER = 2, SECOND = 4;
-    /** Pipes of the run on the ground under the main rack where another line ends on this one, on its middle one. */
+    /** Pipes of the run on the ground beside the main rack where another line ends on this one, on its middle one. */
     static final int RUN = 5;
 
     /**
      * What one line, or a line for each unit, carries between the unit {@code home} and the others.
      *
      * @param supplies whether it goes from the home to the units
-     * @param tier     the racks' tier it takes, the lower 0
-     * @param column   the main rack's column its tees lie under, and {@code beside} how far south of a unit's centre line: no two headers' lie together, and none on a road, which passes no nearer to a rack
+     * @param kind     what it carries, {@link RackTiers#LIQUIDS} or {@link RackTiers#GASES}
+     * @param off      how many blocks beside the main rack its tees stand, on their unit's side, and {@code beside} how far south of the unit's centre line: no two headers' stand together, and none on a road, which
+     *                 passes no nearer to a unit's centre line than {@link RefineryPlot#TEES}
      */
     enum Header {
-        HYDROGEN("U-800", HydrogenUnit.HEADER, true, HydroUnitRig.GASES, 1, -4), PURGES("U-800", HydrogenUnit.PURGES, false, HydroUnitRig.GASES, 4, -4),
-        RICH("U-600", TreatingUnit.RICH, false, HydroUnitRig.LIQUIDS, 1, 10), SOUR("U-700", SourWaterUnit.FEED, false, HydroUnitRig.LIQUIDS, 1, 3), WASH("U-700", SourWaterUnit.WASH, true, HydroUnitRig.LIQUIDS, 4, 3);
+        SOUR("U-700", SourWaterUnit.FEED, false, RackTiers.LIQUIDS, 2, 6), WASH("U-700", SourWaterUnit.WASH, true, RackTiers.LIQUIDS, 4, 6), RICH("U-600", TreatingUnit.RICH, false, RackTiers.LIQUIDS, 2, 12),
+        HYDROGEN("U-800", HydrogenUnit.HEADER, true, RackTiers.GASES, 2, -6), PURGES("U-800", HydrogenUnit.PURGES, false, RackTiers.GASES, 4, -6);
 
         final String home, stream;
         final boolean supplies;
-        final int tier, column, beside;
+        final int kind, off, beside;
 
-        Header(String home, String stream, boolean supplies, int tier, int column, int beside) {
+        Header(String home, String stream, boolean supplies, int kind, int off, int beside) {
             this.home = home;
             this.stream = stream;
             this.supplies = supplies;
-            this.tier = tier;
-            this.column = column;
+            this.kind = kind;
+            this.off = off;
             this.beside = beside;
         }
     }
@@ -72,13 +75,14 @@ final class RackLines {
      *
      * @param stub  its station's pipes, the first beside the unit's own last
      * @param own   the unit's rack; null: a second stream of a unit, which ends on the first's station
-     * @param runs  the runs on the ground under the main rack where others end on it, in their order
+     * @param runs  the runs on the ground beside the main rack where others end on it, in their order
      * @param along whether it goes along the main rack
      * @param home  the home's rack; null where it ends on another line
      * @param last  its last pipe, and {@code after} the pipe that one meets
+     * @param onUnits its name on the units' racks ({@link UnitPlan#over}); on the main rack it has its own
      */
     record Route(Header header, String line, String unit, End end, double bore, List<BlockPos> stub, @Nullable PipeRack own, List<List<BlockPos>> runs, boolean along, @Nullable PipeRack home, BlockPos last, BlockPos after,
-                 boolean supplies, int tier) {
+                 boolean supplies, String onUnits) {
         /** The racks it takes between two places on the ground: to its first run or its end, from run to run, and to its end. */
         List<PipeRack> racks(PipeRack main, boolean first, boolean ends) {
             var out = new ArrayList<PipeRack>();
@@ -86,6 +90,25 @@ final class RackLines {
             // From a run on the ground beside the home its rack is the next: the way along the main one would be no way.
             if (along && !(ends && home != null && !first && besideHome())) out.add(main);
             if (ends && home != null) out.add(home);
+            return out;
+        }
+
+        /** The height it takes on {@code rack}. */
+        int height(PipeRack rack, PipeRack main) {
+            return rack.tier(rack == main ? line : onUnits);
+        }
+
+        /** Its ways along the main rack, each counted from the centre line of the unit it comes from or goes to. */
+        List<RackTiers.Leg> legs(RefineryPlot plot) {
+            var out = new ArrayList<RackTiers.Leg>();
+            if (!along) return out;
+            var from = plot.place(unit).limit();
+            for (var run : runs) {
+                out.add(new RackTiers.Leg(from, run.getFirst()));
+                from = run.getLast();
+            }
+            if (home == null) out.add(new RackTiers.Leg(from, last));
+            else if (runs.isEmpty() || !besideHome()) out.add(new RackTiers.Leg(from, plot.place(header.home).limit()));
             return out;
         }
 
@@ -99,7 +122,7 @@ final class RackLines {
                 var by = racks(main, k == 0, ends);
                 var at = from;
                 for (int i = 0; i < by.size(); i++) {
-                    var run = by.get(i).ride(by.get(i).tiers().get(tier), bore, at, i + 1 < by.size() ? by.get(i + 1).nearest(at) : to);
+                    var run = by.get(i).ride(height(by.get(i), main), bore, at, i + 1 < by.size() ? by.get(i + 1).nearest(at) : to);
                     out.add(run);
                     at = run.after();
                 }
@@ -123,10 +146,11 @@ final class RackLines {
         return List.copyOf(out);
     }
 
-    /** The run of {@code header} under the main rack beside {@code place}, from the north where {@code south} is the way it goes. */
-    static List<BlockPos> run(RefineryPlot plot, PipeRack main, Header header, Place place, boolean south) {
+    /** The run of {@code header} beside the main rack at {@code place}, from the north where {@code south} is the way it goes. */
+    static List<BlockPos> run(RefineryPlot plot, Header header, Place place, boolean south) {
+        int low = plot.spawn.getX() - plot.width / 2, x = place.lot.side() == RefineryPlot.Side.WEST ? low - header.off : low + plot.width - 1 + header.off;
         var out = new ArrayList<BlockPos>();
-        for (int k = 0; k < RUN; k++) out.add(main.at(place.z + header.beside + (south ? k - RUN / 2 : RUN / 2 - k), header.column, plot.spawn.getY()));
+        for (int k = 0; k < RUN; k++) out.add(new BlockPos(x, plot.spawn.getY(), place.z + header.beside + (south ? k - RUN / 2 : RUN / 2 - k)));
         return List.copyOf(out);
     }
 
@@ -134,7 +158,7 @@ final class RackLines {
      * The routes of {@code header} between {@code branches} and its home's end {@code home}, in the order they are laid: one that another ends on comes first. {@code trunk}: the bore, m, of what carries more than
      * one unit's.
      */
-    static List<Route> routes(RefineryPlot plot, PipeRack main, Function<String, PipeRack> racks, Header header, List<Branch> branches, End home, double trunk) {
+    static List<Route> routes(RefineryPlot plot, Function<String, PipeRack> racks, Header header, List<Branch> branches, End home, double trunk) {
         var at = plot.place(header.home);
         var firsts = new LinkedHashMap<String, Branch>();
         var seconds = new ArrayList<Branch>();
@@ -152,23 +176,23 @@ final class RackLines {
             var side = sides.get(s);
             boolean south = plot.place(side.getFirst().unit()).z < at.z;
             var runs = new ArrayList<List<BlockPos>>();
-            for (var on : side.subList(1, side.size())) runs.add(run(plot, main, header, plot.place(on.unit()), south));
-            if (s == 0 && sides.size() > 1) runs.add(joint = run(plot, main, header, at, south));
+            for (var on : side.subList(1, side.size())) runs.add(run(plot, header, plot.place(on.unit()), south));
+            if (s == 0 && sides.size() > 1) runs.add(joint = run(plot, header, at, south));
             var far = side.getFirst();
             double bore = firsts.size() + seconds.size() > 1 ? trunk : far.bore();
             var onto = s == 0 ? null : joint.get(RUN / 2);
             out.add(new Route(header, far.line(), far.unit(), far.end(), bore, stub(far.end()), racks.apply(far.unit()), runs, true, s == 0 ? racks.apply(header.home) : null, s == 0 ? home.at() : onto.above(),
-                    s == 0 ? home.pipe() : onto, header.supplies, header.tier));
+                    s == 0 ? home.pipe() : onto, header.supplies, UnitPlan.over(header.stream)));
             for (int k = 1; k < side.size(); k++) {
                 var on = side.get(k);
                 var tee = runs.get(k - 1).get(RUN / 2);
-                out.add(new Route(header, on.line(), on.unit(), on.end(), on.bore(), stub(on.end()), racks.apply(on.unit()), List.of(), false, null, tee.above(), tee, header.supplies, header.tier));
+                out.add(new Route(header, on.line(), on.unit(), on.end(), on.bore(), stub(on.end()), racks.apply(on.unit()), List.of(), false, null, tee.above(), tee, header.supplies, UnitPlan.over(header.stream)));
             }
         }
         // A unit's second stream ends on its first one's station.
         for (var second : seconds) {
             var tee = stub(firsts.get(second.unit()).end()).get(SECOND);
-            out.add(new Route(header, second.line(), second.unit(), second.end(), second.bore(), stub(second.end()), null, List.of(), false, null, tee.above(), tee, header.supplies, header.tier));
+            out.add(new Route(header, second.line(), second.unit(), second.end(), second.bore(), stub(second.end()), null, List.of(), false, null, tee.above(), tee, header.supplies, UnitPlan.over(header.stream)));
         }
         return out;
     }
@@ -177,7 +201,7 @@ final class RackLines {
     static List<Route> leans(RefineryPlot plot, Function<String, PipeRack> racks, List<Branch> branches, Map<String, End> pumps) {
         var out = new ArrayList<Route>();
         for (var b : branches) out.add(new Route(Header.RICH, b.line(), b.unit(), b.end(), b.bore(), stub(b.end()), racks.apply(b.unit()), List.of(), true, racks.apply(Header.RICH.home), pumps.get(b.line()).at(),
-                pumps.get(b.line()).pipe(), true, HydroUnitRig.LIQUIDS));
+                pumps.get(b.line()).pipe(), true, UnitPlan.over(b.line())));
         return out;
     }
 
@@ -207,17 +231,18 @@ final class RackLines {
         var main = plot.mainRack();
         Function<String, PipeRack> racks = unit -> units.get(unit).rack;
         var all = new ArrayList<Route>();
+        var amine = units.get(Header.RICH.home);
+        if (amine != null) all.addAll(leans(plot, racks, leansTo(lines::end), amine.joins));
         for (var header : Header.values()) {
             var branches = branches(header, lines::end);
             var home = units.get(header.home);
-            if (!branches.isEmpty() && home != null) all.addAll(routes(plot, main, racks, header, branches, home.joins.get(header.stream), trunk(header)));
+            if (!branches.isEmpty() && home != null) all.addAll(routes(plot, racks, header, branches, home.joins.get(header.stream), trunk(header)));
         }
-        var amine = units.get(Header.RICH.home);
-        if (amine != null) all.addAll(leans(plot, racks, leansTo(lines::end), amine.joins));
         lines.plant.rack(main);
         lines.plant.rack(plot.cableBridge());
         lines.keep(plot, all);
-        for (var route : all) lines.lay(route, main);
+        var ways = lines.ways(all, main);
+        for (var route : all) lines.lay(route, ways.get(route));
         lines.fittings(all);
         return lines;
     }
@@ -232,38 +257,50 @@ final class RackLines {
         };
     }
 
-    /**
-     * Whether {@code plot}'s main rack takes the lines between its units, each unit's own rack too, and keeps a fifth of each tier empty: the lanes alone, before a unit stands. A line's end is put on its unit's
-     * centre line at the battery limit.
-     */
-    static boolean fits(RefineryPlot plot) {
-        var main = plot.mainRack();
-        var racks = new HashMap<String, PipeRack>();
-        for (var place : plot.places()) racks.put(place.lot.name(), place.rack());
-        BiFunction<String, String, @Nullable End> ends = (unit, stream) -> new End(plot.place(unit).at(1, 0), plot.place(unit).lot.side() == RefineryPlot.Side.WEST ? Direction.EAST : Direction.WEST);
+    /** The routes of all the lines between {@code plot}'s units before a unit stands, each beside its rack of {@code racks}: a line's end is put on its unit's centre line at the battery limit. */
+    private static List<Route> planned(RefineryPlot plot, Map<String, PipeRack> racks) {
+        return planned(plot, racks, (unit, stream) -> new End(plot.place(unit).at(1, 0), plot.place(unit).lot.side() == RefineryPlot.Side.WEST ? Direction.EAST : Direction.WEST));
+    }
+
+    /** The same with the ends {@code ends} gives each unit's streams. */
+    static List<Route> planned(RefineryPlot plot, Map<String, PipeRack> racks, BiFunction<String, String, @Nullable End> ends) {
         var all = new ArrayList<Route>();
-        for (var header : Header.values()) all.addAll(routes(plot, main, racks::get, header, branches(header, ends), ends.apply(header.home, header.stream), trunk(header)));
+        for (var header : Header.values()) all.addAll(routes(plot, racks::get, header, branches(header, ends), ends.apply(header.home, header.stream), trunk(header)));
         var pumps = new HashMap<String, End>();
         for (var pump : TreatingUnit.LEAN_PUMPS) pumps.put(pump.lean(), ends.apply(Header.RICH.home, pump.lean()));
-        all.addAll(leans(plot, racks::get, leansTo(ends), pumps));
+        all.addAll(0, leans(plot, racks::get, leansTo(ends), pumps));
+        return all;
+    }
+
+    static Map<String, PipeRack> racks(RefineryPlot plot) {
+        var out = new HashMap<String, PipeRack>();
+        for (var place : plot.places()) out.put(place.lot.name(), place.rack());
+        return out;
+    }
+
+    /** What the main rack of {@code plot} carries: the lines that go along it, by their names. */
+    static List<RackTiers.Load> loads(RefineryPlot plot) {
+        return planned(plot, racks(plot)).stream().filter(Route::along).map(route -> new RackTiers.Load(route.line(), route.header().kind, route.bore(), route.legs(plot))).toList();
+    }
+
+    /** Whether every line between {@code plot}'s units finds its lanes on the racks it takes, one after the other, and a fifth of each tier of the main rack stays empty. */
+    static boolean fits(RefineryPlot plot) {
+        var main = plot.mainRack();
         try {
-            for (var route : all) route.ride(main);
+            for (var route : planned(plot, racks(plot))) route.ride(main);
         } catch (IllegalStateException full) {
             return false;
         }
-        return main.tiers().stream().allMatch(tier -> main.spare(tier) >= UnitPlan.SPARE - 1e-9);
+        return main.tiers().stream().allMatch(tier -> main.spare(tier) >= RackTiers.SPARE - 1e-9);
     }
 
     private RackLines(ServerLevel level, RefineryPlot plot, Map<String, HydroUnitRig> units) {
         this.units = units;
-        var box = plot.corridor(HIGH);
+        var box = plot.corridor(plot.high());
         plant = ColumnTestWorld.refineryBuilder(level, plot.spawn, box.low().subtract(plot.spawn), box.high().subtract(plot.spawn));
         plant.bendCost = CrudeUnitPlant.BEND_COST;
         plant.hold();
     }
-
-    /** Over the ground, the height of the box the lines are laid in: over the signal cables on the main rack. */
-    private static final int HIGH = RefineryPlot.CABLES + 2;
 
     /** What {@code header} joins: each unit's end of it, where the unit stands and has one. */
     static List<Branch> branches(Header header, BiFunction<String, String, @Nullable End> ends) {
@@ -295,7 +332,7 @@ final class RackLines {
         if (end != null) out.add(new Branch(line, unit, end, bore));
     }
 
-    /** Keeps what stands, and what is to come: the units' own pipes at their battery limits, the ground over the roads, the signal cables on the main rack, every station and every run on the ground. */
+    /** Keeps what stands, and what is to come: the units' own pipes at their battery limits, the ground over the roads and under the racks, the signal cables on the main rack, every station and every run on the ground. */
     private void keep(RefineryPlot plot, List<Route> all) {
         for (var unit : units.values()) {
             for (Collection<BlockPos> cells : List.of(unit.plant.devices, unit.plant.reserved)) for (var at : cells) if (plant.inside(at)) plant.reserved.add(at);
@@ -305,14 +342,57 @@ final class RackLines {
             int x0 = Math.max(road.x0(), plant.low.getX()), x1 = Math.min(road.x1(), plant.high.getX()), z0 = Math.max(road.z0(), plant.low.getZ()), z1 = Math.min(road.z1(), plant.high.getZ());
             if (x0 <= x1 && z0 <= z1) plant.keep(new BlockPos(x0, road.y0(), z0), new BlockPos(x1, road.y0() + RefineryPlot.ROOM - 1, z1));
         }
-        for (var place : plot.places()) plant.reserved.addAll(place.trunk());
+        plant.kept.addAll(plot.mainRack().under());
+        for (var place : plot.places()) {
+            for (var at : place.rack().under()) if (plant.inside(at)) plant.kept.add(at);
+            plant.reserved.addAll(place.trunk());
+        }
         for (var route : all) {
             plant.reserved.addAll(route.stub());
             for (var run : route.runs()) plant.reserved.addAll(run);
         }
     }
 
-    private void lay(Route route, PipeRack main) {
+    /** How many orders are tried before a line that finds no way stops the build. */
+    private static final int TURNS = 12;
+
+    /** The way of each of {@code all}, none laid: found in their order, those that find none first in the next turn. */
+    private Map<Route, PlantBuilder.Way> ways(List<Route> all, PipeRack main) {
+        var racks = new LinkedHashMap<PipeRack, PipeRack.Mark>();
+        racks.put(main, main.mark());
+        units.values().forEach(unit -> racks.put(unit.rack, unit.rack.mark()));
+        int crossings = plant.crossings();
+        List<Route> order = all;
+        for (int turn = 1; ; turn++) {
+            var ways = new HashMap<Route, PlantBuilder.Way>();
+            var none = new LinkedHashMap<Route, IllegalStateException>();
+            var taken = new ArrayList<BlockPos>();
+            for (var route : order) {
+                try {
+                    var way = way(route, main);
+                    ways.put(route, way);
+                    // The next keeps off it as off a line that lies there.
+                    for (int i = 0; i < way.cells().size(); i++) if (way.options().get(i) < 0 && plant.devices.add(way.cells().get(i))) taken.add(way.cells().get(i));
+                } catch (IllegalStateException refused) {
+                    none.put(route, refused);
+                }
+            }
+            taken.forEach(plant.devices::remove);
+            if (none.isEmpty()) {
+                IChemE.LOGGER.info("rack_lines ways={} found in turn {}", ways.size(), turn);
+                return ways;
+            }
+            if (turn == TURNS) throw new IllegalStateException("No way in " + TURNS + " orders for " + String.join("; ", none.values().stream().map(Throwable::getMessage).toList()), none.values().iterator().next());
+            plant.uncross(crossings);
+            racks.forEach(PipeRack::back);
+            var next = new ArrayList<>(none.keySet());
+            for (var route : order) if (!none.containsKey(route)) next.add(route);
+            order = next;
+        }
+    }
+
+    /** The way of {@code route} from its unit to its end, whichever way its stream goes. */
+    private PlantBuilder.Way way(Route route, PipeRack main) {
         var cells = new ArrayList<BlockPos>(route.stub().subList(0, STUB - 1));
         var options = new ArrayList<>(Collections.nCopies(cells.size(), -1));
         var joins = Set.of(route.end().pipe(), route.after());
@@ -322,7 +402,7 @@ final class RackLines {
                 boolean ends = k == route.runs().size();
                 var to = ends ? route.last() : route.runs().get(k).getFirst();
                 var racks = route.racks(main, k == 0, ends);
-                var way = racks.isEmpty() ? PlantBuilder.Way.of(plant.path(from, to, joins, true)) : plant.ride(from, to, joins, route.bore(), racks, racks.stream().map(rack -> rack.tiers().get(route.tier())).toList());
+                var way = racks.isEmpty() ? PlantBuilder.Way.of(plant.path(from, to, joins, true)) : plant.ride(from, to, joins, route.bore(), racks, racks.stream().map(rack -> route.height(rack, main)).toList());
                 cells.addAll(way.cells());
                 options.addAll(way.options());
                 if (ends) break;
@@ -335,6 +415,12 @@ final class RackLines {
             throw new IllegalStateException(route.line() + ": " + none.getMessage(), none);
         }
         if (new HashSet<>(cells).size() != cells.size()) throw new IllegalStateException(route.line() + " crosses its own run");
+        return new PlantBuilder.Way(cells, options);
+    }
+
+    private void lay(Route route, PlantBuilder.Way way) {
+        var cells = new ArrayList<>(way.cells());
+        var options = new ArrayList<>(way.options());
         BlockPos before = route.end().pipe(), after = route.after();
         if (route.supplies()) {
             Collections.reverse(cells);

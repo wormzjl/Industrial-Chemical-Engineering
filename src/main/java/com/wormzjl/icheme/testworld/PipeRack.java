@@ -28,6 +28,8 @@ final class PipeRack {
     static final int LEGS = 6;
     /** Blocks between two stations where lines come on or off one tier: two pipes side by side there would leave no room for either's bend. */
     static final int APART = 2;
+    /** Blocks from one tier to the next: the level between two is where a line crosses from the rack's side to its lane's bay. On its own tier's level a line further out would shut it in. */
+    static final int PITCH = 2;
 
     /** Whether the rack runs along x. */
     final boolean alongX;
@@ -42,6 +44,8 @@ final class PipeRack {
     private final Map<Integer, Set<Integer>> turns = new LinkedHashMap<>();
     /** The bays whose end face a line passes: such a face takes one lane from a pipe. */
     private final Set<BlockPos> ends = new HashSet<>();
+    /** Each line's tier, the lowest 0, by the line's name ({@link RackTiers}). */
+    private Map<String, Integer> lines = Map.of();
 
     /** The stations {@code from} to {@code to}, both in it. */
     record Span(int from, int to) {
@@ -91,6 +95,57 @@ final class PipeRack {
         return tiers;
     }
 
+    /** The heights of {@code count} tiers piled up from {@code first}. */
+    static int[] piled(int first, int count) {
+        return java.util.stream.IntStream.range(0, count).map(k -> first + PITCH * k).toArray();
+    }
+
+    /** This rack, with {@code lines} on the tiers they were given ({@link RackTiers#pile}). */
+    PipeRack carrying(Map<String, Integer> lines) {
+        this.lines = Map.copyOf(lines);
+        return this;
+    }
+
+    /** The height of the tier that {@code line} takes. */
+    int tier(String line) {
+        var tier = lines.get(line);
+        if (tier == null) throw new IllegalArgumentException(line + " rides the rack and is not among the lines its tiers were worked out from: " + lines.keySet());
+        return tiers.get(tier);
+    }
+
+    /** What lies on the rack, to come {@link #back} to. */
+    record Mark(Map<Integer, List<Lane>> lanes, Map<Integer, Set<Integer>> turns, Set<BlockPos> ends) {
+    }
+
+    Mark mark() {
+        var l = new LinkedHashMap<Integer, List<Lane>>();
+        var t = new LinkedHashMap<Integer, Set<Integer>>();
+        for (int tier : tiers) {
+            l.put(tier, List.copyOf(lanes.get(tier)));
+            t.put(tier, Set.copyOf(turns.get(tier)));
+        }
+        return new Mark(l, t, Set.copyOf(ends));
+    }
+
+    void back(Mark mark) {
+        for (int tier : tiers) {
+            lanes.put(tier, new ArrayList<>(mark.lanes().get(tier)));
+            turns.put(tier, new LinkedHashSet<>(mark.turns().get(tier)));
+        }
+        ends.clear();
+        ends.addAll(mark.ends());
+    }
+
+    /** The clear room under the rack: every cell between its legs from the ground to two under the first tier. On the level between a line comes onto that tier or crosses the rack. */
+    List<BlockPos> under() {
+        var out = new ArrayList<BlockPos>();
+        for (int s = first; s <= last; s++) for (int c = 0; c < width; c++) {
+            if (leg(s) && (c == 0 || c == width - 1)) continue;
+            for (int y = ground; y < tiers.getFirst() - 1; y++) out.add(at(s, c, y));
+        }
+        return out;
+    }
+
     List<Lane> lanes(int tier) {
         return List.copyOf(lanes.get(tier));
     }
@@ -127,13 +182,18 @@ final class PipeRack {
 
     /** How much of {@code tier}'s width, 0 to 1, no lane takes at its fullest station. */
     double spare(int tier) {
+        return 1 - (double) taken(tier) / (width * RackGeometry.POSITIONS);
+    }
+
+    /** How many of {@code tier}'s positions its lanes take at its fullest station. */
+    int taken(int tier) {
         int most = 0;
         for (int s = first; s <= last; s++) {
             int taken = 0;
             for (var lane : lanes.get(tier)) if (lane.from() <= s && s <= lane.to()) taken += lane.width();
             most = Math.max(most, taken);
         }
-        return 1 - (double) most / (width * RackGeometry.POSITIONS);
+        return most;
     }
 
     /** How many of a bay's positions a line of bore {@code bore}, m, takes. */

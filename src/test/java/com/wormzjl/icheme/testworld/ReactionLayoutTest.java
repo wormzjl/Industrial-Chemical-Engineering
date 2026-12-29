@@ -78,14 +78,14 @@ final class ReactionLayoutTest {
         assertEquals(List.of(), tooNear(plot));
         for (int k = 1; k <= 3; k++) {
             int more = k;
-            assertEquals(List.of(), tooNear(RefineryPlot.narrowest(main -> grown(more, main), SPAWN)), more + " blocks larger");
+            assertEquals(List.of(), tooNear(RefineryPlot.piled(main -> grown(more, main), SPAWN)), more + " blocks larger");
         }
     }
 
     /** The order beside each rack does not depend on the sizes. */
     @Test
     void aLargerPieceKeepsTheOrder() {
-        for (var larger : RefineryPlot.narrowest(main -> grown(3, main), SPAWN).places()) {
+        for (var larger : RefineryPlot.piled(main -> grown(3, main), SPAWN).places()) {
             var plan = plot.place(larger.lot.name()).lot.plan();
             for (boolean north : new boolean[]{true, false}) assertEquals(order(plan, north), order(larger.lot.plan(), north), larger.lot.name());
         }
@@ -229,42 +229,109 @@ final class ReactionLayoutTest {
             int gap = place.lot.side() == Side.WEST ? main.side - rack.last : rack.first - (main.side + main.width - 1);
             assertEquals(2, gap, place.lot.name());
             assertTrue(main.first <= rack.side && rack.side + rack.width - 1 <= main.last, place.lot.name() + " is past the main rack's end");
-            for (int k = 0; k < 2; k++) assertEquals(1, main.tiers().get(k) - rack.tiers().get(k));
+            for (int k = 0; k < Math.min(main.tiers().size(), rack.tiers().size()); k++) assertEquals(1, main.tiers().get(k) - rack.tiers().get(k));
         }
     }
 
     /**
-     * Each rack is as narrow as its lines let it be: the main rack six bays, a unit's four, U-400's and U-500's five; a fifth of every tier is empty at its fullest place, and a bay less, where that is allowed, leaves less
-     * than a fifth or no lane for some line. The corridor and its roads keep their places whatever the rack's width is.
+     * The racks are narrow and their lines pile up on them (owner, 2026-12-29): each three bays wide, tiers two apart from the first level over the clear room, the main rack's a block higher; liquids under gases, a
+     * fifth of every tier free at its fullest place, no tier empty. The corridor and its roads keep their places whatever the rack's width is.
      */
     @Test
-    void theRacksAreAsWideAsTheirLinesAsk() {
-        assertEquals(6, plot.mainRack().width);
+    void theLinesPileUpOnNarrowRacks() {
+        var main = plot.mainRack();
+        assertEquals(3, main.width);
+        assertEquals(List.of(6, 8), main.tiers().stream().map(y -> y - SPAWN.getY()).toList());
+        piled("the main rack", main, 6, RackLines.loads(plot));
         for (var place : plot.places()) {
-            var plan = place.lot.plan();
-            assertEquals(List.of("U-400", "U-500").contains(place.lot.name()) ? 5 : 4, plan.width, place.lot.name());
-            for (int taken : plan.fullest(RefineryPlot.first(place.lot.side(), plot.width))) assertTrue(taken <= .8 * 4 * plan.width + 1e-9, place.lot.name() + " has " + taken + " taken");
+            var rack = place.rack();
+            assertEquals(3, rack.width, place.lot.name());
+            piled(place.lot.name(), rack, 5, place.lot.plan().loads(RefineryPlot.first(place.lot.side(), plot.width), lines(place.lot.name())));
         }
+        // U-400's and U-500's follow from sizes that are to come.
+        assertEquals(List.of(2, 2, 2, 1), List.of("U-300", "U-600", "U-700", "U-800").stream().map(unit -> plot.place(unit).rack().tiers().size()).toList());
         var wide = new RefineryPlot(UnitPlans.lots(10), SPAWN, 10);
         assertEquals(wide.places().getFirst().limit().getX(), plot.places().getFirst().limit().getX());
         assertEquals(wide.controlRoom(), plot.controlRoom());
     }
 
-    /** Six lines that take two positions each fill three quarters of four bays; a seventh makes the rack a bay wider by itself, and what stands beside it moves out. */
+    private static List<UnitPlan.Carried> lines(String unit) {
+        return switch (unit) {
+            case "U-300" -> UnitPlans.dieselLines();
+            case "U-400" -> UnitPlans.residueLines();
+            case "U-500" -> UnitPlans.crackerLines();
+            case "U-600" -> UnitPlans.treatingLines();
+            case "U-700" -> UnitPlans.sourWaterLines();
+            default -> UnitPlans.hydrogenLines();
+        };
+    }
+
+    private static void piled(String what, PipeRack rack, int first, List<RackTiers.Load> loads) {
+        assertTrue(rack.tiers().size() <= 6, what);
+        for (int k = 0; k < rack.tiers().size(); k++) {
+            int height = rack.tiers().get(k);
+            assertEquals(SPAWN.getY() + first + 2 * k, height, what);
+            assertTrue(loads.stream().anyMatch(load -> rack.tier(load.line()) == height), what + " has an empty tier at " + height);
+        }
+        for (var a : loads) for (var b : loads) {
+            if (a.kind() < b.kind()) assertTrue(rack.tier(a.line()) < rack.tier(b.line()), what + ": " + a.line() + " lies over the gas " + b.line());
+        }
+        for (var tier : rack.tiers()) {
+            var on = loads.stream().filter(load -> rack.tier(load.line()) == tier).toList();
+            assertEquals(1, on.stream().map(RackTiers.Load::kind).distinct().count(), what + ": liquid and gas on one tier");
+        }
+    }
+
+    /** Lines of two positions, twelve to a tier of three bays: four to a tier, the fifth starts a second, on which half of them then lie; past six tiers the rack is a bay wider and what stands beside it moves out. */
     @Test
-    void aLaterLineWidensItsRack() {
-        var six = carrying(6);
-        var seven = carrying(7);
-        assertEquals(4, six.width);
-        assertEquals(5, seven.width);
-        assertEquals(List.of(14, 0), seven.fullest(-14));
-        assertEquals(seven.width - six.width, (seven.south() - seven.north()) - (six.south() - six.north()));
+    void aLaterLinePilesARackHigher() {
+        assertEquals(List.of(3, 1), shape(carrying(4)));
+        assertEquals(List.of(3, 2), shape(carrying(5)));
+        var on = new ArrayList<>(carrying(8).tiers().values());
+        assertEquals(4, on.stream().filter(tier -> tier == 0).count(), "spread evenly");
+        var six = carrying(24);
+        var more = carrying(25);
+        assertEquals(List.of(3, 6), shape(six));
+        assertEquals(4, more.width);
+        assertEquals(1, (more.south() - more.north()) - (six.south() - six.north()));
+        assertEquals(5 + 2 * 5, six.top());
+    }
+
+    private static List<Integer> shape(UnitPlan plan) {
+        return List.of(plan.width, RackTiers.count(plan.tiers()));
     }
 
     private static UnitPlan carrying(int lines) {
         var out = new ArrayList<UnitPlan.Carried>();
-        for (int i = 0; i < lines; i++) out.add(new UnitPlan.Carried("line " + i, HydroUnitRig.LIQUIDS, .25, UnitPlan.LIMIT_END, "P-1"));
-        return UnitPlan.narrowest(-14, out, width -> new UnitPlan(width).next(UnitPlan.Row.NORTH, "P-1", Kind.PUMP, Foot.plot(3, 5), 80).next(UnitPlan.Row.SOUTH, "P-2", Kind.PUMP, Foot.plot(3, 5), 80).rack(2));
+        for (int i = 0; i < lines; i++) out.add(new UnitPlan.Carried("line " + i, RackTiers.LIQUIDS, .25, UnitPlan.LIMIT_END, "P-1"));
+        return UnitPlan.piled(-15, out, width -> new UnitPlan(width).next(UnitPlan.Row.NORTH, "P-1", Kind.PUMP, Foot.plot(3, 5), 80).next(UnitPlan.Row.SOUTH, "P-2", Kind.PUMP, Foot.plot(3, 5), 80).rack(2));
+    }
+
+    /**
+     * The clear room under the racks (owner, 2026-12-29): a pipe comes no lower beside or under a unit's rack than 4 over the ground, one block higher at the main rack, never over a road; and from there to the ground
+     * every cell under it, between the legs, is among those no line may take.
+     */
+    @Test
+    void theRoomUnderTheRacksIsClear() {
+        var main = plot.mainRack();
+        for (var place : plot.places()) {
+            var rack = place.rack();
+            // The unit's own lines too, each from its end at the limit and its piece.
+            for (var load : place.lot.plan().loads(RefineryPlot.first(place.lot.side(), plot.width), lines(place.lot.name()))) for (var leg : load.legs())
+                clear(rack, rack.ride(rack.tier(load.line()), load.bore(), place.at(leg.from().getX(), 0), place.at(leg.to().getX(), 0)), 4, load.line());
+        }
+        for (var load : RackLines.loads(plot)) for (var leg : load.legs()) clear(main, main.ride(main.tier(load.line()), load.bore(), leg.from(), leg.to()), 5, load.line());
+    }
+
+    private void clear(PipeRack rack, PipeRack.Run run, int lowest, String line) {
+        var under = new HashSet<>(rack.under());
+        for (var at : List.of(run.before(), run.after())) {
+            int height = at.getY() - SPAWN.getY();
+            assertTrue(height >= lowest, line + " meets the rack at " + height);
+            if (height > lowest || !under.contains(at.atY(SPAWN.getY() + 1))) continue;
+            for (int y = 0; y < lowest; y++) assertTrue(under.contains(at.atY(SPAWN.getY() + y)), line + " has a cell under it that is not kept free at " + y);
+            for (var road : plot.roads()) assertFalse(road.contains(at.atY(SPAWN.getY())), line + " comes on over a road at " + at);
+        }
     }
 
     /** Legs every six blocks, and twelve at the most over a road. */
@@ -331,10 +398,15 @@ final class ReactionLayoutTest {
             var ground = place.ground();
             assertTrue(ground.contains(trunk.getFirst().atY(SPAWN.getY())), place.lot.name() + "'s cable begins on its ground");
             assertTrue(plot.controlRoom().contains(trunk.getLast()));
-            // It lies on steel but for the step from its unit's rack to the main one, the block from that to the bridge, and the way down at the room.
-            long hung = trunk.stream().filter(at -> !bays.contains(at.below())).count();
-            assertTrue(hung <= 2 + 1 + RefineryPlot.CABLES + 1, place.lot.name() + "'s cable hangs free for " + hung);
+            // It lies on steel, or on the cable of the row under it, but for the step from its unit's rack to the main one, the block from that to the bridge, and the way down at the room.
+            int step = place.at(RefineryPlot.first(place.lot.side(), plot.width) - 1, 0).getX();
+            for (var at : trunk) assertTrue(at.getX() == step || at.getZ() == plot.mainRack().last + 1 || at.getZ() >= plot.room || rests(at, bays), place.lot.name() + "'s cable hangs free at " + at);
         }
+    }
+
+    /** Whether a bay stands under {@code at}, or under the row of cables a cable there lies on. */
+    private static boolean rests(BlockPos at, HashSet<BlockPos> bays) {
+        return bays.contains(at.below()) || bays.contains(at.below(2));
     }
 
     /** From each unit to each other a line rides the three racks in turn: off one it finds the next. */
@@ -342,7 +414,7 @@ final class ReactionLayoutTest {
     void aLineGoesFromUnitToUnitByTheRacks() {
         for (var a : plot.places()) for (var b : plot.places()) {
             if (a == b) continue;
-            for (int k = 0; k < 2; k++) {
+            for (int k = 0; k < Math.min(plot.mainRack().tiers().size(), Math.min(a.rack().tiers().size(), b.rack().tiers().size())); k++) {
                 var main = plot.mainRack();
                 PipeRack from = a.rack(), to = b.rack();
                 var off = from.ride(from.tiers().get(k), .15, a.at(3, 6), main.nearest(a.at(3, 6)));

@@ -161,6 +161,20 @@ class PipeRackTest {
         assertEquals(run, rack.ride(5, .1, new BlockPos(20, 0, 6), new BlockPos(64, 0, 0)));
     }
 
+    /** What was laid since a mark is gone after going back to it, and a rack knows the tier it was told for each line. */
+    @Test
+    void aRackGoesBackToItsMark() {
+        var rack = rack(true).carrying(Map.of("low", 0, "high", 1));
+        rack.ride(5, .1, new BlockPos(20, 0, 6), new BlockPos(64, 0, 0));
+        var mark = rack.mark();
+        var second = rack.ride(5, .1, new BlockPos(24, 0, 6), new BlockPos(64, 0, 0));
+        rack.back(mark);
+        assertEquals(1, rack.lanes(5).size());
+        assertEquals(second, rack.ride(5, .1, new BlockPos(24, 0, 6), new BlockPos(64, 0, 0)));
+        assertEquals(List.of(5, 7), List.of(rack.tier("low"), rack.tier("high")));
+        assertThrows(IllegalArgumentException.class, () -> rack.tier("another"));
+    }
+
     /** A full tier refuses a line; the other tier has its own lanes. */
     @Test
     void aFullTierRefuses() {

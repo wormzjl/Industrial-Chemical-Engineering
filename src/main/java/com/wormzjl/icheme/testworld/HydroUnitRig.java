@@ -338,8 +338,8 @@ public abstract class HydroUnitRig {
     /** The side of the main rack it stands on, and from the plant's base the battery limit on the rack's centre line. */
     private RefineryPlot.Side side = RefineryPlot.Side.EAST;
     private BlockPos limit = BlockPos.ZERO;
-    /** The rack's tiers by what they carry: liquids on the lower, gases on the upper. */
-    static final int LIQUIDS = 0, GASES = 1;
+    /** What a line that may ride the rack carries. Its tier is the one the unit's plan gave it by its name ({@link PipeRack#tier}); the two are told where it is laid, as the plan's list tells them. */
+    static final int LIQUIDS = RackTiers.LIQUIDS, GASES = RackTiers.GASES;
 
     /** A plant for a unit on {@code side} of the main rack by {@code plan}, {@code limit} its battery limit on its rack's centre line; its base is the origin of {@code column}, or the limit where that is null. */
     static PlantBuilder racked(net.minecraft.server.level.ServerLevel level, UnitPlan plan, RefineryPlot.Side side, BlockPos limit, @Nullable String column) {
@@ -369,6 +369,8 @@ public abstract class HydroUnitRig {
         if (plan == null) return;
         if (rack == null) rack = plan.rack(side, plant.base.offset(limit), 0, List.of());
         plant.rack(rack);
+        // The clear room under it: a line crosses the rack on the level over that, or higher.
+        for (var at : rack.under()) if (plant.inside(at)) plant.kept.add(at);
     }
 
     /** The check valves inside the unit that part it from a network that is not its own, by their names. */
@@ -738,11 +740,11 @@ public abstract class HydroUnitRig {
     }
 
     /**
-     * The same, by the unit's rack on its tier {@code tier} where the two ends lie farther than {@link UnitPlan#DIRECT} apart along it; beside the rack, and in a unit that has none, as {@link #line(String, Lead,
+     * The same, by the unit's rack, on the tier its plan gives it, where the two ends lie farther than {@link UnitPlan#DIRECT} apart along it; beside the rack, and in a unit that has none, as {@link #line(String, Lead,
      * Lead, double)}.
      */
-    void line(String name, Lead from, Lead to, double bore, int tier) {
-        if (rides(from.cells().getLast(), to.cells().getLast())) racked(name, from, to, bore, tier);
+    void line(String name, Lead from, Lead to, double bore, int kind) {
+        if (rides(from.cells().getLast(), to.cells().getLast())) racked(name, from, to, bore);
         else line(name, from, to, bore);
     }
 
@@ -753,12 +755,12 @@ public abstract class HydroUnitRig {
     /** The unit's own pipe rack, which stands before any line is laid; null in a unit that has none. */
     @Nullable PipeRack rack;
 
-    /** The line {@code name} from {@code from} to {@code to} at bore {@code bore}, m, by the unit's rack on its tier {@code tier}, the lowest 0. */
-    void racked(String name, Lead from, Lead to, double bore, int tier) {
+    /** The line {@code name} from {@code from} to {@code to} at bore {@code bore}, m, by the unit's rack, on the tier its plan gives it. */
+    void racked(String name, Lead from, Lead to, double bore) {
         var by = Objects.requireNonNull(rack, "a unit without a rack");
         PlantBuilder.Way way;
         try {
-            way = plant.ride(from.cells().getLast(), to.cells().getLast(), Set.of(from.meets(), to.meets()), bore, List.of(by), List.of(by.tiers().get(tier)));
+            way = plant.ride(from.cells().getLast(), to.cells().getLast(), Set.of(from.meets(), to.meets()), bore, List.of(by), List.of(by.tier(name)));
         } catch (IllegalStateException none) {
             throw new IllegalStateException(name + " by the rack: " + none.getMessage(), none);
         }
@@ -797,8 +799,6 @@ public abstract class HydroUnitRig {
 
     private void lay(String name, PlantBuilder.Way way, BlockPos before, BlockPos after, double bore) {
         var cells = way.cells();
-        // The rack is as wide as the lines written down for it ask ({@link UnitPlans}): one that is not among them would take their fifth to spare.
-        if (plan != null && way.options().stream().anyMatch(option -> option >= 0) && !plan.carries(name)) throw new IllegalStateException(name + " rides the rack and is not among the lines its width was worked out from");
         for (var at : cells) if (tools.largest(at) < bore) throw new IllegalStateException(name + " at " + bore + " m is over its nozzle's " + tools.largest(at));
         plant.lay(name, way, before, after, bore);
         lines.put(name, cells);
@@ -823,9 +823,9 @@ public abstract class HydroUnitRig {
         lines.put(name, lines.get(name).reversed());
     }
 
-    /** The same by the unit's rack on its tier {@code tier}, where the way is long enough. */
-    void branch(String name, String host, Lead to, boolean first, double bore, int tier) {
-        onto(name, to, host, first, bore, Integer.MAX_VALUE, tier);
+    /** The same by the unit's rack, where the way is long enough. */
+    void branch(String name, String host, Lead to, boolean first, double bore, int kind) {
+        onto(name, to, host, first, bore, Integer.MAX_VALUE, kind);
         lines.put(name, lines.get(name).reversed());
     }
 
@@ -843,13 +843,13 @@ public abstract class HydroUnitRig {
         onto(name, from, host, first, bore, Integer.MAX_VALUE, null);
     }
 
-    /** {@link #tee(String, Lead, String, boolean, double)} by the unit's rack on its tier {@code tier}, where the way is long enough ({@link #line(String, Lead, Lead, double, int)}). */
-    void tee(String name, Lead from, String host, boolean first, double bore, int tier) {
-        onto(name, from, host, first, bore, Integer.MAX_VALUE, tier);
+    /** {@link #tee(String, Lead, String, boolean, double)} by the unit's rack, where the way is long enough ({@link #line(String, Lead, Lead, double, int)}). */
+    void tee(String name, Lead from, String host, boolean first, double bore, int kind) {
+        onto(name, from, host, first, bore, Integer.MAX_VALUE, kind);
     }
 
-    /** The same, no pipe of the route over the height {@code top}; {@code tier}: the rack's a long way takes, null: none. */
-    private void onto(String name, Lead from, String host, boolean first, double bore, int top, @Nullable Integer tier) {
+    /** The same, no pipe of the route over the height {@code top}; {@code kind}: what a line carries that takes the rack on a long way, null: it takes none. */
+    private void onto(String name, Lead from, String host, boolean first, double bore, int top, @Nullable Integer kind) {
         var path = lines.get(host);
         for (int k = RUN; k < path.size() - RUN; k++) {
             int i = first ? k : path.size() - 1 - k;
@@ -862,7 +862,7 @@ public abstract class HydroUnitRig {
                 PlantBuilder.Way route;
                 try {
                     var start = from.cells().getLast();
-                    route = tier != null && rides(start, t) ? plant.ride(start, t, Set.of(from.meets(), at), bore, List.of(rack), List.of(rack.tiers().get(tier)))
+                    route = kind != null && rides(start, t) ? plant.ride(start, t, Set.of(from.meets(), at), bore, List.of(rack), List.of(rack.tier(name)))
                             : PlantBuilder.Way.of(plant.path(start, t, Set.of(from.meets(), at), true, top));
                 } catch (IllegalStateException none) {
                     continue;
@@ -925,9 +925,9 @@ public abstract class HydroUnitRig {
         spillback(name, discharge, drum, bore, pressure, LIQUIDS);
     }
 
-    /** The same, a long one by the rack's tier {@code tier}: a compressor's spillback is a gas. */
-    void spillback(String name, String discharge, String drum, double bore, double pressure, int tier) {
-        valve(name, name, link(name, discharge, drum, bore, 3 * RUN, tier), Duty.PRESSURE, pressure);
+    /** The same, a long one by the rack: a compressor's spillback is a gas. */
+    void spillback(String name, String discharge, String drum, double bore, double pressure, int kind) {
+        valve(name, name, link(name, discharge, drum, bore, 3 * RUN, kind), Duty.PRESSURE, pressure);
     }
 
     /** The mass flow through valve {@code name}, kg/s, as its page shows it. */
@@ -946,8 +946,8 @@ public abstract class HydroUnitRig {
         return link(name, inlet, outlet, bore, last, LIQUIDS);
     }
 
-    /** The same, a long one by the rack's tier {@code tier}; its tee no later than the pipe {@code last} of the inlet's line, or the first after it that has room. */
-    private BlockPos link(String name, String inlet, String outlet, double bore, int last, int tier) {
+    /** The same, a long one by the rack; its tee no later than the pipe {@code last} of the inlet's line, or the first after it that has room. */
+    private BlockPos link(String name, String inlet, String outlet, double bore, int last, int kind) {
         var from = lines.get(inlet);
         int end = from.size() - 1 - RUN, near = Math.min(last, end);
         for (int tried = 0; tried <= end - RUN; tried++) {
@@ -966,7 +966,7 @@ public abstract class HydroUnitRig {
                 }
                 if (!free || !open(cells, 1)) continue;
                 try {
-                    tee(name, new Lead(at, cells), outlet, true, bore, tier);
+                    tee(name, new Lead(at, cells), outlet, true, bore, kind);
                 } catch (IllegalStateException none) {
                     continue;
                 }

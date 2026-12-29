@@ -516,12 +516,29 @@ public final class PlantBuilder {
         for (var at : rack.bays()) bay(at);
     }
 
-    private void bay(BlockPos at) {
+    /** The bays set for lines that cross a rack between two tiers to their lanes, in the order they were set. */
+    private final List<BlockPos> crossings = new ArrayList<>();
+
+    int crossings() {
+        return crossings.size();
+    }
+
+    /** Takes away the bays set for crossing lines since there were {@code kept} of them: no line lies in one. */
+    void uncross(int kept) {
+        var since = crossings.subList(kept, crossings.size());
+        for (var at : since) level.removeBlock(at, false);
+        plinths.removeAll(since);
+        since.clear();
+    }
+
+    /** Sets a rack's bay at {@code at}; whether none stood there. */
+    private boolean bay(BlockPos at) {
         var state = level.getBlockState(at);
-        if (state.is(ModBlocks.PIPE_RACK.get())) return;
+        if (state.is(ModBlocks.PIPE_RACK.get())) return false;
         if (!state.isAir() || reserved.contains(at)) throw new IllegalStateException("No room for a rack at " + at.subtract(base).toShortString() + " from the base");
         level.setBlock(at, ModBlocks.PIPE_RACK.get().defaultBlockState(), Block.UPDATE_ALL);
         plinths.add(at.immutable());
+        return true;
     }
 
     /**
@@ -548,7 +565,7 @@ public final class PlantBuilder {
             // Off this rack towards the next one, or towards the line's end.
             var run = rack.ride(tiers.get(k), bore, at, k + 1 < racks.size() ? racks.get(k + 1).nearest(at) : to);
             taken.add(run);
-            for (var bay : run.cells()) bay(bay);
+            for (var bay : run.cells()) if (bay(bay)) crossings.add(bay.immutable());
             plain(cells, options, path(at, run.before(), k == 0 ? joins : Set.of(), true, Math.max(at.getY(), run.before().getY())));
             cells.addAll(run.cells());
             options.addAll(run.options());

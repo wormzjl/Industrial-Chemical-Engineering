@@ -12,14 +12,14 @@ One block is one metre. North is -z, east is +x. The wind of the plan blows from
 | Part | Value | From |
 |---|---|---|
 | Main rack | One, north to south, the spine; units on both sides (a double comb) | rules 1, 2 |
-| Corridor of the main rack | 36 wide between the unit boxes: 4 clear, road 6, 3 clear, rack 10, 3 clear, road 6, 4 clear | rules 3, 4 |
+| Corridor of the main rack | 36 wide between the unit boxes: 4 clear, road 6, the rack in the middle of 16, road 6, 4 clear | rules 3, 4 |
 | West side, north to south | U-500, U-400, U-300: the three hydroprocessing units, each long from west to east | |
 | East side, north to south | U-800, U-600, U-700: across the rack from the units they serve | rule 17 |
 | Between two units of a side | 20, with a cross road of 6 in the middle, under the main rack | rules 3, 4 |
 | Outer road | 6 wide round the whole block, 4 off the unit boxes | rule 3 |
 | Central control room | A plot of 36 x 20 on the corridor's centre line, 30 south of the last unit, beside the spawn: three big screens of 11 x 6 panels, six stations, six process simulators (section 9). The owner, 2026-12-29: "need to reserve some space for central DCS control room ( and big screen for 3 different units)" | rule 19 |
-| Main rack | 10 wide, bents every 6, tiers at 6 and 8 over the ground, the signal cables on top of the upper one; 5 clear below | rule 13 |
-| Unit rack | 8 wide, bents every 6, tiers at 5 and 7, in the unit's centre line, from its far end to the main rack | rules 6, 13 |
+| Main rack | 3 wide, bents every 6, tiers from 6 over the ground, 2 apart, as many as its lines need (section 13), the signal cables on top; 5 clear below | rule 13 |
+| Unit rack | 3 wide, bents every 6, tiers from 5, 2 apart (section 13), in the unit's centre line, from its far end to the main rack | rules 6, 13 |
 | Where a line turns from a unit rack to the main rack | It rises by one block | rule 15 |
 
 Why this order. U-800 stands across from U-500 and U-400, which take 0.807 and 0.755 kg/s of make-up hydrogen against U-300's
@@ -401,7 +401,7 @@ Computed with the Python copy (`widths.py`, `lanes.py`); the Java has not run. A
 - The tees under the main rack stand in its columns 1 and 4: hydrogen, purge north of a unit's centre line, sour and wash water south of it, the rich solvent 10 south. No crossing road comes within 13 of a unit's
   centre line there.
 
-## 13. Narrow racks with their lines piled tier on tier (owner, 2026-12-29; computed, the Java still has section 12's racks)
+## 13. Narrow racks with their lines piled tier on tier (owner, 2026-12-29; the main rack 3 bays wide by the main thread's pick; written, unbuilt)
 
 The owner: "rack needs to pile up". A unit's rack is 3 bays wide; over 6 tiers it would get one bay more, and none does. The main rack is worked at 2, 3 and 4 bays, for the main thread to pick. All figures are the
 Python copy's (`tiers.py`, `mainrack.py`, `section.py`); a bay has four positions a tier.
@@ -463,9 +463,14 @@ U-500'S RACK at its fullest place, 10 blocks out from the battery limit; 3 bays
 ```
 
 - **The main rack's first tier stands at 6, not 5:** a line comes onto the lowest tier from the level under it, which at 5 would lie in the clear room.
+- **As the Java has it** (`RackTiers`, `PipeRack`): U-400 comes to 3 tiers and U-500 to 4 at the present sizes. A rack west of a main rack 3 bays wide reaches a block farther than one east of it, which the table above did
+  not count, and a line that falls up to 4 short of riding has a lane kept.
 - **U-400 and U-500 are on the edge between 3 and 4 tiers.** They have 4 beside a main rack of 3 or 4 bays and 3 beside one of 2, where their own racks reach a block farther; with larger pieces U-400 comes to 3 or 4, U-500 to 4.
   Their new sizes decide it.
 - **A rack's end** takes two lines a tier, and two more come off beside it. That asks for no further tier or bay anywhere.
 - **The tees stand on the ground beside the main rack**, on their units' side, 2 and 4 blocks off it: gases 6 north of a unit's centre line, sour and wash water 6 south, the rich solvent 12 south. Crossing roads
   keep 15 off a unit's centre line there. With the tees under a rack of 4 bays the lines found their ways only in another order.
 - **Cables lie on each other without joining:** a cable has only the joints it is laid with (read in `CableConnections` and `YardKit`).
+- **The ground under the racks is kept free:** 0 to 3 under a unit's rack, 0 to 4 under the main rack. A line that crosses a unit's rack does so at 4 or higher. With that and no way rising over its two ends, the lines
+  between the units find their ways in some orders only *(computed)*. `RackLines` finds all the ways first, laying nothing; a line that finds none goes first in the next of up to 12 turns.
+- **The six signal cables:** the west units' on top of the main rack, the east units' on top of those, which come down into the control room two blocks farther on.

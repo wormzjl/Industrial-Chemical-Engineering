@@ -7,9 +7,12 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.IntFunction;
 
 /**
@@ -22,14 +25,18 @@ import java.util.function.IntFunction;
 final class RefineryPlot {
     /** Free blocks between a unit's ground and a road, a road's width, and between a road and the main rack. */
     static final int CLEAR = 4, ROAD = 6, OFF_ROAD = 3;
-    /** The least and the most bays the main rack has across: as few as carry the lines between the units ({@link #narrowest}). */
-    static final int NARROWEST = 6, WIDEST = 10;
-    /** The main rack's tiers over the ground: liquids on the lower, gases on the upper, each a block over the unit racks' own. */
-    static final int LIQUIDS = 6, GASES = 8;
+    /** The least and the most bays the main rack has across: one more only where its lines would need more than {@link RackTiers#MOST} tiers ({@link #piled}). */
+    static final int NARROWEST = 3, WIDEST = 10;
+    /** Clear height over a road and under every rack: what crosses it runs on the racks. */
+    static final int ROOM = 5;
+    /**
+     * The main rack's first tier over the ground, a block over the unit racks' own: a line comes onto it from the level under it, which so lies over the clear room, and at which a unit's rack gives its lines over.
+     */
+    static final int FIRST_TIER = ROOM + 1;
     /** Blocks from one unit's ground to the other across the corridor, and between two units of a side: a road in the middle of them. The corridor is as wide whatever its rack is. */
     static final int CORRIDOR = 2 * (CLEAR + ROAD + OFF_ROAD) + WIDEST, BETWEEN = 20;
-    /** From a unit's centre line, along the main rack, the ground kept free of roads for the tees under it ({@link RackLines}). */
-    static final int TEES = 13;
+    /** From a unit's centre line, along the main rack, the ground kept free of roads for the tees beside it ({@link RackLines}). */
+    static final int TEES = 15;
     /** Free blocks between the last unit and the control room's plot. */
     static final int SOUTH = 30;
     /** The big screens: one for each of {@link #SCREENS}, its panels across and up and the blocks under its lowest row, over which an operator sees it past the monitor ({@link ControlYard#WALL_BASE}); from one's middle to the next's. */
@@ -38,10 +45,6 @@ final class RefineryPlot {
     static final List<String> SCREENS = List.of("U-300", "U-400", "U-500"), BESIDE = List.of("U-600", "U-700", "U-800");
     /** The room's rows from its north edge: the clear strip, the screens, the stations, the simulators; and its depth. */
     static final int STRIP = 3, SCREEN_ROW = STRIP, STATION_ROW = SCREEN_ROW + 8, SIMULATOR_ROW = STATION_ROW + 5, ROOM_DEPTH = SIMULATOR_ROW + 1 + STRIP;
-    /** The height the units' signal cables lie at, on the main rack's upper tier, over the ground. */
-    static final int CABLES = GASES + 1;
-    /** Clear height over a road: what crosses it runs on the racks. */
-    static final int ROOM = 5;
     /** The most a unit's ground may be on a side: past it the insurers part a unit in two. */
     static final int LARGEST = 200;
 
@@ -109,15 +112,17 @@ final class RefineryPlot {
         }
 
         /**
-         * The way of its signal cable from its ground to the control room: on its own rack's upper tier, up to the main rack's, along that and the bridge, and down at the room's north edge. A side's cables lie side
-         * by side, the one from farthest north nearest the rack's middle, so none crosses another. Its first cell is where the unit's own cable begins, its last where the station's does.
+         * The way of its signal cable from its ground to the control room: on top of its own rack, over to the main rack's top, along that and the bridge, and down at the room's north edge. A side's cables lie side
+         * by side, the one from farthest north farthest in, so none crosses another; where the rack has no bay for each, the east units' lie on top of the west units' and come down two blocks farther on. Its first cell is where the unit's own cable begins, its last where the station's does.
          */
         List<BlockPos> trunk() {
             int turn = (int) places.stream().filter(p -> p.lot.side() == lot.side() && p.z < this.z).count();
-            int lane = lot.side() == Side.WEST ? spawn.getX() - 1 - turn : spawn.getX() + turn, y = spawn.getY(), over = y + UnitPlan.UPPER + 1, south = lot.plan().rackSouth(), z = this.z + south;
+            int side = (int) places.stream().filter(p -> p.lot.side() == lot.side()).count(), row = lot.side() == Side.EAST && width < places.size() ? 1 : 0;
+            int lane = spawn.getX() - width / 2 + (lot.side() == Side.WEST ? side - 1 - turn : width - side + turn), down = room + 2 * row;
+            int y = spawn.getY(), over = y + lot.plan().top() + 1, along = y + top() + 1 + row, south = lot.plan().rackSouth(), z = this.z + south;
             var first = at(1, south).atY(over);
             var step = at(first(lot.side(), width) - 1, south).getX();
-            return between(first, new BlockPos(step, over, z), new BlockPos(step, y + CABLES, z), new BlockPos(lane, y + CABLES, z), new BlockPos(lane, y + CABLES, room), new BlockPos(lane, y, room));
+            return between(first, new BlockPos(step, over, z), new BlockPos(step, along, z), new BlockPos(lane, along, z), new BlockPos(lane, along, down), new BlockPos(lane, y, down));
         }
     }
 
@@ -126,6 +131,8 @@ final class RefineryPlot {
     final int width;
     private final List<Place> places = new ArrayList<>();
     private final int north, last;
+    /** Each line's tier on the main rack, the lowest 0, by the line's name; null where they need more tiers than a rack has. */
+    private final @Nullable Map<String, Integer> tiers;
     /** The first row of the control room's plot. */
     final int room;
 
@@ -146,22 +153,23 @@ final class RefineryPlot {
                 z += lot.length() + BETWEEN;
             }
         }
+        tiers = RackTiers.pile(mainRack(RackTiers.MOST), RackLines.loads(this));
     }
 
     /** The world's plot. */
     static RefineryPlot of(BlockPos spawn) {
-        return narrowest(UnitPlans::lots, spawn);
+        return piled(UnitPlans::lots, spawn);
     }
 
     /**
-     * The plot with the narrowest main rack that takes the lines between the units and keeps {@link UnitPlan#SPARE} of each tier empty; {@code lots}: the units beside a main rack so many bays wide.
+     * The plot whose main rack takes the lines between the units, piled tier on tier; {@code lots}: the units beside a main rack so many bays wide.
      *
      * @throws IllegalStateException where none up to {@link #WIDEST} does
      */
-    static RefineryPlot narrowest(IntFunction<List<Lot>> lots, BlockPos spawn) {
+    static RefineryPlot piled(IntFunction<List<Lot>> lots, BlockPos spawn) {
         for (int width = NARROWEST; width <= WIDEST; width++) {
             var plot = new RefineryPlot(lots.apply(width), spawn, width);
-            if (RackLines.fits(plot)) return plot;
+            if (plot.tiers != null && RackLines.fits(plot)) return plot;
         }
         throw new IllegalStateException("No main rack up to " + WIDEST + " wide takes the lines between the units");
     }
@@ -187,9 +195,23 @@ final class RefineryPlot {
 
     /** The main rack: past the centre line of the unit farthest north and of the one farthest south. */
     PipeRack mainRack() {
+        return mainRack(RackTiers.count(Objects.requireNonNull(tiers, "the lines between the units find no room on the main rack"))).carrying(tiers);
+    }
+
+    /** The height of the main rack's highest tier over the ground. */
+    int top() {
+        return FIRST_TIER + PipeRack.PITCH * (RackTiers.count(Objects.requireNonNull(tiers)) - 1);
+    }
+
+    /** Over the ground, the height of the box the lines between the units are laid in: over every rack and the signal cables on it. */
+    int high() {
+        return Math.max(top(), places.stream().mapToInt(p -> p.lot.plan().top()).max().orElseThrow()) + 4;
+    }
+
+    private PipeRack mainRack(int count) {
         int a = places.stream().mapToInt(p -> p.z).min().orElseThrow() - PipeRack.LEGS, b = places.stream().mapToInt(p -> p.z).max().orElseThrow() + PipeRack.LEGS;
         var over = crossings().stream().filter(road -> road.x0() < spawn.getX() && spawn.getX() < road.x1()).map(road -> new Span(road.z0(), road.z1())).toList();
-        return new PipeRack(false, a, b, spawn.getX() - width / 2, width, spawn.getY(), over, spawn.getY() + LIQUIDS, spawn.getY() + GASES);
+        return new PipeRack(false, a, b, spawn.getX() - width / 2, width, spawn.getY(), over, PipeRack.piled(spawn.getY() + FIRST_TIER, count));
     }
 
     // ---- the control room --------------------------------------------------------------------------------------------------
@@ -209,12 +231,11 @@ final class RefineryPlot {
         return new BlockPos(spawn.getX() - places.size() + 2 * index, spawn.getY(), room + SIMULATOR_ROW);
     }
 
-    /** The rack that takes the signal cables on to the control room from a block past the main rack's end: a bay a cable, one tier, at the main rack's upper tier's height. */
+    /** The rack that takes the signal cables on to the control room from a block past the main rack's end: as wide as that, one tier, at the height of its highest. */
     PipeRack cableBridge() {
         var main = mainRack();
         var south = new Span(last + CLEAR + 1, last + CLEAR + ROAD);
-        int west = (int) places.stream().filter(p -> p.lot.side() == Side.WEST).count();
-        return new PipeRack(false, main.last + 2, room - 1, spawn.getX() - west, places.size(), spawn.getY(), List.of(south), spawn.getY() + GASES);
+        return new PipeRack(false, main.last + 2, room - 1, main.side, width, spawn.getY(), List.of(south), main.tiers().getLast());
     }
 
     /** The cells from corner to corner, each beside the one before it. */
