@@ -75,10 +75,20 @@ final class HydroReactorWorldTest {
             return new Bench(name, design, new Supply(at(feed.stream(), oil), feed.bore()), new Supply(at(hydrogen.stream(), gas), hydrogen.bore()), quench, effluentBore, voidPressure, sulfurLimit);
         }
 
-        /** This bench on the oil {@code before}'s bed leaves on {@code states}: its own flow and compounds, each with what that bed leaves on it. */
-        Bench after(Bench before, List<CatalystState> states) {
+        /**
+         * This bench on the bottoms of a column that takes its own oil and {@code before}'s, on {@code states} and on {@code beforeStates}: its own flow and compounds,
+         * each with what it holds on the two beds' oils together. Four rounds: a bed leaves under a fifth of what comes in.
+         */
+        Bench recycled(Bench before, List<CatalystState> beforeStates, List<CatalystState> states) {
             var oil = feed.stream();
-            return new Bench(name, design, new Supply(oil.withTags(carried(oil, cycle(before, states).effluent())), feed.bore()), hydrogen, quench, effluentBore, voidPressure, sulfurLimit);
+            var fed = cycle(before, beforeStates).effluent();
+            var bench = this;
+            var both = fed;
+            for (int round = 0; round < 5; round++) {
+                if (round > 0) both = fed.plus(cycle(bench, states).effluent());
+                bench = new Bench(name, design, new Supply(oil.withTags(carried(oil, both)), feed.bore()), hydrogen, quench, effluentBore, voidPressure, sulfurLimit);
+            }
+            return bench;
         }
     }
 
@@ -91,10 +101,10 @@ final class HydroReactorWorldTest {
         return bench(HydroUnit.REACTOR, HydroUnit.reactor(), HydroUnit.simulatorCase(), HydroUnit.SIZED, List.of(HydroUnit.CHARGE, HydroUnit.HYDROGEN, HydroUnit.QUENCH, HydroUnit.EFFLUENT), 10e-6, null);
     }
 
-    /** R-401 on the settled U-400 sheet. */
+    /** R-401 on the settled U-400 sheet: it takes the metals and, fresh, half the sulfur; R-402 takes the rest. */
     private static Bench residue() throws Exception {
         return bench(HydroResidueUnit.REACTOR, HydroResidueUnit.reactor(), HydroResidueUnit.simulatorCase(), HydroResidueUnit.SIZED,
-                List.of(HydroResidueUnit.CHARGE, HydroResidueUnit.HYDROGEN, HydroResidueUnit.QUENCH, HydroResidueUnit.EFFLUENT), 1500e-6, null);
+                List.of(HydroResidueUnit.CHARGE, HydroResidueUnit.HYDROGEN, HydroResidueUnit.QUENCH, HydroResidueUnit.BETWEEN), 19000e-6, null);
     }
 
     /** R-501 on the settled U-500 sheet. */
@@ -103,26 +113,26 @@ final class HydroReactorWorldTest {
                 List.of(HydroCrackerUnit.CHARGE, HydroCrackerUnit.TREATER_HYDROGEN, HydroCrackerUnit.TREATER_QUENCH, HydroCrackerUnit.TREATED), 50e-6, null);
     }
 
-    /** R-502 on the settled U-500 sheet, its oil with what {@code treater}'s bed leaves in it. */
+    /** R-502 on the settled U-500 sheet, on T-501's bottoms with what {@code treater}'s bed leaves in it. */
     private static Bench cracker(Bench treater) throws Exception {
         return bench(HydroCrackerUnit.CRACKER, HydroCrackerUnit.cracker(), HydroCrackerUnit.simulatorCase(), HydroCrackerUnit.SIZED,
-                List.of(HydroCrackerUnit.CLEAN_CHARGE, HydroCrackerUnit.CRACKER_HYDROGEN, HydroCrackerUnit.CRACKER_QUENCH, HydroCrackerUnit.CRACKED), 50e-6, treater);
+                List.of(HydroCrackerUnit.RECYCLE_CHARGE, HydroCrackerUnit.CRACKER_HYDROGEN, HydroCrackerUnit.CRACKER_QUENCH, HydroCrackerUnit.CRACKED), 50e-6, treater);
     }
 
     /**
      * Reactor {@code name} on the stored run of its unit's sheet.
      *
      * @param lines  the sheet's feed, hydrogen, quench and effluent
-     * @param before the reactor whose oil it takes, null where it takes the unit's own feed: a stored sheet keeps no contents, so each cut
+     * @param before the reactor whose oil joins this one's in the column it is fed from, null where it takes the unit's own feed: a stored sheet keeps no contents, so each cut
      *               carries what that reactor's bed leaves on it, not its own default
      */
     private static Bench bench(String name, ReactorDesign design, byte[] simulatorCase, HydroUnit.Sized sized, List<String> lines, double sulfurLimit, Bench before) throws Exception {
         var body = SheetBody.unpack(simulatorCase);
         var run = SimulatorResults.read(body.results(), FlowsheetFile.read(body.sheet()), MODEL).run();
         var feed = run.streams().get(lines.get(0));
-        if (before != null) feed = feed.withTags(carried(feed, cycle(before, fresh(before)).effluent()));
         var bench = new Bench(name, design, new Supply(feed, sized.bore(lines.get(0))), gas(run.streams().get(lines.get(1)), sized.bore(lines.get(1))),
                 gas(run.streams().get(lines.get(2)), sized.bore(lines.get(2))), sized.bore(lines.get(3)), design.sets().outletPascal() - 1e5, sulfurLimit);
+        if (before != null) bench = bench.recycled(before, fresh(before), fresh(bench));
         // The bed below, solved apart, is the sheet's: it reads what the stored run reads.
         var fresh = sheet(bench, fresh(bench));
         var stored = run.reports().get(name).readings();
@@ -460,24 +470,25 @@ final class HydroReactorWorldTest {
         kept(proven(cracker, fresh(cracker), "R-502 fresh"), "R-502");
     }
 
-    /** R-401 on 500 h old catalyst, its oil as hot as the sheet then sets it. */
+    /** R-401 on 1,000 h old catalyst, its oil as hot as the sheet then sets it. */
     @Test
     void theResidueReactorHoldsItsProductOnCokedCatalyst() throws Exception {
         var bench = residue();
         var states = aged(bench, HydroResidueUnit.COKED_HOURS);
-        proven(bench.heated(HydroResidueUnit.COKED_INLET, bench.hydrogen().stream().temperature()), states, "R-401 at 500 h");
+        proven(bench.heated(HydroResidueUnit.COKED_INLET, bench.hydrogen().stream().temperature()), states, "R-401 at 1,000 h");
     }
 
-    /** R-501, then R-502 on the oil it leaves, on 7,000 h old catalyst and as hot as the sheet then sets them. */
+    /** R-501, then R-502 on the oil it leaves, on 1,000 h old catalyst and as hot as the sheet then sets them. */
     @Test
     void theCrackersReactorsHoldTheirProductsOnCokedCatalyst() throws Exception {
         var fresh = treater();
         var old = aged(fresh, HydroCrackerUnit.COKED_HOURS);
         var treater = fresh.heated(HydroCrackerUnit.COKED_INLET, fresh.hydrogen().stream().temperature());
-        proven(treater, old, "R-501 at 7,000 h");
+        proven(treater, old, "R-501 at 1,000 h");
         var clean = cracker(fresh);
-        var cracker = clean.after(treater, old).heated(clean.feed().stream().temperature(), HydroCrackerUnit.COKED_HYDROGEN_INLET);
-        proven(cracker, aged(clean, HydroCrackerUnit.COKED_HOURS), "R-502 at 7,000 h");
+        var coked = aged(clean, HydroCrackerUnit.COKED_HOURS);
+        var cracker = clean.heated(HydroCrackerUnit.COKED_CRACKER_INLET, HydroCrackerUnit.COKED_CRACKER_GAS_INLET).recycled(treater, old, coked);
+        proven(cracker, coked, "R-502 at 1,000 h");
     }
 
     /** Prints what the reactor keeps between two cycles, by part; the parts share objects, {@code all} counts each once. */

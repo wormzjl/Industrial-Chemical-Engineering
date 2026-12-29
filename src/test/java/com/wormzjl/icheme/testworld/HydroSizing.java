@@ -146,7 +146,7 @@ final class HydroSizing {
     record Plant(@Nullable String chargeHeater, @Nullable Flowsheet coldCharge, @Nullable String column, @Nullable String columnFeed) {
         static final Plant DIESEL = new Plant(HydroUnit.HEATER, HydroUnitSheets.dieselCharge(CATALOG, HydroUnitSheets.DIESEL.times(HydroUnit.START_SHARE)), HydroUnit.STRIPPER, HydroUnit.STRIPPER_FEED);
         static final Plant RESIDUE = new Plant(HydroResidueUnit.HEATER, HydroUnitSheets.residueCharge(CATALOG, HydroUnitSheets.RESIDUE.times(HydroResidueUnit.FEED_SHARE * HydroUnit.START_SHARE)), null, null);
-        static final Plant CRACKER = new Plant(HydroCrackerUnit.HEATER, HydroUnitSheets.crackerCharge(CATALOG, HydroUnitSheets.GAS_OIL.times(HydroUnit.START_SHARE)), HydroCrackerUnit.COLUMN,
+        static final Plant CRACKER = new Plant(HydroCrackerUnit.HEATER, HydroCrackerSheet.charge(CATALOG, HydroUnitSheets.GAS_OIL.times(HydroUnit.START_SHARE)), HydroCrackerUnit.COLUMN,
                 HydroCrackerUnit.COLUMN_FEED);
         /** U-600 fires nothing and has no catalyst that ages. */
         static final Plant TREATING = new Plant(null, null, TreatingUnit.REGENERATOR, TreatingUnit.COLUMN_FEED);

@@ -21,14 +21,25 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * U-500's T-501 on its first oil (batch 2026-12-23-test-world-hydroprocessing, start review issue 5): poorly converted oil brings
- * less diesel than its side draw is set for, and the column runs at a share of its draws.
+ * A cracker's fractionator on its first oil (batch 2026-12-23-test-world-hydroprocessing, start review issue 5): poorly converted oil brings
+ * less diesel than its side draw is set for, and the column runs at a share of its draws. The column is U-500's as it was without recycle; with it, T-501 finds its draws on any oil.
  */
 class ColumnDrawShareTest {
+    /** What the column takes at its design, mol/s; its diameter, m, its feed's temperature, K. */
+    private static final HydroUnit.Column COLUMN = new HydroUnit.Column(4, 594.51, Map.ofEntries(
+            Map.entry("Methane", 0.00395511), Map.entry("Ethane", 0.0167512), Map.entry("Propane", 1.06553), Map.entry("Isobutane", 4.67349), Map.entry("N-butane", 1.75166),
+            Map.entry("Isopentane", 2.93623e-11), Map.entry("N-pentane", 1.6481), Map.entry("crude_pc01", 9.46545), Map.entry("crude_pc02", 14.081), Map.entry("crude_pc03", 14.695),
+            Map.entry("crude_pc04", 13.9388), Map.entry("crude_pc05", 11.4175), Map.entry("crude_pc06", 22.3579), Map.entry("crude_pc07", 25.4297), Map.entry("crude_pc08", 11.1178),
+            Map.entry("crude_pc09", 0.0243101), Map.entry("crude_pc10", 5.18027e-8), Map.entry("Hydrogen", 1.1023), Map.entry("HydrogenSulfide", 0.0594289),
+            Map.entry("Ammonia", 2.23683e-7), Map.entry("Nitrogen", 0.0000501563), Map.entry("CarbonMonoxide", 0.00232005)), .4);
+    /** Its door at the design margin over jet and diesel draws of 22 mol/s each; its stripping steam, mol/s. */
+    private static final String DOOR = "{\"assay\":\"\",\"stages\":30,\"feed_stage\":26,\"top_pressure\":160000,\"stage_drop\":700,\"diameter\":2.5,\"condenser\":\"EXCHANGER\",\"condenser_temperature\":313.15,\"reflux\":3,"
+            + "\"reboiler_duty\":0,\"draws\":[{\"id\":\"1\",\"tray\":10,\"flow\":%1$s},{\"id\":\"2\",\"tray\":18,\"flow\":%1$s}],\"steam\":[{\"id\":\"1\",\"stage\":31,\"flow\":50,\"temperature\":573.15}],\"pumparounds\":[]}";
     private static V3ColumnInput design;
     private static FluidThermodynamics model;
     private static double[] converted, raw;
@@ -36,12 +47,13 @@ class ColumnDrawShareTest {
 
     @BeforeAll
     static void column() {
-        design = HydroCrackerUnit.column(HydroSizing.CATALOG, HydroCrackerUnit.SIZED);
+        var sized = new HydroUnit.Sized(Map.of(), Map.of(), Map.of(), Map.of(), COLUMN, Map.of(), Map.of());
+        design = HydroUnit.design(HydroSizing.CATALOG, sized, DOOR.formatted(HydroUnit.DESIGN_MARGIN * 22), new V3SteamFeedSpec(31, HydroUnit.DESIGN_MARGIN * 50, 573.15));
         sets = Setpoints.of(ColumnOperatingPoint.of(design));
         var axis = HydroSizing.MODEL.whole().components();
         converted = new double[axis.size()];
         raw = new double[axis.size()];
-        HydroCrackerUnit.SIZED.column().feed().forEach((id, n) -> converted[axis.indexOf(id)] = n);
+        COLUMN.feed().forEach((id, n) -> converted[axis.indexOf(id)] = n);
         HydroUnitSheets.GAS_OIL.amounts().forEach((id, n) -> raw[axis.indexOf(id)] = n);
         var ids = new ArrayList<String>();
         for (int i = 0; i < raw.length; i++) if (converted[i] + raw[i] > 0) ids.add(axis.get(i));

@@ -2,6 +2,7 @@ package com.wormzjl.icheme.fluid.gametest;
 
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.testworld.CrudeUnitPlant;
+import com.wormzjl.icheme.testworld.HydroCrackerRig;
 import com.wormzjl.icheme.testworld.HydroDieselRig;
 import com.wormzjl.icheme.testworld.HydroResidueRig;
 import com.wormzjl.icheme.testworld.HydroUnitRig;
@@ -56,6 +57,11 @@ public final class RackReviewWorld {
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-rack-u400")
     public static void theResidueUnitStandsBesideItsRack(GameTestHelper helper) {
         joins(helper, "review-rack-u400", (level, limit) -> HydroResidueRig.racked(level, limit, List.of()), HydroResidueRig::build);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-rack-u500")
+    public static void theCrackerStandsBesideItsRack(GameTestHelper helper) {
+        joins(helper, "review-rack-u500", (level, limit) -> HydroCrackerRig.racked(level, limit, List.of(), List.of()), HydroCrackerRig::build);
     }
 
     /** Every unit that has a rig by its rack on the refinery plot, with its roads, the main rack, the lines between them and the control room, cabled; nothing is set. */

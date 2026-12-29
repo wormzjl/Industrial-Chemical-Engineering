@@ -1114,11 +1114,6 @@ public abstract class HydroUnitRig {
     /** What its loop may add to the flow it passes ahead or take off it, a share of its set. */
     static final double QUENCH_TRIM = .5;
 
-    /** {@code kelvins}, each {@code by} K hotter on {@code aged} catalyst: what its reactor's inlet is raised by. */
-    static List<Double> warmer(List<Double> kelvins, boolean aged, double by) {
-        return aged ? kelvins.stream().map(k -> k + by).toList() : kelvins;
-    }
-
     /** What a kilogram of the oil and of the loop's gas take up for a K, J, and what the quench gas comes at, K (estimated: a diesel to a residue, hydrogen with a few percent of light gas, behind its compressor). */
     private static final double OIL_HEAT = 2700, GAS_HEAT = 13500, QUENCH_KELVIN = 333;
 

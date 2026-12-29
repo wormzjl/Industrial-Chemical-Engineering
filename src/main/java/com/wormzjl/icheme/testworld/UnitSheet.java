@@ -88,16 +88,16 @@ record UnitSheet(Map<String, Cell> cells) {
      */
     static UnitSheet cracker() {
         var s = new Rows();
-        s.train(1, HydroCrackerSheet.TRAIN);
-        s.right(0, 7, HydroCrackerSheet.SUCTION_MIXER, HydroCrackerUnit.PURGE_SPLIT, HydroCrackerUnit.ABSORBER.tag());
-        s.right(1, 4, HydroCrackerSheet.GAS_SPLIT);
+        s.train(1, HydroCrackerUnit.TRAIN);
+        s.right(0, 7, HydroCrackerUnit.SUCTION_MIXER, HydroCrackerUnit.PURGE_SPLIT, HydroCrackerUnit.ABSORBER.tag());
+        s.right(1, 4, HydroCrackerUnit.GAS_SPLIT);
         s.right(1, 6, HydroCrackerUnit.WASH_PUMP, HydroCrackerUnit.TREATER_COMPRESSOR);
         s.right(2, 0, HydroCrackerUnit.CHARGE_PUMP, HydroCrackerUnit.FEED_EXCHANGER, HydroCrackerUnit.HEATER, HydroCrackerUnit.TREATER, HydroCrackerUnit.TREAT_GAS_EXCHANGER);
-        s.right(2, 6, HydroCrackerSheet.EFFLUENT_MIXER, HydroCrackerUnit.TREATER_COOLER, HydroCrackerUnit.TREATER_SEPARATOR);
+        s.right(2, 6, HydroCrackerUnit.EFFLUENT_MIXER, HydroCrackerUnit.TREATER_COOLER, HydroCrackerUnit.TREATER_SEPARATOR);
         s.right(3, 0, HydroCrackerUnit.OIL_PUMP, HydroCrackerUnit.GAS_HEATER);
         s.right(3, 3, HydroCrackerUnit.CRACKER, HydroCrackerUnit.CRACKER_GAS_EXCHANGER, HydroCrackerUnit.PRODUCT_EXCHANGER, HydroCrackerUnit.FLASH_DRUM, HydroCrackerUnit.TREATER_LETDOWN, HydroCrackerUnit.COLUMN_HEATER,
                 HydroCrackerUnit.COLUMN);
-        s.right(4, 7, HydroCrackerSheet.BOTTOMS_SPLIT);
+        s.right(4, 7, HydroCrackerUnit.BOTTOMS_SPLIT);
         return s.sheet();
     }
 

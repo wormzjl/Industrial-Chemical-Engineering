@@ -60,11 +60,10 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** The box: the make-up's compression stands west of the feed. */
     public static final BlockPos BELOW = new BlockPos(-20 - width(TRAIN), 0, -34), ABOVE = new BlockPos(170, 44, 43);
     /**
-     * The recycle compressor's motor, kW, and its base speed, rpm. The frame takes 0.01885 m³ a turn, so its set flow, 0.192 m³/s, needs 610 rpm;
-     * at the sheet's rise it takes 338 kW there, 5,290 N·m. Above its base speed a motor gives its full power: 450 kW based at 600 rpm is 7,040 N·m
-     * at 610. Based at the frame's rated 800 rpm it would give 5,370 N·m, 2 % over the need.
+     * The recycle compressor's motor, kW, and its base speed, rpm. The frame takes 0.0319 m³ a turn, so its set flow, 0.219 m³/s, needs 411 rpm; at the sheet's rise it takes 433 kW there, 10,040 N·m.
+     * A motor gives its full torque up to its base speed: 560 kW based at 410 rpm is 13,040 N·m.
      */
-    static final double COMPRESSOR_KILOWATTS = 450, COMPRESSOR_SPEED = 600;
+    static final double COMPRESSOR_KILOWATTS = 560, COMPRESSOR_SPEED = 410;
     /** The drums' levels, percent of their height, two or three minutes of the oil: the drums stand in series, and each fills to its set before the next gets any. The water's in a boot, percent of its depth. */
     public static final double LEVEL = 25, BOOT_LEVEL = 50;
     /**
@@ -390,13 +389,14 @@ public final class HydroResidueRig extends HydroUnitRig {
         desk = desk(CHARGE_PUMP, -4, 14);
         permissive(CHARGE_PUMP, HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HOT_FLASH, REACTOR, desk.getX(), desk.getZ());
         inSeries(REACTOR, SECOND_REACTOR);
-        // The gas a reactor's quench meets is all that went in above it: R-402 takes what R-401 lets out and the cold gas between them. The beds of both follow the inlet as the catalyst ages.
-        double oil = streams.get(CHARGE).mass(), first = streams.get(HYDROGEN).mass() + streams.get(QUENCH).mass(), rise = COKED_INLET - REACTOR_INLET;
+        // The gas a reactor's quench meets is all that went in above it: R-402 takes what R-401 lets out and the cold gas between them. Old catalyst has other temperatures.
+        double oil = streams.get(CHARGE).mass(), first = streams.get(HYDROGEN).mass() + streams.get(QUENCH).mass();
+        List<Double> outlets = aged ? COKED_OUTLETS_1 : OUTLETS_1, outlets2 = aged ? COKED_OUTLETS_2 : OUTLETS_2;
         desk = desk(REACTOR, 15, 14);
-        quenches(REACTOR, null, null, oil, first, QUENCH_FLOWS, warmer(OUTLETS_1.subList(0, 2), aged, rise), warmer(INLETS_1, aged, rise), warmer(over(OUTLETS_1.subList(1, 3)), aged, rise), desk.getX(), desk.getZ());
+        quenches(REACTOR, null, null, oil, first, QUENCH_FLOWS, outlets.subList(0, 2), aged ? COKED_INLETS_1 : INLETS_1, over(outlets.subList(1, 3)), desk.getX(), desk.getZ());
         desk = desk(SECOND_REACTOR, 33, 14);
-        quenches(SECOND_REACTOR, REACTOR, INTERSTAGE, oil, first + streams.get(INTERSTAGE).mass(), SECOND_FLOWS, warmer(List.of(OUTLETS_1.get(2), OUTLETS_2.get(0), OUTLETS_2.get(1)), aged, rise),
-                warmer(INLETS_2, aged, rise), warmer(over(OUTLETS_2), aged, rise), desk.getX(), desk.getZ());
+        quenches(SECOND_REACTOR, REACTOR, INTERSTAGE, oil, first + streams.get(INTERSTAGE).mass(), SECOND_FLOWS, List.of(outlets.get(2), outlets2.get(0), outlets2.get(1)),
+                aged ? COKED_INLETS_2 : INLETS_2, over(outlets2), desk.getX(), desk.getZ());
         // The steam strips the oil that comes: without oil it would only fill D-405, and A-402 and D-406 behind it, with water.
         desk = desk(STEAM_FLASH, 131, 14);
         ratio(STEAM, List.of(HOT_OIL_VALVE, COLD_OIL_VALVE), STEAM_SHARE, STEAM_KILOGRAMS, desk.getX(), desk.getZ());
@@ -405,25 +405,22 @@ public final class HydroResidueRig extends HydroUnitRig {
         cascade(BYPASS, "feed 2", FEED_PREHEAT, EFFLUENT, BYPASS_AHEAD, BYPASS_LEAST, BYPASS_MOST, desk.getX(), desk.getZ());
     }
 
-    /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 938 mol/s of treated gas at 323 K and 138 bar, its 4.35 kg/s of distillate, D-406's 1.01 kg/s of water. */
-    static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .1918, DISTILLATE_VOLUME = .00498, WATER_VOLUME = .00103;
-    /**
-     * The most the feed exchanger's bypass is asked for, kg/s: what its valve passes wide open, 27 to 29 (measured). Fresh catalyst takes 24.6
-     * and old 26.4. Asked for 31, the loop had to come back through 3 kg/s that move nothing, and feed 2 stood 16 K low for 4,000 ticks.
-     */
-    static final double BYPASS_MOST = 27;
-    /**
-     * What the bypass passes at the effluent's temperature, before the loop on feed 2 trims it: 14, 21 and 26 kg/s at 627, 655 and 680 K, the first two estimated from the plant's
-     * runs, the last the sheet's.
-     */
-    static final HydroControls.Ahead BYPASS_AHEAD = new HydroControls.Ahead(655, 20.4, .226, 4);
-    /** The least it is asked for: shut to 0.77 kg/s it once sent the feed in 60 °C too hot (measured, fault 45). And the valve's own set, until feed 2 reads: what fresh catalyst takes. */
-    static final double BYPASS_LEAST = 10, BYPASS_OWN = 24.6;
+    /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 1,060 mol/s of treated gas at 323 K and 138 bar, its 2.35 kg/s of distillate, D-406's 1.01 kg/s of water. */
+    static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .2188, DISTILLATE_VOLUME = .00283, WATER_VOLUME = .00102;
+    /** The most E-401's bypass is asked for, kg/s, over the 23 it needs with the effluent 42 K hotter than at rest. To be read again at the plant: over what the valve passes wide open the loop moves nothing. */
+    static final double BYPASS_MOST = 25;
+    /** What the bypass passes at the effluent's temperature behind E-402, before the loop on feed 2 trims it: 14, 18.6 and 22.4 kg/s at 600, 620 and 650 K on the clean surface (computed). */
+    static final HydroControls.Ahead BYPASS_AHEAD = new HydroControls.Ahead(620, 18.6, .15, 4);
+    /** The least it is asked for: shut it once sent the feed in 60 °C too hot (measured, fault 45). And the valve's own set, until feed 2 reads: what fresh catalyst takes. */
+    static final double BYPASS_LEAST = 7, BYPASS_OWN = 18.4;
     /**
      * The tops of the beds under a quench, K: R-401's second and third, and R-402's three, the first of them behind the gas between the reactors; and the bottoms of R-401's three and R-402's three. All on fresh
      * catalyst, as the sheet at rest has them (2026-12-29, computed). A thermowell stands a little inside its bed: read them again at the plant's rest.
      */
-    static final List<Double> INLETS_1 = List.of(637.95, 647.75), OUTLETS_1 = List.of(641.45, 653.15, 661.85), INLETS_2 = List.of(651.45, 661.45, 664.35), OUTLETS_2 = List.of(670.35, 672.95, 675.85);
+    static final List<Double> INLETS_1 = List.of(637.35, 646.05), OUTLETS_1 = List.of(641.55, 652.35, 659.65), INLETS_2 = List.of(651.15, 659.95, 661.05), OUTLETS_2 = List.of(670.45, 671.15, 672.05);
+    /** The same at 1,000 h. */
+    static final List<Double> COKED_INLETS_1 = List.of(650.05, 649.55), COKED_OUTLETS_1 = List.of(654.05, 655.45, 655.25), COKED_INLETS_2 = List.of(646.05, 658.85, 663.85),
+            COKED_OUTLETS_2 = List.of(668.55, 673.35, 679.45);
     /** R-402's cold gas from the top, kg/s at rest: between the reactors, then its two quench valves. */
     static final List<Double> SECOND_FLOWS = java.util.stream.Stream.concat(java.util.stream.Stream.of(INTERSTAGE_FLOW), SECOND_QUENCH_FLOWS.stream()).toList();
     /** How far over its bottom's temperature at rest a bed is cooled whatever its top reads, K: the hottest then stands at 413 °C, 12 K under the alarm. */
@@ -434,11 +431,10 @@ public final class HydroResidueRig extends HydroUnitRig {
     }
 
     /** The marks of the hydrogen to R-401, kg/s, its oil waits for: 0.7 and 0.4 of what comes while the loop holds hydrogen alone; the heavier gas of later stands further over them. */
-    static final double HYDROGEN_STANDS = .811, HYDROGEN_GONE = .451;
+    static final double HYDROGEN_STANDS = 1.1, HYDROGEN_GONE = .63;
     /**
-     * The bypass's bore, m, over the sheet's 0.15, which is sized for the sheet's fixed 40 % of the effluent. Holding the oil at its set on the
-     * built surface takes 76 % ({@link HydroResidueUnit#BYPASSES}), past a shell that then drops a kilopascal: wide open 0.15 m passes 46 %, 0.25 m
-     * 77 and 0.3 m 85. Short of it the exchanger heated the oil 12 K past the heater's set.
+     * The bypass's bore, m, over the sheet's 0.2, which is sized for the sheet's fixed 40 % of the effluent. Holding the oil at its set on the built surface takes 49 % ({@link HydroResidueUnit#BYPASSES}),
+     * past a shell that then drops some 6 kPa, and the control valve is part of the way round.
      */
     static final double BYPASS_BORE = .3;
     /** The relief's bore, m, over the sheet's 0.05: 4 kg/s of hot gas passes it at some 60 m/s, five times what the make-up's compression gives. */
@@ -446,7 +442,7 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** The flash's steam, kg/s, as the sheet has it. */
     static final double STEAM_KILOGRAMS = STEAM_FLOW * .01801528;
     /** Its share of the oil that D-403 and D-404 let down to D-405, kg/kg, as the sheet has it. */
-    static final double STEAM_SHARE = .0369;
+    static final double STEAM_SHARE = .0351;
     /** The wash water, kg/s, which its pump's drive holds. */
     static final double WASH_KILOGRAMS = WASH_FLOW * .01801528;
 
@@ -464,12 +460,8 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final double MAIN = 3e5, TANK = 1.05e5;
     private final Map<String, FlowStream> streams = sheet("U-400", simulatorCase());
 
-    /**
-     * What the heater's set stands under the sheet's oil inlet, K. The sheet brings the hydrogen to 300 °C; E-402 as built has no bypass and brings
-     * it to 322, 324 on 500 h old catalyst. With the oil 4 K cooler the two mix at the sheet's temperature within 1 K, and the hottest bed
-     * leaves at 403 °C, the sheet's 406; at the sheet's inlet it would leave at 415 (sheet runs with E-402 at its surface, 2026-12-24).
-     */
-    private static final double WARM_HYDROGEN = 4;
+    /** What the heater's set stands under the sheet's oil inlet, K. The sheet brings the hydrogen to 350 °C; E-402 as built has no bypass and brings it to 374, 380 on old catalyst (computed, clean). */
+    private static final double WARM_HYDROGEN = 7;
     /**
      * What the heater's set rises for fresh catalyst's first coke, K. That coke comes in the first hours and days: without the rise the hottest
      * bed falls from 403 to 385 °C and the vanadium removed from 82 to 65 % (measured 2026-12-25). The aged case has its own inlet. A plant is
