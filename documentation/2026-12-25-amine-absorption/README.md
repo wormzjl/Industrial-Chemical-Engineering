@@ -616,6 +616,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: U-400 has its two product columns, T-402 and T-403, sized, built and joined; from cold it misses its mark at 6,000 ticks for two named causes ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.15)
 - 2026-12-29: a thermowell stands in the catalyst: a bed that takes nothing goes on reading its last temperature, so U-400's oil stop keeps its signal through a missed cycle
 - 2026-12-29: a column whose table does not split its feed runs as one stage: gas to the gas outlet, water to the boot, condensed oil to the distillate, the liquid down ([COLUMN_FAULTS_REVIEW.md](COLUMN_FAULTS_REVIEW.md), section 9)
+- 2026-12-29: U-500 from cold twice on the passing column: all its products run; in one run oil reaches R-502, in the other its recycle pump never primes, for free water boils in T-501's store ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.16)
 
 ## Open items
 

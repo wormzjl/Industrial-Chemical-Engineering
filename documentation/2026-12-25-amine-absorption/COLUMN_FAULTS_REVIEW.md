@@ -223,6 +223,7 @@ start. No new number. Starting from Wilson's K alone does not do it: there is no
 - While a column passes, its distillate is off grade. A real plant sends it to slop; here it goes where the distillate line goes. The side draws give nothing.
 - A real cold oil column given stripping steam gets water in its bottom. The model does not take the steam then.
 - A table saved without the gas outlet sends its gas down until the next table.
+- A column with no gas outlet still sends its gas down while it passes, so the fault stays for such a column.
 - A store that took up gas and water in a world saved before this is only diluted.
 - For the merge: the tutorial says what a column gives before it runs on its trays.
 
