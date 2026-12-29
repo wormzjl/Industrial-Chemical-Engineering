@@ -295,7 +295,7 @@ The left-out `HydroDieselUnitTest.theUnitIsSizedAgainAndHoldsCokedCatalyst` fail
 | At 100 % | on its suction limit, 14.7 kg/s | 47.9 kg/s |
 
 So the pump also needs its drive to go over about 88 %; that is the plant's.
-One case is held: 100 or 92 % speed in the first interval, with cold water in the leg and an empty line at 135 bar ahead. From one interval at 79 % every way up passes.
+One case is held: 100 or 92 % speed in the first interval, with cold water in the leg and an empty line at 135 bar ahead. Ways up from 79 % pass or are held as well: section 14.
 
 **Not removed.** A pass still caps its bottoms at their boiling point: the reboiler needs that number, and a water sump's is its column's own.
 
@@ -352,3 +352,39 @@ A joined run has to confirm it.
 **Tests.** `ColumnTagsTest.aLineThatTookMoreThanTheAccountHeldIsPaidByTheNextMake`: the bottoms' account is emptied ahead of 7 of 20 bookings, 0.74 mol taken beyond it in all; every compound, every tag and the energy close to 1e-9, and nothing is owed at the end. `whatAColumnOwesIsSavedAndLeavesWithIt`; `AbsorberRunTest.whatTheGasTookBeyondEveryLiquidIsOwed`.
 
 **Dust.** The gas space counts what is beyond 1e-12 of its stream as an overdraw, as an outlet's booking does (`PortPlan.DUST`). T-302's two lines at 1e-45 mol log nothing; the amount is owed as any other.
+
+## 14. P-502 started on a leg of water (2026-12-30, open: options)
+
+**Expected.** 1.4 kg of water stands in the tee under T-501's outlet. The pump draws it, oil at 580 K follows, and after a second the leg is full of oil: 24 kg/s at 91 % speed, 41 at 97 %.
+
+**What the code does** *(measured, 20 s intervals from the fifth run's end state, store settled)*
+
+| Speed, interval by interval, % | Result |
+|---|---|
+| 92, or 100, at once | held in the first interval |
+| 79, 92 | held in the third, or the second (another make of the column) |
+| 79, 97 | held in the third |
+| 79, 91 | 0.03, 0.20, then 24.1 kg/s, steady |
+| 79, 100 | 0.03, 23.7, then 47.9 kg/s, steady |
+| 85, 88, 91, 94, 97, 100 | 0.17, 2.7, 24.1, 33.4, 41.1, 47.9 kg/s |
+| 79, 82, 85, 88, 91, 94, 97, 100 | the same, the water gone in the fourth |
+| 79, 100, 100, 79, 92, 79, 97 | once the water is gone: 27.5 kg/s at 92 % and 41.2 at 97 %, straight from 79 % |
+
+So the water is the cause, not the speed. Every ramp tried passed. Section 11 said that every way up from 79 % passes; that was wrong.
+
+**Why** *(measured in the solver's trace, but where marked)*. The first oil brings the water to its boiling point, 398 K at 2.35 bar. From there some 4 g of oil make 28 % of gas by volume *(calculated)*, the pump's density falls, and its head no longer reaches the 135 bar ahead. Three states take turns within a step:
+- on its law the Newton fails, in 56 of the 78 passes that follow a pass on the suction limit. In most of the others the line runs backwards;
+- the failed iterate has the suction under its floor, so the pump goes on its suction limit;
+- there its head is short of what the line asks, so it goes back on its law.
+
+T-501's oil stands at its boiling point in the fitting above and flashes with it. Steps are refused down to 1.5e-5 s, and the interval ends on its deadline.
+
+**Why no cure is built.** A start point nearer the root would let the step pass, but the end state is a pump bound by steam: a pump's head halves at 8 % of gas *(read: `GasEntrainment`)*, and steam in a tee has no way out but through the pump. Whether it stays there is physics the network does not state. In a plant it rises back into the column.
+
+| Option | Effect | Assumes |
+|---|---|---|
+| A. A flooded suction vents itself: gas in a fitting under the vessel that feeds it goes back up while the pump cannot lift it | the water leaves as steam within a minute or so, and the pump lifts at any speed | a rise velocity of bubbles in the leg |
+| B. The pump is shut for the step in which neither its law nor its suction limit has a root | no hold; the pump may stand bound, and says so | nothing, but the unit may not come up at that speed |
+| C. The plant ramps the pump | every ramp tried passed; other plants stay exposed | nothing |
+
+Recommended: C now, for it is the unit's own flow controller, and A as a piece of its own.
