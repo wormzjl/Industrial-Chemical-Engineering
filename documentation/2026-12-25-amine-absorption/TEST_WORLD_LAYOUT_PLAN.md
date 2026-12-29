@@ -401,7 +401,7 @@ Computed with the Python copy (`widths.py`, `lanes.py`); the Java has not run. A
 - The tees under the main rack stand in its columns 1 and 4: hydrogen, purge north of a unit's centre line, sour and wash water south of it, the rich solvent 10 south. No crossing road comes within 13 of a unit's
   centre line there.
 
-## 13. Narrow racks with their lines piled tier on tier (owner, 2026-12-29; the main rack 3 bays wide by the main thread's pick; written, unbuilt)
+## 13. Narrow racks with their lines piled tier on tier (owner, 2026-12-29; the main rack 3 bays wide by the main thread's pick; built 2026-12-29)
 
 The owner: "rack needs to pile up". A unit's rack is 3 bays wide; over 6 tiers it would get one bay more, and none does. The main rack is worked at 2, 3 and 4 bays, for the main thread to pick. All figures are the
 Python copy's (`tiers.py`, `mainrack.py`, `section.py`); a bay has four positions a tier.
@@ -475,7 +475,13 @@ U-500'S RACK at its fullest place, 10 blocks out from the battery limit; 3 bays
   between the units find their ways in some orders only *(computed)*. `RackLines` finds all the ways first, laying nothing; a line that finds none goes first in the next of up to 12 turns.
 - **The six signal cables:** the west units' on top of the main rack, the east units' on top of those, which come down into the control room two blocks farther on.
 
-## 14. The world on its plot, and the stations' sheets (2026-12-29, unbuilt)
+- **As built (2026-12-29):** U-800, U-700, U-600 and U-300 stand and join beside their racks, each in its review batch *(measured)*. What that took:
+  - a line keeps the lane, stations and rack end its tiers were worked out with, so the order of laying no longer matters; it takes a nearer free place where there is one;
+  - the lines that come over the corridor are seated first, since their units' limits lie at the rack's end;
+  - a line comes onto the lowest tier straight across under the rack, and tries the next station, up to 16, where the way to one is blocked;
+  - a unit keeps free where the lines between the units will come on its rack and up to its open ends.
+
+## 14. The world on its plot, and the stations' sheets (built 2026-12-29 with four units)
 
 - **L2 is written beside the row** (`RefineryWorld`): the roads, each unit beside its rack, the main rack with the lines, the control room with six stations, three big screens and six simulators. The spawn is at the
   south edge and the player looks north. Today it builds the four units that have a rig by the rack; U-400's and U-500's places stay empty.
@@ -485,3 +491,7 @@ U-500'S RACK at its fullest place, 10 blocks out from the battery limit; 3 bays
 - **L7, the stations:** U-300, U-600, U-700 and U-800 show their tiles in `UnitSheet`'s cells, in the row too. A piece with no cell is named in the log. Still to do with Gradle: the renders before and after, and the
   simulator's sheets with the cases made again.
 - **To see it build:** `runReviewWorldServer`'s batch `review-refinery`: the four units on their plot, joined and cabled, nothing set.
+- **As built (2026-12-29):** the batch passes with U-300, U-600, U-700 and U-800: all six lines between them lie, seven marked check valves stand at the limits, and every socket of the four stations is bound *(measured)*.
+  Nothing runs in it: no unit was started there, and U-400's and U-500's lines are not in it.
+- **Without a cell on a sheet:** the pieces of the cooling water loops and the steam side of U-300, U-600 and U-700 (exchanger, drum, pump, kettle, motor). They are named in the log.
+- **A plan from above** of a built world: `tools/world-from-above/`.
