@@ -369,3 +369,33 @@ Every size is green but the condenser's, which is the smallest shell there is. A
 **The wash water's outage:** P-302's drive stops 101 ticks after the header is shut and starts again after it opens. The box stops it on a *low* suction reading (1.0 bar). A *lost* reading came only at tick 500, before the pump had run; so the drive's stop on a lost signal is still shown by the direct test alone.
 
 U-800's sheet, sizes and stored case follow the three units' make-up; they are made again once, after U-500 and U-400. Until then `HydrogenUnitTest` fails in three of its tests.
+
+### 6.13 U-500's sheet on one loop settles; and a finding: the resins of a cracked cut do not crack (for a ruling, nothing changed)
+
+**The sheet** *(measured on the simulator, revision 2; `HydroCrackerSheet`)*. The fresh sheet is steady; the one at 1,000 h has closed in its amounts, not yet in its contents.
+
+| | Fresh | 1,000 h |
+|---|---|---|
+| R-501, 3.5 m, beds 1.8, 2, 2, 6 m: oil inlet | 345 C | 355 C |
+| rises, sum | 26, 9, 14, 9; 58 K | 26, 8, 13, 10; 56 K |
+| sulfur and nitrogen left | 17 and 14 ppm | 18 and 14 ppm |
+| R-502, 4 m, beds 4, 4.5, 5, 5 m (232 m3): bed inlet | 354 C | 394 C |
+| rises, sum | 6, 7, 9, 10; 33 K | 6, 7, 8, 8; 29 K |
+| turned a pass | 31 % | 36 % |
+| Oil round R-502, over the feed | 1.52 | 1.5 |
+| Bleed, over the feed | 2.7 % | 2.8 % |
+| Make-up | 281 mol/s | about 279 |
+
+**The finding.** Hydrocracking hands a cracked kilogram's tags to its product cuts by mass *(read, `BedCycle.crack`)*. For `resins` that means the resin outlives its own molecule: on the fresh sheet a kilogram of the light naphtha cut `crude_pc01` holds 1.4 kg of resins, more than itself *(measured)*. Nothing in the unit takes resins away but the bleed, so the recycle oil comes to 17 % of resins (6.9 kg/s of them) on a feed that brings about 0.2 kg/s.
+
+**What it costs.** Resins make coke (`CokeLaw.precursors`). R-502 alone, at 1,000 h, one inlet of 388 C *(measured)*: 32 % turned a pass as it is; **61 %** with 0.03 of those resins. Fresh, both turn 69 %. So some 2.4 times of R-502's catalyst is there for resins that a real reactor would have cracked: about 100 m3 would do for 232.
+
+**What the physics says.** `resins` is a share of the cut's own mass: heavy polar molecules. A molecule that cracks into naphtha is naphtha. Real recycle oil does gather heavy aromatics, at parts per million to tenths of a percent, and a bleed of a few percent is there for them.
+
+| Option | Law | U-500 | Others |
+|---|---|---|---|
+| **A** (proposed) | On the acid sites a cracked kilogram's resins crack with it: the products hold none, the cut's mass is unchanged. `asphaltenes` and the metals bound in them stay on the cut that cracked; their own records take them | R-502 at about 100 m3; the sheet closes in fewer passes | U-400 turns 5 % of its cuts, R-501 2 %: small. Every player's hydrocracker lives longer with a recycle |
+| B | Resins stay on the heavy cut, as they do in thermal cracking | the same pile-up, no resins in the products | |
+| C | As it is | 232 m3, the pile-up stated as an open fault | none |
+
+A changes no record and no saved field; it moves results of any bed that hydrocracks an oil with resins.

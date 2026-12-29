@@ -566,6 +566,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: the low-low level switch of a drum is written for U-500's new rig (`HydroControls.lowLow`, `HydroUnitRig.lowLow`): one switch shuts the column's feed and its heater's fuel; no rig uses it yet, no Gradle run
 - - 2026-12-29: saturation revision 2: on the sites aromatics, nitrogen and ammonia leave, in two steps, through the pores. Residue points 1.06 and 1.65 wt% of hydrogen against 0.75 to 1.0 and 1.67 read; the gas oil unit 246 kJ per mole of sulfur against 251 (`HYDROPROCESSING_REALISM_PLAN.md` 6.11). U-400 and U-500 as they stand no longer hold their sheets; they are replaced next.
 - - 2026-12-29: U-300 sized again on saturation revision 2 (make-up 31.3 mol/s for 26.04) and passes alone with its four outages (`HYDROPROCESSING_REALISM_PLAN.md` 6.12). U-800 follows once U-500 and U-400 are sized.
+- - 2026-12-29: U-500's one-loop sheet settles on saturation revision 2. Finding: hydrocracking hands a cracked cut's resins to its products, so they pile up to 17 % of the recycle oil and cost R-502 some 2.4 times its catalyst; three options for a ruling (`HYDROPROCESSING_REALISM_PLAN.md` 6.13).
 
 ## Open items
 
