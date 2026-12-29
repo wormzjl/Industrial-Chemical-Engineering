@@ -603,6 +603,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: U-400 and U-500 stand and join beside their racks; a line that goes onto a rack behind its boundary valve has left the assembly (T-401 was never complete); an absorber's ground written down from its corner, U-300's too.
 - 2026-12-29: a left-out junction test is held since `86ed2d3fc` (section 18.5): a standing fitting whose two statements send the gas opposite ways; cured the same day, nothing flows past it in such a step (`PhaseActiveSet.turned`), and the test is back in the lane
 - 2026-12-29: a trace of a cut too heavy to move no longer stops a gas's line (T3 of `ABSORBER_EQUIPMENT_REVIEW.md`): the gas leaves a vessel or a source alone and the liquid stays; a fitting keeps the old rule
+- 2026-12-29: three compressors in a row before a flow valve are no longer held: a mover on its law starts a pass at the rise its law gives, no longer at none ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 29)
 
 ## Open items
 

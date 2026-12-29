@@ -500,4 +500,3 @@ com.wormzjl.icheme.runtime.fluid.ColumnRunTest.aPumparoundCoolerIsOwedItsHeatAtT
 com.wormzjl.icheme.runtime.fluid.BoilerCutTest.aSafetyValveStandsAboveTheDrumSetAndRefusesASetAtOrAboveIt  # 3.0 s, no failure in 7 stored lanes and the archived ones
 com.wormzjl.icheme.runtime.fluid.TrendCertificateTest.islandOneRegulatingValve  # 3.0 s, no failure in 6 stored lanes and the archived ones
 com.wormzjl.icheme.runtime.fluid.ReactorCutTest.aSaveCarriesTheReactorExactlyAndItsFactsRebuildIt  # 3.0 s, no failure in 5 stored lanes and the archived ones
-com.wormzjl.icheme.runtime.fluid.CompressorsInSeriesTest.aRowOnMotorsReachesItsLoopAndTheValveHoldsItsSet  # held, open fault, the column thread's

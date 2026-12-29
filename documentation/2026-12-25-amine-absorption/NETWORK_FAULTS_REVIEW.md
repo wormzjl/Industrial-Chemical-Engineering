@@ -1202,3 +1202,30 @@ The stability trials (section 19) counted over the same run and the sheets besid
   compressor still gets through. That is one more reader for the open rule of section 24. A form was tried and taken back: a line that stands open to gas over 1 atm fills with it, hop by hop (`tmp/unbuilt/pressed.patch`). It filled the line.
 
 U-400 alone then runs until its third bed reaches 501 °C at tick 2,901, the known fault its new reactors cure. It has no job cut off to there; its feed outage, where the cut-offs were, is not reached in this form.
+
+## 29. A row of compressors before a flow valve, held with the right modes (2026-12-29)
+
+**Expected.** Nitrogen from a header at 21.8 bar goes through three compressors of 0.4094, 0.2263 and 0.1231 m³/s, each to three times its suction at most and on motors of 900, 1000 and 1000 kW, and through a flow valve set to 9 kg/s into 112.2 bar.
+Cold, the row can give the 9: the first machine takes 9.4, and at 9 its motor holds it to 43.6 bar; the next two make 87.9 and 168.2, and the valve takes the rest. No cooler stands between the machines, so the fittings warm to 414 and 531 K.
+The third machine then takes 0.1231 m³/s of gas at 54.1 kg/m³, 6.65 kg/s, and the valve stands wide open.
+
+**What the code did** (*measured*, `CompressorsInSeriesTest`). It held the network in its first second, "Phase/device active-set cycle", at 20 step sizes. The modes were not at fault: the first pass had the right set, with its fittings at the answer's own pressures, and Newton stalled on it.
+The valve was then opened, that pass converged at 9.39 kg/s, over the set, the valve regulated, and Newton stalled again: the third repeat of a key.
+- *Why Newton stalled:* a pass took its flows and pressures from the balance and left each machine's rise at none, where 21.8, 44.3 and 80.3 bar belong. A set-flow mover gives up 0.4 % of its displacement over its whole relief rise until the relief opens. With the flow fixed by the valve at 96 %, the first
+  step asked for more than ten relief rises, and a fitting stood at 1,700 bar.
+- *The motors are not the cause:* without their limit a valve turned from 12 to 5 kg/s while the row ran was held too. Of six such changes of the set five were held.
+
+**The rule** (`FlowControl.Mover.startRise`, asked by `StartSeeds.startPoint`). A mover on its law with no carried rise starts at the rise its law gives at its start flow, from none to its rise at no flow. It is a start alone: no equation, mode, limit or book reads it.
+The rise that the start's pressures ask was tried in its place: it clears the holds too, but leaves five cycles in one of the set changes (*inferred:* after an open valve regulates, the pressures are still the open line's).
+
+| *Measured* | Passes / failed / Newton steps before | after |
+|---|---|---|
+| The case above | 105 / 54 / 575, held | 45 / 1 / 243 over 2,000 ticks |
+| Six changes of the set | 5 held | none held, no failed pass |
+| `HydroLoopWorldTest` | 1,435 / 3 / 9,306 | 1,435 / 3 / 9,326 |
+| `JunctionSeedingGateTest`, the buffer washed by nitrogen | 106 / 0 / 951 | the same |
+
+The one failed pass left is the step in which the row has warmed past 9 kg/s: the set has no answer there, and the valve opens. The test's 9 kg/s was the cold row's; it asserts 6.652 now, and sets of 4 and 6 kg/s, a set turned down, shut and opened again while the row runs.
+
+*Run*: 2,330 tests of the picks since `2d9caac01`, two failed, neither by this rule. One is the Chinese text the translation commit brings. The other, `ReactorCutTest.theInletPortsFollowTheBedsDropWithoutAnEdit`, fails with the same two figures on the solver without the rule
+(107,265.8 and 100,047.8 Pa at the feed's and the hydrogen's port on the way down). *Candidate*: `e7b1e4ad2`, since when a bed's drop follows what its last cycle took. No reference moved.
