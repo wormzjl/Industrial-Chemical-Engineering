@@ -10,6 +10,7 @@ import net.minecraft.world.level.ChunkPos;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -115,10 +116,11 @@ public final class RefineryWorld {
         return room;
     }
 
-    /** The chunks held for it until every unit's settings are in. */
-    public List<ChunkPos> chunks() {
+    /** The chunks held for it while the units {@code left} wait for their settings; none where none does. */
+    List<ChunkPos> chunks(Collection<Built<?>> left) {
         var out = new LinkedHashSet<ChunkPos>();
-        for (var unit : units) out.addAll(unit.chunks());
+        if (left.isEmpty()) return List.of();
+        for (var unit : left) out.addAll(unit.chunks());
         if (lines != null) out.addAll(lines.chunks());
         return List.copyOf(out);
     }

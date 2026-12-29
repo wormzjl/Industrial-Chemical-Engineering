@@ -392,6 +392,7 @@ final class RackLines {
                 IChemE.LOGGER.info("rack_lines ways={} found in turn {}", ways.size(), turn);
                 return ways;
             }
+            for (var refused : none.values()) IChemE.LOGGER.info("rack_lines turn={} no way: {}{}", turn, refused.getMessage(), refused.getCause() == null ? "" : java.util.Arrays.stream(refused.getCause().getSuppressed()).map(Throwable::getMessage).toList());
             if (turn == TURNS) throw new IllegalStateException("No way in " + TURNS + " orders for " + String.join("; ", none.values().stream().map(Throwable::getMessage).toList()), none.values().iterator().next());
             plant.uncross(crossings);
             racks.forEach(PipeRack::back);
@@ -406,6 +407,8 @@ final class RackLines {
         var cells = new ArrayList<BlockPos>(route.stub().subList(0, STUB - 1));
         var options = new ArrayList<>(Collections.nCopies(cells.size(), -1));
         var joins = Set.of(route.end().pipe(), route.after());
+        // A leg keeps off the legs before it.
+        var own = new ArrayList<BlockPos>();
         try {
             var from = route.stub().getLast();
             for (int k = 0; k <= route.runs().size(); k++) {
@@ -415,6 +418,7 @@ final class RackLines {
                 var way = racks.isEmpty() ? PlantBuilder.Way.of(plant.path(from, to, joins, true)) : plant.ride(from, to, joins, route.bore(), racks, racks.stream().map(rack -> route.on(rack, main)).toList());
                 cells.addAll(way.cells());
                 options.addAll(way.options());
+                for (int i = 0; i < way.cells().size(); i++) if (way.options().get(i) < 0 && plant.kept.add(way.cells().get(i))) own.add(way.cells().get(i));
                 if (ends) break;
                 var run = route.runs().get(k);
                 cells.addAll(run.subList(1, RUN - 1));
@@ -423,6 +427,8 @@ final class RackLines {
             }
         } catch (IllegalStateException none) {
             throw new IllegalStateException(route.line() + ": " + none.getMessage(), none);
+        } finally {
+            own.forEach(plant.kept::remove);
         }
         if (new HashSet<>(cells).size() != cells.size()) throw new IllegalStateException(route.line() + " crosses its own run");
         return new PlantBuilder.Way(cells, options);
@@ -464,8 +470,10 @@ final class RackLines {
         units.forEach((name, unit) -> unit.unitBoundaries().forEach((check, end) -> boundary(new Boundary(name + " " + check, end.at(), end.out()))));
     }
 
-    /** Step 8: the check valve {@code valve} is to be marked a unit boundary here. The mark comes with the column branch; until then it is only listed. */
+    /** Marks the check valve {@code valve} a unit boundary: the engine parts the unit from the line there. */
     private void boundary(Boundary valve) {
+        long id = plant.world.at(plant.position(valve.at())).orElseThrow(() -> new IllegalStateException("No pipe for " + valve.name() + " at " + valve.at().toShortString())).device().id();
+        if (plant.world.unitBoundary(id, true) == null) throw new IllegalStateException(valve.name() + " takes no unit boundary mark");
         boundaries.add(valve);
         IChemE.LOGGER.info("rack_lines boundary \"{}\" at {} outlet={}", valve.name(), valve.at().toShortString(), valve.outlet());
     }

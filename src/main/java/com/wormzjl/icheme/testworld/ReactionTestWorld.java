@@ -270,23 +270,25 @@ public final class ReactionTestWorld {
         var at = level.getSharedSpawnPos();
         level.getChunk(at.getX() >> 4, at.getZ() >> 4);
         var spawn = new BlockPos(at.getX(), level.getHeight(Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ()), at.getZ());
-        level.setDefaultSpawnPos(spawn, 0);
-        IChemE.LOGGER.info("reaction_test_world spawn={} facing=south", spawn.toShortString());
-        var units = build(level, spawn, UNITS);
-        flag.chunks = chunks(units);
+        // At the plot's south edge, the control room and the units before the player.
+        level.setDefaultSpawnPos(spawn, 180);
+        IChemE.LOGGER.info("reaction_test_world spawn={} facing=north", spawn.toShortString());
+        var world = RefineryWorld.build(level, spawn, UNITS);
+        var left = new ArrayList<>(world.units);
+        if (left.isEmpty()) world.release();
+        flag.chunks = chunks(world, left);
         flag.setDirty();
-        var left = new ArrayList<>(units);
-        set(units, false, (unit, in) -> {
+        set(world.units, false, (unit, in) -> {
             left.remove(unit);
-            flag.chunks = chunks(left);
+            if (left.isEmpty()) world.release();
+            flag.chunks = chunks(world, left);
             flag.setDirty();
         });
     }
 
-    private static long[] chunks(Collection<Built<?>> units) {
-        var out = new LinkedHashSet<ChunkPos>();
-        for (var u : units) out.addAll(u.chunks());
-        return out.stream().mapToLong(ChunkPos::toLong).toArray();
+    /** The chunks held while the units {@code left} wait for their settings: theirs, and those of the lines between the units until the last is set. */
+    private static long[] chunks(RefineryWorld world, Collection<Built<?>> left) {
+        return world.chunks(left).stream().mapToLong(ChunkPos::toLong).toArray();
     }
 
     /**
