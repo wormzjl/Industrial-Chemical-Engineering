@@ -154,7 +154,7 @@ final class PipeRack {
         int wide = positions(bore);
         var in = Gate.of(this, a);
         var out = Gate.of(this, b);
-        int on = in.end() ? in.station() : station(tier, in.station(), null), off = out.end() ? out.station() : station(tier, out.station(), on);
+        int on = in.end() ? in.station() : station(tier, in.station(), out.end() ? out.station() : null), off = out.end() ? out.station() : station(tier, out.station(), on);
         if (Math.abs(on - off) < APART) throw new IllegalStateException("No run on the rack between " + a.toShortString() + " and " + b.toShortString());
         Lane lane = null;
         search:
@@ -197,10 +197,10 @@ final class PipeRack {
         }
     }
 
-    /** The free station of {@code tier} nearest to {@code wanted}: no leg, {@link #APART} from the others and from {@code other}. */
+    /** The free station of {@code tier} nearest to {@code wanted}: no leg and no road under it, {@link #APART} from the others and from {@code other}. */
     private int station(int tier, int wanted, @Nullable Integer other) {
         for (int k = 0; k <= last - first; k++) for (int s : new int[]{wanted + k, wanted - k}) {
-            if (s <= first || s >= last || leg(s) || other != null && Math.abs(s - other) < APART) continue;
+            if (s <= first || s >= last || leg(s) || roads.stream().anyMatch(road -> road.holds(s)) || other != null && Math.abs(s - other) < APART) continue;
             int at = s;
             if (turns.get(tier).stream().noneMatch(t -> Math.abs(t - at) < APART)) return s;
         }

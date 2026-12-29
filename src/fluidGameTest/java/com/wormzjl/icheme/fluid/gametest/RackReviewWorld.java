@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.fluid.gametest;
 
 import com.wormzjl.icheme.testworld.CrudeUnitPlant;
+import com.wormzjl.icheme.testworld.HydroDieselRig;
 import com.wormzjl.icheme.testworld.HydroUnitRig;
 import com.wormzjl.icheme.testworld.HydrogenRig;
 import com.wormzjl.icheme.testworld.SourWaterRig;
@@ -38,6 +39,11 @@ public final class RackReviewWorld {
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-rack-u600")
     public static void theAmineUnitStandsBesideItsRack(GameTestHelper helper) {
         joins(helper, "review-rack-u600", TreatingRig::racked, TreatingRig::build);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-rack-u300")
+    public static void theDieselUnitStandsBesideItsRack(GameTestHelper helper) {
+        joins(helper, "review-rack-u300", HydroDieselRig::racked, HydroDieselRig::build);
     }
 
     private static <R extends HydroUnitRig> void joins(GameTestHelper helper, String batch, BiFunction<ServerLevel, BlockPos, R> unit, Consumer<R> build) {

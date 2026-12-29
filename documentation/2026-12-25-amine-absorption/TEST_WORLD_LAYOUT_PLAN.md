@@ -340,3 +340,36 @@ the same rigs, until all six stand by their racks and L4's lines are written: th
 | U-600 | rich solvent, skimmed oil, flash gas and its nitrogen; the three lean lines | steam, condensate, acid gas, D-602's vent and nitrogen, both make-ups |
 
 **To see it build:** `runReviewWorldServer`'s batches `review-rack-u800`, `review-rack-u700`, `review-rack-u600` (`RackReviewWorld`): each unit alone, joined and cabled, nothing set.
+
+## 11. L4, the lines between the units, and U-300 beside its rack (2026-12-29, unbuilt)
+
+**`RackLines`** lays the six services on the main rack: liquids on its lower tier (rich and lean solvent, sour water, wash water), gases on its upper one (make-up hydrogen, purges). It is not called yet:
+the world switches from the row when all six units stand beside their racks (`HydroUnitRig.on` gives a unit its place on the plot).
+
+- **The station** of each line stands on the ground at its unit's battery limit, six pipes from the unit's end to the road: the check valve first, then the flowmeter. U-400's second sour water ends on the
+  first's station.
+- **Each header is one line** from the unit farthest from its home, at the header's bore; the others end on it. Lean solvent has a line of its own to each unit.
+- **The tees of different units stand on the ground under the main rack, not at the battery limits.** The end of a unit's rack takes four lines a tier (two columns each, so that the pipes past the end keep a
+  block between them). A header from limit to limit passes that end twice at each unit on its way: U-400 would need seven liquid lines there. With the tee under the main rack it needs four, and so does every other unit.
+- **No line comes down over a road**, and none is laid lower than 5 over one.
+
+Checked with the Python mirror of the rack's lanes (`lanes.py`, on the mirror's plot) *(computed; the Java has not run)*: every line finds its lanes, also with every piece up to 3 blocks larger; 87 % of the main
+rack's lower tier and 92 % of its upper one stay empty. It found one fault in `PipeRack`, corrected: a line could come onto a rack within a block of the end it leaves by.
+
+**Step 8 is this list:** the twenty check valves to mark as unit boundaries. `RackLines.boundary` is the one place in the code where the mark goes; it now only lists them.
+
+| Service | Where, each at the unit's battery limit | Valves |
+|---|---|---|
+| Make-up hydrogen | U-300, U-400, U-500 | 3 |
+| Purge | U-300, U-400, U-500 | 3 |
+| Lean solvent | U-300, U-400, U-500 | 3 |
+| Rich solvent | U-300, U-400, U-500 | 3 |
+| Sour water | U-300, U-400 (two: D-402's and the overhead water), U-500 | 4 |
+| Wash water | U-300, U-400, U-500 | 3 |
+| Hydrogen import | U-800's own check valve V-801 | 1 |
+
+The wash pumps' and the make-up trains' own check valves stay unmarked. Acid gas and sour gas join no header: each ends at its unit's far edge.
+
+**U-300 beside its rack** (`HydroDieselRig.racked`, review batch `review-rack-u300`): all its ends stand at the battery limit, the solvent, the stripper's gas and the fuel north of the rack, the rest south of it. By
+the rack go the feed, the wash and sour water, the solvent, the flashed oil and the stripper's feed on the lower tier; the make-up, the treat gas to E-302, the purge, the relief, the flash gas and the fuel on the upper.
+The hot train runs nozzle to nozzle. The stripper's gas and the diesel now go to the limit; its naphtha, its water and its steam still have their ends beside the column.

@@ -357,11 +357,27 @@ public abstract class HydroUnitRig {
         limit = column == null ? BlockPos.ZERO : BlockPos.ZERO.subtract(plan.origin(side, column));
     }
 
-    /** The rack over the unit's own ground, before anything else is built; nothing in the row. */
+    /** The unit stands at {@code place} of the world's plot: beside the rack the place has, which reaches over the corridor, its lines to and from the other units left open for {@link RackLines}. Told before the build. */
+    void on(RefineryPlot.Place place) {
+        rack = place.rack();
+        joined = true;
+    }
+
+    /** The rack, before anything else is built: a unit alone has it over its own ground, a unit in the row none. */
     void rack() {
         if (plan == null) return;
-        rack = plan.rack(side, plant.base.offset(limit), 0, List.of());
+        if (rack == null) rack = plan.rack(side, plant.base.offset(limit), 0, List.of());
         plant.rack(rack);
+    }
+
+    /** The check valves inside the unit that part it from a network that is not its own, by their names. */
+    Map<String, End> boundaries() {
+        return Map.of();
+    }
+
+    /** Where check valve {@code name} stands and the way it lets the stream through. */
+    End checked(String name) {
+        return Objects.requireNonNull(checks.get(name), name);
     }
 
     /** Whether the unit stands beside its rack. */
@@ -384,10 +400,15 @@ public abstract class HydroUnitRig {
         void at(Heading front, int x, int z);
     }
 
+    /** From the plant's base, where {@code tag}'s origin stands in the plan. */
+    BlockPos placeOf(String tag) {
+        return limit.offset(Objects.requireNonNull(plan, "a unit in the row").origin(side, tag));
+    }
+
     /** {@code tag} at its place in the plan, turned as the plan has it. */
     void byPlan(String tag, Placing piece) {
         var plan = Objects.requireNonNull(this.plan, "a unit in the row");
-        var at = limit.offset(plan.origin(side, tag));
+        var at = placeOf(tag);
         piece.at(UnitPlans.front(sized.shape(tag), plan.item(tag).z1() < 0 ? UnitPlan.Row.NORTH : UnitPlan.Row.SOUTH), at.getX(), at.getZ());
     }
 
@@ -528,17 +549,22 @@ public abstract class HydroUnitRig {
     }
 
     /**
-     * The frames and the coolers of {@code train}, west to east from the box's low edge at {@code low}, the coolers north of their frames. Each frame's drive holds the sheet's make-up with {@link #SPARE} at
+     * The frames and the coolers of {@code train}, beside a rack where the plan has them; in the row west to east from the box's low edge at {@code low}, the coolers north of their frames. Each frame's drive holds the sheet's make-up with {@link #SPARE} at
      * its suction ({@link MakeupTrain#drive}), so a unit draws no more than that from the header.
      */
     void train(MakeupTrain train, Map<String, FlowStream> streams, int low) {
         this.train = train;
         for (int k = 0; k < train.frames().size(); k++) {
-            String frame = train.frames().get(k);
+            String frame = train.frames().get(k), cooler = train.coolers().get(k);
             int x = low + STAGE_INSET + STAGES_APART * k;
             var drive = MakeupTrain.drive(k, streams, sized.shape(frame));
-            compressor(frame, Heading.NORTH, drive.kilowatts(), drive.base(), x, 22);
-            cooler(train.coolers().get(k), Heading.NORTH, x - 2, -16);
+            if (racked()) {
+                byPlan(frame, (front, px, pz) -> compressor(frame, front, drive.kilowatts(), drive.base(), px, pz));
+                byPlan(cooler, (front, px, pz) -> cooler(cooler, front, px, pz));
+            } else {
+                compressor(frame, Heading.NORTH, drive.kilowatts(), drive.base(), x, 22);
+                cooler(cooler, Heading.NORTH, x - 2, -16);
+            }
             holds(frame, drive.volume());
         }
     }
@@ -547,7 +573,7 @@ public abstract class HydroUnitRig {
     void trainLeads() {
         for (int k = 0; k < Objects.requireNonNull(train).frames().size(); k++) {
             String frame = train.frames().get(k), cooler = train.coolers().get(k);
-            staged.add(new Lead[]{lead(frame, Role.SUCTION), lead(frame, Role.DISCHARGE), lead(cooler, Role.PROCESS_INLET), lead(cooler, Role.PROCESS_OUTLET, Direction.SOUTH)});
+            staged.add(new Lead[]{lead(frame, Role.SUCTION), lead(frame, Role.DISCHARGE), lead(cooler, Role.PROCESS_INLET), lead(cooler, Role.PROCESS_OUTLET, front(cooler).getOpposite())});
         }
     }
 
@@ -560,14 +586,14 @@ public abstract class HydroUnitRig {
         int n = Objects.requireNonNull(train).frames().size();
         for (int k = 0; k < n; k++) {
             var stage = staged.get(k);
-            line(MakeupTrain.into(k), from, stage[0], sized.bore(MakeupTrain.into(k)));
-            line(MakeupTrain.outOf(k), stage[1], stage[2], sized.bore(MakeupTrain.outOf(k)));
+            line(MakeupTrain.into(k), from, stage[0], sized.bore(MakeupTrain.into(k)), GASES);
+            line(MakeupTrain.outOf(k), stage[1], stage[2], sized.bore(MakeupTrain.outOf(k)), GASES);
             from = stage[3];
         }
         String last = train.last(), first = MakeupTrain.into(0);
-        tee(last, from, loop, true, sized.bore(last));
+        tee(last, from, loop, true, sized.bore(last), GASES);
         // It gives back at the header's pressure: the bore the first frame's suction has.
-        spillback(SPILLBACK, last, first, sized.bore(first), train.discharge());
+        spillback(SPILLBACK, last, first, sized.bore(first), train.discharge(), GASES);
         var path = lines.get(last);
         int tee = path.size() - 1;
         while (tee > 0 && !tees.contains(path.get(tee))) tee--;
@@ -794,6 +820,12 @@ public abstract class HydroUnitRig {
         lines.put(name, lines.get(name).reversed());
     }
 
+    /** The same by the unit's rack on its tier {@code tier}, where the way is long enough. */
+    void branch(String name, String host, Lead to, boolean first, double bore, int tier) {
+        onto(name, to, host, first, bore, Integer.MAX_VALUE, tier);
+        lines.put(name, lines.get(name).reversed());
+    }
+
     /**
      * {@link #branch} to a pump's suction {@code to}, off the line {@code host} that leaves a drum: no pipe of it over the host's first, the drum's outlet. Over that the line
      * would keep its gas, and no pump primes itself on it ({@link #trapped}).
@@ -879,7 +911,7 @@ public abstract class HydroUnitRig {
 
     /** A line {@code name} of bore {@code bore} from the line {@code inlet}, near its end, onto the line {@code outlet}, near its start; both stand already. Its second pipe, straight and free for a valve. */
     public BlockPos link(String name, String inlet, String outlet, double bore) {
-        return link(name, inlet, outlet, bore, Integer.MAX_VALUE);
+        return link(name, inlet, outlet, bore, Integer.MAX_VALUE, LIQUIDS);
     }
 
     /**
@@ -887,7 +919,12 @@ public abstract class HydroUnitRig {
      * holds {@code pressure}, Pa, ahead of it. What the pump gives and the discharge's own valve does not take goes back.
      */
     public void spillback(String name, String discharge, String drum, double bore, double pressure) {
-        valve(name, name, link(name, discharge, drum, bore, 3 * RUN), Duty.PRESSURE, pressure);
+        spillback(name, discharge, drum, bore, pressure, LIQUIDS);
+    }
+
+    /** The same, a long one by the rack's tier {@code tier}: a compressor's spillback is a gas. */
+    void spillback(String name, String discharge, String drum, double bore, double pressure, int tier) {
+        valve(name, name, link(name, discharge, drum, bore, 3 * RUN, tier), Duty.PRESSURE, pressure);
     }
 
     /** The mass flow through valve {@code name}, kg/s, as its page shows it. */
@@ -901,8 +938,13 @@ public abstract class HydroUnitRig {
         return rise == null ? Double.NaN : rise;
     }
 
-    /** The same, a long one by the rack's lower tier; its tee no later than the pipe {@code last} of the inlet's line, or the first after it that has room. */
+    /** The same, its tee no later than the pipe {@code last} of the inlet's line, or the first after it that has room. */
     public BlockPos link(String name, String inlet, String outlet, double bore, int last) {
+        return link(name, inlet, outlet, bore, last, LIQUIDS);
+    }
+
+    /** The same, a long one by the rack's tier {@code tier}; its tee no later than the pipe {@code last} of the inlet's line, or the first after it that has room. */
+    private BlockPos link(String name, String inlet, String outlet, double bore, int last, int tier) {
         var from = lines.get(inlet);
         int end = from.size() - 1 - RUN, near = Math.min(last, end);
         for (int tried = 0; tried <= end - RUN; tried++) {
@@ -921,7 +963,7 @@ public abstract class HydroUnitRig {
                 }
                 if (!free || !open(cells, 1)) continue;
                 try {
-                    tee(name, new Lead(at, cells), outlet, true, bore, LIQUIDS);
+                    tee(name, new Lead(at, cells), outlet, true, bore, tier);
                 } catch (IllegalStateException none) {
                     continue;
                 }
@@ -1237,7 +1279,7 @@ public abstract class HydroUnitRig {
      */
     void treatedGas(String recycle, Lead treated, Lead suction, Lead purge, Map<String, FlowStream> streams) {
         line(recycle, treated, suction, sized.bore(recycle));
-        branch(LoopAbsorber.PURGE, recycle, purge, true, sized.bore(LoopAbsorber.PURGE));
+        branch(LoopAbsorber.PURGE, recycle, purge, true, sized.bore(LoopAbsorber.PURGE), GASES);
     }
 
     private String treatedReading() {

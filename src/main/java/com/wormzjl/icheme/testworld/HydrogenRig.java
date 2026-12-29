@@ -76,6 +76,12 @@ public final class HydrogenRig extends HydroUnitRig {
         install();
     }
 
+    /** The import's: behind it stands another plant's network. */
+    @Override
+    Map<String, End> boundaries() {
+        return Map.of(HydrogenUnit.IMPORT_VALVE, checked(HydrogenUnit.IMPORT_VALVE));
+    }
+
     private void lines() {
         // Every run out of a nozzle and off the edge first, so no line takes another's.
         // Beside the rack the raw gas comes from the far end, and the tail gas leaves straight out behind the set, the shortest way for the widest line; what goes to the other units and comes from them, and
