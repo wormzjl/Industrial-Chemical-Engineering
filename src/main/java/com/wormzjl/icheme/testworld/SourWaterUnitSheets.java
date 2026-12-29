@@ -54,7 +54,8 @@ public final class SourWaterUnitSheets {
         s.stream(SourWaterUnit.WASH, SourWaterUnit.WASH_PUMP, "out", null, null);
         s.stream(SourWaterUnit.STRIPPED, SourWaterUnit.WASH_SPLIT, "out/excess", null, null);
         // Size all proposes standing drums where no oil comes: the rig's lie.
-        return s.build(catalog, List.of(), FlowsheetSolver.Settings.DEFAULT, SizingFacts.NONE.with(SourWaterUnit.RECEIVER, chosen(SourWaterUnit.RECEIVER_SIZE)).with(SourWaterUnit.WASH_DRUM, chosen(SourWaterUnit.WASH_DRUM_SIZE)));
+        return s.build(catalog, List.of(), FlowsheetSolver.Settings.DEFAULT, SizingFacts.NONE.with(SourWaterUnit.RECEIVER, chosen(SourWaterUnit.RECEIVER_SIZE)).with(SourWaterUnit.WASH_DRUM, chosen(SourWaterUnit.WASH_DRUM_SIZE))
+                .with(SourWaterUnit.KETTLE, HydroUnitSheets.kept(null, SourWaterUnit.KETTLE_SIZE)));
     }
 
     private static SizingFacts.UnitFacts chosen(DrumSizing.Size size) {

@@ -87,7 +87,7 @@ public final class HydroCrackerUnit {
      * The absorber behind D-501, under it by its trays: it sets the pressure of the treating loop's gas in the plant, 130.5 bar. In the plant the cracking loop's bleed joins
      * ahead of it and passes it; on the sheet the bleed goes to the compressor.
      */
-    public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-502", "U-500", 1.5, 130.4e5);
+    public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-502", "U-500", 1.5, 130.4e5, 15);
     /** The treating loop: the compressor's discharge, and what it takes of the treated gas. */
     public static final double TREATER_LOOP_PRESSURE = 142e5, RECYCLE_FLOW = 1000;
     /** D-502's pressure and its feed's temperature, which the letdown exchanger's bypass holds: ammonia and hydrogen sulfide leave the oil here. */

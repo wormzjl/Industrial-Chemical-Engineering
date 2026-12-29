@@ -25,13 +25,11 @@ import java.util.Map;
  * @param unit     the unit it stands in, as {@link TreatingUnit#LEAN_PUMPS} names it
  * @param diameter m, by Size all
  * @param pressure its top's on the sheet, Pa: under the separator by its trays and its lines
+ * @param trays    its trays, each with its own efficiency by the solvent's rate law
  */
-public record LoopAbsorber(String tag, String unit, double diameter, double pressure) {
+public record LoopAbsorber(String tag, String unit, double diameter, double pressure, int trays) {
     /** The streams at its four nozzles; and the part of the treated gas that leaves the loop for U-800 ({@link HydrogenUnit}). */
     public static final String GAS = "sour gas", LEAN = "LEAN SOLVENT", RICH = "RICH SOLVENT", TREATED = "treated gas", PURGE = "HYDROGEN PURGE";
-    /** Its trays, each an equilibrium stage. */
-    public static final int TRAYS = 15;
-
     /** The pump that feeds it. It is read here and not held: {@link TreatingUnit} reads {@link HydroUnit}'s constants while it is made. */
     public TreatingUnit.LeanPump pump() {
         for (var pump : TreatingUnit.LEAN_PUMPS) if (pump.unit().equals(unit)) return pump;
@@ -40,7 +38,7 @@ public record LoopAbsorber(String tag, String unit, double diameter, double pres
 
     /** Its settings on the sheet, its top at {@code top} Pa. */
     private String settings(double top) {
-        return "{\"assay\":\"\",\"stages\":" + TRAYS + ",\"top_pressure\":" + top + ",\"stage_drop\":" + HydroUnit.TRAY_DROP + ",\"diameter\":" + diameter + ",\"condenser\":\"NONE\"}";
+        return "{\"assay\":\"\",\"stages\":" + trays + ",\"top_pressure\":" + top + ",\"stage_drop\":" + HydroUnit.TRAY_DROP + ",\"diameter\":" + diameter + ",\"condenser\":\"NONE\"}";
     }
 
     /**
@@ -86,11 +84,11 @@ public record LoopAbsorber(String tag, String unit, double diameter, double pres
     }
 
     /**
-     * The pressure of the gas it takes with its top at {@code top} Pa, its trays' drop over it. No valve stands ahead of it that throttles, so the separator before it
+     * The pressure of the gas it takes, its trays' drop over its top's. No valve stands ahead of it that throttles, so the separator before it
      * stands there too, and a loop's make-up can hold no other pressure.
      */
-    static double takesFrom(double top) {
-        return top + TRAYS * HydroUnit.TRAY_DROP;
+    double takesFrom() {
+        return pressure + trays * HydroUnit.TRAY_DROP;
     }
 
     /** Its design at {@code top} Pa on the gas and the solvent of the settled sheet's {@code streams}: the loop's own flow, which it takes as it comes. */

@@ -179,7 +179,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         exchanger(TREAT_GAS_EXCHANGER, Heading.SOUTH, -77, TREATING);
         exchanger(LETDOWN_EXCHANGER, Heading.SOUTH, -68, TREATING);
         cooler(TREATER_COOLER, Heading.NORTH, -59, TREATING - 30);
-        charged(LoopAbsorber.takesFrom(ABSORBER.pressure()), TREATER_SEPARATOR);
+        charged(ABSORBER.takesFrom(), TREATER_SEPARATOR);
         charged(CRACKER_SEPARATOR_PRESSURE, CRACKER_SEPARATOR);
         drum(TREATER_SEPARATOR, Heading.SOUTH, 4, -36, TREATING);
         absorber(ABSORBER, ABSORBER.design(MaterialRuntime.active(), streams, ABSORBER.pressure()), Heading.NORTH, -28, TREATING + 18);
@@ -414,7 +414,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         cascade(LETDOWN_HEAT, DRUM_FEED, GAS_DRUM_TEMPERATURE, 0, LETDOWN_HEAT_MOST, true, -62, TREATING + 14);
         cascade(OIL_HEAT, CLEAN_CHARGE, OIL_INLET, OIL_HEAT_LEAST, OIL_HEAT_MOST, true, -116, 14);
         refill(MAKEUP, CRACKER_SEPARATOR, CRACKER_SEPARATOR_PRESSURE, MAKEUP_MOST, LoopAbsorber.PURGE, -104, 30);
-        refill(BLEED_VALVE, TREATER_SEPARATOR, LoopAbsorber.takesFrom(ABSORBER.pressure()), MAKEUP_MOST, -108, 30);
+        refill(BLEED_VALVE, TREATER_SEPARATOR, ABSORBER.takesFrom(), MAKEUP_MOST, -108, 30);
         // Oil on a bed without hydrogen turns to coke.
         permissive(CHARGE_PUMP, TREATER_HYDROGEN, TREATER_STANDS, TREATER_GONE, GAS_DRUM, TREATER, -124, TREATING + 14);
         permissive(OIL_PUMP, CRACKER_HYDROGEN, CRACKER_STANDS, CRACKER_GONE, FLASH_DRUM, CRACKER, GAS_DRUM, level(GAS_DRUM), SPARE * OIL_VOLUME, -86, TREATING + 28);

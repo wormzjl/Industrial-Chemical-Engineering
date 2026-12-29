@@ -123,7 +123,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         exchanger(HydroUnit.HYDROGEN_EXCHANGER, Heading.SOUTH, -71, 0);
         exchanger(HydroUnit.STRIPPER_EXCHANGER, Heading.SOUTH, -63, 0);
         cooler(HydroUnit.EFFLUENT_COOLER, Heading.SOUTH, -55, -12);
-        charged(LoopAbsorber.takesFrom(HydroUnit.ABSORBER.pressure()), HydroUnit.HP_SEPARATOR);
+        charged(HydroUnit.ABSORBER.takesFrom(), HydroUnit.HP_SEPARATOR);
         drum(HydroUnit.HP_SEPARATOR, Heading.SOUTH, 4, -40, 0);
         drum(HydroUnit.LP_SEPARATOR, Heading.SOUTH, 3, -30, 0);
         absorber(HydroUnit.ABSORBER, HydroUnit.ABSORBER.design(MaterialRuntime.active(), streams, HydroUnit.ABSORBER.pressure()), Heading.NORTH, -34, 20);
@@ -267,7 +267,7 @@ public final class HydroDieselRig extends HydroUnitRig {
     /** The make-up valve's own set, kg/s: the sheet's 26.0 mol/s of hydrogen. */
     static final double MAKEUP_KILOGRAMS = HydroUnit.MAKEUP_FLOW * .00201588;
     /** The make-up holds D-301's pressure: D-301, T-302 and the lines to K-301 are one gas space. The most, kg/s, is what its own compression gives ({@link #train}). */
-    static final double MAKEUP_PRESSURE = LoopAbsorber.takesFrom(HydroUnit.ABSORBER.pressure()), MAKEUP_MOST = SPARE * MAKEUP_KILOGRAMS;
+    static final double MAKEUP_PRESSURE = HydroUnit.ABSORBER.takesFrom(), MAKEUP_MOST = SPARE * MAKEUP_KILOGRAMS;
 
     /** What the unit's edge takes its products at, Pa: the relief and the flash gas a fuel gas main, the oil its tank. */
     static final double MAIN = 3e5, TANK = 2e5;

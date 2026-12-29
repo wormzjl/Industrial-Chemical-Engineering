@@ -23,7 +23,7 @@ import java.util.function.ToDoubleFunction;
 
 /**
  * U-700, the sour water stripper of the reaction test world's three hydroprocessing units (batch 2026-12-25-amine-absorption, T1.8b): its tags, streams, set points and
- * sizes, and its column's rig options. The wash water takes the feeds' nitrogen out of the units as ammonium bisulfide, 6 mol/s of it in 6.4 kg/s of water; at 114 °C the salt comes apart, and 2.4 MW
+ * sizes, and its column's rig options. The wash water takes the feeds' nitrogen out of the units as ammonium bisulfide, 6 mol/s of it in 6.4 kg/s of water; at 114 °C the salt comes apart, and 2.5 MW
  * of steam carry both gases out of the column's top. The stripped water is cooled and pumped back to the three as their wash water ({@link #WASHES}); 0.9 kg/s is left over, as U-400's flash steam
  * condenses into its sour water. The flowsheet is {@link SourWaterUnitSheets#stripping}. As {@link TreatingUnit}: the test {@code SourWaterUnitTest} sizes the unit again.
  */
@@ -133,9 +133,9 @@ public final class SourWaterUnit {
     /** The stripper: its trays, its feed's from the top, its top's pressure, and its condenser: warm, so no ammonium bisulfide falls out of the gas, which it does under 40 °C. */
     public static final int TRAYS = 12, FEED_TRAY = 2;
     public static final double COLUMN_PRESSURE = 1.6e5, CONDENSER_TEMPERATURE = 358.15;
-    /** Its reboiler at the sheet's feed, W: 380 kJ per kg of water; the steam it takes, the sheet's first guess, and what the valve on its condensate passes at most: the design takes 1.35. */
-    public static final double REBOILER_DUTY = 2.4e6, STEAM_FLOW = 1.1, STEAM_MOST = 1.6;
-    /** What the stripped water may hold of ammonia in all its forms, a mass share: the alarm's limit. The sheet leaves some 55 % of it. */
+    /** Its reboiler at the sheet's feed, W: 390 kJ per kg of water; the steam it takes, the sheet's first guess, and what the valve on its condensate passes at most: the design takes 1.41. */
+    public static final double REBOILER_DUTY = 2.5e6, STEAM_FLOW = 1.1, STEAM_MOST = 1.6;
+    /** What the stripped water may hold of ammonia in all its forms, a mass share: the alarm's limit. The sheet leaves some 46 % of it. */
     public static final double STRIPPED_AMMONIA = 100e-6;
 
     /** The stripped water out of A-701, the wash water of the three units' sheets; its density, kg/m³. */
@@ -148,12 +148,14 @@ public final class SourWaterUnit {
     // -- sizes --
     /** The receiver and the wash water's drum, whose sizes are the player's: both lie. */
     static final DrumSizing.Size RECEIVER_SIZE = new DrumSizing.Size(UnitType.LYING_DRUM, 1.5, 4, false), WASH_DRUM_SIZE = new DrumSizing.Size(UnitType.LYING_DRUM, 1.5, 4, false);
+    /** The kettle, a metre longer than Size all gives it, as {@link TreatingUnit}'s. */
+    static final ExchangerSizing.Size KETTLE_SIZE = new ExchangerSizing.Size(true, 1, .5, 5);
 
-    /** U-700's sizes: what Size all gives of the sheet, but for the two drums above; {@code SourWaterUnitTest} makes them again. */
+    /** U-700's sizes: what Size all gives of the sheet, but for the three above; {@code SourWaterUnitTest} makes them again. */
     /** The stripped water's line from E-701 to D-702, m: it runs on the column's pressure alone, 0.25 bar, of which the sized 0.075 m takes 0.23 at a fifth over the flow. */
     static final double STRIPPED_BORE = .1;
 
-    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(FEED_PUMP, new HydroUnit.Pump(25.819, 28.870), REFLUX_PUMP, new HydroUnit.Pump(3.0276, 23.011), WASH_PUMP, new HydroUnit.Pump(21.57, 39.05)), lines(), Map.of(),
+    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(FEED_PUMP, new HydroUnit.Pump(25.819, 28.870), REFLUX_PUMP, new HydroUnit.Pump(3.2286, 23.718), WASH_PUMP, new HydroUnit.Pump(21.57, 39.05)), lines(), Map.of(),
             new HydroUnit.Column(1.5, 367.87, columnFeed(), .15), products(), products());
 
     private static Map<String, UnitSize> units() {
@@ -162,7 +164,7 @@ public final class SourWaterUnit {
         out.put(FEED_PUMP, new PumpSizing.Size(.065));
         out.put(EXCHANGER, new ExchangerSizing.Size(false, 1, .75, 3));
         out.put(CONDENSER, new ExchangerSizing.Size(false, 1, .75, 3));
-        out.put(KETTLE, new ExchangerSizing.Size(true, 1, .5, 4));
+        out.put(KETTLE, KETTLE_SIZE);
         out.put(RECEIVER, RECEIVER_SIZE);
         out.put(REFLUX_PUMP, new PumpSizing.Size(.05));
         out.put(WASH_COOLER, new AirCoolerSizing.Size(2.5, 5, new ProcessUnit.Bank(1, 2), 1));
@@ -212,8 +214,8 @@ public final class SourWaterUnit {
     private static Map<String, HydroUnit.Product> products() {
         var out = new LinkedHashMap<String, HydroUnit.Product>();
         out.put(DRUM_GAS, new HydroUnit.Product(.0020488, FEED_TEMPERATURE, DRUM_PRESSURE, 0));
-        out.put(SOUR_GAS, new HydroUnit.Product(.43861, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
-        out.put(CONDENSATE, new HydroUnit.Product(1.1253, 424.52, 4.9344e5, 0));
+        out.put(SOUR_GAS, new HydroUnit.Product(.43870, CONDENSER_TEMPERATURE, COLUMN_PRESSURE, 0));
+        out.put(CONDENSATE, new HydroUnit.Product(1.1719, 424.40, 4.9187e5, 0));
         out.put(WASH, new HydroUnit.Product(5.4046, 313.2, WASH_HEADER, 0));
         out.put(STRIPPED, new HydroUnit.Product(.9065, WASH_TEMPERATURE, WASH_DRUM_PRESSURE, 0));
         return out;

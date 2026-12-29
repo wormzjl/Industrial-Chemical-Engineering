@@ -1350,7 +1350,7 @@ public abstract class HydroUnitRig {
             refused = "not complete: " + PlantBuilder.faults(entry);
             return false;
         }
-        refused = Objects.requireNonNullElse(AssemblyService.start(plant.level, vessel.origin(), volume -> cold(absorber.tag(), LoopAbsorber.takesFrom(absorber.pressure()), volume)), "");
+        refused = Objects.requireNonNullElse(AssemblyService.start(plant.level, vessel.origin(), volume -> cold(absorber.tag(), absorber.takesFrom(), volume)), "");
         return refused.isEmpty();
     }
 

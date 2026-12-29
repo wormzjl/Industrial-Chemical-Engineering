@@ -61,11 +61,11 @@ final class SourWaterUnitTest {
         assertEquals(Set.of(), HydroChecks.warnings(run));
     }
 
-    /** The water leaves with 55 mg/kg of ammonia in all its forms and 2 of hydrogen sulfide, and the off gas over the 40 °C its salt falls out at. */
+    /** The water leaves with 46 mg/kg of ammonia in all its forms and 2 of hydrogen sulfide, and the off gas over the 40 °C its salt falls out at. */
     @Test
     void theWaterIsStripped() {
         double ammonia = at.reading(SourWaterUnit.STRIPPER, "stripped/Ammonia"), sulfide = at.reading(SourWaterUnit.STRIPPER, "stripped/HydrogenSulfide");
-        assertEquals(55e-6, ammonia, 4e-6);
+        assertEquals(46e-6, ammonia, 4e-6);
         assertEquals(2e-6, sulfide, .5e-6);
         assertTrue(ammonia < .6 * SourWaterUnit.STRIPPED_AMMONIA);
         var gas = at.stream(SourWaterUnit.SOUR_GAS);
@@ -156,5 +156,11 @@ final class SourWaterUnitTest {
     void theUnitIsSizedAgain() {
         var again = HydroSizing.sizedAll(sheet());
         HydroChecks.sizes(SourWaterUnit.SIZED, HydroSizing.on(() -> HydroSizing.sized(HydroSizing.Plant.SOUR_WATER, again, again)));
+    }
+
+    /** As U-600's: 2.5 MW stood at 96 % of the smaller kettle's flux. */
+    @Test
+    void theHeatSurfacesHaveTheirSpare() {
+        HydroChecks.spare(at, SourWaterUnit.KETTLE, SourWaterUnit.CONDENSER, SourWaterUnit.EXCHANGER, SourWaterUnit.WASH_COOLER);
     }
 }

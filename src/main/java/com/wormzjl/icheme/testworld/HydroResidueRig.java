@@ -129,7 +129,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         exchanger(FEED_EXCHANGER, Heading.SOUTH, 57, 0);
         exchanger(HYDROGEN_EXCHANGER, Heading.SOUTH, 65, 0);
         // An open line joins the two, so they are one gas space.
-        charged(LoopAbsorber.takesFrom(ABSORBER.pressure()), HOT_SEPARATOR, COLD_SEPARATOR);
+        charged(ABSORBER.takesFrom(), HOT_SEPARATOR, COLD_SEPARATOR);
         drum(HOT_SEPARATOR, Heading.SOUTH, 4, 74, 0);
         cooler(GAS_COOLER, Heading.NORTH, 83, -16);
         drum(COLD_SEPARATOR, Heading.SOUTH, 4, 107, 0);
