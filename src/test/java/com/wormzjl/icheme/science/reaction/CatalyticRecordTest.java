@@ -51,11 +51,12 @@ class CatalyticRecordTest {
         assertTrue(r.uses().isEmpty() && r.makes().isEmpty(), id + ": no tag of the tag pass");
         assertEquals(id + switch (id) {
             case "denitrogenation_bound", "desulfurisation_bound", "demetallation_vanadium", "demetallation_nickel" -> "-r3";
-            case "denitrogenation", "deoxygenation", "hydrocracking" -> "-r2";
+            case "denitrogenation", "deoxygenation", "hydrocracking", "saturation" -> "-r2";
             default -> "-r1";
         }, r.revision(), id + ": a revision each time a value moved: each promoter by its own molar mass (K2: the free nitrogen's constant, the bound"
                 + " carrier), the bed's wear as one state (the metals' constants), then the coke law's revision (batch 2026-12-25-catalyst-life: r3, and"
-                + " deoxygenation's r2) and hydrocracking's light end (batch 2026-12-25-hydroprocessing-light-gas)");
+                + " deoxygenation's r2) and hydrocracking's light end (batch 2026-12-25-hydroprocessing-light-gas), and"
+                + " saturation's sites, steps and pores (batch 2026-12-25-amine-absorption)");
         assertTrue(r.source().contains("batch 2026-12-12-catalyst-records".replace("batch ", "Batch ")), id);
         return (Catalytic) r.law();
     }
@@ -121,10 +122,12 @@ class CatalyticRecordTest {
         assertEquals(List.of("asphaltene_nickel", "asphaltene_vanadium"), asphaltene.carried());
         near(ASPHALTENE * CM3G, asphaltene.constant(), "asphaltene"); assertEquals(E_A, asphaltene.activationJoulePerMole()); near(D_ASPH * 1e-9, asphaltene.size().diameterMetres(), "clusters");
         var saturation = law("saturation");
-        near(-Math.log(1 - c("SAT", "share")) * c("SAT", "lhsv0") / 3600, saturation.constant(), "saturation: 13 % of the way at 1.67 per hour");
+        near(c("SAT", "k") / 3600, saturation.constant(), "saturation: 13 % of the way at 1.67 per hour, the sites and the pores in");
+        near(c("SAT", "KN") * c("SAT_RHO") / .014007, saturation.nitrogenConstant(), "1000 L/mol of nitrogen (Girgis and Gates 1991, p. 2046)");
         assertEquals(c("SAT", "T0"), saturation.referenceKelvin()); assertEquals(c("SAT", "E"), saturation.activationJoulePerMole()); assertEquals(1, saturation.hydrogenOrder());
         assertEquals(c("SAT", "dH"), saturation.heatJoulePerMoleHydrogen());
-        assertEquals(new Catalytic.Saturation(c("SAT", "n"), c("SAT", "dH"), c("SAT", "Thalf"), c("SAT", "pHalf") * 1e6, c("SAT", "p0") * 1e6, "hydrogen_taken"), saturation.saturation().orElseThrow(), "the reference hydrogen 5 MPa (law.mjs SAT.p0)");
+        assertEquals(new Catalytic.Saturation(c("SAT", "n"), c("SAT", "dH"), c("SAT", "Thalf"), c("SAT", "pHalf") * 1e6, c("SAT", "p0") * 1e6, "hydrogen_taken",
+                c("SAT", "first"), c("SAT", "later"), c("SAT", "KNH3") / c("SAT", "KN"), c("SAT", "KHC") * c("SAT_RHO") / 5 / .002016), saturation.saturation().orElseThrow(), "the reference hydrogen 5 MPa (law.mjs SAT.p0)");
         assertEquals(Optional.of("hydrogen_given"), saturation.consumes());
         var cracking = law("hydrocracking");
         assertTrue(cracking.consumes().isEmpty());
@@ -178,6 +181,10 @@ class CatalyticRecordTest {
         refused(changed("reactions/desulfurisation_bound.json", law(l -> l.getAsJsonObject("bound").addProperty("capacity", 0))), "reactions/desulfurisation_bound.json", "law.bound.capacity: ");
         refused(changed(s, law(l -> l.remove("saturation"))), s, "law.saturation: exactly for saturation");
         refused(changed(s, law(l -> l.getAsJsonObject("saturation").addProperty("taken", "no_such_tag"))), s, "law.saturation.tag: unknown tag");
+        refused(changed(s, law(l -> l.getAsJsonObject("saturation").addProperty("first_step_share", 0))), s, "law.saturation.first_step_share: ");
+        refused(changed(s, law(l -> l.getAsJsonObject("saturation").addProperty("later_steps_rate", 1.1))), s, "law.saturation.later_steps_rate: ");
+        refused(changed(s, law(l -> l.getAsJsonObject("saturation").addProperty("ammonia_weight", 2))), s, "law.saturation.ammonia_weight: ");
+        refused(changed(s, law(l -> l.getAsJsonObject("saturation").addProperty("aromatics_constant", -1))), s, "law.saturation.aromatics_constant: ");
         refused(changed(a, law(l -> l.remove("becomes"))), a, "law.becomes: exactly for asphaltene_conversion");
         refused(changed(a, law(l -> l.add("carried", JsonParser.parseString("[\"nickel\"]")))), a, "law.carried: nickel is no part tag");
         refused(changed(c, law(l -> l.getAsJsonObject("kernel").getAsJsonArray("light_end").get(0).getAsJsonObject().addProperty("share", .2))), c, "law.kernel.light_end: the shares sum to 1");

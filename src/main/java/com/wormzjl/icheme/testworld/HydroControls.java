@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 /**
  * The programs of the reaction test world's controller boxes (batch 2026-12-23-test-world-hydroprocessing, CONTROL_SCHEME.md): what lets a pump, a
@@ -95,6 +96,16 @@ public final class HydroControls {
     record Holds(UUID level, double percent, double most) {
     }
 
+    /**
+     * What a pump takes of a column's bottoms: the flow {@code made} of them, kg/s, of which it takes {@code share} at most and never over {@code most}, kg/s, at {@code density}, kg/m³; it runs once they
+     * pass {@code high} and stands under {@code low}; {@code what} its alarm calls them.
+     */
+    record Takes(UUID made, double share, double most, double density, double high, double low, String what) {
+        Takes {
+            if (!(share > 0 && share <= 1 && low > 0 && low < high && high <= most)) throw new IllegalArgumentException("Share " + share + ", marks " + high + ", " + low + ", most " + most);
+        }
+    }
+
     /** A water that goes in ratio to an oil: {@code share} kg for each kg through the meters {@code oils}, at most {@code most} kg/s; the water's density, kg/m³, for a drive that holds a volume. */
     record Follows(List<UUID> oils, double share, double most, double density) {
         Follows {
@@ -114,6 +125,15 @@ public final class HydroControls {
      * A thermowell reads nothing while nothing flows: it counts as cool until the hydrogen stands.
      */
     static ProgramDraft permissive(String pump, long driver, Hydrogen hydrogen, Drum drum, @Nullable Bed bed, @Nullable Holds holds) {
+        return permissive(pump, driver, hydrogen, drum, bed, holds, null);
+    }
+
+    /**
+     * The same for a pump that takes a column's bottoms, {@code takes}: its flow is its set, but never more than its share of what the column makes, and it runs while the column makes
+     * enough. A column has no level to read: its outlet gives what it makes by the level it holds, and a pump that asked for more would draw its suction line dry.
+     */
+    static ProgramDraft permissive(String pump, long driver, Hydrogen hydrogen, Drum drum, @Nullable Bed bed, @Nullable Holds holds, @Nullable Takes takes) {
+        if (holds != null && takes != null) throw new IllegalArgumentException(pump + "'s flow has two masters");
         var s = new Sheet();
         s.size("flow", hydrogen.meter(), 0, 0);
         s.add(new Block.Constant("high", Dimension.MASS_FLOW, hydrogen.high()), 200, 40).add(new Block.Constant("scarce", Dimension.MASS_FLOW, SCARCE * hydrogen.high()), 200, 80)
@@ -141,6 +161,16 @@ public final class HydroControls {
             s.add(new Block.Constant("low_level", Dimension.LEVEL_SHARE, (HOLDS_OIL + RUNS_DRY) / 2), 0, 710).add(new Compare("holds_oil", Compare.Mode.ABOVE, (HOLDS_OIL - RUNS_DRY) / 2, false), 200, 700, "held_level", "low_level")
                     .add(new Block.And("fed"), 1100, 160, run, "holds_oil").lost("dry", "holds_oil", pump + " OFF: LOW LEVEL", 440, 720);
             run = "fed";
+        }
+        if (takes != null) {
+            s.size("made", takes.made(), 0, 620);
+            s.add(new Block.Entry("share", Dimension.NUMBER, takes.share()), 200, 665).add(new Block.Ratio("ratio"), 320, 620, "made", "share").add(new Block.Limit("range", 0, takes.most()), 440, 620, "ratio")
+                    .add(new Block.Linear("volume", 1 / takes.density(), 0, Dimension.VOLUME_FLOW), 560, 620, "range")
+                    .handle("pump_flow", ControlOutput.of(driver, ControlOutput.Kind.DRIVE_FLOW), 680, 620, "volume");
+            s.add(new Block.Constant("least_made", Dimension.MASS_FLOW, (takes.high() + takes.low()) / 2), 200, 755)
+                    .add(new Compare("makes", Compare.Mode.ABOVE, (takes.high() - takes.low()) / 2, false), 320, 740, "made", "least_made")
+                    .add(new Block.And("supplied"), 1100, 160, run, "makes").lost("no_feed", "makes", pump + " OFF: NO " + takes.what(), 560, 740);
+            run = "supplied";
         }
         s.handle("pump", ControlOutput.of(driver, ControlOutput.Kind.DRIVE_RUN), 1160, 100, run);
         // The start is no fault: the hydrogen's alarm waits until it has stood once.
@@ -270,10 +300,16 @@ public final class HydroControls {
 
     /**
      * A quench valve's work: what it passes by the temperature the bed above comes out at ({@code ahead}), the temperature {@code kelvin} of the bed under it, just below that bed's
-     * top, which its loop holds with the trim, and the {@code most} it passes, kg/s.
+     * top, which its loop holds with the trim, and the {@code most} it passes, kg/s. {@code over}: the temperature at the bottom of the bed under it from which it cools that bed whatever its top
+     * reads, K; null: none.
      */
-    record Quench(Ahead ahead, double kelvin, double most) {
+    record Quench(Ahead ahead, double kelvin, double most, @Nullable Double over) {
+        Quench(Ahead ahead, double kelvin, double most) {
+            this(ahead, kelvin, most, null);
+        }
+
         Quench {
+            if (over != null && !(over > kelvin)) throw new IllegalArgumentException("A bed held at " + kelvin + " and cooled from " + over);
             if (!(ahead.perKelvin() > 0) || !(ahead.trim() > 0) || !(kelvin > 0) || !(most > 0)) throw new IllegalArgumentException("Invalid quench: " + ahead + ", " + kelvin + ", " + most);
         }
     }
@@ -285,18 +321,30 @@ public final class HydroControls {
      * the cooling off a hot bed.
      */
     static ProgramDraft quench(long reactor, List<UUID> outlets, List<UUID> inlets, List<Quench> valves) {
-        if (inlets.size() != valves.size() || outlets.size() != valves.size()) throw new IllegalArgumentException(outlets.size() + " and " + inlets.size() + " beds, " + valves.size() + " valves");
+        return quench(IntStream.rangeClosed(1, valves.size()).mapToObj(i -> ControlOutput.of(reactor, ControlOutput.Kind.REACTOR_QUENCH, i)).toList(), outlets, inlets, List.of(), valves);
+    }
+
+    /**
+     * The same for the valves {@code outs}, one of which may stand in a line ahead of the reactor. {@code own}: the last thermowell of the bed under each valve, read where a valve has a temperature it
+     * cools that bed from ({@link Quench#over}). A bed that runs away grows hot from its bottom, and its top says nothing of it: the valve then passes the larger of what its loop asks and what the bottom's
+     * excess takes up.
+     */
+    static ProgramDraft quench(List<ControlOutput> outs, List<UUID> outlets, List<UUID> inlets, List<UUID> own, List<Quench> valves) {
+        if (inlets.size() != valves.size() || outlets.size() != valves.size() || outs.size() != valves.size()) throw new IllegalArgumentException(outlets.size() + " and " + inlets.size() + " beds, " + valves.size() + " valves");
         var s = new Sheet();
         for (int i = 0; i < valves.size(); i++) {
             String valve = "quench_" + (i + 1);
             var v = valves.get(i);
             var a = v.ahead();
-            var out = ControlOutput.of(reactor, ControlOutput.Kind.REACTOR_QUENCH, i + 1);
+            var out = outs.get(i);
             int y = 180 * i;
+            if (v.over() != null)
+                s.add(new Block.Tag(valve + "_bottom", own.get(i), Dimension.TEMPERATURE), 200, y + 135).add(new Block.Linear(valve + "_excess", a.perKelvin(), -a.perKelvin() * v.over(), Dimension.MASS_FLOW), 440, y + 135, valve + "_bottom")
+                        .add(new Block.Max(valve + "_larger"), 560, y + 90, valve + "_asked", valve + "_excess");
             s.add(new Block.Tag(valve + "_above", outlets.get(i), Dimension.TEMPERATURE), 0, y).add(new Block.Linear(valve + "_ahead", a.perKelvin(), a.flow() - a.perKelvin() * a.kelvin(), Dimension.MASS_FLOW), 200, y, valve + "_above")
                     .add(new Block.Tag(valve + "_bed", inlets.get(i), Dimension.TEMPERATURE), 0, y + 45).add(new Block.Entry(valve + "_set", Dimension.TEMPERATURE, v.kelvin()), 0, y + 90)
                     .add(new Block.Hold(valve + "_trim", -a.trim(), a.trim(), Block.Hold.Action.REVERSE, Dimension.MASS_FLOW), 200, y + 55, valve + "_bed", valve + "_set")
-                    .add(new Block.Add(valve + "_asked"), 440, y, valve + "_ahead", valve + "_trim").add(new Block.Limit(valve + "_range", 0, v.most()), 560, y, valve + "_asked")
+                    .add(new Block.Add(valve + "_asked"), 440, y, valve + "_ahead", valve + "_trim").add(new Block.Limit(valve + "_range", 0, v.most()), 560, y, v.over() == null ? valve + "_asked" : valve + "_larger")
                     .add(new ProgramDraft.Node(new Block.Handle(valve, out.id(), Block.Handle.Fail.HOLD, 0), 680, y + 10, out), valve + "_range");
         }
         return s.draft();

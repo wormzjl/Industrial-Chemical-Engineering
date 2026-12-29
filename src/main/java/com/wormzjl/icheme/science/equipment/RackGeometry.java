@@ -134,7 +134,9 @@ public final class RackGeometry {
     private static final int GRID_Z_ALIGNMENT_SHIFT = 8, GRID_X_ALIGNMENT_SHIFT = 29;
     private static final int BENT_ALONG_PERIMETER = 1, BENT_IN_NEIGHBOUR = 2;
     private static final int SOUTH = 3, EAST = 5;
-    private static final int GRID_STEEL = GRID_JOINS | 15 << GRID_BENT_SHIFT | 15 << GRID_UPPER_SHIFT
+    /** A grid bay that hangs: no rack under it and nothing solid either. Its posts end on their plates, without pedestals. */
+    private static final int GRID_HUNG = 1 << 31;
+    private static final int GRID_STEEL = GRID_HUNG | GRID_JOINS | 15 << GRID_BENT_SHIFT | 15 << GRID_UPPER_SHIFT
             | GRID_INTERIOR_POST | 15 << GRID_ABOVE_SHIFT | GRID_REENTRANT
             | 3 << GRID_X_ALIGNMENT_SHIFT | 3 << GRID_Z_ALIGNMENT_SHIFT;
     public static final int STEEL = DIRECTIONAL_STEEL | GRID_STEEL;
@@ -207,6 +209,11 @@ public final class RackGeometry {
         /** Whether this drawn grid frame continues through the given face. */
         public boolean gridJoined(int face) {
             return (steel & 1 << (GRID_JOIN_SHIFT + face)) != 0;
+        }
+
+        /** Whether this drawn grid frame hangs clear of the ground ({@link #GRID_HUNG}). */
+        public boolean hung() {
+            return grid() && (steel & GRID_HUNG) != 0;
         }
 
         private boolean gridBent(int face) {
@@ -463,6 +470,11 @@ public final class RackGeometry {
         default boolean known(int face) {
             return true;
         }
+
+        /** Whether the block under the cell bears a pedestal: asked where no rack stands there. */
+        default boolean footing() {
+            return true;
+        }
     }
 
     private static boolean vertical(@Nullable Rack rack) {
@@ -499,7 +511,7 @@ public final class RackGeometry {
     /**
      * A grid bay's steel bits: its joins, its bents at the even stations ({@code x}, {@code z} measured from the connected
      * rack's origin, shared by its tiers), the exposed perimeter of the tier {@code above} (where it needs transfer steel),
-     * its interior post and reentrant corners, and the girder {@code alignment} ({@link #gridAlignments}). A bit whose
+     * its interior post and reentrant corners, whether it hangs, and the girder {@code alignment} ({@link #gridAlignments}). A bit whose
      * neighbour is not known keeps its value in {@code previous}.
      */
     public static int gridSteel(Neighbours around, Neighbours above, int x, int z, int previous, int alignment) {
@@ -507,6 +519,8 @@ public final class RackGeometry {
         for (int face = 0; face < 6; face++)
             steel |= bit(around, face, 1 << (GRID_JOIN_SHIFT + face), previous,
                     face < 2 ? neighbour -> neighbour != null : neighbour -> neighbour != null && neighbour.grid());
+        if (!around.known(0)) steel |= previous & GRID_HUNG;
+        else if (around.rack(0) == null && !around.footing()) steel |= GRID_HUNG;
         var upper = around.rack(1);
         boolean hasUpper = upper != null && upper.grid();
         for (int face = 2; face < 6; face++) {
@@ -1788,7 +1802,7 @@ public final class RackGeometry {
             boolean left = !rack.gridJoined(rack.left()), right = !rack.gridJoined(rack.right());
             boolean westBent = rack.gridBent(rack.left()), eastBent = rack.gridBent(rack.right());
             boolean southBent = rack.gridBent(rack.back()), northBent = rack.gridBent(rack.front());
-            boolean grounded = !rack.gridJoined(0);
+            boolean grounded = !rack.gridJoined(0) && !rack.hung();
 
             int cornerPosts = 0;
             for (int corner = 0; corner < 4; corner++) {

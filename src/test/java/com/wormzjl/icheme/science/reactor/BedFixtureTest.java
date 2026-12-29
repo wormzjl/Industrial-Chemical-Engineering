@@ -222,6 +222,44 @@ class BedFixtureTest {
         }
     }
 
+    /** What aromatics, nitrogen and ammonia leave of the hydrogenation sites, and a cut's rate through the pellet's pores, on either side of the first step's end. */
+    @Test void saturationsSitesAndStepsAreTheLawChecks() {
+        var law = law("saturation");
+        var steps = law.saturation().orElseThrow();
+        double atom = .014007;
+        var sites = CASES.getAsJsonObject("saturation").getAsJsonArray("sites");
+        assertEquals(4, sites.size());
+        for (var element : sites) {
+            var c = element.getAsJsonObject();
+            near(d(c, "free"), RateTerms.nitrogenInhibition(law.nitrogenConstant(), RateTerms.ammoniaWeight(law), d(c, "nitrogen"), d(c, "ammonia") / atom, atom, 1,
+                    steps.aromaticsConstant() * d(c, "capacity") * HYDROGEN_MOLAR_MASS), "the sites free at " + c);
+        }
+        var rates = CASES.getAsJsonObject("saturation").getAsJsonArray("rates");
+        assertEquals(36, rates.size());
+        for (var element : rates) {
+            var c = element.getAsJsonObject();
+            var pellet = com.wormzjl.icheme.science.catalyst.CatalystLawFixtureTest.pellet(c.get("pellet").getAsString());
+            double size = d(c, "size") * 1e-9, volume = 999 * d(c, "sg") / (pellet.bulkDensity() * d(c, "rhoL"));
+            double got = BedKinetics.saturation(steps, d(c, "k") / 3600, volume, d(c, "share"), d(c, "held"), pellet, bulk -> com.wormzjl.icheme.science.catalyst.PoreDiffusion.effective(bulk, pellet, size, pellet.poreDiameter()),
+                    new BedKinetics.Liquid(d(c, "T"), d(c, "muL"), 1, 0, 1), size);
+            near(d(c, "rate"), got * 3600, c.toString());
+        }
+    }
+
+    /** At the first step's end the rate has no jump: a millionth of a share either side moves it by as much. */
+    @Test void saturationsRateIsContinuousWhereTheFirstStepEnds() {
+        var steps = law("saturation").saturation().orElseThrow();
+        var pellet = com.wormzjl.icheme.science.catalyst.CatalystLawFixtureTest.pellet("reference");
+        var liquid = new BedKinetics.Liquid(650, 3e-4, 1, 0, 1);
+        java.util.function.DoubleUnaryOperator rate = held -> BedKinetics.saturation(steps, 2e-3, 2e-3, .8, held, pellet, bulk -> com.wormzjl.icheme.science.catalyst.PoreDiffusion.effective(bulk, pellet, 1e-9, pellet.poreDiameter()), liquid, 1e-9);
+        double end = steps.firstStepShare(), at = rate.applyAsDouble(end);
+        assertTrue(at > 0, "the later steps go on");
+        assertEquals(at, rate.applyAsDouble(end - 1e-6), 2.1e-9, "below its end");
+        assertEquals(at, rate.applyAsDouble(end + 1e-6), 2.1e-9, "above it");
+        assertEquals(0, rate.applyAsDouble(.8), 0, "at the equilibrium");
+        assertEquals(0, rate.applyAsDouble(.9), 0, "over it no step runs back");
+    }
+
     /** Each fixture case's stated properties: the Henry constants from its specific gravity, liquid density and temperature. */
     @Test void theCasesHenryConstantsAreKorstenAndHoffmannsAsTheLawCheckReadsThem() {
         record Stated(String name, JsonObject properties, double kelvin) {}

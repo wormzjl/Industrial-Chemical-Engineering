@@ -117,7 +117,7 @@ With a tenth U-400 at 325 C inlet has rises of 28, 14, 10, 8, 7 and 11 K, 78 K i
 
 ### 6.4 U-400: 390 m3 in two vessels of 4.5 m, six beds, 0.31 /h, 138 bar, 887 Nm3/m3, quench 47 % of the gas
 
-On the record as it is. Beds of 6, 3.5, 2 and 2.5, 3.5, 7 m. "Less metal": rings of 4 mm with 3 % MoO3, 0.6 % NiO; trilobes of 2.5 mm with 6 and 0.6 %; trilobes of 1.7 mm with 10 and 2 %.
+On the record as it is. Beds of 6, 3.5, 2 and 2.5, 3.5, 7 m (as ordered: the second 3 m, 382 m3). "Less metal": rings of 4 mm with 3 % MoO3, 0.6 % NiO; trilobes of 2.5 mm with 6 and 0.6 %; trilobes of 1.7 mm with 10 and 2 %.
 
 | | As ordered, fresh | 1,000 h | Less metal, fresh | 1,000 h |
 |---|---|---|---|---|
@@ -146,3 +146,311 @@ it solved in 6 of 6. It is the column solver's start on a feed with a heavy end,
 - R-501's upper two beds hold the 1994 catalyst, the lower two the modern one. With the 1994 one alone 60 ppm of nitrogen is left, and R-502 turns 3 % a pass.
 - **The recycle runs away on fixed side draws**: with too little turned a pass T-501's bottoms, and so R-502's feed, grew to 96 and 135 kg/s. Held on a set flow, with the bleed on T-501's level, every sheet closed.
 - R-502 on aged catalyst wants more than 398 C at its inlet and has 18 K to its alarm: more catalyst is to be sized.
+
+### 6.6 Proposal: saturation diffuses like every other reaction (withdrawn 2026-12-29: it does not cure the heat)
+
+**The proposal's numbers were wrong.** The hand calculation below gave a diesel's cuts 0.19 to 0.38 of the pellet. The law tool with the term in it *(computed, `tools/catalyst-law/law.mjs`, change kept in `tmp/unbuilt/saturation-pores.patch`)* gives 0.998:
+saturation is slow (13 % in 0.6 h), so the molecules reach the whole pellet. The Thiele modulus is 0.08, where the hand calculation had 2.6 to 5.2, most likely a slip of units. The refit moves the constant from 0.2326 to 0.2328 per hour.
+
+| Share of the pellet reached | Each cut as its own molecule (form 1) | Held by resins, 2.6 nm (form 2, all of it) |
+|---|---|---|
+| Diesel, 345 C | 0.998 | 0.987 |
+| Gas oil, 370 C, 12 MPa of hydrogen | 0.98 | 0.91 |
+| Residue, 358 C, 12.5 MPa | 0.91 to 0.94 | 0.77 |
+| Residue, 390 C | 0.89 to 0.92 | 0.74 |
+
+The trials of 6.3 wanted 0.5 to 0.1 for residue. Hydrogen in check a would fall from 1.77 to about 1.71 wt% with form 1 and to 1.60 at most with form 2 (source: 0.75 to 1.0); in check b from 2.53 to about 2.46 and 2.31 (source: 1.67) *(inferred, a straight line
+through the two trials)*.
+
+**Saturation is not all of the misfit** *(inferred from the same line)*. With no saturation at all the checks would still use about 1.05 and 1.70 wt%: they also remove more sulfur than the units did (90 % for 75 to 78, and 100 % for 93).
+
+**What could slow it on residue** *(candidates, none checked)*: nitrogen, resins and asphaltenes held on the hydrogenation sites, which the model counts for cracking but not here; the first order in hydrogen, fitted at 5 MPa and used at 12.5; the capacity of the heavy cuts, which is a fit. Each needs a source first.
+
+What follows is the proposal as it was written; its table of rates does not hold, its table of the equilibrium does.
+
+
+**What is wrong** *(read)*. The record `saturation` says `"size": "own"`, as the sulfur and nitrogen records do. Their rates go through the pellet's pores: `BedKinetics.constant` takes the molecule's size, the oil's viscosity and the pellet, and slows the rate by the
+share of the pellet it reaches. The march of `BedSolve` (lines 1099 to 1108) does not do it for saturation: every cut saturates at the full rate, whatever its size, the pellet's or the oil's viscosity. Its constant, a fit on one light-oil point, hides the diffusion of that oil.
+
+**The form.** No new law, no factor, no switch: saturation takes the same `BedKinetics.constant` as the sulfur and nitrogen classes, with the size its record states.
+1. *Own size* (the record as it stands): each cut diffuses as its own molecule.
+2. *And bound* (only if 1 does not meet the residue points): the share of a cut's aromatics that its resins and asphaltenes hold diffuses as a resin, 2.63 nm, with the holders `desulfurisation_bound` names. It needs a `bound` part in the saturation record.
+
+The constant is fitted again on the point it rests on: 13 % of the way at 345 C, 5 MPa and 1.67 /h on the reference catalyst.
+
+**What it should give** *(computed by hand from the code's formulas; the oils' viscosities are taken, 0.15 to 0.3 mPa s for the diesel and 0.8 to 1.5 for the residue; no run)*
+
+| | Diesel | Residue's cuts, own size | Held by resins |
+|---|---|---|---|
+| Reach of the pellet (effectiveness), diesel point | 0.19 to 0.38 | | |
+| Constant without diffusion, over today's | 2.7 to 5.2 | | |
+| Rate at 358 C, 143 bar over today's | 1 at its point | 0.19 to 0.39 | 0.13 to 0.18 |
+
+The scratch trial of 6.3 wanted between a half and a tenth. So the residue slows by itself, the diesel's point stays, and a larger pellet or a narrower pore slows saturation too, which today it does not.
+
+**Is saturation reversible?** Half *(read)*. It goes toward an equilibrium that falls with temperature, but only upward: `max(0, equilibrium - held)`. Oil that comes hotter than its equilibrium keeps its hydrogen; nothing gives it back. The equilibrium share, for hydrogen at 88 %:
+
+| | 345 C | 390 C | 420 C |
+|---|---|---|---|
+| 50 bar | 0.86 | 0.55 | 0.31 |
+| 138 bar | 0.98 | 0.90 | 0.78 |
+
+A reverse rate is the same expression without the `max`: the heat and the hydrogen change sign with it. It matters where an oil saturated in a cool bed enters a hot one at low pressure: a diesel unit over some 380 C at 50 bar. U-300's hottest well is 319 C, and at 138 bar no cut of U-400 or U-500 comes near
+the limit. The cycle's books (`BedCycle` 499 to 503), the table's target and the hydrogen's shortage rule are all written for a one-way step. *Proposed:* its own item, after this one.
+
+**What it moves.** Every reactor with the record: U-300, R-501, R-502, U-400 and any player's.
+
+| | Today, hydrogen used at rest *(computed on the sheets)* | Expected |
+|---|---|---|
+| U-400 as ordered | 290 mol/s, six rises 159 K in all | less by about a third to a half; with it the rises, so the inlet goes up |
+| R-501 | 181 to 187 mol/s | less; gas oil, so nearer the diesel |
+| R-502 | 107 mol/s | less on its tungsten catalyst; its cracking stands |
+| U-300 | in its stored case | by the pellet's and the oil's distance from the fit point only |
+
+Tests that hold a number of it: `CatalystLawFixtureTest` and `BedFixtureTest` with `tools/catalyst-law/law.mjs` and its fixture (the law check gets the same term), `BedSolveAnchorsTest`, `BedShiftTest`, `FixedPlugTest`, `CatalyticRecordTest`, `HydroReactorWorldTest`, `HydroLoopWorldTest`,
+the three units' tests, and the stored cases u300 to u700. No saved format changes: a table is solved again on the record's new revision.
+
+**Order when Gradle is back:** the form and the refit in a scratch copy; checks a and b of 6.2 and the gas oil unit of 6.1 on it; form 2 only if hydrogen stays over 1.0 or 1.67 wt%; then the four units' figures. Then the owner.
+
+**The metals.** In check a the ordered load removes 67 % and the lighter one 59 %, at the same temperature: the 97 % of vanadium in 6.4 came with a 30 K hotter inlet, not with the rings. U-400's first beds already hold demetallization grades: rings of 3 mm with 20 nm pores and a third of
+large pores, then 16 nm trilobes, 9 of 24 m. *Proposed:* keep them; look again once the heat allows the ruled inlet.
+
+### 6.7 The product columns that do not solve: the two smallest cases (for the column thread)
+
+Scratch class: `tmp/r-sizing/Col.java` (package `com.wormzjl.icheme.testworld`; `bash tmp/r-sizing/res.sh Col "makeup=345;frac=0" "<settings>"`). The column is the simulator's `column` unit, steam at 300 C under the last tray, condenser at 45 C, a tray's drop 7 mbar. The feed is both of U-400's oils, 31.5 kg/s:
+
+| mol/s | | mol/s | | mol/s | |
+|---|---|---|---|---|---|
+| Hydrogen | 1.048 | crude_pc01 | 0.614 | crude_pc08 | 17.06 |
+| Hydrogen sulfide | 0.325 | crude_pc02 | 0.925 | crude_pc09 | 12.82 |
+| Methane, ethane, propane | 0.094, 0.116, 0.177 | crude_pc03 | 0.867 | crude_pc10 | 6.434 |
+| N-butane, n-pentane | 0.204, 0.515 | crude_pc04 | 0.843 | crude_pc11 | 3.011 |
+| Ammonia, water | 0.061, 0.035 | crude_pc05 | 1.234 | crude_pc12 | 1.623 |
+| Carbon monoxide | 0.004 | crude_pc06, pc07 | 14.79, 19.13 | | |
+
+| | S: a stripper | F: a fractionator |
+|---|---|---|
+| Fails | feed 311 C at 3.3 bar; 8 trays, feed on 3, top 3 bar, reflux 1, steam 60 mol/s, no draw (`frac=0;sn=8;sf=3`) | feed 360 C at 3.3 bar; 24 trays, feed on 20, top 1.6 bar, **reflux 2**, steam 70 mol/s, no draw (`one=1;th=360;tcold=360;gasoil=0;fr=2`) |
+| Message | "The fresh V3 acceptance audit rejected the converged candidate" | "Stage continuation stalled at 4 stages after 4 Newton iterations; maximum scaled residual 3.43: a point that sank below its support floor left the Newton system singular" |
+| Where it ends | Newton converges (residuals under 1e-13) on a tray 2 whose liquid and vapour are one fluid, a trivial root; the flash finds 0.8 to 2.5 % vapour there. The condenser's check fails too | in the first step of the stage ladder, not on the 24 trays |
+| Solves beside it | none of the stripper's own. The nearest: 24 trays, feed on 20, top 1.6 bar, feed 360 C, reflux 2, steam 70 (`frac=0;sn=24;sf=20;sp=1.6;th=360;tcold=360;ss=70;sr=2`) | the same at **reflux 4** (`one=1;th=360;tcold=360;gasoil=0;fr=4`) |
+
+The first solving case of S has the settings F fails on. The two differ in the pressure the class gives the feed ahead of the tray (1.9 and 3.3 bar), and so in its flash: an answer that hangs on so little is a start's, not a column's. Without crude_pc10 to pc12 the fractionator solved in 6 of 6 neighbours, with them in 3 of 6.
+The cause is not established.
+
+### 6.8 U-500's sheet and rig on one loop: written, not run
+
+`HydroCrackerSheet` and `HydroCrackerLoopRig` compile; nothing uses them, so the game and every test of U-500 are as before. The old rig's readings and reports move over with the swap.
+
+- **The bleed and T-501's level.** A column publishes no level: its bottoms outlet gives what it makes by the level it holds *(read, `ColumnOperation.giveRate`)*. So the bleed's valve holds the pressure of P-502's suction line and passes what P-502 leaves, and the outlet itself keeps the level.
+- **P-502** takes its set flow, 1.5 times the feed, but at most 98 % of what T-501 makes (`HydroControls.Takes`). It starts at 30 % of its set and stops at 15 %. Without this it would empty its suction line while the column still makes little, as at every start.
+- **The gas:** K-501's discharge goes whole toward R-502; R-501's gas is behind a flow valve and both quenches come off it.
+- **D-504's low-low level** shuts XV-504 on its oil and XV-503 on H-503's fuel.
+- **T-501 stands on a skirt of 10 m:** P-502 asks some 6 m *(computed from the old pump's 3.8 m at half the flow)*.
+
+To do once the simulator may run, in this order: the sheet settled fresh and at 1,000 h; R-502's catalyst (350 m3 is a hand estimate; bleed 2.5 to 3 % at 398 C at most); Size all; the thermowells' temperatures for the quench loops; E-501's bypass share; the rig laid (its places are for the old sizes: A-501
+and R-502 grow); then `HydroCrackerUnit`, the hydrogen, sour water and treating lines, the reviews and the stored case go over to it.
+
+### 6.9 Open: saturation goes one way only
+
+Oil hotter than its equilibrium keeps its hydrogen. The reverse rate is not built in this batch (ruled 2026-12-29). It matters where an oil saturated in a cool bed enters a hot one at low pressure, a diesel unit over some 380 C at 50 bar: the equilibrium share there is 0.55 at 390 C and 0.31 at 420 C, against 0.86 at 345 C. At 138 bar it is 0.98, 0.90 and 0.78.
+A second point *(read)*: the rate is taken per volume of bed and shared over the catalyst by the pellet's own bulk density, so a light, wide-pored grade saturates as much per cubic metre as a dense one at equal sites. The sulfur and nitrogen rates count kilograms.
+
+### 6.10 Proposal: what holds back saturation on a heavy oil (built: 6.11)
+
+**The three candidates.**
+
+| | In the code *(read)* | Verdict |
+|---|---|---|
+| a. Nitrogen on the hydrogenation sites | Saturation has no such term. Only cracking has one (`RateTerms.nitrogenInhibition`), in the same form | Real, printed in the literature; cures check a, not check b |
+| b. The sulfur step's hydrogen counted twice | What sulfur's hydrogen leaves on the oil goes on `hydrogen_taken`, which the next zone's saturation starts from. Only inside one zone the two do not see each other | Small; not pursued |
+| c. Which rings saturate | Every aromatic carbon of a cut saturates at one rate | Real: the last ring of a system is slower by more than ten times. With a it cures check b too |
+
+**Source** for both: Girgis and Gates, Ind. Eng. Chem. Res. 30 (1991) 2021, a review; the paper is in the catalyst batch's folder. Its two laws:
+- *Sites* (page 2046, Lo 1981; naphthalene over nickel-molybdenum, 350 C, 35 atm): `k / (1 + 2.7 C_aromatics + 1000 C_nitrogen + 400 C_ammonia)`, in L/mol of liquid. The three constants were read on the page.
+- *Rings* (page 2025, Sapre and Gates 1981; cobalt-molybdenum, 325 C, 75 atm): naphthalene to tetralin 5.78e-5 L/(g s), tetralin onward 1.8e-6 together, 0.031 of it; benzene is at 0.049. The constants come from the batch's notes of the figures; the text says "an order of magnitude".
+
+**The form.** One rate for every oil, in the record: the site term above, and two steps in a row. The first 0.4 of a cut's capacity (naphthalene's 2 of 5 moles of hydrogen) saturates at the full rate, the rest at 0.031 of it once the first is done. No new tag and no saved field: the share held says which step a cut is at.
+The one fitted constant stays on its one point (13 % at 345 C, 5 MPa, 1.67 /h) and goes from 0.233 to 5.74 per hour. The pores' step of `tmp/unbuilt/saturation-pores.patch` goes in with it; it was not in this trial, and at the higher constant it may count for more.
+
+**Numbers** *(computed with a scratch copy of the law tool: one temperature, the whole bed; the simulator's own runs of 6.2 gave 1.77 and 2.53 for today's a and b)*. All hydrogen, wt% of the oil:
+
+| | Today | Sites alone | Rings alone | Both | Source |
+|---|---|---|---|---|---|
+| a. residue, 358 C, 0.53 /h | 1.89 | 0.93 | 1.39 | **0.91** | 0.75 to 1.0 |
+| b. residue, 390 C, 0.17 /h | 2.28 | 2.25 | 1.63 | **1.52** | 1.67 |
+| U-400 near its ruled point, 400 C, 0.32 /h | 2.20 | 2.20 | 1.59 | 1.50 | |
+| Gas oil unit, 380 C, 53 bar | 0.45 | 0.40 | 0.45 | 0.41 | within a fifth of today's, which met the 251 kJ |
+| R-501 | 1.67 | 1.75 | 1.10 | 1.10 | |
+| R-502, 10 ppm of nitrogen | 1.25 | 1.58 | 0.91 | 0.97 | |
+| U-300 | 0.26 | 0.45 | 0.25 | **0.36** | |
+
+Neither residue point was used in any fit; both land inside the fifth that was asked.
+
+**What it does to the units.** U-400, R-501 and R-502 use a third, a third and a fifth less hydrogen and give so much less heat. **U-300 uses some 40 % more**: once its little nitrogen is gone the sites are free. Its rises, its quench and its make-up are to be looked at again.
+
+**How firm it is.**
+- The paper says itself that quantitative agreement between laboratories is lacking. Ho 1984 gives constants a thousand times weaker (0.9 and 0.085 L/mol): with them check a stays at 1.31. The form is sound, the size of Lo's constant is one laboratory's.
+- With 710 instead of 1000 (indole, the same page) a and b move by 0.03 at most; with the ring ratio at 0.049, by 0.1.
+- The site constants have no temperature in the source. The 0.4 takes naphthalene for every aromatic; three rings (0.57) give b 1.74.
+- Check b was run with 0.6 of the sites left at 1,000 h, taken, not computed. The model still strips a residue of nearly all its nitrogen at b; no source was at hand for that.
+
+**Cost.** One division per march call and the ammonia dissolved in the oil, which needs its solubility (hydrogen sulfide's was taken here). A change of the record `saturation` to revision 2 with new fields; every table with it is solved again. The law tool, its fixture and the tests named in 6.6 move.
+
+*Proposed:* build both together with the pores' step. The other way is to keep the model, size U-400 on it and state its heat as an open fault.
+
+### 6.11 Built: saturation, revision 2
+
+**The expression** (`BedKinetics.saturation`, `BedSolve`'s march, `law.mjs satRate`). With `y` the share of a cut's capacity held and `eq` the equilibrium's:
+
+`dy/dt = a(k) max(0, min(eq, 0.4) - y) + a(0.031 k) max(0, eq - y)`
+
+- `k` is the record's constant on the zone's temperature, dissolved hydrogen and hydrogenation function, times `1 / (1 + aromatics + K (N + 0.4 A))`. That is `RateTerms.nitrogenInhibition`, cracking's own term, with one argument more for what else holds the sites (none for cracking).
+- `a(k)` is `k` through the pellet's pores with the cut's own molecule; each step diffuses at its own constant.
+- The rate is one expression and has no jump at 0.4: there only its slope changes. No step runs back (open item, 6.9).
+- Every number is a field of the record: `nitrogen_constant`, and in `saturation` `first_step_share`, `later_steps_rate`, `ammonia_weight`, `aromatics_constant`. Sources stand in the record.
+- `BedBands` asks a new table when the nitrogen at the inlet moves what is left of these sites by 5 %, as it did for cracking (`BedBands.sites`).
+
+**The march and the table.** A march at a tolerance a hundred times finer (1e-6 for 1e-4: 133,039 steps for 13,578 on checks a and b together) moves the hydrogen by less than 1e-5 of itself and no reading in its first four digits *(measured)*. The table has no grid in the share held: it stores each zone's extent, and the next zone starts from the oil's own `hydrogen_taken` *(read)*.
+
+**Ammonia: cracking's way against Lo's.** Lo's 400 is for ammonia dissolved in the oil. The cracking term counts all of it, the gas's too. In the law tool, all hydrogen in wt%: check a 0.91 against 0.89; check b **1.37 against 1.54**, 11 % less. That is more than the tenth named in the ruling, and it is built cracking's way as ruled. With no ammonia at all b is 1.56.
+
+**The constant** is solved in the law tool on its one point, with the nitrogen leaving beside it: 7.49 per hour on free sites, before diffusion (0.233 as it acted before).
+
+**Checks** *(measured on the simulator)*:
+
+| | Before | Now | Source |
+|---|---|---|---|
+| a. residue, 358 C, 143 bar, 0.53 /h, hydrogen | 1.77 wt% | **1.06** | 0.75 to 1.0 |
+| b. residue, 390 C, 0.17 /h, 1,000 h, hydrogen | 2.53 wt% | **1.65** | 1.67 |
+| a / b sulfur removed | | 88.6 / 100.0 % | |
+| a / b metals removed | | 63.9 / 99.7 % | |
+| a / b nitrogen removed | | 69 / 99.9 % | see below |
+| Gas oil unit, 1,000 h, sulfur removed | 93.5 % | 93.5 % | |
+| Gas oil unit, heat per mole of sulfur | 249 kJ | **246 kJ** | 251 kJ |
+
+Point a on catalyst 1,000 h old gives 0.93 wt%. The simulator's beds warm as they react, the law tool's do not: hence 1.65 here and 1.37 there.
+
+**The units** *(measured on the simulator, at their old settings but for U-300's make-up)*:
+
+| | Before | Now |
+|---|---|---|
+| U-300 hydrogen reacted, fresh / a year old | 17 / about 13.6 mol/s (make-up less purge and dissolved gas) | 22.2 / 17.1 mol/s |
+| U-300 rises, fresh | 8.6 and 4.3 K | 10.6 and 6.2 K |
+| U-300 product sulfur, fresh / a year old | 0.03 / 0.7 ppm | 0.02 / 0.56 ppm |
+| R-401 (the unit that stands), first bed's rise | 38.4 K | 18.4 K |
+| R-501 (the unit that stands), first bed's rise | 48.8 K | 33.9 K |
+
+The sheets of U-400 and U-500 that stand do not hold on this model: U-400 runs colder and removes less, and U-500's column asks more side draw than there is oil. Both are replaced next (6.5, 6.8); until then their unit tests and stored cases fail.
+
+**Moved references.** The fixture: `saturation/plug` hydrogen 2.538 to 2.159 mol/kg, `plugOffReference` 2.475 to 2.176 (bound 1e-9), and the new cases `sites` and `rates`; no other number of the fixture moved. The tutorial card's `pore_life.json` is recorded again: the pore's core at 500 h 6.629 to 6.640 nm, the end states the same (plugged at 13,000 h; bound 1e-9).
+
+**The gaps to the published units, as they stand** (the owner, 2026-12-29: "every crude is different so it's normal that they are different"). The units are checks of size, not targets: no constant was
+tuned and no term added to close a gap.
+- Hydrogen: a 1.06 for 0.75 to 1.0 wt%, b 1.65 for 1.67.
+- Sulfur: a loses 88.6 % for 75 to 78, b 100 for 93. Metals: a loses 63.9 % for 86, b 99.7 for over 90. Recorded, not chased.
+- Between laboratories the site constants differ a thousand times (Lo 1981 against Ho 1984), and the source itself says that agreement in numbers is lacking.
+
+**What the physics does not force:**
+- Lo's constant is one laboratory's. Ho 1984 gives a thousand times less; check a then stands at 1.31 in the law tool.
+- The site constants have no temperature.
+- Naphthalene's 0.4 stands for every aromatic; three rings (0.57) give b 1.74 in the law tool.
+- The aged state at check b, 1,000 h of the model's own wear, is taken.
+- The model takes 69 % and 99.9 % of a residue's nitrogen at a and b. The catalyst batch's notes hold no figure for these two points. The nearest *(read off Alvarez and Ancheyta's figure 5, in `law.mjs`)*: a residue of 5,960 ppm at 98 bar and 0.25 /h loses 43 % at 380 C and 63 % at 400 C. At b the model may take too much.
+
+### 6.12 U-300 on revision 2
+
+Make-up 31.3 mol/s fresh and 26.1 at a year old (26.04 and 22.6 before): what reacts, 6.5 mol/s dissolved in the oil, and 1 % of the recycle for the purge. The recycle, the inlet (335 C), the beds and the quench sets stay.
+
+| | Before | Now |
+|---|---|---|
+| E-303 | 7 m tubes | 6 m |
+| A-301 | 3.5 x 7 m, 1 path, 3 rows | 2 x 4 m, 3 paths, 4 rows |
+| A-302, A-303 | 1.5 x 3 m, 2 rows; 2 x 4 m, 1 row | 1.5 x 3 m, 3 rows, both |
+| Line `make-up 1` | 50 mm | 75 mm |
+
+Every size is green but the condenser's, which is the smallest shell there is. At a year old E-302 is green again.
+
+**In the game alone** *(measured, `review-hydro-diesel`)*: it comes up by itself, its last product at tick 3,757 of 6,000 allowed; four outages of 600 ticks are ridden through with no network held; the hottest thermowell is 326 C on the way up and 320 C at rest (alarm 416 C). Mass closes to 1.2e-4 of the feed.
+**The wash water's outage:** P-302's drive stops 101 ticks after the header is shut and starts again after it opens. The box stops it on a *low* suction reading (1.0 bar). A *lost* reading came only at tick 500, before the pump had run; so the drive's stop on a lost signal is still shown by the direct test alone.
+
+**Which outage loses the signal** *(read, `PhysicalRegistry.pipeReading`, `Sensor.read`; not run)*. None of a supply's: a pressure is read on every pipe its network has solved once, with flow
+or without, so a shut header reads low, not lost. The reading is gone only where the network has no solved interval yet with that pipe in it (what tick 500 showed), or where the
+meter or its cable is gone. So the run that shows the stop is one that cuts the cable of P-302's suction meter while the pump turns, and puts it back.
+
+U-800's sheet, sizes and stored case follow the three units' make-up; they are made again once, after U-500 and U-400. Until then `HydrogenUnitTest` fails in three of its tests.
+
+### 6.13 U-500's sheet on one loop settles; and a finding: the resins of a cracked cut do not crack (ruled 13:00: option A, as built below)
+
+**The sheet** *(measured on the simulator, revision 2; `HydroCrackerSheet`)*. The fresh sheet is steady; the one at 1,000 h has closed in its amounts, not yet in its contents.
+
+| | Fresh | 1,000 h |
+|---|---|---|
+| R-501, 3.5 m, beds 1.8, 2, 2, 6 m: oil inlet | 345 C | 355 C |
+| rises, sum | 26, 9, 14, 9; 58 K | 26, 8, 13, 10; 56 K |
+| sulfur and nitrogen left | 17 and 14 ppm | 18 and 14 ppm |
+| R-502, 4 m, beds 4, 4.5, 5, 5 m (232 m3): bed inlet | 354 C | 394 C |
+| rises, sum | 6, 7, 9, 10; 33 K | 6, 7, 8, 8; 29 K |
+| turned a pass | 31 % | 36 % |
+| Oil round R-502, over the feed | 1.52 | 1.5 |
+| Bleed, over the feed | 2.7 % | 2.8 % |
+| Make-up | 281 mol/s | about 279 |
+
+**The finding.** Hydrocracking hands a cracked kilogram's tags to its product cuts by mass *(read, `BedCycle.crack`)*. For `resins` that means the resin outlives its own molecule: on the fresh sheet a kilogram of the light naphtha cut `crude_pc01` holds 1.4 kg of resins, more than itself *(measured)*. Nothing in the unit takes resins away but the bleed, so the recycle oil comes to 17 % of resins (6.9 kg/s of them) on a feed that brings about 0.2 kg/s.
+
+**What it costs.** Resins make coke (`CokeLaw.precursors`). R-502 alone, at 1,000 h, one inlet of 388 C *(measured)*: 32 % turned a pass as it is; **61 %** with 0.03 of those resins. Fresh, both turn 69 %. So some 2.4 times of R-502's catalyst is there for resins that a real reactor would have cracked: about 100 m3 would do for 232.
+
+**What the physics says.** `resins` is a share of the cut's own mass: heavy polar molecules. A molecule that cracks into naphtha is naphtha. Real recycle oil does gather heavy aromatics, at parts per million to tenths of a percent, and a bleed of a few percent is there for them.
+
+| Option | Law | U-500 | Others |
+|---|---|---|---|
+| **A** (proposed) | On the acid sites a cracked kilogram's resins crack with it: the products hold none, the cut's mass is unchanged. `asphaltenes` and the metals bound in them stay on the cut that cracked; their own records take them | R-502 at about 100 m3; the sheet closes in fewer passes | U-400 turns 5 % of its cuts, R-501 2 %: small. Every player's hydrocracker lives longer with a recycle |
+| B | Resins stay on the heavy cut, as they do in thermal cracking | the same pile-up, no resins in the products | |
+| C | As it is | 232 m3, the pile-up stated as an open fault | none |
+
+A changes no record and no saved field; it moves results of any bed that hydrocracks an oil with resins.
+
+**As built** (option A; `BedCycle.crack`, `BedCycle.crackable`, `BedSolve`'s crackables). Checked with plain Java on two new tests, the three older ones of `BedCycleConservationTest`, and 34 methods of six
+other bed test classes, all passing *(measured before the 13:02 order; the Gradle picks are due)*.
+- **On the acid sites** the cut's resins crack in the same share as the rest of what can crack, and are resins no more; the cut's mass is as before. Asphaltenes, their cores, coke fines and
+  what a coil had already cracked are no part of what cracks there, and stay on the cut; so do the metals bound in the asphaltenes.
+- **Every atom:** the tag `resins` is a share of the cut's own mass, so its carbon and hydrogen are in the products already. Sulfur, nitrogen, acids and the free metals of the cracked part follow
+  the product cuts by mass, as before. Bound metals stay with the asphaltenes. `BedCycleConservationTest` closes them on a cut of 60 % resins and 30 % asphaltenes.
+- **The invariant:** `noCutHoldsMoreResinsAndAsphaltenesThanItself`, 900 cycles of both crackings, cuts of up to 95 % of both, extents to a thousandfold. It holds for cracking alone. Desulfurisation takes
+  a cut's sulfur and leaves its resins as they were, so a cut that is nearly all resins and asphaltenes can pass itself by that sulfur: 0.3 % in the one case met. Not changed.
+- **By heat the resins stay**, as before: there they have a law of their own (`resin_reaction`, to cores), which a bed does not run.
+- **The simplification:** a cut's resins crack as readily as the rest of it. Real recycle oil still gathers heavy aromatics made in the reactor, parts per million to tenths of a per cent; the model makes none, so
+  its bleed has less to do than a real one. Open item, not built.
+- **Still to measure:** R-502's size and share a pass at 1,000 h, the recycle oil's resins, R-501, and every moved reference.
+
+### 6.14 U-400's sheet with two reactors on revision 2
+
+Written: the two reactors, the gas between them, both quench lines, the hydrogen exchanger ahead of the oil's, the catalysts of section 6.4's lighter form (`HydroCatalysts.GUARD`, `ACTIVE_HDM`, `RESIDUE`).
+Its products are still the steam flash: the columns wait for the solver's cure.
+
+| Fresh, whole sheet, steady in 39 passes *(measured, option A in)* | |
+|---|---|
+| Catalyst | 374 m3 in two vessels of 4.5 m, 0.32 /h; beds 4, 3.2, 4.3 and 2, 3, 7 m |
+| Separator | 138 bar |
+| Inlet | 356 C |
+| Rises | 12, 15, 14 and 19, 12, 12 K; 84 K in all |
+| Hottest outlet | 403 C (alarm 425 C) |
+| Quench and gas between, of the loop's gas | 38 % |
+| Sulfur left in the oil behind R-402 | 78 ppm |
+| Hydrogen used | 166 mol/s |
+| Purge | 9 mol/s |
+| Fuel oil, distillate | 28.4 and 2.4 kg/s |
+
+The case at 1,000 h was running when the order of 13:02 came and was stopped: no figure. Not done: that case, its make-up (170 mol/s is an estimate), Size all, the rig, the stored case.
+
+**The rig with both reactors** (2026-12-29, unbuilt; still in the row, it is turned to its rack in layout step L3).
+
+- R-401, then R-402; the effluent meets E-402 (hydrogen) first, then E-401 with its bypass. Off K-401's discharge: the gas between the reactors behind a metered valve, and a quench line to each reactor.
+- One controller a reactor (`HydroControls.quench`). R-402's also works the valve between the reactors: it follows R-401's last bed and holds the top of R-402's first.
+- **The override** (ruled 11:07): each valve passes the larger of what its loop asks and what the bottom of the bed under it asks once that is 10 K over its temperature at rest. The gain is the heat balance the loop's
+  own lead uses. The hottest bed then stands at 413 C before it is overcooled, 12 K under the alarm.
+- P-401 stops on the thermowells of both reactors, and each reactor has its alarm. With R-401's alone, the hottest bed of the unit would not have stopped the oil.
+
+It cannot be built yet: the stored case has no streams of R-402. **To set from the new case and the first run**, all still the old unit's or estimates: `SIZED` and the lines of the new names, `HYDROGEN_STANDS` and `_GONE`,
+`BYPASS_AHEAD`, `_OWN`, `_LEAST`, `_MOST`, `FEED_VOLUME`, `RECYCLE_VOLUME`, `COMPRESSOR_KILOWATTS`, `WARM_HYDROGEN`, `FIRST_COKE`, `STEAM_SHARE`, and the beds' temperatures (the sheet's today, not the thermowells').
+Whether twice its flow at rest is enough for a quench valve on the way up is for the run.

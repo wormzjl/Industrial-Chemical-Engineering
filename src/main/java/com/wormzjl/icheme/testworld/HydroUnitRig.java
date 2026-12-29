@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.runtime.control.ControlOutput;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.client.gui.control.ProgramDraft;
 import com.wormzjl.icheme.network.SimulatorResults;
@@ -137,8 +138,8 @@ public abstract class HydroUnitRig {
         }
     }
 
-    /** Reactor {@code reactor}'s quench valves, on the gas its compressor {@code taker} takes and the make-up valve {@code makeup} gives (null: none): {@link HydroControls#quench}. */
-    private record Quench(String reactor, List<HydroControls.Quench> valves, BlockPos box) {
+    /** Reactor {@code reactor}'s quench valves, on the gas its compressor {@code taker} takes and the make-up valve {@code makeup} gives (null: none): {@link HydroControls#quench}. {@code valve}: the metered valve of the cold gas into the reactor's top, behind the reactor {@code feeder}; both null where there is none. */
+    private record Quench(String reactor, @Nullable String feeder, @Nullable String valve, List<HydroControls.Quench> valves, BlockPos box) {
         String title() {
             return reactor + " quench";
         }
@@ -150,7 +151,7 @@ public abstract class HydroUnitRig {
      * ahead of it, whose level its flow holds at {@code percent}, m³/s at most {@code most} (null: its flow is its page's own; {@code most} 0: the level stops the pump and its flow does not hold it);
      * {@code boot}: that level is the water's in the drum's boot, percent of the boot's depth.
      */
-    private record Permit(String pump, @Nullable BlockPos meter, double high, double low, @Nullable String drum, @Nullable String reactor, @Nullable String holds, boolean boot, double percent, double most, BlockPos box) {
+    private record Permit(String pump, @Nullable BlockPos meter, double high, double low, @Nullable String drum, @Nullable String reactor, @Nullable String holds, boolean boot, double percent, double most, @Nullable Bottoms takes, BlockPos box) {
         String reading() {
             return pump + " hydrogen";
         }
@@ -166,7 +167,7 @@ public abstract class HydroUnitRig {
         }
 
         String title() {
-            return pump + (meter == null ? regulates() ? " low level and flow" : " low level" : holds == null ? " permissive" : " permissive and flow");
+            return pump + (meter == null ? regulates() ? " low level and flow" : " low level" : holds == null && takes == null ? " permissive" : " permissive and flow");
         }
     }
 
@@ -331,6 +332,137 @@ public abstract class HydroUnitRig {
         return e;
     }
 
+    // ---- beside its rack -----------------------------------------------------------------------------------------------
+
+    /** The unit's places beside its rack; null: it stands in the row, at the places its rig writes down. */
+    @Nullable UnitPlan plan;
+    /** The side of the main rack it stands on, and from the plant's base the battery limit on the rack's centre line. */
+    private RefineryPlot.Side side = RefineryPlot.Side.EAST;
+    private BlockPos limit = BlockPos.ZERO;
+    /** What a line that may ride the rack carries. Its tier is the one the unit's plan gave it by its name ({@link PipeRack#tier}); the two are told where it is laid, as the plan's list tells them. */
+    static final int LIQUIDS = RackTiers.LIQUIDS, GASES = RackTiers.GASES;
+
+    /** A plant for a unit on {@code side} of the main rack by {@code plan}, {@code limit} its battery limit on its rack's centre line; its base is the origin of {@code column}, or the limit where that is null. */
+    static PlantBuilder racked(net.minecraft.server.level.ServerLevel level, UnitPlan plan, RefineryPlot.Side side, BlockPos limit, @Nullable String column) {
+        var origin = column == null ? BlockPos.ZERO : plan.origin(side, column);
+        return ColumnTestWorld.refineryBuilder(level, limit.offset(origin), plan.low(side).subtract(origin), plan.high(side).subtract(origin).above(TALL));
+    }
+
+    /** Over the ground, the height of a unit's box. */
+    static final int TALL = 44;
+
+    /** The unit stands by {@code plan}, whose piece {@code column} is the plant's base ({@link #racked(net.minecraft.server.level.ServerLevel, UnitPlan, RefineryPlot.Side, BlockPos, String)}). Told before the build. */
+    void stands(UnitPlan plan, RefineryPlot.Side side, @Nullable String column) {
+        this.plan = plan;
+        this.side = side;
+        limit = column == null ? BlockPos.ZERO : BlockPos.ZERO.subtract(plan.origin(side, column));
+    }
+
+    /** The unit stands at {@code place} of the world's plot: beside the rack the place has, which reaches over the corridor, its lines to and from the other units left open for {@link RackLines}. Told before the build. */
+    void on(RefineryPlot.Place place) {
+        if (place.lot.plan().width != Objects.requireNonNull(plan).width) throw new IllegalStateException(place.lot.name() + " was placed beside a rack " + plan.width + " wide, its plot has one of " + place.lot.plan().width);
+        rack = place.rack();
+        name = place.lot.name();
+        joined = true;
+        // Where its signal cable leaves, on top of the rack.
+        for (var at : place.trunk()) if (plant.inside(at)) plant.reserved.add(at);
+    }
+
+    /** The unit's name on the world's plot; null elsewhere. */
+    private @Nullable String name;
+
+    /** Where the line between the units that begins or ends at {@code stream}'s end comes on the unit's rack or off it. */
+    Set<BlockPos> doors(String stream) {
+        if (name == null) return Set.of();
+        return rack.doors(UnitPlan.over(RackLines.carriedAs(name, stream)), 2 * rack.column(joins.get(stream).at()) >= rack.width);
+    }
+
+    /** The rack, before anything else is built: a unit alone has it over its own ground, a unit in the row none. */
+    void rack() {
+        if (plan == null) return;
+        if (rack == null) rack = plan.rack(side, plant.base.offset(limit), 0, List.of());
+        plant.rack(rack);
+        // The clear room under it: a line crosses the rack on the level over that, or higher.
+        for (var at : rack.under()) if (plant.inside(at)) plant.kept.add(at);
+    }
+
+    /** The check valves inside the unit that part it from a network that is not its own, by their names. */
+    Map<String, End> unitBoundaries() {
+        return Map.of();
+    }
+
+    /** Where check valve {@code name} stands and the way it lets the stream through. */
+    End checked(String name) {
+        return Objects.requireNonNull(checks.get(name), name);
+    }
+
+    /** Whether the unit stands beside its rack. */
+    boolean racked() {
+        return plan != null;
+    }
+
+    /** Away from the main rack; in the row to the east. */
+    Direction outward() {
+        return side == RefineryPlot.Side.WEST ? Direction.WEST : Direction.EAST;
+    }
+
+    /** The way {@code tag}'s front looks: a drum's head, an exchanger's channel. */
+    Direction front(String tag) {
+        return Direction.valueOf(unit(tag).shape().front().name());
+    }
+
+    /** What places a piece at the offset ({@code x}, 0, {@code z}), its front to {@code front}. */
+    interface Placing {
+        void at(Heading front, int x, int z);
+    }
+
+    /** From the plant's base, where {@code tag}'s origin stands in the plan. */
+    BlockPos placeOf(String tag) {
+        return limit.offset(Objects.requireNonNull(plan, "a unit in the row").origin(side, tag));
+    }
+
+    /** {@code tag} at its place in the plan, turned as the plan has it. */
+    void byPlan(String tag, Placing piece) {
+        var plan = Objects.requireNonNull(this.plan, "a unit in the row");
+        var at = placeOf(tag);
+        piece.at(UnitPlans.front(sized.shape(tag), plan.item(tag).z1() < 0 ? UnitPlan.Row.NORTH : UnitPlan.Row.SOUTH), at.getX(), at.getZ());
+    }
+
+    /** The end of the line {@code stream} at the battery limit, {@code across} blocks from the rack's centre line, on the ground: {@link #edge}, or {@code open} between units ({@link #openEdge}). */
+    Lead atLimit(String stream, BlockState end, int across, boolean open) {
+        var at = limit.offset(UnitPlan.at(side, 1, across));
+        // A block short of the pieces' own clear boxes, which reach one into the strip.
+        return open ? openEdge(stream, end, at, outward(), UnitPlan.LIMIT - 3) : edge(stream, end, at.getX(), 0, at.getZ(), outward(), UnitPlan.LIMIT - 3);
+    }
+
+    /** The end of the line {@code stream} at the unit's far edge, past its rack's end. */
+    Lead atFarEnd(String stream, BlockState end, int across) {
+        var at = limit.offset(UnitPlan.at(side, Objects.requireNonNull(plan).rack() + UnitPlan.VERGE, across));
+        return edge(stream, end, at.getX(), 0, at.getZ(), outward().getOpposite(), 2);
+    }
+
+    /** The end of the line {@code stream} straight ahead of the run {@code from}, a pipe between them, where the unit's ground ends there. */
+    Lead ahead(String stream, BlockState end, Lead from) {
+        var last = from.cells().getLast();
+        var way = PlantBuilder.toward(from.meets(), from.cells().getFirst());
+        var at = last.relative(way, 2).subtract(plant.base);
+        return edge(stream, end, at.getX(), at.getY(), at.getZ(), way.getOpposite(), 1);
+    }
+
+    /** From the plant's base, where a controller box of {@code tag} stands: in the row at ({@code x}, 0, {@code z}); beside a rack the free cell nearest to its middle on the side away from the rack. */
+    BlockPos desk(String tag, int x, int z) {
+        if (plan == null) return new BlockPos(x, 0, z);
+        var item = plan.item(tag);
+        boolean north = item.z1() < 0;
+        int middle = (item.d0() + item.d1()) / 2;
+        for (int back = 2; back <= UnitPlan.VERGE; back++) for (int k = 0; k <= UnitPlan.DIRECT; k++) for (int d : new int[]{middle + k, middle - k}) {
+            var at = limit.offset(UnitPlan.at(side, d, north ? item.z0() - back : item.z1() + back));
+            var cell = plant.base.offset(at);
+            if (plant.free(cell, Set.of()) && !plant.kept.contains(cell)) return at;
+        }
+        throw new IllegalStateException("No room for a controller box by " + tag);
+    }
+
     /** An exchanger with its channel to {@code channel}, high enough that a line leaves its bottom nozzles straight down; beyond its channel the ground its bundle is drawn over stays clear. */
     public Vessel exchanger(String tag, Heading channel, int x, int z) {
         var built = sized.shape(tag);
@@ -434,17 +566,22 @@ public abstract class HydroUnitRig {
     }
 
     /**
-     * The frames and the coolers of {@code train}, west to east from the box's low edge at {@code low}, the coolers north of their frames. Each frame's drive holds the sheet's make-up with {@link #SPARE} at
+     * The frames and the coolers of {@code train}, beside a rack where the plan has them; in the row west to east from the box's low edge at {@code low}, the coolers north of their frames. Each frame's drive holds the sheet's make-up with {@link #SPARE} at
      * its suction ({@link MakeupTrain#drive}), so a unit draws no more than that from the header.
      */
     void train(MakeupTrain train, Map<String, FlowStream> streams, int low) {
         this.train = train;
         for (int k = 0; k < train.frames().size(); k++) {
-            String frame = train.frames().get(k);
+            String frame = train.frames().get(k), cooler = train.coolers().get(k);
             int x = low + STAGE_INSET + STAGES_APART * k;
             var drive = MakeupTrain.drive(k, streams, sized.shape(frame));
-            compressor(frame, Heading.NORTH, drive.kilowatts(), drive.base(), x, 22);
-            cooler(train.coolers().get(k), Heading.NORTH, x - 2, -16);
+            if (racked()) {
+                byPlan(frame, (front, px, pz) -> compressor(frame, front, drive.kilowatts(), drive.base(), px, pz));
+                byPlan(cooler, (front, px, pz) -> cooler(cooler, front, px, pz));
+            } else {
+                compressor(frame, Heading.NORTH, drive.kilowatts(), drive.base(), x, 22);
+                cooler(cooler, Heading.NORTH, x - 2, -16);
+            }
             holds(frame, drive.volume());
         }
     }
@@ -453,7 +590,7 @@ public abstract class HydroUnitRig {
     void trainLeads() {
         for (int k = 0; k < Objects.requireNonNull(train).frames().size(); k++) {
             String frame = train.frames().get(k), cooler = train.coolers().get(k);
-            staged.add(new Lead[]{lead(frame, Role.SUCTION), lead(frame, Role.DISCHARGE), lead(cooler, Role.PROCESS_INLET), lead(cooler, Role.PROCESS_OUTLET, Direction.SOUTH)});
+            staged.add(new Lead[]{lead(frame, Role.SUCTION), lead(frame, Role.DISCHARGE), lead(cooler, Role.PROCESS_INLET), lead(cooler, Role.PROCESS_OUTLET, front(cooler).getOpposite())});
         }
     }
 
@@ -466,14 +603,14 @@ public abstract class HydroUnitRig {
         int n = Objects.requireNonNull(train).frames().size();
         for (int k = 0; k < n; k++) {
             var stage = staged.get(k);
-            line(MakeupTrain.into(k), from, stage[0], sized.bore(MakeupTrain.into(k)));
-            line(MakeupTrain.outOf(k), stage[1], stage[2], sized.bore(MakeupTrain.outOf(k)));
+            line(MakeupTrain.into(k), from, stage[0], sized.bore(MakeupTrain.into(k)), GASES);
+            line(MakeupTrain.outOf(k), stage[1], stage[2], sized.bore(MakeupTrain.outOf(k)), GASES);
             from = stage[3];
         }
         String last = train.last(), first = MakeupTrain.into(0);
-        tee(last, from, loop, true, sized.bore(last));
+        tee(last, from, loop, true, sized.bore(last), GASES);
         // It gives back at the header's pressure: the bore the first frame's suction has.
-        spillback(SPILLBACK, last, first, sized.bore(first), train.discharge());
+        spillback(SPILLBACK, last, first, sized.bore(first), train.discharge(), GASES);
         var path = lines.get(last);
         int tee = path.size() - 1;
         while (tee > 0 && !tees.contains(path.get(tee))) tee--;
@@ -569,6 +706,9 @@ public abstract class HydroUnitRig {
         joins.put(stream, new End(at, way.getOpposite()));
         var cells = IntStream.rangeClosed(0, pipes).mapToObj(k -> at.relative(way, k)).toList();
         hold(new Lead(at, cells), stream);
+        plant.kept.addAll(doors(stream));
+        // The line between the units comes straight up to it.
+        if (plant.inside(at.relative(way.getOpposite()))) plant.reserved.add(at.relative(way.getOpposite()));
         return new Lead(at, cells.subList(1, cells.size()));
     }
 
@@ -616,6 +756,43 @@ public abstract class HydroUnitRig {
         lay(name, between(name, from.cells().getLast(), to.cells().getLast(), Set.of(from.meets(), to.meets()), from, to), from.meets(), to.meets(), bore);
     }
 
+    /**
+     * The same, by the unit's rack, on the tier its plan gives it, where the two ends lie farther than {@link UnitPlan#DIRECT} apart along it; beside the rack, and in a unit that has none, as {@link #line(String, Lead,
+     * Lead, double)}.
+     */
+    void line(String name, Lead from, Lead to, double bore, int kind) {
+        if (rides(from.cells().getLast(), to.cells().getLast())) racked(name, from, to, bore);
+        else line(name, from, to, bore);
+    }
+
+    private boolean rides(BlockPos a, BlockPos b) {
+        return rack != null && Math.abs(rack.station(a) - rack.station(b)) > UnitPlan.DIRECT;
+    }
+
+    /** The unit's own pipe rack, which stands before any line is laid; null in a unit that has none. */
+    @Nullable PipeRack rack;
+
+    /** The line {@code name} from {@code from} to {@code to} at bore {@code bore}, m, by the unit's rack, on the tier its plan gives it. */
+    void racked(String name, Lead from, Lead to, double bore) {
+        var by = Objects.requireNonNull(rack, "a unit without a rack");
+        PlantBuilder.Way way;
+        try {
+            way = plant.ride(from.cells().getLast(), to.cells().getLast(), Set.of(from.meets(), to.meets()), bore, List.of(by), List.of(name));
+        } catch (IllegalStateException none) {
+            throw new IllegalStateException(name + " by the rack: " + none.getMessage(), none);
+        }
+        var cells = new ArrayList<>(from.cells().subList(0, from.cells().size() - 1));
+        var options = new ArrayList<>(Collections.nCopies(cells.size(), -1));
+        cells.addAll(way.cells());
+        options.addAll(way.options());
+        var back = new ArrayList<>(to.cells().subList(0, to.cells().size() - 1));
+        Collections.reverse(back);
+        cells.addAll(back);
+        options.addAll(Collections.nCopies(back.size(), -1));
+        if (new HashSet<>(cells).size() != cells.size()) throw new IllegalStateException(name + " crosses its own run");
+        lay(name, new PlantBuilder.Way(cells, options), from.meets(), to.meets(), bore);
+    }
+
     /** {@code from}'s cells, the route from its last to {@code to}'s last, and {@code to}'s cells back. */
     private List<BlockPos> between(String name, BlockPos a, BlockPos b, Set<BlockPos> joins, Lead from, Lead to) {
         List<BlockPos> route;
@@ -634,9 +811,14 @@ public abstract class HydroUnitRig {
     }
 
     private void lay(String name, List<BlockPos> cells, BlockPos before, BlockPos after, double bore) {
+        lay(name, PlantBuilder.Way.of(cells), before, after, bore);
+    }
+
+    private void lay(String name, PlantBuilder.Way way, BlockPos before, BlockPos after, double bore) {
+        var cells = way.cells();
         for (var at : cells) if (tools.largest(at) < bore) throw new IllegalStateException(name + " at " + bore + " m is over its nozzle's " + tools.largest(at));
-        plant.lay(name, cells, before, after, bore);
-        lines.put(name, List.copyOf(cells));
+        plant.lay(name, way, before, after, bore);
+        lines.put(name, cells);
         bores.put(name, bore);
         int bends = 0;
         for (int i = 1; i < cells.size() - 1; i++) if (!PlantBuilder.straight(cells, i)) bends++;
@@ -658,23 +840,35 @@ public abstract class HydroUnitRig {
         lines.put(name, lines.get(name).reversed());
     }
 
+    /** The same by the unit's rack, where the way is long enough. */
+    void branch(String name, String host, Lead to, boolean first, double bore, int kind) {
+        onto(name, to, host, first, bore, Integer.MAX_VALUE, kind);
+        lines.put(name, lines.get(name).reversed());
+    }
+
     /**
      * {@link #branch} to a pump's suction {@code to}, off the line {@code host} that leaves a drum: no pipe of it over the host's first, the drum's outlet. Over that the line
      * would keep its gas, and no pump primes itself on it ({@link #trapped}).
      */
     public void suction(String name, String host, Lead to, boolean first, double bore) {
-        onto(name, to, host, first, bore, lines.get(host).getFirst().getY());
+        onto(name, to, host, first, bore, lines.get(host).getFirst().getY(), null);
         lines.put(name, lines.get(name).reversed());
     }
 
     /** Lays the line {@code name} from its far end {@code from} to a tee on {@code host}. */
     private void onto(String name, Lead from, String host, boolean first, double bore) {
-        onto(name, from, host, first, bore, Integer.MAX_VALUE);
+        onto(name, from, host, first, bore, Integer.MAX_VALUE, null);
     }
 
-    /** The same, no pipe of the route over the height {@code top}. */
-    private void onto(String name, Lead from, String host, boolean first, double bore, int top) {
+    /** {@link #tee(String, Lead, String, boolean, double)} by the unit's rack, where the way is long enough ({@link #line(String, Lead, Lead, double, int)}). */
+    void tee(String name, Lead from, String host, boolean first, double bore, int kind) {
+        onto(name, from, host, first, bore, Integer.MAX_VALUE, kind);
+    }
+
+    /** The same, no pipe of the route over the height {@code top}; {@code kind}: what a line carries that takes the rack on a long way, null: it takes none. */
+    private void onto(String name, Lead from, String host, boolean first, double bore, int top, @Nullable Integer kind) {
         var path = lines.get(host);
+        var tried = new ArrayList<String>();
         for (int k = RUN; k < path.size() - RUN; k++) {
             int i = first ? k : path.size() - 1 - k;
             if (!clear(path, i)) continue;
@@ -683,30 +877,40 @@ public abstract class HydroUnitRig {
             for (var side : Direction.values()) {
                 var t = at.relative(side);
                 if (side.getAxis() == along || t.getY() > top || !plant.free(t, PlantBuilder.around(at))) continue;
-                List<BlockPos> route;
+                PlantBuilder.Way route;
                 try {
-                    route = plant.path(from.cells().getLast(), t, Set.of(from.meets(), at), true, top);
+                    var start = from.cells().getLast();
+                    // A line whose pieces stand near each other goes beside the rack, wherever its tee lies.
+                    route = kind != null && rides(start, t) && rack.carries(name) ? plant.ride(start, t, Set.of(from.meets(), at), bore, List.of(rack), List.of(name))
+                            : PlantBuilder.Way.of(plant.path(start, t, Set.of(from.meets(), at), true, top));
                 } catch (IllegalStateException none) {
+                    tried.add(none.getMessage());
                     continue;
                 }
                 var cells = new ArrayList<>(from.cells().subList(0, from.cells().size() - 1));
-                cells.addAll(route);
-                lay(name, cells, from.meets(), at, bore);
+                var options = new ArrayList<>(Collections.nCopies(cells.size(), -1));
+                cells.addAll(route.cells());
+                options.addAll(route.options());
+                if (new HashSet<>(cells).size() != cells.size()) {
+                    tried.add("a way back through its own first pipes");
+                    continue;
+                }
+                lay(name, new PlantBuilder.Way(cells, options), from.meets(), at, bore);
                 tees.add(at);
                 return;
             }
         }
-        throw new IllegalStateException("No tee for " + name + " on " + host);
+        throw new IllegalStateException("No tee for " + name + " on " + host + ", " + path.size() + " pipes from " + path.getFirst().toShortString() + " to " + path.getLast().toShortString() + ": " + (tried.isEmpty() ? "no clear pipe with a free side" : String.join("; ", tried)));
     }
 
     private final Set<BlockPos> tees = new HashSet<>();
 
-    /** Whether pipe {@code i} of {@code path} is straight, no nozzle's run, and it and its neighbours carry no valve and no tee. */
+    /** Whether pipe {@code i} of {@code path} is straight, no nozzle's run, and it and its neighbours carry no valve and no tee and lie on no rack. */
     private boolean clear(List<BlockPos> path, int i) {
         if (i < 1 || i > path.size() - 2 || !PlantBuilder.straight(path, i)) return false;
         for (int k = i - 1; k <= i + 1; k++) {
             var at = path.get(k);
-            if (tees.contains(at) || valves.values().stream().anyMatch(v -> v.at().equals(at))) return false;
+            if (tees.contains(at) || plant.racked.contains(at) || valves.values().stream().anyMatch(v -> v.at().equals(at))) return false;
         }
         return true;
     }
@@ -734,7 +938,7 @@ public abstract class HydroUnitRig {
 
     /** A line {@code name} of bore {@code bore} from the line {@code inlet}, near its end, onto the line {@code outlet}, near its start; both stand already. Its second pipe, straight and free for a valve. */
     public BlockPos link(String name, String inlet, String outlet, double bore) {
-        return link(name, inlet, outlet, bore, Integer.MAX_VALUE);
+        return link(name, inlet, outlet, bore, Integer.MAX_VALUE, LIQUIDS, false);
     }
 
     /**
@@ -742,7 +946,12 @@ public abstract class HydroUnitRig {
      * holds {@code pressure}, Pa, ahead of it. What the pump gives and the discharge's own valve does not take goes back.
      */
     public void spillback(String name, String discharge, String drum, double bore, double pressure) {
-        valve(name, name, link(name, discharge, drum, bore, 3 * RUN), Duty.PRESSURE, pressure);
+        spillback(name, discharge, drum, bore, pressure, LIQUIDS);
+    }
+
+    /** The same, a long one by the rack: a compressor's spillback is a gas. */
+    void spillback(String name, String discharge, String drum, double bore, double pressure, int kind) {
+        valve(name, name, link(name, discharge, drum, bore, 3 * RUN, kind, true), Duty.PRESSURE, pressure);
     }
 
     /** The mass flow through valve {@code name}, kg/s, as its page shows it. */
@@ -758,15 +967,22 @@ public abstract class HydroUnitRig {
 
     /** The same, its tee no later than the pipe {@code last} of the inlet's line, or the first after it that has room. */
     public BlockPos link(String name, String inlet, String outlet, double bore, int last) {
+        return link(name, inlet, outlet, bore, last, LIQUIDS, false);
+    }
+
+    /** The same, a long one by the rack; its tee no later than the pipe {@code last} of the inlet's line, or the first after it that has room. {@code probed}: a
+     * pressure probe goes on top of its valve and looks along the line ({@link #sighted}). */
+    private BlockPos link(String name, String inlet, String outlet, double bore, int last, int kind, boolean probed) {
         var from = lines.get(inlet);
         int end = from.size() - 1 - RUN, near = Math.min(last, end);
+        var why = new ArrayList<String>();
         for (int tried = 0; tried <= end - RUN; tried++) {
             int i = tried <= near - RUN ? near - tried : RUN + tried;
             if (!clear(from, i)) continue;
             var at = from.get(i);
             var along = PlantBuilder.toward(at, from.get(i + 1)).getAxis();
             for (var side : Direction.values()) {
-                if (side.getAxis() == along) continue;
+                if (side.getAxis() == along || probed && side.getAxis() == Direction.Axis.Y) continue;
                 var cells = new ArrayList<BlockPos>();
                 boolean free = true;
                 for (int k = 1; k <= 3 && free; k++) {
@@ -774,17 +990,21 @@ public abstract class HydroUnitRig {
                     free = plant.free(cell, PlantBuilder.around(at.relative(side, k - 1), at.relative(side, k + 1))) && !plant.kept.contains(cell);
                     cells.add(cell);
                 }
-                if (!free || !open(cells, 1)) continue;
+                if (!free || !open(cells, 1) || probed && !sighted(cells, 1)) continue;
+                // The line itself may not rise beside its valve.
+                var sight = probed ? List.of(cells.getFirst().above(), cells.getLast().above()).stream().filter(plant.kept::add).toList() : List.<BlockPos>of();
                 try {
-                    tee(name, new Lead(at, cells), outlet, true, bore);
+                    tee(name, new Lead(at, cells), outlet, true, bore, kind);
                 } catch (IllegalStateException none) {
+                    sight.forEach(plant.kept::remove);
+                    why.add(none.getMessage());
                     continue;
                 }
                 tees.add(at);
                 return at.relative(side, 2);
             }
         }
-        throw new IllegalStateException("No line " + name + " from " + inlet + " to " + outlet);
+        throw new IllegalStateException("No line " + name + " from " + inlet + ", " + from.stream().map(BlockPos::toShortString).toList() + ", to " + outlet + ": " + (why.isEmpty() ? "no clear pipe with a free side" : String.join("; ", why)));
     }
 
     // ---- the valves and their controls ----------------------------------------------------------------------------------
@@ -794,7 +1014,7 @@ public abstract class HydroUnitRig {
         var path = lines.get(line);
         for (int k = 1; k < path.size() - 1; k++) {
             int i = first ? k : path.size() - 1 - k;
-            if (!clear(path, i) || !open(path, i)) continue;
+            if (!clear(path, i) || !open(path, i) || duty == Duty.PRESSURE && !sighted(path, i)) continue;
             valve(name, line, path.get(i), duty, set);
             return;
         }
@@ -837,6 +1057,12 @@ public abstract class HydroUnitRig {
         return true;
     }
 
+    /** Whether a pressure probe on top of a valve on pipe {@code i} of {@code path} can be reached: it looks along the line, so that lies level there and nothing stands on the pipes beside the valve. */
+    private boolean sighted(List<BlockPos> path, int i) {
+        for (var beside : List.of(path.get(i - 1), path.get(i + 1))) if (beside.getY() != path.get(i).getY() || !plant.level.getBlockState(beside.above()).isAir()) return false;
+        return true;
+    }
+
     /** The cells beside it stay clear of the lines laid after it: its data socket and its probe stand there. */
     private void valve(String name, String line, BlockPos at, Duty duty, double set) {
         var path = lines.get(line);
@@ -845,6 +1071,7 @@ public abstract class HydroUnitRig {
         for (var side : Direction.values()) {
             var beside = at.relative(side);
             if (!beside.equals(path.get(i - 1)) && !beside.equals(path.get(i + 1))) plant.kept.add(beside);
+            else if (duty == Duty.PRESSURE) plant.kept.add(beside.above());
         }
     }
 
@@ -901,10 +1128,45 @@ public abstract class HydroUnitRig {
      * the offset ({@code x}, 0, {@code z}).
      */
     public void quenches(String reactor, double oil, double gas, List<Double> flows, List<Double> outlets, List<Double> kelvins, int x, int z) {
-        if (flows.size() != kelvins.size() || flows.size() != outlets.size()) throw new IllegalArgumentException(flows + ", " + outlets + ", " + kelvins);
-        quenches.add(new Quench(reactor, IntStream.range(0, flows.size()).mapToObj(i -> new HydroControls.Quench(
+        quenches(reactor, null, null, oil, gas, flows, outlets, kelvins, null, x, z);
+    }
+
+    /**
+     * The same, each valve also cooling the bed under it from its temperature of {@code over}, K, at that bed's bottom (null: none). With {@code valve} the first of them is that metered valve, which lets cold
+     * gas in ahead of the reactor's first bed, and the bed above it is the last of the reactor {@code feeder}.
+     */
+    void quenches(String reactor, @Nullable String feeder, @Nullable String valve, double oil, double gas, List<Double> flows, List<Double> outlets, List<Double> kelvins, @Nullable List<Double> over, int x, int z) {
+        if (flows.size() != kelvins.size() || flows.size() != outlets.size() || over != null && over.size() != flows.size()) throw new IllegalArgumentException(flows + ", " + outlets + ", " + kelvins + ", " + over);
+        if (valve == null != (feeder == null) || valve != null && valves.get(valve).duty() != Duty.FLOW) throw new IllegalArgumentException(valve + " behind " + feeder);
+        quenches.add(new Quench(reactor, feeder, valve, IntStream.range(0, flows.size()).mapToObj(i -> new HydroControls.Quench(
                 new HydroControls.Ahead(outlets.get(i), flows.get(i), (oil * OIL_HEAT + gas * GAS_HEAT) / (GAS_HEAT * (kelvins.get(i) - QUENCH_KELVIN)), QUENCH_TRIM * flows.get(i)), kelvins.get(i),
-                QUENCH_SPARE * flows.get(i))).toList(), box(x, z)));
+                QUENCH_SPARE * flows.get(i), over == null ? null : over.get(i))).toList(), box(x, z)));
+    }
+
+    /** The program of {@code q}'s valves. */
+    private ProgramDraft quench(Quench q) {
+        long id = vessel(q.reactor());
+        var outs = new ArrayList<ControlOutput>();
+        var above = new ArrayList<UUID>();
+        var under = new ArrayList<UUID>();
+        if (q.valve() != null) {
+            outs.add(ControlOutput.of(device(q.valve()), ControlOutput.Kind.VALVE_MASS_FLOW));
+            above.add(lastWell(Objects.requireNonNull(q.feeder())));
+            under.add(com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(id, "thermowell_1"));
+        }
+        var bottoms = wells(q.reactor(), true);
+        for (int i = 1; i <= bottoms.size(); i++) outs.add(ControlOutput.of(id, ControlOutput.Kind.REACTOR_QUENCH, i));
+        above.addAll(bottoms);
+        under.addAll(wells(q.reactor(), false));
+        // The bottom of the bed under each valve: the next one's bed above, and at last the reactor's own bottom.
+        var own = new ArrayList<>(above.subList(1, above.size()));
+        own.add(lastWell(q.reactor()));
+        return HydroControls.quench(outs, above, under, own, q.valves());
+    }
+
+    private UUID lastWell(String reactor) {
+        long id = vessel(reactor);
+        return com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(id, "thermowell_" + Objects.requireNonNull(plant.world.registrations().get(id)).spec().reactor().wellZones().length);
     }
 
     /** The thermowells at each quench of {@code reactor}, from the top: the first of the bed under it, or ({@code above}) the last of the bed over it. */
@@ -950,27 +1212,39 @@ public abstract class HydroUnitRig {
      * near the line's start; the reactor's data socket; a controller box at the offset ({@code x}, 0, {@code z}). The flow it holds is its page's own ({@link #holds}).
      */
     public void permissive(String pump, String line, double high, double low, String drum, String reactor, int x, int z) {
-        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, null, false, 0, 0, box(x, z)));
+        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, null, false, 0, 0, null, box(x, z)));
     }
 
     /** The same, its flow holding the level of the drum {@code ahead} at {@code percent} of its height, at most {@code most} m³/s. */
     public void permissive(String pump, String line, double high, double low, String drum, String reactor, String ahead, double percent, double most, int x, int z) {
-        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, ahead, false, percent, most, box(x, z)));
+        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, ahead, false, percent, most, null, box(x, z)));
+    }
+
+    /**
+     * What a pump takes of the unit's column's bottoms, whose flow the column reads itself: {@code share} of them at most and never over {@code most}, kg/s, at {@code density}, kg/m³; it runs once they
+     * pass {@code high}, kg/s, and stands under {@code low}.
+     */
+    record Bottoms(double share, double most, double density, double high, double low) {
+    }
+
+    /** The permissive of a pump that takes the column's bottoms at a set flow, what they leave going another way: {@link HydroControls.Takes}. */
+    void permissive(String pump, String line, double high, double low, String drum, String reactor, Bottoms takes, int x, int z) {
+        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, null, false, 0, 0, takes, box(x, z)));
     }
 
     /** Pump {@code pump} runs while the drum {@code drum} ahead of it holds liquid, its flow, at most {@code most} m³/s, holding that drum's level at {@code percent}: {@link HydroControls#lowLevel}. */
     public void lowLevel(String pump, String drum, double percent, double most, int x, int z) {
-        permits.add(new Permit(pump, null, 0, 0, null, null, drum, false, percent, most, box(x, z)));
+        permits.add(new Permit(pump, null, 0, 0, null, null, drum, false, percent, most, null, box(x, z)));
     }
 
     /** Pump {@code pump} runs while the drum {@code drum} ahead of it holds liquid; what its drive holds is its own ({@link #holds}). A controller box at the offset ({@code x}, 0, {@code z}). */
     public void lowLevel(String pump, String drum, int x, int z) {
-        permits.add(new Permit(pump, null, 0, 0, null, null, drum, false, 0, 0, box(x, z)));
+        permits.add(new Permit(pump, null, 0, 0, null, null, drum, false, 0, 0, null, box(x, z)));
     }
 
     /** {@link #lowLevel(String, String, double, double, int, int)} on the water in drum {@code drum}'s boot, {@code percent} of the boot's depth. */
     public void lowBoot(String pump, String drum, double percent, double most, int x, int z) {
-        permits.add(new Permit(pump, null, 0, 0, null, null, drum, true, percent, most, box(x, z)));
+        permits.add(new Permit(pump, null, 0, 0, null, null, drum, true, percent, most, null, box(x, z)));
     }
 
     /**
@@ -1045,7 +1319,7 @@ public abstract class HydroUnitRig {
      */
     void treatedGas(String recycle, Lead treated, Lead suction, Lead purge, Map<String, FlowStream> streams) {
         line(recycle, treated, suction, sized.bore(recycle));
-        branch(LoopAbsorber.PURGE, recycle, purge, true, sized.bore(LoopAbsorber.PURGE));
+        branch(LoopAbsorber.PURGE, recycle, purge, true, sized.bore(LoopAbsorber.PURGE), GASES);
     }
 
     private String treatedReading() {
@@ -1061,12 +1335,12 @@ public abstract class HydroUnitRig {
         for (var c : cascades) program(c.box(), c.ahead() != null ? HydroControls.cascade(readings.get(c.reading()), readings.get(c.hot()), device(c.valve()), c.kelvin(), c.ahead(), c.least(), c.most())
                 : HydroControls.cascade(readings.get(c.reading()), readings.get(c.valve()), device(c.valve()), c.kelvin(), c.least(), c.most(), c.warms()), c.valve());
         for (var q : quenches)
-            program(q.box(), HydroControls.quench(vessel(q.reactor()), wells(q.reactor(), true), wells(q.reactor(), false), q.valves()), q.title());
+            program(q.box(), quench(q), q.title());
         for (var k : permits) {
             long driver = plant.world.shafts().driverOf(tools.fluidId(unit(k.pump()))).id();
             var holds = !k.regulates() ? null : new HydroControls.Holds(readings.get(k.ahead()), k.percent(), k.most());
             program(k.box(), k.meter() == null ? HydroControls.lowLevel(k.pump(), driver, new HydroControls.Drum(k.holds(), readings.get(k.ahead())), holds) : HydroControls.permissive(k.pump(), driver,
-                    new HydroControls.Hydrogen(readings.get(k.reading()), k.high(), k.low()), drum(k.drum()), bed(k), holds), k.title());
+                    new HydroControls.Hydrogen(readings.get(k.reading()), k.high(), k.low()), drum(k.drum()), bed(k), holds, takes(k)), k.title());
         }
         for (var w : washes) {
             long driver = plant.world.shafts().driverOf(tools.fluidId(unit(w.pump()))).id();
@@ -1103,15 +1377,42 @@ public abstract class HydroUnitRig {
         return com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(vessel(machine), channel);
     }
 
+    /** What {@code k}'s pump takes of the column's bottoms, null where it takes none: the flow the column reads at its own outlet. */
+    private HydroControls.@Nullable Takes takes(Permit k) {
+        var b = k.takes();
+        if (b == null) return null;
+        long column = Objects.requireNonNull(socket(plant.column.origin())).host();
+        return new HydroControls.Takes(com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(column, "bottoms_flow_rate"), b.share(), b.most(), b.density(), b.high(), b.low(), "BOTTOMS");
+    }
+
     private HydroControls.Drum drum(String tag) {
         return new HydroControls.Drum(tag, readings.get(tag + " level"));
     }
 
-    /** The reactor whose oil {@code k}'s pump sends, by all its thermowells: a hot zone ahead of a quench is seen too. */
+    /** By a reactor on a pump's oil, the one that takes its effluent; none in most units. */
+    private final Map<String, String> series = new HashMap<>();
+
+    /** Reactor {@code second} takes the effluent of {@code first}: what stops the oil to the one watches both, and each has its alarm. Told before the programs are written. */
+    void inSeries(String first, String second) {
+        series.put(first, second);
+    }
+
+    /** The reactors {@code k}'s oil goes through, in its order. */
+    private List<String> through(Permit k) {
+        var second = series.get(k.reactor());
+        return second == null ? List.of(k.reactor()) : List.of(k.reactor(), second);
+    }
+
+    /** The reactors whose oil {@code k}'s pump sends, by all their thermowells: a hot zone ahead of a quench is seen too. */
     private HydroControls.Bed bed(Permit k) {
-        long reactor = vessel(k.reactor());
+        var tags = through(k);
+        return new HydroControls.Bed(String.join(", ", tags), tags.stream().flatMap(tag -> bed(tag).wells().stream()).toList(), limits());
+    }
+
+    private HydroControls.Bed bed(String tag) {
+        long reactor = vessel(tag);
         int wells = Objects.requireNonNull(plant.world.registrations().get(reactor)).spec().reactor().wellZones().length;
-        return new HydroControls.Bed(k.reactor(), IntStream.rangeClosed(1, wells).mapToObj(n -> com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(reactor, "thermowell_" + n)).toList(), limits());
+        return new HydroControls.Bed(tag, IntStream.rangeClosed(1, wells).mapToObj(n -> com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(reactor, "thermowell_" + n)).toList(), limits());
     }
 
     /** The limits of the unit's reactors. */
@@ -1123,7 +1424,7 @@ public abstract class HydroUnitRig {
     ProgramDraft board() {
         var drums = new ArrayList<HydroControls.Drum>();
         for (var tag : units.keySet()) if (readings.containsKey(tag + " level")) drums.add(drum(tag));
-        return HydroControls.board(drums, permits.stream().filter(k -> k.reactor() != null).map(this::bed).toList(),
+        return HydroControls.board(drums, permits.stream().filter(k -> k.reactor() != null).flatMap(k -> through(k).stream()).map(this::bed).toList(),
                 sampled == null ? List.of() : List.of(new HydroControls.Treated(absorber.tag(), readings.get(treatedReading()))));
     }
 
@@ -1261,6 +1562,8 @@ public abstract class HydroUnitRig {
             var hosts = new ArrayList<>(List.of(k.box()));
             if (k.meter() != null) hosts.add(k.meter());
             for (var tag : new String[]{k.reactor(), k.drum(), k.holds()}) if (tag != null) hosts.add(unit(tag).controller());
+            if (k.reactor() != null && series.containsKey(k.reactor())) hosts.add(unit(series.get(k.reactor())).controller());
+            if (k.takes() != null) hosts.add(plant.column.origin());
             if (!wired(k.title(), driver == null ? null : tools.drivePort(driver.id()), k.pump() + "'s drive", hosts.toArray(BlockPos[]::new))) return false;
         }
         for (var w : washes) {
@@ -1270,7 +1573,9 @@ public abstract class HydroUnitRig {
             if (!wired(w.title(), driver == null ? null : tools.drivePort(driver.id()), w.pump() + "'s drive", hosts.toArray(BlockPos[]::new))) return false;
         }
         for (var q : quenches) {
-            if (!wired(q.title(), unit(q.reactor()).controller(), q.box())) return false;
+            var hosts = new ArrayList<>(List.of(unit(q.reactor()).controller(), q.box()));
+            if (q.valve() != null) hosts.addAll(List.of(valves.get(q.valve()).at(), unit(q.feeder()).controller()));
+            if (!wired(q.title(), hosts.toArray(BlockPos[]::new))) return false;
         }
         for (var k : skims) if (!wired(k.title(), unit(k.drum()).controller(), valves.get(k.valve()).at(), k.box())) return false;
         for (var k : strengths) if (!wired(k.reading(), k.sample(), valves.get(k.valve()).at(), k.box())) return false;
@@ -1380,6 +1685,26 @@ public abstract class HydroUnitRig {
 
     /** What is set on the unit's own equipment: supplies and voids, coolers, purifiers, heaters. */
     protected abstract void settings();
+
+    /** The unit's arrangement on its screens; null: its station's tiles stand as its blocks do. */
+    @Nullable UnitSheet sheet() {
+        return null;
+    }
+
+    /** The tag of the plant's column on the unit's sheet; null: it has none. */
+    @Nullable String columnTag() {
+        return null;
+    }
+
+    /** The places of its station's tiles by {@link #sheet}; null where it has none. */
+    @Nullable Map<String, com.wormzjl.icheme.runtime.control.ControlFacts.Place> tiles() {
+        var sheet = sheet();
+        if (sheet == null) return null;
+        var at = new LinkedHashMap<String, BlockPos>();
+        units.forEach((tag, vessel) -> at.put(tag, vessel.origin()));
+        if (plant.column != null && columnTag() != null) at.put(columnTag(), plant.column.origin());
+        return sheet.places(at);
+    }
 
     /** Each reactor's oil at its full rate, kg/s, and the streams the unit makes: what a review asks of it ({@link #marks}). */
     protected abstract Map<String, Double> oils();
@@ -1628,7 +1953,7 @@ public abstract class HydroUnitRig {
         return new FluidDeviceSpec(1, stream.temperature(), stream.pressure(), java.util.Arrays.stream(moles).map(n -> n / total).toArray()).withContents(contents);
     }
 
-    private static FluidThermodynamics model() {
+    static FluidThermodynamics model() {
         var catalog = MaterialRuntime.active();
         return FluidThermodynamics.forNetwork(catalog, FluidMaterialCatalog.networkPackage(catalog));
     }
@@ -2175,6 +2500,7 @@ public abstract class HydroUnitRig {
     /** The reading of line {@code name} at its end: its last pipe that has one, as the pipe at an equipment's nozzle may have none; null before the first. */
     FluidWorldAuthority.@Nullable InstrumentReading reading(String name) {
         for (var at : lines.get(name).reversed()) {
+            if (plant.level.getBlockState(at).is(ModBlocks.PIPE_RACK.get())) continue;
             var reading = plant.world.instrumentPipeReading(tools.id(at));
             if (reading != null) return reading;
         }
@@ -2262,7 +2588,7 @@ public abstract class HydroUnitRig {
             if (Boolean.FALSE.equals(takes.get(path.getLast()))) wrong.add(name + " ends where its stream begins");
             for (int i = 0; i < path.size() - 1; i++) {
                 var way = PlantBuilder.toward(path.get(i), path.get(i + 1));
-                var device = plant.world.at(plant.position(path.get(i))).map(r -> r.device()).orElse(null);
+                var device = plant.world.at(plant.position(name, path.get(i))).map(r -> r.device()).orElse(null);
                 if (device != null && device.hydraulicKind() == TopologyCompiler.Kind.VALVE && !device.facing().name().equals(way.name()))
                     wrong.add("the valve on " + name + " at " + path.get(i).subtract(plant.base).toShortString() + " gives " + device.facing() + ", its stream goes " + way);
             }
@@ -2303,7 +2629,7 @@ public abstract class HydroUnitRig {
     static void unlaid(PlantBuilder plant, Map<String, List<BlockPos>> lines, Map<String, Double> bores, List<String> wrong) {
         lines.forEach((name, path) -> {
             for (int i = 0; i < path.size(); i++) {
-                var r = plant.world.at(plant.position(path.get(i))).orElse(null);
+                var r = plant.world.at(plant.position(name, path.get(i))).orElse(null);
                 if (r == null) wrong.add(name + " has no pipe at " + path.get(i).toShortString());
                 else if (r.device().geometry().diameter() != bores.get(name)) wrong.add(name + " is " + r.device().geometry().diameter() + " m at " + path.get(i).toShortString());
                 else if (i > 0 && (r.device().joints() & 1 << PlantBuilder.toward(path.get(i), path.get(i - 1)).ordinal()) == 0) wrong.add(name + " is open at " + path.get(i).toShortString());

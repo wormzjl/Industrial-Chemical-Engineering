@@ -141,7 +141,23 @@ final class RouteSearch {
     }
 
     private IllegalStateException noRoute() {
-        return new IllegalStateException("No route from " + from.toShortString() + " to " + to.toShortString());
+        return new IllegalStateException("No route from " + from.toShortString() + " to " + to.toShortString() + " (" + sides(from) + "; " + sides(to) + ")");
+    }
+
+    /** Which ways out of {@code at} are free, and what is in the others: for the message of a line that finds none. */
+    private String sides(BlockPos at) {
+        int cell = index(at);
+        if (cell < 0) return "outside the box";
+        var out = new ArrayList<String>();
+        for (var way : DIRECTIONS) {
+            var beside = at.relative(way);
+            int n = index(beside);
+            if (n >= 0 && free(n)) continue;
+            String why = beside.getY() > top ? "too high" : !plant.inside(beside) ? "outside" : plant.devices.contains(beside) ? "a device" : plant.reserved.contains(beside) ? "reserved"
+                    : plant.kept.contains(beside) ? "kept" : !plant.level.getBlockState(beside).isAir() ? plant.level.getBlockState(beside).getBlock().toString() : "beside another";
+            out.add(way.getName() + " " + why);
+        }
+        return at.toShortString() + " shut " + (free(cell) ? "" : "itself, ") + String.join(", ", out);
     }
 
     /** {@link PlantBuilder#free(BlockPos, Set)} of a cell of the grid. */

@@ -23,7 +23,8 @@ abstract class UnitRun<R extends HydroUnitRig> {
     /** Online ticks between two reports; the reports in a row a phase takes; the ticks a phase may take to give them; the ticks a unit has from its settings to reach its marks, 5 minutes of play. */
     static final int REPORT = 600, REPORTS = 3, SETTLING = 24000, UP = 6000;
     /** Ticks the engine may take to bind what was built, and those a network may stand held. */
-    private static final int BUILD_PATIENCE = 6000, HELD_LIMIT = 600;
+    static final int BUILD_PATIENCE = 6000;
+    private static final int HELD_LIMIT = 600;
     /** No bed may pass 500 °C, what the catalyst's support stands; the time over 420 °C is recorded, K. */
     private static final double BED_LIMIT = 773.15, WARM = 693.15;
 

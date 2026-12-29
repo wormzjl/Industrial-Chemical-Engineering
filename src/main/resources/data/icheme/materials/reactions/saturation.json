@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "id": "saturation",
-  "revision": "saturation-r1",
-  "source": "Batch 2026-12-12-catalyst-records (K1; CATALYST_REACTOR_PLAN.md 4.1, CATALYST_WORK_PLAN.md 2.1). hydrogen_given down, then hydrogen_taken up to the cut's saturable_hydrogen times the equilibrium share y / (1 - y) = K f^2, a half at 390 C and 4 MPa of hydrogen fugacity, 62 kJ per mole of hydrogen (a fit). First order to the equilibrium on the hydrogenation function and in the dissolved hydrogen (relative to 5 MPa at 345 C), 50.5 kJ/mol; the reference catalyst goes 13 % of the way at 345 C, 5 MPa and 1.67 per hour: -ln(0.87) 1.67 per hour at unit space velocity (a fit). Heat 62 kJ per mole of hydrogen. Constants from tools/catalyst-law/law.mjs and its fixture catalyst-law.json (K0, 2026-12-12; CATALYST_REACTOR_REVIEW.md revision 6), converted to SI.",
+  "revision": "saturation-r2",
+  "source": "Batch 2026-12-12-catalyst-records (K1), revised in batch 2026-12-25-amine-absorption (HYDROPROCESSING_REALISM_PLAN.md 6.10 and 6.11). hydrogen_given down, then hydrogen_taken up to the cut's saturable_hydrogen times the equilibrium share y / (1 - y) = K f^2, a half at 390 C and 4 MPa of hydrogen fugacity, 62 kJ per mole of hydrogen (a fit). Two steps: the first 0.4 of the capacity at the whole rate (stoichiometry: naphthalene to tetralin takes 2 of its 5 of hydrogen), the whole share on at 0.031 of it (tetralin 1.8e-6 against naphthalene 5.78e-5 L/(g s): Sapre and Gates 1981, in Girgis and Gates, Ind. Eng. Chem. Res. 30 (1991), p. 2025). On the hydrogenation sites that the oil leaves free: 1 / (1 + 2.7 aromatics + 1000 organic nitrogen + 400 ammonia), L/mol (Lo 1981, naphthalene at 350 C and 35 atm; the same review, p. 2046), here per kg/kg of oil at 680 kg/m3; aromatics as naphthalene, 5 of hydrogen each; all the ammonia counts, the gas's too. Through the pellet's pores as the cut's own molecule. First order in the dissolved hydrogen (relative to 5 MPa at 345 C), 50.5 kJ/mol; the constant, on free sites and the oil's standard volume, so that the reference catalyst takes a light oil 13 % of the way at 345 C, 5 MPa and 1.67 per hour (a fit). Heat 62 kJ per mole of hydrogen. Constants from tools/catalyst-law/law.mjs and its fixture catalyst-law.json, converted to SI.",
   "uses": [],
   "makes": [],
   "law": {
@@ -10,10 +10,11 @@
     "family": "saturation",
     "consumes": "hydrogen_given",
     "direct_share": 0,
-    "constant": 6.460212567971048e-05,
+    "constant": 0.002079884523643126,
     "reference_kelvin": 618.15,
     "activation_joule_per_mole": 50500,
     "hydrogen_order": 1,
+    "nitrogen_constant": 48539.26462638819,
     "size": "own",
     "heat_joule_per_mole_hydrogen": 62000,
     "saturation": {
@@ -22,7 +23,11 @@
       "half_kelvin": 663.15,
       "half_fugacity_pascal": 4000000.0,
       "reference_hydrogen_pascal": 5000000.0,
-      "taken": "hydrogen_taken"
+      "taken": "hydrogen_taken",
+      "first_step_share": 0.4,
+      "later_steps_rate": 0.031141868512110725,
+      "ammonia_weight": 0.4,
+      "aromatics_constant": 182.11325347013022
     },
     "reference_catalyst": "nickel_molybdenum_1994"
   },

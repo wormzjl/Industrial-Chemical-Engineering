@@ -70,25 +70,52 @@ public final class TreatingRig extends HydroUnitRig {
         return new TreatingRig(plant, new CrudeUnitPlant.Rig(plant, TreatingUnit.options(catalog, TreatingUnit.SIZED)));
     }
 
+    /** The unit beside its rack, east of the main rack, its battery limit on the rack's centre line at {@code limit}; nothing is placed yet. */
+    public static TreatingRig racked(ServerLevel level, BlockPos limit) {
+        var side = RefineryPlot.Side.EAST;
+        MaterialCatalog catalog = MaterialRuntime.active();
+        var plan = UnitPlans.treating(UnitPlans.feet(TreatingUnit.SIZED), RefineryPlot.NARROWEST);
+        var plant = racked(level, plan, side, limit, TreatingUnit.REGENERATOR);
+        plant.services = Service::treating;
+        var rig = new TreatingRig(plant, new CrudeUnitPlant.Rig(plant, TreatingUnit.options(catalog, TreatingUnit.SIZED)));
+        rig.stands(plan, side, TreatingUnit.REGENERATOR);
+        return rig;
+    }
+
     /** The units, the lines and the valves' bodies. */
     public void build() {
         plant.hold();
+        // Before the column's own lines, which then go round them.
+        rack();
+        if (racked()) units();
         tools.skirt = HydroUnit.KETTLE_SKIRT;
+        tools.openOffgas = racked();
         tools.layout(true, true, true);
-        units();
+        if (!racked()) units();
         lines();
         tools.finish();
-        ends.put(TreatingUnit.ACID_GAS, Objects.requireNonNull(tools.ends.get("offgas")));
+        if (!racked()) ends.put(TreatingUnit.ACID_GAS, Objects.requireNonNull(tools.ends.get("offgas")));
         install();
         powered(TreatingUnit.LEAN_COOLER);
     }
 
+    /** The drums' saddles, m: the flash drum high over its boot's line; the surge drum low, under what the column's pressure has left. */
+    private static final int FLASH_SADDLES = 5, SURGE_SADDLES = 2;
+
     private void units() {
+        if (racked()) {
+            byPlan(TreatingUnit.EXCHANGER, (front, x, z) -> exchanger(TreatingUnit.EXCHANGER, front, x, z));
+            byPlan(TreatingUnit.FLASH_DRUM, (front, x, z) -> drum(TreatingUnit.FLASH_DRUM, front, FLASH_SADDLES, x, z));
+            byPlan(TreatingUnit.LEAN_COOLER, (front, x, z) -> cooler(TreatingUnit.LEAN_COOLER, front, x, z));
+            byPlan(TreatingUnit.SURGE_DRUM, (front, x, z) -> drum(TreatingUnit.SURGE_DRUM, front, SURGE_SADDLES, x, z));
+            for (var pump : TreatingUnit.LEAN_PUMPS) byPlan(pump.tag(), (front, x, z) -> plunger(pump.tag(), front, pump.set(), pump.discharge(), x, z));
+            return;
+        }
         // The rich solvent's side of the exchanger, its tubes, to the south, where the bundle is drawn.
         exchanger(TreatingUnit.EXCHANGER, Heading.SOUTH, 28, 0);
-        drum(TreatingUnit.FLASH_DRUM, Heading.SOUTH, 5, 38, 0);
+        drum(TreatingUnit.FLASH_DRUM, Heading.SOUTH, FLASH_SADDLES, 38, 0);
         cooler(TreatingUnit.LEAN_COOLER, Heading.SOUTH, 50, -4);
-        drum(TreatingUnit.SURGE_DRUM, Heading.SOUTH, 2, 72, 0);
+        drum(TreatingUnit.SURGE_DRUM, Heading.SOUTH, SURGE_SADDLES, 72, 0);
         int x = 86;
         for (var pump : TreatingUnit.LEAN_PUMPS) {
             plunger(pump.tag(), Heading.NORTH, pump.set(), pump.discharge(), x, 0);
@@ -96,39 +123,75 @@ public final class TreatingRig extends HydroUnitRig {
         }
     }
 
+    /**
+     * The ends beside a rack: at the battery limit, north of it what the flash drum takes and gives, south of it the lean solvent; past the rack's far end the acid gas, whose taker a sulfur plant would be,
+     * and the supplies of the reboiler and of the surge drum, which stand nearer there.
+     */
+    private Map<String, Lead> rackEnds() {
+        var out = new LinkedHashMap<String, Lead>();
+        out.put(TreatingUnit.RICH, atLimit(TreatingUnit.RICH, generator(), -7, true));
+        out.put(TreatingUnit.SKIMMED_OIL, atLimit(TreatingUnit.SKIMMED_OIL, sink(), -10, false));
+        out.put(TreatingUnit.FLASH_GAS, atLimit(TreatingUnit.FLASH_GAS, sink(), -13, false));
+        out.put(TreatingUnit.FLASH_NITROGEN, atLimit(TreatingUnit.FLASH_NITROGEN, generator(), -16, false));
+        // The pump farthest out nearest to the rack, which its line comes off.
+        int across = 6;
+        for (var pump : TreatingUnit.LEAN_PUMPS) {
+            out.put(pump.lean(), atLimit(pump.lean(), sink(), across, true));
+            across += 3;
+        }
+        // Beside the rack's end, not before it, where the lines it carries come down.
+        out.put(TreatingUnit.STEAM, atFarEnd(TreatingUnit.STEAM, generator(), -11));
+        out.put(TreatingUnit.CONDENSATE, atFarEnd(TreatingUnit.CONDENSATE, sink(), -8));
+        out.put(TreatingUnit.ACID_GAS, atFarEnd(TreatingUnit.ACID_GAS, sink(), -5));
+        out.put(TreatingUnit.NITROGEN, atFarEnd(TreatingUnit.NITROGEN, generator(), 5));
+        out.put(TreatingUnit.VENT, atFarEnd(TreatingUnit.VENT, sink(), 8));
+        out.put(TreatingUnit.WATER_MAKEUP, atFarEnd(TreatingUnit.WATER_MAKEUP, generator(), 11));
+        out.put(TreatingUnit.SOLUTION_MAKEUP, atFarEnd(TreatingUnit.SOLUTION_MAKEUP, generator(), 14));
+        return out;
+    }
+
+    /** The ends in the row. */
+    private Map<String, Lead> rowEnds() {
+        var out = new LinkedHashMap<String, Lead>();
+        out.put(TreatingUnit.STEAM, edge(TreatingUnit.STEAM, generator(), 12, 0, -27, SOUTH, 4));
+        out.put(TreatingUnit.CONDENSATE, edge(TreatingUnit.CONDENSATE, sink(), 20, 0, -27, SOUTH, 4));
+        out.put(TreatingUnit.RICH, openEdge(TreatingUnit.RICH, generator(), RICH_END, SOUTH, 4));
+        out.put(TreatingUnit.WATER_MAKEUP, edge(TreatingUnit.WATER_MAKEUP, generator(), 62, 0, -27, SOUTH, 4));
+        out.put(TreatingUnit.SOLUTION_MAKEUP, edge(TreatingUnit.SOLUTION_MAKEUP, generator(), 66, 0, -27, SOUTH, 4));
+        out.put(TreatingUnit.NITROGEN, edge(TreatingUnit.NITROGEN, generator(), 76, 0, -27, SOUTH, 4));
+        out.put(TreatingUnit.VENT, edge(TreatingUnit.VENT, sink(), 80, 0, -27, SOUTH, 4));
+        out.put(TreatingUnit.SKIMMED_OIL, edge(TreatingUnit.SKIMMED_OIL, sink(), 38, 0, 40, NORTH, 4));
+        out.put(TreatingUnit.FLASH_GAS, edge(TreatingUnit.FLASH_GAS, sink(), 43, 0, 40, NORTH, 4));
+        out.put(TreatingUnit.FLASH_NITROGEN, edge(TreatingUnit.FLASH_NITROGEN, generator(), 48, 0, 40, NORTH, 4));
+        for (int i = 0; i < TreatingUnit.LEAN_PUMPS.size(); i++) out.put(TreatingUnit.LEAN_PUMPS.get(i).lean(), openEdge(TreatingUnit.LEAN_PUMPS.get(i).lean(), sink(), LEAN_END.east(PUMPS_APART * i), SOUTH, 4));
+        return out;
+    }
+
     private void lines() {
         // Every run out of a nozzle and off the edge first, so no line takes another's.
-        var steam = edge(TreatingUnit.STEAM, generator(), 12, 0, -27, SOUTH, 4);
-        var condensate = edge(TreatingUnit.CONDENSATE, sink(), 20, 0, -27, SOUTH, 4);
-        var rich = openEdge(TreatingUnit.RICH, generator(), RICH_END, SOUTH, 4);
-        var water = edge(TreatingUnit.WATER_MAKEUP, generator(), 62, 0, -27, SOUTH, 4);
-        var solution = edge(TreatingUnit.SOLUTION_MAKEUP, generator(), 66, 0, -27, SOUTH, 4);
-        var nitrogen = edge(TreatingUnit.NITROGEN, generator(), 76, 0, -27, SOUTH, 4);
-        var vent = edge(TreatingUnit.VENT, sink(), 80, 0, -27, SOUTH, 4);
-        var oil = edge(TreatingUnit.SKIMMED_OIL, sink(), 38, 0, 40, NORTH, 4);
-        var gas = edge(TreatingUnit.FLASH_GAS, sink(), 43, 0, 40, NORTH, 4);
-        var pad = edge(TreatingUnit.FLASH_NITROGEN, generator(), 48, 0, 40, NORTH, 4);
-        var leans = new ArrayList<Lead>();
-        for (int i = 0; i < TreatingUnit.LEAN_PUMPS.size(); i++) leans.add(openEdge(TreatingUnit.LEAN_PUMPS.get(i).lean(), sink(), LEAN_END.east(PUMPS_APART * i), SOUTH, 4));
+        var at = racked() ? rackEnds() : rowEnds();
         var feed = open(tools.feedLine, CrudeUnitPlant.out(plant.column, Role.FEED, 0));
         var kettle = Objects.requireNonNull(tools.kettle);
         var bottoms = open(Objects.requireNonNull(tools.kettleLine), CrudeUnitPlant.out(kettle, Role.LIQUID_OUTLET, 0));
 
+        var acidGas = racked() ? open(Objects.requireNonNull(tools.offgasLine), CrudeUnitPlant.out(plant.drum, Role.VAPOUR_OUTLET, 0)) : null;
+
         var steamIn = lead(kettle, Role.TUBE_INLET);
         var steamOut = lead(kettle, Role.TUBE_OUTLET);
-        var richIn = lead(TreatingUnit.EXCHANGER, Role.TUBE_INLET, SOUTH);
+        var richIn = lead(TreatingUnit.EXCHANGER, Role.TUBE_INLET, front(TreatingUnit.EXCHANGER));
         var richHot = lead(TreatingUnit.EXCHANGER, Role.TUBE_OUTLET);
         var leanIn = lead(TreatingUnit.EXCHANGER, Role.SHELL_INLET);
-        var leanOut = lead(TreatingUnit.EXCHANGER, Role.SHELL_OUTLET, EAST);
+        var leanOut = lead(TreatingUnit.EXCHANGER, Role.SHELL_OUTLET, outward());
         var flashIn = lead(TreatingUnit.FLASH_DRUM, Role.SIDE);
         var flashGas = lead(TreatingUnit.FLASH_DRUM, Role.VAPOUR_OUTLET);
-        var flashOil = lead(TreatingUnit.FLASH_DRUM, Role.LIQUID_OUTLET, SOUTH);
-        var flashed = lead(TreatingUnit.FLASH_DRUM, Role.BOOT_DRAIN, WEST);
+        var flashOil = lead(TreatingUnit.FLASH_DRUM, Role.LIQUID_OUTLET, front(TreatingUnit.FLASH_DRUM));
+        // To the exchanger, which stands beyond the drum by the rack and before it in the row.
+        var flashed = lead(TreatingUnit.FLASH_DRUM, Role.BOOT_DRAIN, racked() ? outward() : WEST);
         var coolerIn = lead(TreatingUnit.LEAN_COOLER, Role.PROCESS_INLET);
-        var coolerOut = lead(TreatingUnit.LEAN_COOLER, Role.PROCESS_OUTLET, NORTH);
+        var coolerOut = lead(TreatingUnit.LEAN_COOLER, Role.PROCESS_OUTLET, front(TreatingUnit.LEAN_COOLER).getOpposite());
         var surgeIn = lead(TreatingUnit.SURGE_DRUM, Role.SIDE);
         var surgeGas = lead(TreatingUnit.SURGE_DRUM, Role.VAPOUR_OUTLET);
-        var surgeOut = lead(TreatingUnit.SURGE_DRUM, Role.LIQUID_OUTLET, SOUTH);
+        var surgeOut = lead(TreatingUnit.SURGE_DRUM, Role.LIQUID_OUTLET, front(TreatingUnit.SURGE_DRUM));
         var suctions = new ArrayList<Lead>();
         var discharges = new ArrayList<Lead>();
         for (var pump : TreatingUnit.LEAN_PUMPS) {
@@ -136,24 +199,25 @@ public final class TreatingRig extends HydroUnitRig {
             discharges.add(lead(pump.tag(), Role.DISCHARGE));
         }
 
-        line(TreatingUnit.STEAM, steam, steamIn, sized.bore(TreatingUnit.STEAM));
-        line(TreatingUnit.CONDENSATE, steamOut, condensate, TreatingUnit.CONDENSATE_BORE);
+        line(TreatingUnit.STEAM, at.get(TreatingUnit.STEAM), steamIn, sized.bore(TreatingUnit.STEAM), GASES);
+        line(TreatingUnit.CONDENSATE, steamOut, at.get(TreatingUnit.CONDENSATE), TreatingUnit.CONDENSATE_BORE, LIQUIDS);
+        if (acidGas != null) line(TreatingUnit.ACID_GAS, acidGas, at.get(TreatingUnit.ACID_GAS), sized.bore(TreatingUnit.ACID_GAS), GASES);
 
-        line(TreatingUnit.RICH, rich, flashIn, sized.bore(TreatingUnit.RICH));
-        line(TreatingUnit.FLASH_GAS, flashGas, gas, sized.bore(TreatingUnit.FLASH_GAS));
-        tee(TreatingUnit.FLASH_NITROGEN, pad, TreatingUnit.FLASH_GAS, true, TreatingUnit.NITROGEN_BORE);
-        line(TreatingUnit.SKIMMED_OIL, flashOil, oil, TreatingUnit.SKIM_BORE);
+        line(TreatingUnit.RICH, at.get(TreatingUnit.RICH), flashIn, sized.bore(TreatingUnit.RICH));
+        line(TreatingUnit.FLASH_GAS, flashGas, at.get(TreatingUnit.FLASH_GAS), sized.bore(TreatingUnit.FLASH_GAS));
+        tee(TreatingUnit.FLASH_NITROGEN, at.get(TreatingUnit.FLASH_NITROGEN), TreatingUnit.FLASH_GAS, true, TreatingUnit.NITROGEN_BORE);
+        line(TreatingUnit.SKIMMED_OIL, flashOil, at.get(TreatingUnit.SKIMMED_OIL), TreatingUnit.SKIM_BORE);
         line("rich 1", flashed, richIn, sized.bore("rich 1"));
-        line(TreatingUnit.COLUMN_FEED, richHot, feed, sized.bore(TreatingUnit.COLUMN_FEED));
+        line(TreatingUnit.COLUMN_FEED, richHot, feed, sized.bore(TreatingUnit.COLUMN_FEED), LIQUIDS);
 
-        line("lean 1", bottoms, leanIn, sized.bore("lean 1"));
-        line("lean 2", leanOut, coolerIn, sized.bore("lean 2"));
+        line("lean 1", bottoms, leanIn, sized.bore("lean 1"), LIQUIDS);
+        line("lean 2", leanOut, coolerIn, sized.bore("lean 2"), LIQUIDS);
         // The make-ups join ahead of the drum: what is read near the line's end is what the pumps will send.
         line("lean 4", coolerOut, surgeIn, sized.bore("lean 4"));
-        tee(TreatingUnit.WATER_MAKEUP, water, "lean 4", true, sized.bore(TreatingUnit.WATER_MAKEUP));
-        tee(TreatingUnit.SOLUTION_MAKEUP, solution, "lean 4", true, TreatingUnit.SOLUTION_BORE);
-        line(TreatingUnit.VENT, surgeGas, vent, TreatingUnit.NITROGEN_BORE);
-        tee(TreatingUnit.NITROGEN, nitrogen, TreatingUnit.VENT, true, TreatingUnit.NITROGEN_BORE);
+        tee(TreatingUnit.WATER_MAKEUP, at.get(TreatingUnit.WATER_MAKEUP), "lean 4", true, sized.bore(TreatingUnit.WATER_MAKEUP), LIQUIDS);
+        tee(TreatingUnit.SOLUTION_MAKEUP, at.get(TreatingUnit.SOLUTION_MAKEUP), "lean 4", true, TreatingUnit.SOLUTION_BORE, LIQUIDS);
+        line(TreatingUnit.VENT, surgeGas, at.get(TreatingUnit.VENT), TreatingUnit.NITROGEN_BORE, GASES);
+        tee(TreatingUnit.NITROGEN, at.get(TreatingUnit.NITROGEN), TreatingUnit.VENT, true, TreatingUnit.NITROGEN_BORE, GASES);
 
         // One line out of the drum to the largest pump, at the bore its suction takes; the other two draw from it.
         var pumps = TreatingUnit.LEAN_PUMPS;
@@ -163,7 +227,7 @@ public final class TreatingRig extends HydroUnitRig {
         for (int i = 0; i < pumps.size(); i++) {
             var pump = pumps.get(i);
             if (i != largest) suction(pump.suction(), TreatingUnit.LEAN, suctions.get(i), false, sized.bore(pump.suction()));
-            line(pump.lean(), discharges.get(i), leans.get(i), sized.bore(pump.lean()));
+            line(pump.lean(), discharges.get(i), at.get(pump.lean()), sized.bore(pump.lean()), LIQUIDS);
         }
 
         // Joined, the absorbers' own valves let the rich solvent down and take the lean one.
@@ -178,14 +242,26 @@ public final class TreatingRig extends HydroUnitRig {
         for (var pump : pumps) {
             if (joined) gauge(pump.lean());
             else valve(pump.lean(), pump.lean(), false, Duty.FLOW, pump.flow());
-            spillback(pump.spillback(), pump.lean(), "lean 4", sized.bore(pump.lean()), pump.discharge());
+            if (!racked()) spillback(pump.spillback(), pump.lean(), "lean 4", sized.bore(pump.lean()), pump.discharge());
+        }
+        if (racked()) {
+            // The largest pump's goes back to the drum, and the others' join it: one line on the rack, and one tee ahead of the drum.
+            var back = pumps.get(largest);
+            spillback(back.spillback(), back.lean(), "lean 4", sized.bore(back.lean()), back.discharge());
+            for (var pump : pumps) if (pump != back) spillback(pump.spillback(), pump.lean(), back.spillback(), sized.bore(pump.lean()), pump.discharge());
         }
 
-        feedLevel(TreatingUnit.FLASH_DRUM, TreatingUnit.FLASH_LEVEL, 34, 26);
-        skim(TreatingUnit.FLASH_DRUM, TreatingUnit.SKIMMED_OIL, 46, 26);
+        var desk = desk(TreatingUnit.FLASH_DRUM, 34, 26);
+        feedLevel(TreatingUnit.FLASH_DRUM, TreatingUnit.FLASH_LEVEL, desk.getX(), desk.getZ());
+        desk = desk(TreatingUnit.FLASH_DRUM, 46, 26);
+        skim(TreatingUnit.FLASH_DRUM, TreatingUnit.SKIMMED_OIL, desk.getX(), desk.getZ());
         fill(TreatingUnit.SURGE_DRUM, TreatingUnit.SOLUTION_MAKEUP, TreatingUnit.SURGE_LEVEL);
-        strength(TreatingUnit.WATER_MAKEUP, "lean 4", TreatingUnit.AMINE, TreatingUnit.AMINE_SHARE, TreatingUnit.WATER_MOST, 66, 26);
-        for (int i = 0; i < pumps.size(); i++) lowLevel(pumps.get(i).tag(), TreatingUnit.SURGE_DRUM, 84 + PUMPS_APART * i, 26);
+        desk = desk(TreatingUnit.LEAN_COOLER, 66, 26);
+        strength(TreatingUnit.WATER_MAKEUP, "lean 4", TreatingUnit.AMINE, TreatingUnit.AMINE_SHARE, TreatingUnit.WATER_MOST, desk.getX(), desk.getZ());
+        for (int i = 0; i < pumps.size(); i++) {
+            desk = desk(pumps.get(i).tag(), 84 + PUMPS_APART * i, 26);
+            lowLevel(pumps.get(i).tag(), TreatingUnit.SURGE_DRUM, desk.getX(), desk.getZ());
+        }
     }
 
     private static Flowsheet.Feed richFeed() {
@@ -200,6 +276,16 @@ public final class TreatingRig extends HydroUnitRig {
         double sum = 0;
         for (var e : richFeed().amounts().entrySet()) sum += e.getValue() * mass[model.components().indexOf(e.getKey())];
         return RICH_SHARE * sum;
+    }
+
+    @Override
+    String columnTag() {
+        return TreatingUnit.REGENERATOR;
+    }
+
+    @Override
+    UnitSheet sheet() {
+        return UnitSheet.treating();
     }
 
     @Override

@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The reaction test world's own catalysts (batch 2026-12-23-test-world-hydroprocessing, P2): five designs in code, with the values
+ * The reaction test world's own catalysts (batch 2026-12-23-test-world-hydroprocessing, P2): six designs in code, with the values
  * of {@code HYDROPROCESSING_SHEETS.md}, "Catalysts". Not catalog records and not in the Catalyst Shop: a record needs a source for
  * each value and changes every player's shop. Each is checked by the design's own ranges ({@link CatalystDesign#checked}) as the
  * class loads, and against a catalog's supports and phases by {@link #check}. Pellets three times as long as wide, delivered as oxide;
@@ -32,10 +32,12 @@ import java.util.Optional;
 public final class HydroCatalysts {
     private HydroCatalysts() {}
 
-    /** Residue demetallation guard: open-pore nickel-molybdenum rings, 3 mm, 20 nm pores, 35 % of the pore volume in large pores. */
+    /** Residue demetallation guard: open-pore molybdenum rings, 5 mm, 30 nm pores, 40 % of the pore volume in large pores: little metal, so that the first bed takes metals and rises some 12 K. */
     public static final String GUARD = "HDM";
-    /** Residue demetallation, the active grade below the guard: 2 mm trilobes, 16 nm pores. */
+    /** Residue demetallation, the active grade below the guard: molybdenum trilobes, 3 mm, 25 nm pores. */
     public static final String ACTIVE_HDM = "HDM2";
+    /** Residue desulfurisation: nickel-molybdenum trilobes, 1.7 mm, 11 nm pores, two thirds of the metal of the catalog's grade: with that one the bed under the metals beds rises over 25 K. */
+    public static final String RESIDUE = "HDS";
     /** Ultra-low-sulfur diesel: chelated cobalt-molybdenum on alumina, 1.3 mm trilobes, 9 nm pores. U-300's two beds. */
     public static final String COMO = "COMO";
     /** Gas oil pretreatment: chelated nickel-molybdenum on alumina, 1.3 mm trilobes, 10 nm pores. */
@@ -53,9 +55,11 @@ public final class HydroCatalysts {
 
     private static Map<String, CatalystDesign> designs() {
         var out = new LinkedHashMap<String, CatalystDesign>();
-        out.put(GUARD, design("HDM guard", Form.RING, 3e-3, "gamma_alumina", 1.0e-3, 20e-9, .35, List.of(new Loading("molybdenum", .06), new Loading("nickel", .012)), 0,
+        out.put(GUARD, design("HDM guard", Form.RING, 5e-3, "gamma_alumina", 1.0e-3, 30e-9, .4, List.of(new Loading("molybdenum", .02)), 0,
                 Preparation.STANDARD, null));
-        out.put(ACTIVE_HDM, design("HDM active", Form.TRILOBE, 2e-3, "gamma_alumina", .9e-3, 16e-9, .25, List.of(new Loading("molybdenum", .10), new Loading("nickel", .02)), 0,
+        out.put(ACTIVE_HDM, design("HDM active", Form.TRILOBE, 3e-3, "gamma_alumina", .9e-3, 25e-9, .3, List.of(new Loading("molybdenum", .03)), 0,
+                Preparation.STANDARD, null));
+        out.put(RESIDUE, design("residue HDS", Form.TRILOBE, 1.7e-3, "gamma_alumina", .6e-3, 11e-9, 0, List.of(new Loading("molybdenum", .10), new Loading("nickel", .02)), 0,
                 Preparation.STANDARD, null));
         out.put(COMO, design("CoMo ULSD", Form.TRILOBE, 1.3e-3, "gamma_alumina", .75e-3, 9e-9, 0, List.of(new Loading("molybdenum", .20), new Loading("cobalt", .045)), .03,
                 Preparation.CHELATED, null));

@@ -196,7 +196,7 @@ public final class HydroUnitSheets {
     }
 
     /** The solver's settings where the reactors make light gas, which only a 1 % purge takes out: twice the passes, since it settles over many rounds of the loop. */
-    private static final FlowsheetSolver.Settings SLOW_LOOP = new FlowsheetSolver.Settings(FlowsheetSolver.Settings.DEFAULT.flowTolerance(), FlowsheetSolver.Settings.DEFAULT.temperatureTolerance(),
+    static final FlowsheetSolver.Settings SLOW_LOOP = new FlowsheetSolver.Settings(FlowsheetSolver.Settings.DEFAULT.flowTolerance(), FlowsheetSolver.Settings.DEFAULT.temperatureTolerance(),
             2 * FlowsheetSolver.Settings.DEFAULT.maxPasses(), FlowsheetSolver.Settings.DEFAULT.lowestFactor(), FlowsheetSolver.Settings.DEFAULT.highestFactor());
 
     /** The reactor's first estimate of its effluent: the oil fed, the loop's hydrogen, the sulfide its sulfur makes and {@code water}. */
@@ -241,19 +241,23 @@ public final class HydroUnitSheets {
         s.stream(HydroResidueUnit.CHARGE, HydroResidueUnit.HEATER, "b", HydroResidueUnit.REACTOR, TrickleBedUnit.FEED);
         s.unit(HydroResidueUnit.REACTOR, TrickleBedUnit.TYPE, 400, 40, reactor(HydroResidueUnit.REACTOR_DIAMETER, HydroResidueUnit.REACTOR_PRESSURE, HydroResidueUnit.BEDS,
                 HydroResidueUnit.QUENCH_FLOWS, HydroResidueUnit.QUENCH_CAPACITY, hours));
+        s.unit(HydroResidueUnit.SECOND_REACTOR, TrickleBedUnit.TYPE, 500, 40, reactor(HydroResidueUnit.REACTOR_DIAMETER, HydroResidueUnit.SECOND_PRESSURE, HydroResidueUnit.SECOND_BEDS,
+                HydroResidueUnit.SECOND_QUENCH_FLOWS, HydroResidueUnit.QUENCH_CAPACITY, hours));
 
         // The gas that goes round, near its rest: what the purge alone takes out builds up over tens of passes.
         var gas = HydroResidueUnit.LOOP_GAS;
-        var hot = stream(oil, 600, 148e5, gas, 0);
+        var hot = stream(oil, 665, HydroResidueUnit.SECOND_PRESSURE, gas, 0);
         var washed = new LinkedHashMap<>(gas);
         washed.put("Water", HydroResidueUnit.WASH_FLOW);
         s.unit(HydroResidueUnit.HYDROGEN_EXCHANGER, "exchanger", 240, 190, exchanger(HydroResidueUnit.HYDROGEN_PREHEAT, .5e5, .5e5));
         s.unit(HydroResidueUnit.HOT_SEPARATOR, "drum", 340, 200, drum(HydroResidueUnit.HOT_PRESSURE));
-        s.guess(HydroResidueUnit.EFFLUENT, HydroResidueUnit.REACTOR, TrickleBedUnit.EFFLUENT, HydroResidueUnit.BYPASS_SPLIT, "in", hot);
+        // The hydrogen, which has the hotter set, meets the effluent first, then the oil.
+        s.guess(HydroResidueUnit.BETWEEN, HydroResidueUnit.REACTOR, TrickleBedUnit.EFFLUENT, HydroResidueUnit.SECOND_REACTOR, TrickleBedUnit.FEED, stream(oil, 658, HydroResidueUnit.REACTOR_PRESSURE, gas, 0));
+        s.guess(HydroResidueUnit.EFFLUENT, HydroResidueUnit.SECOND_REACTOR, TrickleBedUnit.EFFLUENT, HydroResidueUnit.HYDROGEN_EXCHANGER, "shell_a", hot);
+        s.guess("effluent 2", HydroResidueUnit.HYDROGEN_EXCHANGER, "shell_b", HydroResidueUnit.BYPASS_SPLIT, "in", hot);
         bypassed(s, HydroResidueUnit.FEED_EXCHANGER, 140, 70, exchanger(HydroResidueUnit.FEED_PREHEAT, 1e5, 2e5), HydroResidueUnit.BYPASS_SPLIT, HydroResidueUnit.BYPASS_MIXER, HydroResidueUnit.BYPASS_SHARE,
-                HydroResidueUnit.BYPASS, "effluent 2", "effluent 3");
-        s.guess("effluent 4", HydroResidueUnit.BYPASS_MIXER, "out", HydroResidueUnit.HYDROGEN_EXCHANGER, "shell_a", hot);
-        s.guess("effluent 5", HydroResidueUnit.HYDROGEN_EXCHANGER, "shell_b", HydroResidueUnit.HOT_SEPARATOR, "in", hot);
+                HydroResidueUnit.BYPASS, "effluent 3", "effluent 4");
+        s.guess("effluent 5", HydroResidueUnit.BYPASS_MIXER, "out", HydroResidueUnit.HOT_SEPARATOR, "in", hot);
         s.unit(HydroResidueUnit.WASH_MIXER, "mixer", 430, 190, "{\"inlets\":2}");
         s.unit(HydroResidueUnit.GAS_COOLER, "cooler", 500, 180, cooler(HydroResidueUnit.COLD_TEMPERATURE, .5e5));
         s.unit(HydroResidueUnit.COLD_SEPARATOR, "drum", 590, 180, drum(HydroResidueUnit.COLD_PRESSURE));
@@ -267,14 +271,17 @@ public final class HydroUnitSheets {
         // The gas loop. The splitters are the sheet's: in the plant a flow valve takes the purge off the treated gas.
         s.unit(HydroResidueUnit.COMPRESSOR, "compressor", 800, 60, outlet(HydroResidueUnit.LOOP_PRESSURE));
         s.unit(HydroResidueUnit.MAKEUP_MIXER, "mixer", 670, 0, "{\"inlets\":2}");
-        s.unit(HydroResidueUnit.QUENCH_SPLIT, "splitter", 560, 60, share("quench", HydroResidueUnit.QUENCH_SHARE, "top"));
+        s.unit(HydroResidueUnit.QUENCH_SPLIT, "splitter", 560, 60, "{\"mode\":\"flows\",\"outlets\":[{\"id\":\"quench1\",\"flow\":" + HydroResidueUnit.QUENCH_GAS + "},{\"id\":\"between\",\"flow\":"
+                + HydroResidueUnit.INTERSTAGE_GAS + "},{\"id\":\"quench2\",\"flow\":" + HydroResidueUnit.SECOND_QUENCH_GAS + "},{\"id\":\"top\"}]}");
         HydroResidueUnit.ABSORBER.on(s, catalog, HydroResidueUnit.COLD_SEPARATOR, HydroResidueUnit.COLD_TEMPERATURE, HydroResidueUnit.COLD_PRESSURE, HydroResidueUnit.PURGE_SPLIT, HydroResidueUnit.RECYCLE_FLOW,
                 gas, 740, -190);
         s.stream(HydroResidueUnit.RECYCLE, HydroResidueUnit.PURGE_SPLIT, "out/recycle", HydroResidueUnit.COMPRESSOR, "in");
         s.stream("recycle 2", HydroResidueUnit.COMPRESSOR, "out", HydroResidueUnit.MAKEUP_MIXER, "in/1");
         s.train(HydroResidueUnit.TRAIN, HydrogenUnit.makeup(makeup), HydroResidueUnit.MAKEUP_MIXER, "in/2", 250, -110);
         s.stream(HydroResidueUnit.TREAT_GAS, HydroResidueUnit.MAKEUP_MIXER, "out", HydroResidueUnit.QUENCH_SPLIT, "in");
-        s.stream(HydroResidueUnit.QUENCH, HydroResidueUnit.QUENCH_SPLIT, "out/quench", HydroResidueUnit.REACTOR, TrickleBedUnit.QUENCH);
+        s.stream(HydroResidueUnit.QUENCH, HydroResidueUnit.QUENCH_SPLIT, "out/quench1", HydroResidueUnit.REACTOR, TrickleBedUnit.QUENCH);
+        s.stream(HydroResidueUnit.INTERSTAGE, HydroResidueUnit.QUENCH_SPLIT, "out/between", HydroResidueUnit.SECOND_REACTOR, TrickleBedUnit.HYDROGEN);
+        s.stream(HydroResidueUnit.QUENCH_2, HydroResidueUnit.QUENCH_SPLIT, "out/quench2", HydroResidueUnit.SECOND_REACTOR, TrickleBedUnit.QUENCH);
         s.stream("hydrogen 1", HydroResidueUnit.QUENCH_SPLIT, "out/top", HydroResidueUnit.HYDROGEN_EXCHANGER, "tube_a");
         s.stream(HydroResidueUnit.HYDROGEN, HydroResidueUnit.HYDROGEN_EXCHANGER, "tube_b", HydroResidueUnit.REACTOR, TrickleBedUnit.HYDROGEN);
 
@@ -321,7 +328,7 @@ public final class HydroUnitSheets {
         s.stream(HydroResidueUnit.OVERHEAD_WATER, HydroResidueUnit.WATER_PUMP, "out", null, null);
         s.stream("distillate 1", HydroResidueUnit.OVERHEAD_DRUM, "oil", HydroResidueUnit.DISTILLATE_PUMP, "in");
         s.stream(HydroResidueUnit.DISTILLATE, HydroResidueUnit.DISTILLATE_PUMP, "out", null, null);
-        return s.build(catalog, library(catalog, HydroResidueUnit.BEDS), SLOW_LOOP, HydroResidueUnit.kept());
+        return s.build(catalog, library(catalog, HydroResidueUnit.BEDS, HydroResidueUnit.SECOND_BEDS), SLOW_LOOP, HydroResidueUnit.kept());
     }
 
     /** U-400's charge pump and heater alone on {@code oil}: what the heater fires while no hot effluent warms the feed. */
@@ -502,7 +509,7 @@ public final class HydroUnitSheets {
     }
 
     /** A reactor's settings on the sheet, as {@link #reactor(double, double, List, List, double, Function)} orders it. */
-    private static String reactor(double diameter, double pressure, List<Bed> beds, List<Double> quench, double capacity, double hours) {
+    static String reactor(double diameter, double pressure, List<Bed> beds, List<Double> quench, double capacity, double hours) {
         var zones = new StringJoiner(",");
         for (var bed : beds) zones.add("{\"height\":" + bed.height() + ",\"catalyst\":\"" + bed.catalyst() + "\"}");
         var valves = new StringJoiner(",");
@@ -512,7 +519,7 @@ public final class HydroUnitSheets {
 
     /** The catalysts {@code beds} name, each once: the test world's own ({@link HydroCatalysts}), else the catalog's. */
     @SafeVarargs
-    private static List<Flowsheet.Catalyst> library(MaterialCatalog catalog, List<Bed>... beds) {
+    static List<Flowsheet.Catalyst> library(MaterialCatalog catalog, List<Bed>... beds) {
         var out = new LinkedHashMap<String, Flowsheet.Catalyst>();
         for (var reactor : beds) for (var bed : reactor) out.computeIfAbsent(bed.catalyst(), name -> new Flowsheet.Catalyst(name, design(catalog, name)));
         return List.copyOf(out.values());
@@ -543,7 +550,7 @@ public final class HydroUnitSheets {
         return "{\"outlets\":[{\"id\":\"" + id + "\",\"share\":" + share + "},{\"id\":\"" + rest + "\"}]}";
     }
 
-    private static String heater(double temperature, double radiant, double convection) {
+    static String heater(double temperature, double radiant, double convection) {
         return "{\"coils\":\"series\",\"target\":\"outlet\",\"temperature\":" + temperature + ",\"radiant_drop\":" + radiant + ",\"convection_drop\":" + convection + "}";
     }
 
@@ -556,7 +563,7 @@ public final class HydroUnitSheets {
         return "{\"pressure_mode\":\"set\",\"pressure\":" + pressure + "}";
     }
 
-    private static Flowsheet.Feed oil(Oil oil, double pressure) {
+    static Flowsheet.Feed oil(Oil oil, double pressure) {
         return new Flowsheet.Feed(oil.temperature(), pressure, oil.amounts(), List.of(), new JsonObject(), CONTENTS);
     }
 

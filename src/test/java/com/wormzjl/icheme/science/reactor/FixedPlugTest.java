@@ -154,7 +154,8 @@ class FixedPlugTest {
 
     /**
      * Saturation's plugs: the reference dissolved hydrogen from {@link Solubility#referenceHydrogen} (the law's reference state),
-     * the hydrogen against it, the rate on the record's constant and the share reached, at 1e-9; the hydrogen taken against the
+     * the hydrogen against it, the rate on the record's constant and free sites, the sites the oil leaves and each cut's share down the bed
+     * ({@link BedKinetics#saturation}, the nitrogen leaving beside it), at 1e-9; the hydrogen taken against the
      * records' {@code saturable_hydrogen} at their six digits (1e-5).
      */
     @Test void saturationsPlugsAreTheLawChecks() {
@@ -180,8 +181,30 @@ class FixedPlugTest {
             near(d(out, "k"), rate * 3600, k + " rate, 1/h");
             double equilibrium = RateTerms.saturationShare(saturation, o.kelvin(), o.hydrogenPascal());
             near(d(out, "eq"), equilibrium, k + " equilibrium share");
-            double y = equilibrium * -DeterministicMath.expm1(-rate * 3600 / o.lhsv());
-            near(d(out, "y"), y, k + " share reached");
+            double carried = d(out, "cap"), in = nitrogen(f, pellet, o, p, fresh(pellet)).in(), atom = .014007;
+            // the nitrogen left a share s down the bed is the plug's at s of its time; the oil's aromatics hold sites by the whole feed's capacity
+            java.util.function.DoubleUnaryOperator free = s -> {
+                double left = s > 0 ? nitrogen(f, pellet, new Op(o.kelvin(), o.pascal(), o.hydrogenPascal(), o.lhsv() / s, o.gasToOil(), o.mode(), o.wet()), p, fresh(pellet)).out() : in;
+                return RateTerms.nitrogenInhibition(law.nitrogenConstant(), RateTerms.ammoniaWeight(law), left, (in - left) / atom, atom, 1, saturation.aromaticsConstant() * carried * .002016);
+            };
+            double[] sites = new double[STEPS];
+            for (int st = 0; st < STEPS; st++) sites[st] = free.applyAsDouble((st + .5) / STEPS);
+            near(out.getAsJsonArray("free").get(0).getAsDouble(), free.applyAsDouble(0), k + " sites free at the top");
+            near(out.getAsJsonArray("free").get(1).getAsDouble(), sites[STEPS - 1], k + " sites free in the last step");
+            near(d(out, "nitrogenLeft"), nitrogen(f, pellet, o, p, fresh(pellet)).out(), k + " nitrogen left");
+            var liquid = new BedKinetics.Liquid(o.kelvin(), p.viscosity(), 1, 0, o.wet());
+            double volume = 999 * p.gravity() / (pellet.bulkDensity() * p.density()), step = 3600 / (o.lhsv() * STEPS), y = 0;
+            for (int i = 0; i < f.w().length; i++) {
+                double held = 0, size = ownDiameter(i);
+                var effective = fresh(pellet).effective(size);
+                if (f.w()[i] > 0) for (double s : sites) {
+                    double half = held + step / 2 * BedKinetics.saturation(saturation, rate * s, volume, equilibrium, held, pellet, effective, liquid, size);
+                    held += step * BedKinetics.saturation(saturation, rate * s, volume, equilibrium, half, pellet, effective, liquid, size);
+                }
+                near(out.getAsJsonArray("shares").get(i).getAsDouble(), held, k + " share of cut " + i);
+                y += f.w()[i] * held * saturable[names.indexOf(String.format(java.util.Locale.ROOT, "crude_pc%02d", i + 1))] / .002016 / carried;
+            }
+            assertEquals(d(out, "y"), y, 1e-5 * d(out, "y"), k + " share reached, on the records' capacities");
             double capacity = 0;
             for (int i = 0; i < f.w().length; i++) {
                 String id = String.format(java.util.Locale.ROOT, "crude_pc%02d", i + 1);

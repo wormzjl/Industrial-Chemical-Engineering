@@ -137,10 +137,10 @@ enum Service {
     static @Nullable Service residue(String name) {
         return switch (name) {
             case HydroResidueUnit.FEED, "feed 1", "feed 2", "crossover", HydroResidueUnit.CHARGE, "hot oil 2", "hot oil 3", HydroResidueUnit.FUEL_OIL -> HEAVY_OIL;
-            case HydroResidueUnit.EFFLUENT, HydroResidueUnit.BYPASS, "effluent 4", "effluent 5", "hot gas 1", "hot gas 3" -> EFFLUENT;
+            case HydroResidueUnit.BETWEEN, HydroResidueUnit.EFFLUENT, HydroResidueUnit.BYPASS, "effluent 2", "effluent 5", "hot gas 1", "hot gas 3" -> EFFLUENT;
             case LoopAbsorber.LEAN, LoopAbsorber.RICH -> SOLVENT;
             case HydroResidueUnit.MAKEUP, "make-up 1", "make-up 2", "make-up 3", "make-up 4", "make-up 5", "make-up 6", HydroUnitRig.SPILLBACK, LoopAbsorber.GAS, LoopAbsorber.PURGE, HydroResidueUnit.RECYCLE, HydroResidueUnit.TREAT_GAS, HydroResidueUnit.HYDROGEN,
-                    HydroResidueUnit.QUENCH -> HYDROGEN;
+                    HydroResidueUnit.QUENCH, HydroResidueUnit.QUENCH_2, HydroResidueUnit.INTERSTAGE -> HYDROGEN;
             case HydroResidueRig.FUEL, HydroUnitRig.RELIEF, HydroResidueUnit.FLASH_GAS, HydroResidueUnit.OFF_GAS -> FUEL_GAS;
             case "cold oil 2", "cold oil 3", "overhead 1", "overhead 2", "hot flash gas 2", "distillate 1", HydroResidueUnit.DISTILLATE -> OIL;
             case HydroResidueUnit.STEAM -> STEAM;

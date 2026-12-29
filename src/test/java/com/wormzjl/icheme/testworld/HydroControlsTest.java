@@ -320,6 +320,20 @@ final class HydroControlsTest {
         assertEquals("1", box.with(FLOW, 26).runs(ControlOutput.Kind.VALVE_SWITCH, 1), "back by itself");
     }
 
+    /** P-502 takes T-501's bottoms at its set flow, less while the column makes less, and none while it makes none: the bleed is what is left. */
+    @Test
+    void aPumpOnAColumnsBottomsTakesNoMoreThanTheColumnMakes() {
+        var takes = new HydroControls.Takes(SECOND_OIL, .98, 39.6, 620, 11.9, 5.9, "BOTTOMS");
+        var box = new Box(HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-501", DRUM), null, null, takes)).with(FLOW, 100).with(DRUM, 10).with(SECOND_OIL, 0);
+        assertEquals("0".repeat(10), box.runs(ControlOutput.Kind.DRIVE_RUN, 10), "hydrogen stands, but the column makes nothing");
+        assertEquals("1", box.with(SECOND_OIL, 26).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals(.98 * 26 / 620, box.scan(ControlOutput.Kind.DRIVE_FLOW).value(), 1e-12);
+        assertEquals(39.6 / 620, box.with(SECOND_OIL, 41).scan(ControlOutput.Kind.DRIVE_FLOW).value(), 1e-12, "the set: the rest is the bleed");
+        assertEquals("0", box.with(SECOND_OIL, 5).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals(List.of("P-502 OFF: NO BOTTOMS"), box.alarms());
+        assertThrows(IllegalArgumentException.class, () -> HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-501", DRUM), null, new HydroControls.Holds(AHEAD, 15, .04), takes));
+    }
+
     /** D-504's low-low switch: the column's feed and its heater's fuel stop on one drum's level, and come back by themselves. */
     @Test
     void aDrumThatRunsDryShutsBothItsValves() {
@@ -423,6 +437,22 @@ final class HydroControlsTest {
         for (var node : box.draft.nodes()) if (node.block() instanceof Block.Handle handle) assertEquals(Block.Handle.Fail.HOLD, handle.fail());
     }
 
+    /** A bed that grows hot at its bottom is cooled whatever its top reads: the valve passes the larger of the two; at rest the bottom asks nothing. The first valve may stand in a line ahead of the reactor. */
+    @Test
+    void aBedsOwnBottomOverridesItsTop() {
+        var kind = ControlOutput.Kind.REACTOR_QUENCH;
+        var outs = List.of(ControlOutput.of(VALVE + 1, ControlOutput.Kind.VALVE_MASS_FLOW), ControlOutput.of(VALVE, kind, 1));
+        var box = new Box(HydroControls.quench(outs, List.of(tag(19), tag(22)), List.of(tag(20), tag(23)), List.of(tag(22), tag(25)),
+                List.of(new HydroControls.Quench(new HydroControls.Ahead(662, .4, .02, .2), 651, .8, 680.0), new HydroControls.Quench(new HydroControls.Ahead(670, .5, .03, .25), 661, 1, 683.0))))
+                .with(tag(19), 662).with(tag(20), 651).with(tag(22), 670).with(tag(23), 661).with(tag(25), 673);
+        box.regulator = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(0, block.out()));
+        assertEquals(.5, box.scan(kind, 1).value(), 1e-12, "at rest");
+        assertEquals(.5, box.with(tag(25), 690).scan(kind, 1).value(), 1e-9, "7 K over asks .21, less than what it passes");
+        assertEquals(.9, box.with(tag(25), 713).scan(kind, 1).value(), 1e-9, "30 K over");
+        assertEquals(1, box.with(tag(25), 740).scan(kind, 1).value(), 1e-12, "the valve's most");
+        assertThrows(IllegalArgumentException.class, () -> new HydroControls.Quench(new HydroControls.Ahead(662, .4, .02, .2), 651, .8, 650.0));
+    }
+
     /** A separator's safety valve stands so far over its working pressure that this is nine tenths of its set over the air's. */
     @Test
     void theSafetyValvesStandOverTheirSeparators() {
@@ -439,6 +469,7 @@ final class HydroControlsTest {
         var twelve = new HydroControls.Bed("R-501", java.util.stream.IntStream.range(20, 32).mapToObj(HydroControlsTest::tag).toList(), HydroControls.TREATING);
         var drafts = new LinkedHashMap<String, ProgramDraft>();
         drafts.put("permissive", HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-504", DRUM), twelve, holds));
+        drafts.put("permissive on a column's bottoms", HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-501", DRUM), twelve, null, new HydroControls.Takes(FLOW, .98, 39.6, 620, 11.9, 5.9, "BOTTOMS")));
         drafts.put("low level", HydroControls.lowLevel("P-402", DRIVE, new HydroControls.Drum("D-406", AHEAD), holds));
         drafts.put("low level alone", HydroControls.lowLevel("P-602", DRIVE, new HydroControls.Drum("D-602", AHEAD), null));
         drafts.put("low-low level", HydroControls.lowLow(new HydroControls.Drum("D-504", DRUM), List.of(VALVE, VALVE + 1), "COLUMN FEED"));

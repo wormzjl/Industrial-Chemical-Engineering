@@ -57,9 +57,9 @@ public final class SourWaterRig extends HydroUnitRig {
     /** kg/mol of ammonia, of hydrogen sulfide. */
     private static final double AMMONIA_MASS = .0170305, SULFIDE_MASS = .0340809;
     /** The bores the sheet does not size, m: the drum's nitrogen; the reboiler's condensate, which carries steam until the column takes heat. */
-    private static final double NITROGEN_BORE = .05, CONDENSATE_BORE = .15;
+    static final double NITROGEN_BORE = .05, CONDENSATE_BORE = .15;
     /** The soft water's, which fills D-702 to its level in two minutes of process time; what is left over, under the drum's 0.2 bar; P-702's spillback, which takes all of it while the units take none, m. */
-    private static final double SOFT_BORE = .075, EXCESS_BORE = .05, SPILLBACK_BORE = .075;
+    static final double SOFT_BORE = .075, EXCESS_BORE = .05, SPILLBACK_BORE = .075;
     private static final List<String> IN = List.of(SourWaterUnit.FEED, SourWaterUnit.STORED, SourWaterUnit.NITROGEN, SourWaterUnit.SOFT_WATER, SourWaterUnit.WASH_NITROGEN),
             OUT = List.of(SourWaterUnit.DRUM_GAS, SourWaterUnit.SOUR_GAS, SourWaterUnit.WASH, SourWaterUnit.STRIPPED, SourWaterUnit.VENT);
     private static final List<String> DRUMS = List.of(SourWaterUnit.DRUM, SourWaterUnit.WASH_DRUM);
@@ -76,17 +76,33 @@ public final class SourWaterRig extends HydroUnitRig {
         return new SourWaterRig(plant, new CrudeUnitPlant.Rig(plant, SourWaterUnit.options(catalog, SourWaterUnit.SIZED)));
     }
 
+    /** The unit beside its rack, east of the main rack, its battery limit on the rack's centre line at {@code limit}; nothing is placed yet. */
+    public static SourWaterRig racked(ServerLevel level, BlockPos limit) {
+        var side = RefineryPlot.Side.EAST;
+        MaterialCatalog catalog = MaterialRuntime.active();
+        var plan = UnitPlans.sourWater(UnitPlans.feet(SourWaterUnit.SIZED), RefineryPlot.NARROWEST);
+        var plant = racked(level, plan, side, limit, SourWaterUnit.STRIPPER);
+        plant.services = Service::sourWater;
+        var rig = new SourWaterRig(plant, new CrudeUnitPlant.Rig(plant, SourWaterUnit.options(catalog, SourWaterUnit.SIZED)));
+        rig.stands(plan, side, SourWaterUnit.STRIPPER);
+        return rig;
+    }
+
     /** The units, the lines and the valves' bodies. */
     public void build() {
         plant.hold();
+        // Before the column's own lines, which then go round them.
+        rack();
+        if (racked()) units();
         tools.skirt = HydroUnit.KETTLE_SKIRT;
         // The overhead holds the ammonium bisulfide at its strongest, and the column's wall is read with its condenser's: stainless steel loses 0.18 mm/y there, the alloy 0.018.
         tools.overhead = Metallurgy.NICKEL_ALLOY;
+        tools.openOffgas = racked();
         tools.layout(true, true, true);
-        units();
+        if (!racked()) units();
         lines();
         tools.finish();
-        ends.put(SourWaterUnit.SOUR_GAS, Objects.requireNonNull(tools.ends.get("offgas")));
+        if (!racked()) ends.put(SourWaterUnit.SOUR_GAS, Objects.requireNonNull(tools.ends.get("offgas")));
         install();
         powered(SourWaterUnit.WASH_COOLER);
         holds(SourWaterUnit.FEED_PUMP, FEED_VOLUME);
@@ -94,82 +110,127 @@ public final class SourWaterRig extends HydroUnitRig {
     }
 
     private void units() {
+        if (racked()) {
+            byPlan(SourWaterUnit.EXCHANGER, (front, x, z) -> exchanger(SourWaterUnit.EXCHANGER, front, x, z));
+            byPlan(SourWaterUnit.DRUM, (front, x, z) -> drum(SourWaterUnit.DRUM, front, DRUM_SADDLES, x, z));
+            byPlan(SourWaterUnit.FEED_PUMP, (front, x, z) -> pump(SourWaterUnit.FEED_PUMP, front, x, z));
+            byPlan(SourWaterUnit.WASH_COOLER, (front, x, z) -> cooler(SourWaterUnit.WASH_COOLER, front, x, z));
+            byPlan(SourWaterUnit.WASH_DRUM, (front, x, z) -> drum(SourWaterUnit.WASH_DRUM, front, WASH_SADDLES, x, z));
+            byPlan(SourWaterUnit.WASH_PUMP, (front, x, z) -> pump(SourWaterUnit.WASH_PUMP, front, x, z));
+            return;
+        }
         // The sour water's side of the exchanger, its tubes, to the south, where the bundle is drawn.
         exchanger(SourWaterUnit.EXCHANGER, Heading.SOUTH, 28, 0);
-        drum(SourWaterUnit.DRUM, Heading.SOUTH, 4, 44, 0);
+        drum(SourWaterUnit.DRUM, Heading.SOUTH, DRUM_SADDLES, 44, 0);
         pump(SourWaterUnit.FEED_PUMP, Heading.NORTH, 54, 15);
         cooler(SourWaterUnit.WASH_COOLER, Heading.SOUTH, 62, -4);
-        // Low, under what the column's pressure has left behind E-701 and A-701.
-        drum(SourWaterUnit.WASH_DRUM, Heading.SOUTH, 2, 78, 0);
+        drum(SourWaterUnit.WASH_DRUM, Heading.SOUTH, WASH_SADDLES, 78, 0);
         pump(SourWaterUnit.WASH_PUMP, Heading.NORTH, 90, 15);
+    }
+
+    /** The drums' saddles, m: D-701 over its pump; D-702 low, under what the column's pressure has left behind E-701 and A-701. */
+    private static final int DRUM_SADDLES = 4, WASH_SADDLES = 2;
+
+    /**
+     * The ends beside a rack: at the battery limit, north of it what D-701 takes and gives, south of it what D-702 does, each beside its drum; past the rack's far end the reboiler's steam and condensate and
+     * the sour gas, whose taker a sulfur plant would be.
+     */
+    private Map<String, Lead> rackEnds() {
+        var out = new LinkedHashMap<String, Lead>();
+        out.put(SourWaterUnit.FEED, atLimit(SourWaterUnit.FEED, generator(), -7, true));
+        out.put(SourWaterUnit.STORED, atLimit(SourWaterUnit.STORED, generator(), -10, false));
+        out.put(SourWaterUnit.DRUM_GAS, atLimit(SourWaterUnit.DRUM_GAS, sink(), -13, false));
+        out.put(SourWaterUnit.NITROGEN, atLimit(SourWaterUnit.NITROGEN, generator(), -16, false));
+        out.put(SourWaterUnit.WASH, atLimit(SourWaterUnit.WASH, sink(), 6, true));
+        out.put(SourWaterUnit.STRIPPED, atLimit(SourWaterUnit.STRIPPED, sink(), 9, false));
+        out.put(SourWaterUnit.SOFT_WATER, atLimit(SourWaterUnit.SOFT_WATER, generator(), 12, false));
+        out.put(SourWaterUnit.VENT, atLimit(SourWaterUnit.VENT, sink(), 15, false));
+        out.put(SourWaterUnit.WASH_NITROGEN, atLimit(SourWaterUnit.WASH_NITROGEN, generator(), 18, false));
+        out.put(SourWaterUnit.STEAM, atFarEnd(SourWaterUnit.STEAM, generator(), -6));
+        out.put(SourWaterUnit.SOUR_GAS, atFarEnd(SourWaterUnit.SOUR_GAS, sink(), -2));
+        out.put(SourWaterUnit.CONDENSATE, atFarEnd(SourWaterUnit.CONDENSATE, sink(), 2));
+        return out;
+    }
+
+    /** The ends in the row. */
+    private Map<String, Lead> rowEnds() {
+        var out = new LinkedHashMap<String, Lead>();
+        out.put(SourWaterUnit.STEAM, edge(SourWaterUnit.STEAM, generator(), 12, 0, -27, SOUTH, 4));
+        out.put(SourWaterUnit.CONDENSATE, edge(SourWaterUnit.CONDENSATE, sink(), 20, 0, -27, SOUTH, 4));
+        out.put(SourWaterUnit.FEED, openEdge(SourWaterUnit.FEED, generator(), SOUR_END, SOUTH, 4));
+        out.put(SourWaterUnit.STORED, edge(SourWaterUnit.STORED, generator(), 50, 0, -27, SOUTH, 4));
+        out.put(SourWaterUnit.SOFT_WATER, edge(SourWaterUnit.SOFT_WATER, generator(), 72, 0, -27, SOUTH, 4));
+        out.put(SourWaterUnit.WASH_NITROGEN, edge(SourWaterUnit.WASH_NITROGEN, generator(), 82, 0, -27, SOUTH, 4));
+        out.put(SourWaterUnit.VENT, edge(SourWaterUnit.VENT, sink(), 86, 0, -27, SOUTH, 4));
+        out.put(SourWaterUnit.WASH, openEdge(SourWaterUnit.WASH, sink(), WASH_END, SOUTH, 4));
+        out.put(SourWaterUnit.STRIPPED, edge(SourWaterUnit.STRIPPED, sink(), 82, 0, 40, NORTH, 4));
+        out.put(SourWaterUnit.DRUM_GAS, edge(SourWaterUnit.DRUM_GAS, sink(), 40, 0, 40, NORTH, 4));
+        out.put(SourWaterUnit.NITROGEN, edge(SourWaterUnit.NITROGEN, generator(), 47, 0, 40, NORTH, 4));
+        return out;
     }
 
     private void lines() {
         // Every run out of a nozzle and off the edge first, so no line takes another's.
-        var steam = edge(SourWaterUnit.STEAM, generator(), 12, 0, -27, SOUTH, 4);
-        var condensate = edge(SourWaterUnit.CONDENSATE, sink(), 20, 0, -27, SOUTH, 4);
-        var sour = openEdge(SourWaterUnit.FEED, generator(), SOUR_END, SOUTH, 4);
-        var stored = edge(SourWaterUnit.STORED, generator(), 50, 0, -27, SOUTH, 4);
-        var soft = edge(SourWaterUnit.SOFT_WATER, generator(), 72, 0, -27, SOUTH, 4);
-        var pad = edge(SourWaterUnit.WASH_NITROGEN, generator(), 82, 0, -27, SOUTH, 4);
-        var vent = edge(SourWaterUnit.VENT, sink(), 86, 0, -27, SOUTH, 4);
-        var wash = openEdge(SourWaterUnit.WASH, sink(), WASH_END, SOUTH, 4);
-        var excess = edge(SourWaterUnit.STRIPPED, sink(), 82, 0, 40, NORTH, 4);
-        var gas = edge(SourWaterUnit.DRUM_GAS, sink(), 40, 0, 40, NORTH, 4);
-        var nitrogen = edge(SourWaterUnit.NITROGEN, generator(), 47, 0, 40, NORTH, 4);
+        var at = racked() ? rackEnds() : rowEnds();
         var feed = open(tools.feedLine, CrudeUnitPlant.out(plant.column, Role.FEED, 0));
         var kettle = Objects.requireNonNull(tools.kettle);
         var bottoms = open(Objects.requireNonNull(tools.kettleLine), CrudeUnitPlant.out(kettle, Role.LIQUID_OUTLET, 0));
 
+        var sourGas = racked() ? open(Objects.requireNonNull(tools.offgasLine), CrudeUnitPlant.out(plant.drum, Role.VAPOUR_OUTLET, 0)) : null;
+
         var steamIn = lead(kettle, Role.TUBE_INLET);
         var steamOut = lead(kettle, Role.TUBE_OUTLET);
-        var waterIn = lead(SourWaterUnit.EXCHANGER, Role.TUBE_INLET, SOUTH);
+        var waterIn = lead(SourWaterUnit.EXCHANGER, Role.TUBE_INLET, front(SourWaterUnit.EXCHANGER));
         var waterHot = lead(SourWaterUnit.EXCHANGER, Role.TUBE_OUTLET);
         var cleanIn = lead(SourWaterUnit.EXCHANGER, Role.SHELL_INLET);
-        var cleanOut = lead(SourWaterUnit.EXCHANGER, Role.SHELL_OUTLET, EAST);
+        var cleanOut = lead(SourWaterUnit.EXCHANGER, Role.SHELL_OUTLET, outward());
         var drumIn = lead(SourWaterUnit.DRUM, Role.SIDE);
         var drumGas = lead(SourWaterUnit.DRUM, Role.VAPOUR_OUTLET);
-        var drumOut = lead(SourWaterUnit.DRUM, Role.LIQUID_OUTLET, SOUTH);
+        var drumOut = lead(SourWaterUnit.DRUM, Role.LIQUID_OUTLET, front(SourWaterUnit.DRUM));
         var suction = lead(SourWaterUnit.FEED_PUMP, Role.SUCTION);
         var discharge = lead(SourWaterUnit.FEED_PUMP, Role.DISCHARGE);
         var coolerIn = lead(SourWaterUnit.WASH_COOLER, Role.PROCESS_INLET);
-        var coolerOut = lead(SourWaterUnit.WASH_COOLER, Role.PROCESS_OUTLET, NORTH);
+        var coolerOut = lead(SourWaterUnit.WASH_COOLER, Role.PROCESS_OUTLET, front(SourWaterUnit.WASH_COOLER).getOpposite());
         var washIn = lead(SourWaterUnit.WASH_DRUM, Role.SIDE);
         var washGas = lead(SourWaterUnit.WASH_DRUM, Role.VAPOUR_OUTLET);
-        var washOut = lead(SourWaterUnit.WASH_DRUM, Role.LIQUID_OUTLET, SOUTH);
+        var washOut = lead(SourWaterUnit.WASH_DRUM, Role.LIQUID_OUTLET, front(SourWaterUnit.WASH_DRUM));
         var washSuction = lead(SourWaterUnit.WASH_PUMP, Role.SUCTION);
         var washDischarge = lead(SourWaterUnit.WASH_PUMP, Role.DISCHARGE);
 
-        line(SourWaterUnit.STEAM, steam, steamIn, sized.bore(SourWaterUnit.STEAM));
-        line(SourWaterUnit.CONDENSATE, steamOut, condensate, CONDENSATE_BORE);
+        line(SourWaterUnit.STEAM, at.get(SourWaterUnit.STEAM), steamIn, sized.bore(SourWaterUnit.STEAM), GASES);
+        line(SourWaterUnit.CONDENSATE, steamOut, at.get(SourWaterUnit.CONDENSATE), CONDENSATE_BORE, LIQUIDS);
+        if (sourGas != null) line(SourWaterUnit.SOUR_GAS, sourGas, at.get(SourWaterUnit.SOUR_GAS), sized.bore(SourWaterUnit.SOUR_GAS), GASES);
 
-        line(SourWaterUnit.FEED, sour, drumIn, sized.bore(SourWaterUnit.FEED));
-        tee(SourWaterUnit.STORED, stored, SourWaterUnit.FEED, false, sized.bore(SourWaterUnit.FEED));
-        line(SourWaterUnit.DRUM_GAS, drumGas, gas, NITROGEN_BORE);
-        tee(SourWaterUnit.NITROGEN, nitrogen, SourWaterUnit.DRUM_GAS, true, NITROGEN_BORE);
+        line(SourWaterUnit.FEED, at.get(SourWaterUnit.FEED), drumIn, sized.bore(SourWaterUnit.FEED));
+        tee(SourWaterUnit.STORED, at.get(SourWaterUnit.STORED), SourWaterUnit.FEED, false, sized.bore(SourWaterUnit.FEED));
+        line(SourWaterUnit.DRUM_GAS, drumGas, at.get(SourWaterUnit.DRUM_GAS), NITROGEN_BORE);
+        tee(SourWaterUnit.NITROGEN, at.get(SourWaterUnit.NITROGEN), SourWaterUnit.DRUM_GAS, true, NITROGEN_BORE);
         line("sour 1", drumOut, suction, sized.bore("sour 1"));
         line("sour 2", discharge, waterIn, sized.bore("sour 2"));
-        line(SourWaterUnit.COLUMN_FEED, waterHot, feed, sized.bore(SourWaterUnit.COLUMN_FEED));
+        line(SourWaterUnit.COLUMN_FEED, waterHot, feed, sized.bore(SourWaterUnit.COLUMN_FEED), LIQUIDS);
 
-        line("stripped 1", bottoms, cleanIn, sized.bore("stripped 1"));
-        line("stripped 2", cleanOut, coolerIn, SourWaterUnit.STRIPPED_BORE);
+        line("stripped 1", bottoms, cleanIn, sized.bore("stripped 1"), LIQUIDS);
+        line("stripped 2", cleanOut, coolerIn, SourWaterUnit.STRIPPED_BORE, LIQUIDS);
         line("stripped 3", coolerOut, washIn, SourWaterUnit.STRIPPED_BORE);
-        tee(SourWaterUnit.SOFT_WATER, soft, "stripped 3", true, SOFT_BORE);
-        line(SourWaterUnit.VENT, washGas, vent, NITROGEN_BORE);
-        tee(SourWaterUnit.WASH_NITROGEN, pad, SourWaterUnit.VENT, true, NITROGEN_BORE);
+        // The pump's own lines before those that pass it on their way to the drum.
         line("wash 1", washOut, washSuction, sized.bore("wash 1"));
-        branch(SourWaterUnit.STRIPPED, "wash 1", excess, true, EXCESS_BORE);
-        line(SourWaterUnit.WASH, washDischarge, wash, SourWaterUnit.TRUNK);
+        branch(SourWaterUnit.STRIPPED, "wash 1", at.get(SourWaterUnit.STRIPPED), true, EXCESS_BORE);
+        line(SourWaterUnit.WASH, washDischarge, at.get(SourWaterUnit.WASH), SourWaterUnit.TRUNK, LIQUIDS);
+        tee(SourWaterUnit.SOFT_WATER, at.get(SourWaterUnit.SOFT_WATER), "stripped 3", true, SOFT_BORE, LIQUIDS);
+        line(SourWaterUnit.VENT, washGas, at.get(SourWaterUnit.VENT), NITROGEN_BORE, GASES);
+        tee(SourWaterUnit.WASH_NITROGEN, at.get(SourWaterUnit.WASH_NITROGEN), SourWaterUnit.VENT, true, NITROGEN_BORE, GASES);
 
         // Joined, the units' own level valves let their waters down.
         if (!joined) valve(SourWaterUnit.FEED, SourWaterUnit.FEED, true, Duty.FLOW, sourFlow());
         valve(SourWaterUnit.CONDENSATE, SourWaterUnit.CONDENSATE, false, Duty.FLOW, SourWaterUnit.STEAM_MOST);
         valve(SourWaterUnit.DRUM_GAS, SourWaterUnit.DRUM_GAS, false, Duty.PRESSURE, SourWaterUnit.DRUM_PRESSURE);
-        lowLevel(SourWaterUnit.FEED_PUMP, SourWaterUnit.DRUM, 52, 26);
+        var desk = desk(SourWaterUnit.FEED_PUMP, 52, 26);
+        lowLevel(SourWaterUnit.FEED_PUMP, SourWaterUnit.DRUM, desk.getX(), desk.getZ());
         // The drum stands ready for the units' waters; they hold it over this set, and the valve stays shut.
         valve(SourWaterUnit.STORED, SourWaterUnit.STORED, true, Duty.LEVEL, 0);
         fill(SourWaterUnit.DRUM, SourWaterUnit.STORED, SourWaterUnit.STORED_LEVEL);
-        feedLevel(SourWaterUnit.DRUM, SourWaterUnit.DRUM_LEVEL, 38, 26);
+        desk = desk(SourWaterUnit.DRUM, 38, 26);
+        feedLevel(SourWaterUnit.DRUM, SourWaterUnit.DRUM_LEVEL, desk.getX(), desk.getZ());
 
         valve(SourWaterUnit.SOFT_WATER, SourWaterUnit.SOFT_WATER, true, Duty.LEVEL, 0);
         fill(SourWaterUnit.WASH_DRUM, SourWaterUnit.SOFT_WATER, SourWaterUnit.SOFT_LEVEL);
@@ -180,7 +241,8 @@ public final class SourWaterRig extends HydroUnitRig {
         if (joined) gauge(SourWaterUnit.WASH);
         else valve(SourWaterUnit.WASH, SourWaterUnit.WASH, false, Duty.FLOW, washFlow());
         spillback(SourWaterUnit.WASH_SPILLBACK, SourWaterUnit.WASH, "stripped 3", SPILLBACK_BORE, SourWaterUnit.WASH_HEADER);
-        lowLevel(SourWaterUnit.WASH_PUMP, SourWaterUnit.WASH_DRUM, 87, 26);
+        desk = desk(SourWaterUnit.WASH_PUMP, 87, 26);
+        lowLevel(SourWaterUnit.WASH_PUMP, SourWaterUnit.WASH_DRUM, desk.getX(), desk.getZ());
     }
 
     /** The five waters by what a meter weighs, kg/s: their compounds, an ion's mass being its tag's. */
@@ -195,6 +257,16 @@ public final class SourWaterRig extends HydroUnitRig {
     /** The wash water the three units take, kg/s. */
     static double washFlow() {
         return SourWaterUnit.WASHES.stream().mapToDouble(SourWaterUnit.Wash::mass).sum();
+    }
+
+    @Override
+    String columnTag() {
+        return SourWaterUnit.STRIPPER;
+    }
+
+    @Override
+    UnitSheet sheet() {
+        return UnitSheet.sourWater();
     }
 
     @Override

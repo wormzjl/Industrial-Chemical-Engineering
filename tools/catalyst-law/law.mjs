@@ -145,21 +145,50 @@ const H2_PER_S = { easy: 3, direct: 2, hyd: 5 };
 // from its dissolved concentration (MPa): n = 2 (FIT: a first ring takes 2, a last ring 3), heat 62 kJ per mol of hydrogen (READ as cited by the
 // DTU model, its Table 7, two-ring aromatics; benzene to cyclohexane from the mod's own formation enthalpies gives 68.7), a half at 390 C and
 // 4 MPa (FIT on a RECALLED trend: saturation passes a maximum near 360 to 380 C at diesel pressures). Rate: first order to the equilibrium on
-// the hydrogenation function, first order in the dissolved hydrogen (FIT), 50.5 kJ/mol (READ: Petras 2025's plant fit); the constant is a FIT:
+// the hydrogenation function, first order in the dissolved hydrogen (FIT), 50.5 kJ/mol (READ: Petras 2025's plant fit). Since 2026-12-29:
+// - through the pellet's pores, each cut as its own molecule, as sulfur and nitrogen;
+// - on the sites that aromatics, organic nitrogen and ammonia leave: 1 / (1 + 2.7 C_HC + 1000 C_N + 400 C_NH3), C in L/mol of liquid (READ: Girgis and
+//   Gates 1991, p. 2046, after Lo 1981: naphthalene on nickel-molybdenum, 350 C, 35 atm). C_HC: naphthalene's equivalents, five of hydrogen each. All the
+//   ammonia counts, the gas's too, as it does against cracking: its split is not in the source. Counted per kg of oil at the density satRho;
+// - in two steps: the first SAT.first of the capacity (naphthalene to tetralin, 2 of its 5 of hydrogen: stoichiometry) at the whole rate, what follows at
+//   SAT.later of it (READ: the same, p. 2025, after Sapre and Gates 1981: tetralin on 1.8e-6 against naphthalene 5.78e-5 L/(g s), cobalt-molybdenum, 325 C, 75 atm).
+// The constant k is a FIT, solved in check 2b with the nitrogen leaving beside it:
 // the reference catalyst saturates 13 % of a diesel's aromatic carbon at 345 C, 5 MPa of hydrogen and LHSV 1.67. The one READ anchor is a plant bed
 // 14 K hotter near its exit than near its entrance (Petras 2025, Sec. 3.1, read through a fetch that returned under half the page verbatim;
 // catalyst, pressure and gas rate not printed). Sulfur and nitrogen alone give 13 to 17 K; with this constant a cobalt catalyst gives 18 K at
 // the top of the gas rates the paper lists and 24 K at the bottom (check 2b): the anchor bounds the constant from above and is missed by 29 %.
-const SAT = { n: 2, dH: 62e3, Thalf: 663.15, pHalf: 4, E: 50.5e3, T0: 618.15, p0: 5, share: 0.13, lhsv0: 1.67 };
+const SAT = { n: 2, dH: 62e3, Thalf: 663.15, pHalf: 4, E: 50.5e3, T0: 618.15, p0: 5, share: 0.13, lhsv0: 1.67, k: 0 /* 1/h on standard volumes, free sites, no diffusion */, first: 0.4, later: 1.8e-6 / 5.78e-5, KHC: 2.7, KN: 1000, KNH3: 400 };
 const aromatic = i => { const el = json('properties', cuts[i].id + '.json').thermochemistry.elements; return { fa: Math.min(1, Math.max(0, 0.4 * (2.2 - el.H / el.C))), carbon: el.C / (cuts[i].M / 1000) }; };
 const satCapacity = i => { const a = aromatic(i); return 0.5 * a.fa * a.carbon; }; // mol of hydrogen per kg of the cut
 const satEq = (T, pH2) => { const k = Math.exp(SAT.n * SAT.dH / R * (1 / T - 1 / SAT.Thalf)) * Math.pow(pH2 / SAT.pHalf, SAT.n); return k / (1 + k); };
-function saturation(f, cat, o) { // an isothermal plug; mol of hydrogen per kg of oil taken, and the share of the capacity
-  const sg = sgOf(f), cRel = (o.pH2 / henry(lamH2(o.T - 273.15, sg), rhoT(sg, o.T))) / (SAT.p0 / henry(lamH2(SAT.T0 - 273.15, sg), rhoT(sg, SAT.T0)));
-  const k0 = -Math.log(1 - SAT.share) * SAT.lhsv0; // 1/h on the reference catalyst at 345 C and 5 MPa of hydrogen
-  const k = k0 * Math.exp(-SAT.E / R * (1 / o.T - 1 / SAT.T0)) * cRel * cat.sites / REF.sites * cat.fn.hyd * (o.wet ?? 1);
-  const y = satEq(o.T, o.pH2) * (1 - Math.exp(-k / o.lhsv)), cap = f.w.reduce((x, w, i) => x + w * satCapacity(i), 0);
-  return { h2: y * cap, y, cap, eq: satEq(o.T, o.pH2), cRel, k };
+const satRho = () => rhoT(sgOf(feed('medium_crude', 5, 7)), 623.15) / 1000; // kg/L, the density the site constants are carried to mass shares at: the light oil of the fit, at Lo's 350 C
+const satHeld = (nitrogen, ammonia, cap) => satRho() * (SAT.KHC * cap / 5 + (SAT.KN * nitrogen + SAT.KNH3 * ammonia) / 0.014007); // kg of nitrogen per kg of oil, organic and as ammonia; mol of hydrogen per kg
+// the share's rate, 1/h, at the share held q: k 1/h on standard volumes with the sites and the hydrogen in, tau g s/cm3 of the bed at LHSV 1
+const satRate = (k, eq, q, cat, tau, De) => {
+  const act = x => x * eta(cat.L * Math.sqrt(x / tau * cat.rhoP / 1000 / De));
+  return act(k) * Math.max(0, Math.min(eq, SAT.first) - q) + act(k * SAT.later) * Math.max(0, eq - q);
+};
+function saturation(f, cat, o, steps = 400) { // an isothermal plug; mol of hydrogen per kg of oil taken, and the share of the capacity
+  const T = o.T, sg = sgOf(f), rL = rhoT(sg, T), muL = muOf(f, T), CH2 = o.pH2 / henry(lamH2(T - 273.15, sg), rL), cRel = CH2 / (SAT.p0 / henry(lamH2(SAT.T0 - 273.15, sg), rhoT(sg, SAT.T0)));
+  const act = cat.sites / REF.sites * cat.fn.hyd, k = SAT.k * Math.exp(-SAT.E / R * (1 / T - 1 / SAT.T0)) * cRel * act * (o.wet ?? 1);
+  const tau = cat.bulk / 1000 * 3600 / (999 * sg / rL), eq = satEq(T, o.pH2), cap = f.w.reduce((x, w, i) => x + w * satCapacity(i), 0);
+  const kn = Math.exp(-E_N / R * (1 / T - 1 / MA.T)) * Math.pow(CH2 / MA_REF.cH2, ORDER_N) * act, rows = []; // hdn's classes, which free the sites as they leave
+  for (let i = 0; i < N; i++) {
+    if (f.w[i] <= 0 || !(f.nitrogen[i] > 0)) continue;
+    const held = boundNitrogen(f, i);
+    for (const [share, dm, k0] of [[1 - held, dMol(cuts[i].M, cuts[i].sg), K_NF], [held, D_RESID_S, K_NB]]) if (share > 0) {
+      const x = k0 * kn;
+      rows.push({ n: f.w[i] * f.nitrogen[i] * share, k: x * eta(cat.L * Math.sqrt(x * cat.rhoP / 1000 / Deff(stokes(T, muL, dm), cat, dm, cat.dpore))) * (o.wet ?? 1) * tau / o.lhsv });
+    }
+  }
+  const n0 = sum(rows.map(r => r.n)), De = cuts.map(c => { const dm = dMol(c.M, c.sg); return Deff(stokes(T, muL, dm), cat, dm, cat.dpore); }), y = cuts.map(() => 0);
+  const left = s => rows.reduce((x, r) => x + r.n * Math.exp(-r.k * s), 0); let free = 0;
+  for (let st = 0; st < steps; st++) { // the sites at the step's middle, the steps' shares by the midpoint rule
+    const n = left((st + 0.5) / steps); free = 1 / (1 + satHeld(n, n0 - n, cap));
+    for (let i = 0; i < N; i++) { if (f.w[i] <= 0) continue; const h = 1 / (o.lhsv * steps), a = satRate(k * free, eq, y[i], cat, tau, De[i]); y[i] += h * satRate(k * free, eq, y[i] + h / 2 * a, cat, tau, De[i]); }
+  }
+  const h2 = f.w.reduce((x, w, i) => x + w * satCapacity(i) * y[i], 0);
+  return { h2, y: h2 / cap, cap, eq, cRel, k, free: [1 / (1 + satHeld(n0, 0, cap)), free], nitrogenLeft: left(1), shares: y };
 }
 const RHO_OXIDE = { MoO3: 4.69, WO3: 7.16, prom: 6.6, P2O5: 2.39 }; // g/cm3 (RECALLED handbook values)
 const PROM_M = { Ni: 74.69, Co: 74.93, NiW: 74.69 }; // g/mol of NiO and CoO (DERIVED: atomic masses; one lumped 74.8 before 2026-12-12, found by K2 against the phase records)
@@ -529,28 +558,6 @@ console.log('\n== check 2: diesel HDS (medium crude pc05-pc07), a prediction; an
   for (const l of [8, 4, 1.67, 0.8, 0.4]) console.log(`   LHSV ${l}: ${['two', 'three', 'four'].map(m => (hds(f, old, { ...o, lhsv: l, mode: m }).out * 1e6).toFixed(0)).join(', ')} mg/kg`);
 }
 
-// ---------- check 2b (K0.2, K0.6): the hydrogen a diesel takes and the heat it gives ----------
-console.log('\n== check 2b: the hydrogen a diesel takes (medium crude pc05-pc07, 6 MPa, 5 MPa of hydrogen, LHSV 1.67) and its adiabatic rise; anchors: a plant\'s bed 14 K hotter at its fourth ring, near the exit, than at its first, near the entrance, on feeds of 0.55 to 0.99 wt% sulfur at 335 to 355 C (READ, Petras 2025; catalyst, pressure, gas rate and hydrogen use not printed; heavy diesel in general 400 to 1100 Nm3/m3 of gas); 35 to 120 Nm3/m3 of hydrogen on a diesel (RECALLED)');
-{
-  const f = feed('medium_crude', 5, 7), sg = sgOf(f), nm3 = mol => mol * 0.022414 * 999 * sg;
-  console.log(` aromatic share of the carbon and capacity by cut (mol of hydrogen per kg): ${cuts.map((c, i) => `${c.id.slice(6)} ${aromatic(i).fa.toFixed(2)}, ${satCapacity(i).toFixed(1)}`).join('; ')}`);
-  console.log(` the share that can be saturated at equilibrium, at 2, 4, 6, 10, 15 MPa of hydrogen: ${[320, 345, 370, 390, 410, 430].map(t => `${t} C ${[2, 4, 6, 10, 15].map(q => satEq(t + 273.15, q).toFixed(2)).join(', ')}`).join('; ')}`);
-  const old = pellet({ name: 'reference NiMo, 1.3 mm', shape: 'trilobe', dp: 1.3, ...TEXTURE });
-  const modern = pellet({ name: 'designed NiMo, type II', shape: 'trilobe', dp: 1.3, Vp: 0.55, dpore: 8.5, macro: 0, MoO3: 0.22, prom: 0.05, typeII: 2 });
-  const nN = mix(f, f.nitrogen) / 0.014007;
-  const cobalt = pellet({ name: 'reference texture, cobalt', shape: 'trilobe', dp: 1.3, ...TEXTURE, pair: 'Co' });
-  for (const cat of [cobalt, old, modern]) for (const T of cat === cobalt ? [618.15] : [618.15, 648.15, 678.15]) {
-    const o = { T, P: 6, pH2: 5, lhsv: 1.67, h2oil: 400, mode: 'four' }, r = hds(f, cat, o), a = saturation(f, cat, o);
-    const sulfur = r.h2, removed = (r.s0 - r.out) / 0.032065, total = sulfur + 6 * nN + a.h2;
-    const heat = 60.4e3 * sulfur + 64.9e3 * 6 * nN + SAT.dH * a.h2; // J per kg of oil (READ per mol of hydrogen: 60.4 sulfur, 64.85 nitrogen)
-    const rise = gas => heat / (2900 + gas / 0.022414 / (999 * sg) * 29.3); // liquid 2.9 kJ/kg K (FIT; the engine's in the build), hydrogen 29.3 J/mol K
-    console.log(` ${cat.name.padEnd(24)} ${(T - 273.15).toFixed(0)} C: sulfur ${nm3(sulfur).toFixed(0)} Nm3/m3 (${(sulfur / removed).toFixed(2)} per atom), nitrogen if all leaves ${nm3(6 * nN).toFixed(0)}, saturation ${nm3(a.h2).toFixed(0)} (${(a.y * 100).toFixed(0)} % of the aromatic carbon, equilibrium ${(a.eq * 100).toFixed(0)} %); total ${nm3(total).toFixed(0)} Nm3/m3 = ${(total * 0.2016).toFixed(2)} wt%; rise ${rise(400).toFixed(0)} K at 400 Nm3/m3 of gas, ${rise(1100).toFixed(0)} K at 1100`);
-  }
-  const v = feed('medium_crude', 8, 9), r = feed('heavy_crude', 10, 12);
-  console.log(` capacity of the medium crude's diesel ${nm3(f.w.reduce((x, w, i) => x + w * satCapacity(i), 0)).toFixed(0)} Nm3/m3, of its vacuum gas oil ${(v.w.reduce((x, w, i) => x + w * satCapacity(i), 0) * 0.022414 * 999 * sgOf(v)).toFixed(0)}, of the heavy crude's vacuum residue ${(r.w.reduce((x, w, i) => x + w * satCapacity(i), 0) * 0.022414 * 999 * sgOf(r)).toFixed(0)}`);
-}
-if (process.env.LAW_STOP === '2b') process.exit(0);
-
 // ---------- catalyst life: metals and coke in the pellet over a run ----------
 const VM = 0.615; // cm3 of sulfide per g of metal: V2S3 and NiS at 3 g/cm3 (READ, Newson), V:Ni 3:1
 const RHOC = 1.0; // g/cm3 of coke (READ: Newson 1.0; 0.75 cited by Richardson 1996; 1.15 +/- 0.2 measured by Gualda 1996)
@@ -801,6 +808,36 @@ console.log('\n== calibration 2: Alvarez and Ancheyta 2008 pilot (READ: atmosphe
     console.log(`   errors: nickel ${(errOf(NI, 102, 'xNi') * 100).toFixed(0)} points of removal, vanadium ${(errOf(VA, 620, 'xV') * 100).toFixed(0)} (limit 15); the asphaltenes hold ${(sum(run(380, 0.5) && life(cat, f, { T: 653.15, P: 9.81, pH2: 9.5, lhsv: 0.5, h2oil: 891 }, kM0, 0).rows[0].shares.slice(2)) * 100).toFixed(0)} % of this feed's metals`);
   };
 }
+
+// ---------- check 2b (K0.2, K0.6): the hydrogen a diesel takes and the heat it gives ----------
+console.log('\n== check 2b: the hydrogen a diesel takes (medium crude pc05-pc07, 6 MPa, 5 MPa of hydrogen, LHSV 1.67) and its adiabatic rise; anchors: a plant\'s bed 14 K hotter at its fourth ring, near the exit, than at its first, near the entrance, on feeds of 0.55 to 0.99 wt% sulfur at 335 to 355 C (READ, Petras 2025; catalyst, pressure, gas rate and hydrogen use not printed; heavy diesel in general 400 to 1100 Nm3/m3 of gas); 35 to 120 Nm3/m3 of hydrogen on a diesel (RECALLED)');
+{
+  const f = feed('medium_crude', 5, 7), sg = sgOf(f), nm3 = mol => mol * 0.022414 * 999 * sg;
+  console.log(` aromatic share of the carbon and capacity by cut (mol of hydrogen per kg): ${cuts.map((c, i) => `${c.id.slice(6)} ${aromatic(i).fa.toFixed(2)}, ${satCapacity(i).toFixed(1)}`).join('; ')}`);
+  console.log(` the share that can be saturated at equilibrium, at 2, 4, 6, 10, 15 MPa of hydrogen: ${[320, 345, 370, 390, 410, 430].map(t => `${t} C ${[2, 4, 6, 10, 15].map(q => satEq(t + 273.15, q).toFixed(2)).join(', ')}`).join('; ')}`);
+  const old = pellet({ name: 'reference NiMo, 1.3 mm', shape: 'trilobe', dp: 1.3, ...TEXTURE });
+  const modern = pellet({ name: 'designed NiMo, type II', shape: 'trilobe', dp: 1.3, Vp: 0.55, dpore: 8.5, macro: 0, MoO3: 0.22, prom: 0.05, typeII: 2 });
+  { // the constant: the reference catalyst goes SAT.share of the way at its point
+    const at = { T: SAT.T0, P: 6, pH2: SAT.p0, lhsv: SAT.lhsv0 };
+    let lo = 0, hi = 1000;
+    for (let it = 0; it < 60; it++) { SAT.k = (lo + hi) / 2; const a = saturation(f, REF, at); if (a.y / a.eq < SAT.share) lo = SAT.k; else hi = SAT.k; }
+    const a = saturation(f, REF, at), fine = saturation(f, REF, at, 4000);
+    must(Math.abs(a.y / a.eq - SAT.share) < 1e-9 && Math.abs(fine.y / a.y - 1) < 1e-3, 'the saturation constant did not close');
+    console.log(` saturation's constant ${SAT.k.toFixed(4)} 1/h on free sites, at ${satRho().toFixed(4)} kg/L; the sites free at the bed's top and bottom ${a.free.map(x => x.toFixed(4)).join(', ')}; ten times the steps moves the share by ${((fine.y / a.y - 1) * 1e6).toFixed(0)} ppm`);
+  }
+  const nN = mix(f, f.nitrogen) / 0.014007;
+  const cobalt = pellet({ name: 'reference texture, cobalt', shape: 'trilobe', dp: 1.3, ...TEXTURE, pair: 'Co' });
+  for (const cat of [cobalt, old, modern]) for (const T of cat === cobalt ? [618.15] : [618.15, 648.15, 678.15]) {
+    const o = { T, P: 6, pH2: 5, lhsv: 1.67, h2oil: 400, mode: 'four' }, r = hds(f, cat, o), a = saturation(f, cat, o);
+    const sulfur = r.h2, removed = (r.s0 - r.out) / 0.032065, total = sulfur + 6 * nN + a.h2;
+    const heat = 60.4e3 * sulfur + 64.9e3 * 6 * nN + SAT.dH * a.h2; // J per kg of oil (READ per mol of hydrogen: 60.4 sulfur, 64.85 nitrogen)
+    const rise = gas => heat / (2900 + gas / 0.022414 / (999 * sg) * 29.3); // liquid 2.9 kJ/kg K (FIT; the engine's in the build), hydrogen 29.3 J/mol K
+    console.log(` ${cat.name.padEnd(24)} ${(T - 273.15).toFixed(0)} C: sulfur ${nm3(sulfur).toFixed(0)} Nm3/m3 (${(sulfur / removed).toFixed(2)} per atom), nitrogen if all leaves ${nm3(6 * nN).toFixed(0)}, saturation ${nm3(a.h2).toFixed(0)} (${(a.y * 100).toFixed(0)} % of the aromatic carbon, equilibrium ${(a.eq * 100).toFixed(0)} %); total ${nm3(total).toFixed(0)} Nm3/m3 = ${(total * 0.2016).toFixed(2)} wt%; rise ${rise(400).toFixed(0)} K at 400 Nm3/m3 of gas, ${rise(1100).toFixed(0)} K at 1100`);
+  }
+  const v = feed('medium_crude', 8, 9), r = feed('heavy_crude', 10, 12);
+  console.log(` capacity of the medium crude's diesel ${nm3(f.w.reduce((x, w, i) => x + w * satCapacity(i), 0)).toFixed(0)} Nm3/m3, of its vacuum gas oil ${(v.w.reduce((x, w, i) => x + w * satCapacity(i), 0) * 0.022414 * 999 * sgOf(v)).toFixed(0)}, of the heavy crude's vacuum residue ${(r.w.reduce((x, w, i) => x + w * satCapacity(i), 0) * 0.022414 * 999 * sgOf(r)).toFixed(0)}`);
+}
+if (process.env.LAW_STOP === '2b') process.exit(0);
 
 // ---------- calibration 3: the coke level on measured levels ----------
 console.log('\n== calibration 3: the coke level on measured levels (carbon on washed used catalysts, g per 100 g of fresh catalyst)');
@@ -1319,7 +1356,7 @@ if (FIXTURE) {
     note: 'Constants and cases of the catalyst law check. Compare at a relative 1e-9. Units as in law.mjs: K, MPa, mol/cm3, cm3/g, nm, kg/m3, g s/cm3. Properties (density, viscosity, Henry constants) are inputs of a case: the build takes them from the engine.',
     constants: {
       R, KB, NA, E_S, ORDER_H2, RATIO_POWER, KH2S_370C: KH2S(643.15), KH2S_heat: 2761, DIRECT, PROM_D0, PROM_H0, H2_PER_S, SAT, PAIRS, CHELATED, RHO_OXIDE, promoterMolarMass: PROM_M, SHAPES, TAU,
-      COVER, COVER_CAP, DEPOSIT_LOSS, SHELL_FLOOR, D_FREE, D_ASPH, macropore_nm: 100, LIFE_LIMIT, holdStepHours: 100, holdApparentEnergy: 70e3,
+      COVER, COVER_CAP, DEPOSIT_LOSS, SHELL_FLOOR, D_FREE, D_ASPH, macropore_nm: 100, SAT_RHO: satRho(), LIFE_LIMIT, holdStepHours: 100, holdApparentEnergy: 70e3,
       VM, RHOC, COKE_C, COKE_REF, COKE_F0, COKE_AHALF, COKE_RESIN, COKE_SURFACE, COKE_LAYER, COKE_DH, COKE_H0, COKE_COVERED, COKE_AGE, COKE_AGE_R0, FAST, TAUSLOW, E_M, T_M,
       classConstants360C: KG, lumps: LUMP, K_BOUND, BOUND_CAP, boundCarrier_nm: D_RESID_S, freeVanadium: kM0, nickelFactor: R_NI, enrichment: ENRICH, asphalteneConversion: KA0, E_A,
       maReference: MA_REF, kernelNitrogen: 0.6, K_NF, K_NB, N_CAP, E_N, ORDER_N, K_ACID, E_ACID, ORDER_ACID,
@@ -1331,7 +1368,11 @@ if (FIXTURE) {
       cokeLevels: globalThis.cokeCases.map(c => { const o = cokeLevel(c[1], c[2], c[7], c[3], c[4] + 273.15, c[5]); return { name: c[0], S: c[1].S, sites: c[1].sites, hydrogenation: c[1].fn.hyd, asphaltenes: c[2], resins: c[7], sg: c[3], T: c[4] + 273.15, pH2: c[5], hydrogenAgainstReference: o.hydrogen, clear: o.clear, precursors: o.precursors, covered: cokeCovered(c[1]), level: o.cEq, aging: o.aging }; }),
       hydraulics: [1, 12].map(bed),
       kernel: { tb: K.tb, lo: K.lo, hi: K.hi, sets: kernelSets.map(([form, A, B, C]) => ({ form, A, B, C, rate: cuts.map((c, j) => (form === 'mohanty' ? K.rateM : K.rateS(A))(j)), products: cuts.map((c, j) => K.products(j, B, C, K.FORM[form])) })) },
-      saturation: { capacity: cuts.map((c, i) => ({ id: c.id, ...aromatic(i), capacity: satCapacity(i) })), equilibrium: [593.15, 653.15, 693.15].flatMap(T => [2, 6, 15].map(pH2 => ({ T, pH2, share: satEq(T, pH2) }))), plug: { feed: tags(diesel), pellet: 'chelated', op: plugOp, properties: props(diesel, plugOp.T), out: saturation(diesel, cats.chelated, plugOp) }, plugOffReference: { feed: tags(diesel), pellet: 'reference', op: satOp, properties: props(diesel, satOp.T), referenceProperties: props(diesel, SAT.T0), out: saturation(diesel, cats.reference, satOp) } },
+      saturation: { capacity: cuts.map((c, i) => ({ id: c.id, ...aromatic(i), capacity: satCapacity(i) })), equilibrium: [593.15, 653.15, 693.15].flatMap(T => [2, 6, 15].map(pH2 => ({ T, pH2, share: satEq(T, pH2) }))),
+        // the sites left by nitrogen, ammonia (kg/kg of oil) and aromatics (mol of hydrogen per kg), and a cut's rate at the share it holds, either side of the first step's end
+        sites: [[0, 0, 6], [3e-4, 0, 6], [1e-5, 3e-4, 6], [2.5e-3, 1e-3, 9]].map(([nitrogen, ammonia, capacity]) => ({ nitrogen, ammonia, capacity, free: 1 / (1 + satHeld(nitrogen, ammonia, capacity)) })),
+        rates: [['reference', diesel, 5], ['chelated', diesel, 5], ['B', resid, 11]].flatMap(([p, f, i]) => [618.15, 663.15].flatMap(T => [0, 0.2, 0.399, 0.4, 0.401, 0.7].map(held => { const c = cats[p], sg = sgOf(f), rhoL = rhoT(sg, T), muL = muOf(f, T), size = dMol(cuts[i].M, cuts[i].sg), k = 0.8, share = 0.6; return { pellet: p, T, sg, rhoL, muL, size, k, share, held, rate: satRate(k, share, held, c, c.bulk / 1000 * 3600 / (999 * sg / rhoL), Deff(stokes(T, muL, size), c, size, c.dpore)) }; }))),
+        plug: { feed: tags(diesel), pellet: 'chelated', op: plugOp, properties: props(diesel, plugOp.T), out: saturation(diesel, cats.chelated, plugOp) }, plugOffReference: { feed: tags(diesel), pellet: 'reference', op: satOp, properties: props(diesel, satOp.T), referenceProperties: props(diesel, SAT.T0), out: saturation(diesel, cats.reference, satOp) } },
       sulfurPlug: { feed: tags(diesel), pellet: 'chelated', op: plugOp, steps: 400, properties: props(diesel, plugOp.T), classes: dieselRows, out: (({ s0, out, x, eta, h2 }) => ({ s0, out, x, eta, h2 }))(hds(diesel, cats.chelated, plugOp)) },
       nitrogenPlug: { diesel: { feed: tags(diesel), pellet: 'chelated', op: plugOp, properties: props(diesel, plugOp.T), out: hdn(diesel, cats.chelated, plugOp) }, residue: { feed: tags(resid), pellet: 'B', op: cutOp, properties: props(resid, cutOp.T), out: hdn(resid, cats.B, cutOp) } },
       acidPlug: { feed: { ...tags(acidic), acid: acidic.acid }, pellet: 'A', op: acidOp, properties: props(acidic, acidOp.T), out: hda(acidic, cats.A, acidOp) },

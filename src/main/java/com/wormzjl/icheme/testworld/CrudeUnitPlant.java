@@ -1390,12 +1390,32 @@ public final class CrudeUnitPlant {
         public BlockPos feedLine;
         /** The kettle's product line's last pipe where the caller's units take it ({@link #layout(boolean, boolean, boolean)}), else null. */
         public @Nullable BlockPos kettleLine;
+        /** Whether the receiver's gas leaves by a pipe ({@link #offgasLine}) for the caller to pipe on, not to a void over the receiver: set before the layout, of a column at pressure. */
+        public boolean openOffgas;
+        /** That pipe, the line's last; null without one. */
+        public @Nullable BlockPos offgasLine;
+        /** Whether the bottoms of a column without a kettle leave by a pipe ({@link #bottomsLine}) for the caller to pipe on, not to a void: set before the layout. */
+        public boolean openBottoms;
+        /** That line's last pipe, else null. */
+        public @Nullable BlockPos bottomsLine;
+        /** Whether the side draws leave by pipes ({@link #drawLines}) for the caller to pipe on, not to voids beside the column: set before the layout. */
+        public boolean openDraws;
+        /** Those lines' last pipes, in the draws' order. */
+        public final List<BlockPos> drawLines = new ArrayList<>();
         /** The least skirt the column stands on, m, where its caller's lines ask for more than its own outlet's: set before the layout. */
         public int skirt;
         /** What the column and its overhead (condenser, trim, receiver, reflux pump) are made of, set before the layout; null, as the plant's other vessels. */
         public @Nullable Metallurgy overhead;
         public V3ColumnInput input;
         public ColumnDesign design;
+
+        /** The origins of the pieces the column's assembly takes in: on a Control station's sheet they are on the column's tile. */
+        List<BlockPos> members() {
+            var out = new ArrayList<BlockPos>();
+            for (var vessels : List.of(condensers, trims, pumps, coolers)) for (var vessel : vessels) out.add(vessel.origin());
+            for (var vessel : new Vessel[]{plant.drum, kettle}) if (vessel != null) out.add(vessel.origin());
+            return out;
+        }
 
         public Rig(PlantBuilder plant) {
             this(plant, Options.REVIEW);
@@ -1598,11 +1618,16 @@ public final class CrudeUnitPlant {
                 power(tower);
             }
             if (wired && preheat == null && vacuum == null) for (var m : motors) cabled(m);
-            if (vacuum == null) for (int j = 0; j < input.sideDraws().size(); j++) sinks.add(line(column, Role.DRAW, j, true, sink, "draw" + (j + 1)));
+            if (vacuum == null) for (int j = 0; j < input.sideDraws().size(); j++) {
+                if (openDraws) drawLines.add(line(column, Role.DRAW, j, true, null, "draw" + (j + 1)));
+                else sinks.add(line(column, Role.DRAW, j, true, sink, "draw" + (j + 1)));
+            }
             if (openKettle) kettleLine = line(java.util.Objects.requireNonNull(kettle, "the design has no kettle"), Role.LIQUID_OUTLET, 0, true, null, BOTTOMS);
+            else if (openBottoms) this.bottomsLine = line(column, Role.BOTTOMS, 0, true, null, BOTTOMS);
             else if (preheat == null && vacuum == null) sinks.add(kettle == null ? line(column, Role.BOTTOMS, 0, true, sink, "bottoms") : line(kettle, Role.LIQUID_OUTLET, 0, true, sink, "bottoms"));
             if (vacuum == null) {
-                sinks.add(line(drum, Role.VAPOUR_OUTLET, 0, true, sink, "offgas"));
+                if (openOffgas) offgasLine = line(drum, Role.VAPOUR_OUTLET, 0, true, null, "offgas");
+                else sinks.add(line(drum, Role.VAPOUR_OUTLET, 0, true, sink, "offgas"));
                 if (parts) sinks.add(line(drum, Role.BOOT_DRAIN, 0, true, sink, "water"));
             }
             // The condenser's water: a generator into its tubes, out into a void (the trim's, with air then water).
@@ -1954,6 +1979,19 @@ public final class CrudeUnitPlant {
                 if (kettleLine != null && line.getKey().equals(BOTTOMS)) {
                     for (int k : options.shutoffs() ? new int[]{0, 2, 4} : new int[]{0, 2})
                         resizeLine(front(kettle, Role.LIQUID_OUTLET, 0).relative(out(kettle, Role.LIQUID_OUTLET, 0), k), line.getValue());
+                    continue;
+                }
+                if (offgasLine != null && line.getKey().equals("offgas")) {
+                    for (int k : options.shutoffs() ? new int[]{0, 2, 4} : new int[]{0, 2}) resizeLine(front(plant.drum, Role.VAPOUR_OUTLET, 0).relative(out(plant.drum, Role.VAPOUR_OUTLET, 0), k), line.getValue());
+                    continue;
+                }
+                if (openBottoms && line.getKey().equals(BOTTOMS)) {
+                    for (int k : options.shutoffs() ? new int[]{0, 2, 4} : new int[]{0, 2}) resizeLine(front(column, Role.BOTTOMS, 0).relative(out(column, Role.BOTTOMS, 0), k), line.getValue());
+                    continue;
+                }
+                if (openDraws && line.getKey().startsWith("draw")) {
+                    int j = Integer.parseInt(line.getKey().substring("draw".length())) - 1;
+                    for (int k : options.shutoffs() ? new int[]{0, 2, 4} : new int[]{0, 2}) resizeLine(front(column, Role.DRAW, j).relative(out(column, Role.DRAW, j), k), line.getValue());
                     continue;
                 }
                 var at = ends.get(line.getKey());

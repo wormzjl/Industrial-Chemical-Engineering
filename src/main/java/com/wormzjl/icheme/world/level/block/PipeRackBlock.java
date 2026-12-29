@@ -143,6 +143,12 @@ public final class PipeRackBlock extends BaseEntityBlock {
                 return loaded(position.relative(Direction.values()[first]).relative(Direction.values()[second]));
             }
 
+            @Override
+            public boolean footing() {
+                var below = position.below();
+                return level.getBlockState(below).isFaceSturdy(level, below, Direction.UP);
+            }
+
             private @Nullable RackGeometry.Rack at(BlockPos at) {
                 if (!loaded(at)) return null;
                 var state = level.getBlockState(at);

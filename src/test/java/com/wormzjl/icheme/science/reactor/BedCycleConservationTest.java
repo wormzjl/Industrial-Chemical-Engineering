@@ -227,6 +227,64 @@ class BedCycleConservationTest {
         }
     }
 
+    /**
+     * On the acid sites a cut's resins crack with it: the products hold none, as a naphtha is no resin. The asphaltenes and their metals stay on the cut that cracked; its sulfur,
+     * nitrogen and free metals follow the products, and nothing of them is lost.
+     */
+    @Test void aCrackedCutsResinsAreGoneAndItsAsphaltenesStay() {
+        var axis = axis();
+        var records = records().stream().filter(r -> r.law() instanceof Reaction.Catalytic l && l.family() == Reaction.Catalytic.Family.HYDROCRACKING).toList();
+        assertEquals(1, records.size());
+        var random = new Random(9);
+        var whole = feed(axis, random, 1, 5);
+        // the heaviest cut alone
+        var feed = BedStream.empty(axis.components().size(), axis.tags().size());
+        feed.moles()[11] = whole.moles()[11];
+        for (int t = 0; t < axis.tags().size(); t++) feed.tags()[t][11] = whole.tags()[t][11];
+        double kg = feed.moles()[11] * axis.molarMass()[11];
+        set(axis, feed, "resins", 11, .6 * kg);
+        set(axis, feed, "asphaltenes", 11, .3 * kg);
+        var r = BedCycle.step(table(axis, records, random, 10, -3e5), new BedCycle.Taken(new BedStream(feed.moles(), feed.tags(), -1.5e6), gas(axis, 1e5, .05, 5e3), gas(axis, 15, 0, 2.5e3), 5), 1e9, design(.3));
+        closes(axis, r, "a cut of resins cracked");
+        var out = r.effluent();
+        double left = out.moles()[11] * axis.molarMass()[11];
+        assertTrue(left < .9 * kg, () -> "too little cracked: " + left / kg);
+        for (int c = 0; c < 11; c++) for (String tag : List.of("resins", "asphaltenes", "asphaltene_nickel", "asphaltene_vanadium")) assertEquals(0, value(axis, out, tag, c), tag + " on cut " + (c + 1));
+        for (String tag : List.of("asphaltenes", "asphaltene_nickel", "asphaltene_vanadium")) assertEquals(value(axis, feed, tag, 11), value(axis, out, tag, 11), 1e-15, tag + " stays");
+        // what does not crack is the asphaltenes: of the rest the same share is left as of the resins
+        double asphaltenes = value(axis, feed, "asphaltenes", 11);
+        assertEquals((left - asphaltenes) / (kg - asphaltenes), value(axis, out, "resins", 11) / value(axis, feed, "resins", 11), .02, "the resins crack as the rest of their cut");
+        assertTrue(value(axis, out, "vanadium", 5) > 0 && value(axis, out, "sulfur", 5) > 0, "the free metals and the sulfur follow the products");
+        assertTrue(value(axis, out, "vanadium", 11) >= value(axis, out, "asphaltene_vanadium", 11), "a part never passes its whole");
+    }
+
+    /** Resins and asphaltenes are shares of a cut's own mass, so no cut holds more of them than itself, however much of it cracks: heavy cuts of up to 95 % of both, both crackings alone, extents to a thousandfold. */
+    @Test void noCutHoldsMoreResinsAndAsphaltenesThanItself() {
+        var axis = axis();
+        // without the conversions: sulfur that leaves a cut takes its mass and no resins, up to 1 % of a cut that is nearly all resins
+        var records = records().stream().filter(r -> r.law() instanceof Reaction.Cracking || r.law() instanceof Reaction.Catalytic l && l.family() == Reaction.Catalytic.Family.HYDROCRACKING).toList();
+        for (double factor : new double[]{1, 10, 1000}) {
+            var random = new Random(17);
+            BedTable table = null;
+            for (int cycle = 0; cycle < 300; cycle++) {
+                if (cycle % 20 == 0) table = table(axis, records, random, 2.5 * factor, -3e5);
+                var feed = feed(axis, random, 1, 5);
+                for (int c = 6; c < 12; c++) {
+                    double kg = feed.moles()[c] * axis.molarMass()[c], both = .95 * random.nextDouble(), part = random.nextDouble();
+                    set(axis, feed, "resins", c, kg * both * part);
+                    set(axis, feed, "asphaltenes", c, kg * both * (1 - part));
+                }
+                var r = BedCycle.step(table, new BedCycle.Taken(feed, gas(axis, 1e5, .05, 5e3), gas(axis, 15, 0, 2.5e3), 5), 1e9, design(.3));
+                String at = "extents x" + factor + ", cycle " + cycle;
+                closes(axis, r, at);
+                for (int c = 0; c < 12; c++) {
+                    double kg = r.effluent().moles()[c] * axis.molarMass()[c], held = value(axis, r.effluent(), "resins", c) + value(axis, r.effluent(), "asphaltenes", c);
+                    assertTrue(held <= kg * (1 + 1e-9) + 1e-12, at + ": cut " + (c + 1) + " of " + kg + " kg holds " + held + " kg");
+                }
+            }
+        }
+    }
+
     @Test void aBedThatRemovesAMetalWholeHoldsExactlyWhatCame() {
         var axis = axis();
         var random = new Random(3);
