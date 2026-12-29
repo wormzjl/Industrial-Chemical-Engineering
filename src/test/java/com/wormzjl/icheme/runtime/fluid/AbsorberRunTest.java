@@ -327,7 +327,7 @@ class AbsorberRunTest {
         int asked = r.solves.asked();
         double before = r.top(H2S);
         int[] rested = new int[4];
-        r.cycles(200); // the dissolved gas of the start leaves the rich solvent's line
+        r.cycles(400); // the dissolved gas of the start leaves the bottoms and the rich solvent's line
         for (int c = 0; c < 200; c++) {
             r.cycles(1);
             for (int k = 0; k < 4; k++) if (r.world.coordinator.certified(r.world.registry.owner(r.ports[k]))) rested[k]++;
@@ -886,6 +886,44 @@ class AbsorberRunTest {
         run(r, 20, 10, "ABSORBER_DESIGNED");
         assertTrue(r.solves.asked() > asked);
         assertFalse(r.says(Condition.SOLVE_REFUSED));
+    }
+
+    /**
+     * A lean solvent with dissolved nitrogen, 5e-5 by moles, against a gas that holds none (U-300's and U-500's in the joined world of 2026-12-30): the gas strips the nitrogen and
+     * nothing else. The solvent's account stands at its aim and its line at the set flow; the rich line, whose slices are planned on all the bottoms hold, gets no more than that.
+     */
+    @Test
+    void aGasStripsTheNitrogenAndLeavesTheSolvent() {
+        var r = rig(AbsorberTestCase.treater(), Built.FULL);
+        int n2 = AbsorberTestCase.AXIS.indexOf("Nitrogen");
+        source(r, 1, spec -> {
+            double[] n = r.plant.solvent().clone();
+            n[n2] = 5e-5 * Arrays.stream(n).sum();
+            return new FluidDeviceSpec(1, r.plant.solventKelvin(), spec.pressure(), n);
+        });
+        r.hold(1, 1.5); // the column's own valve meters the solvent
+        run(r, 200, 40, "ABSORBER_STRIPS");
+        double set = mass(r.plant.solvent()), aim = set * r.ops.inletAimSeconds();
+        double least = Double.POSITIVE_INFINITY, most = 0, took = 0;
+        double[] zero = new double[AbsorberTestCase.AXIS.size()], rich = r.tally.movedMoles.getOrDefault(r.ports[3], zero).clone(), lean = r.tally.movedMoles.getOrDefault(r.ports[1], zero).clone();
+        for (int c = 0; c < 100; c++) {
+            r.cycles(1);
+            double kg = mass(r.column().station(Port.SOLVENT, 0).account().moles());
+            least = Math.min(least, kg);
+            most = Math.max(most, kg);
+            took += mass(r.run().last.solvent().moles());
+        }
+        double[] out = r.tally.movedMoles.get(r.ports[3]), in = r.tally.movedMoles.get(r.ports[1]);
+        double seconds = 100 * r.seconds(), leanFlow = -(mass(in) - mass(lean)) / seconds, richFlow = (mass(out) - mass(rich)) / seconds;
+        double brought = -(in[n2] - lean[n2]) / seconds, stays = (out[n2] - rich[n2]) / seconds;
+        System.out.printf(Locale.ROOT, "ABSORBER_STRIPS solvent %.4f kg/s of %.4f set, its account %.2f to %.2f kg of %.2f, rich %.4f kg/s; nitrogen %.3e mol/s in, %.3e out with the rich solvent; on the trays %.3e mol%n", leanFlow, set, least, most, aim, richFlow,
+                brought, stays, held(r, Port.FEED));
+        assertEquals(set, leanFlow, .005 * set, "the solvent's line at its set");
+        assertEquals(set, took / seconds, .005 * set, "the cycles take the set");
+        assertTrue(least > .99 * aim && most < 1.01 * (aim + set * r.seconds()), "its account at its aim, a cycle's solvent on top as the line has booked");
+        assertEquals(leanFlow + 1.52 * AbsorberTestCase.WORLD.molecularWeight(AbsorberTestCase.AXIS.indexOf(H2S)), richFlow, .01 * set, "rich is lean and the gas taken up");
+        assertTrue(brought > 0 && stays < .2 * brought, "the gas has most of the nitrogen");
+        closes(r, "ABSORBER_STRIPS");
     }
 
     /** The gas brings a trace of a compound its line never carried: it goes by with the gas, and the solvent's vapour with it, and nothing stands. */

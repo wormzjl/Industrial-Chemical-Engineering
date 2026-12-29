@@ -300,3 +300,33 @@ One case is held: 100 or 92 % speed in the first interval, with cold water in th
 **Not removed.** A pass still caps its bottoms at their boiling point: the reboiler needs that number, and a water sump's is its column's own.
 
 **Tests.** `ColumnCycleTest.aStoreGivesWhatBoilsToTheOverhead`, `StageFlashTest.freeWaterBoilsOutOfAHotSump`, `ColumnTagsTest.theWaterOfAColdStartBoilsOutOfTheBottomsStore`: moles, tags and energy over the world.
+
+## 12. A gas that strips a trace took the whole sump (2026-12-30, T-302 and T-502)
+
+**Expected.** Lean solvent carries dissolved nitrogen, 5e-5 of its moles, and a gas without nitrogen strips it. The gas gains 2 mmol/s and the liquid stays. Rich solvent is lean solvent and the gas taken up: 1.35 + 0.05 kg/s.
+
+**What the code did.** `caught` paid for what the gas stripped with a share of the whole sump, large enough to hold that much nitrogen. The sump holds almost none, so the share was all of it. The liquid went to the gas inlet's account, and the next cycle made it bottoms again. Two faults came of it:
+- The rich solvent's line had already been planned on that sump. Its booking found nothing, was clamped, and the liquid existed twice: 1,382 OVERDRAWN lines in the fifth joined run, some 700 kg in T-302 and 1,870 kg in T-502 *(measured by the plant thread)*.
+- Where the sump held too little, a share of the lean solvent's account went the same way, so the inlet's valve opened over its set: U-500's 8 %.
+
+**The cure: two rulings, one change.**
+- *The compound alone.* The gas takes the compound it strips and moves no other. An amine that held it stays, freed.
+- *Never from the sump.* A cycle keeps on the trays what the gas will strip until the next one, before the rest goes down (`Step.stays`). It stands in the gas inlet's account: two cycles' worth, at the gas that comes or the design's. The gas takes from there, and only a gas that comes faster takes from the lean solvent's account.
+- So nothing but an outlet's own line takes from its account while a slice runs. A cycle runs after its lines have booked, and a slice is planned after its cycle. *(Read: every change of an account in `ColumnOperation`.)* An outlet cannot be asked for more than it holds, and no booking has to be cut back.
+
+This departs from the order ruled (the bottoms first, then the solvent): taking even the one compound from the sump would overdraw the line of it.
+
+**Measured**, U-300's case with 5e-5 of nitrogen in its lean solvent (`AbsorberRunTest.aGasStripsTheNitrogenAndLeavesTheSolvent`)
+
+| | |
+|---|---|
+| Lean solvent, set 1.3509 kg/s | 1.3508 |
+| Rich solvent, expected 1.40 kg/s | 1.399 |
+| Its account, aim 40.5 kg | 40.5 to 47.3, a cycle's solvent apart |
+| Nitrogen in, and out with the rich solvent | 2.3e-3 and 2e-7 mol/s |
+| Treated gas | 8.2 ppm, steady |
+| Overdrawn | none; moles and energy close to 1e-14 |
+
+**Why T-302 lost its treating.** Measured in the log: the overdraws come in every second from tick 9,900 on, and the treated gas goes from 2.4 to 182 ppm between 10,269 and 10,869. Read: the sump's liquid that waits at the gas inlet goes down first and fills the sump's room, so the cycle's own solvent is cut (PRODUCT_FULL, the last status line). OFF_TABLE says that a solve is pending, no more; none was refused. A joined run has to confirm it.
+
+**A result that moved.** `anAbsorberComesUpByItselfAndRests`: the rich line rests later. The start's dissolved hydrogen washes out of the sump and the line over some 290 cycles, no longer stirred by the sump's own liquid. The test waits 400 cycles where it waited 200; the line then rests in 169 of 200 (it was 109; the bound is 100). At the old wait it was 64.

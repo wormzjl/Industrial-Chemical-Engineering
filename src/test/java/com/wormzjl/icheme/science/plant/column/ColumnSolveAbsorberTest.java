@@ -23,7 +23,7 @@ class ColumnSolveAbsorberTest {
         var gas = new Account(times(c.gas(), SECONDS), ref.feedEnthalpy() * Arrays.stream(c.gas()).sum() * SECONDS);
         var solvent = new Account(times(c.solvent(), SECONDS), ref.solvent().enthalpy() * Arrays.stream(c.solvent()).sum() * SECONDS);
         var step = PassedGas.cycle(solved.table(), SECONDS, gas, solvent, solvent.total(), 1e9, 1, solved.enthalpy()[solved.table().product(Port.OFF_GAS, 0)]);
-        double[] in = gas.plus(solvent).moles(), out = step.products().get(0).plus(step.products().get(1)).moles();
+        double[] in = gas.plus(solvent).moles(), out = step.products().get(0).plus(step.products().get(1)).plus(step.stays()).moles();
         if (c.amine() != null) {
             var service = WaterTrays.on(AXIS);
             in = service.apparent(in);
@@ -31,7 +31,7 @@ class ColumnSolveAbsorberTest {
         }
         for (int i = 0; i < in.length; i++) assertEquals(in[i], out[i], 1e-9 * Math.max(1e-3, in[i]), AXIS.get(i));
         double energy = gas.energy() + solvent.energy();
-        assertEquals(energy, step.products().get(0).energy() + step.products().get(1).energy(), 1e-9 * Math.abs(energy));
+        assertEquals(energy, step.products().get(0).energy() + step.products().get(1).energy() + step.stays().energy(), 1e-9 * Math.abs(energy));
         return step;
     }
 

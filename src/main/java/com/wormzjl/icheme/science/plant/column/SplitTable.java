@@ -359,15 +359,25 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
         return new Meeting(phi, psi, treated, top, bottom);
     }
 
-    /** What leaves at the bottom, mol, of {@code caught} from the gas and of {@code solvent} whose share {@code psi} met it: those bound as this table's bottoms are, the rest as it came. */
-    public double[] rich(double[] caught, double[] solvent, double psi) {
-        double[] out = new double[caught.length];
-        if (untreated || reference.solvent == null || reference.solvent.trays == null || this.solvent == null || this.solvent.unboiled) psi = 0;
-        for (int i = 0; i < out.length; i++) out[i] = caught[i] + psi * solvent[i];
-        if (psi > 0) {
-            out = reference.solvent.trays.apparent(out);
-            reference.solvent.trays.bind(out, this.solvent.bound[product(Port.BOTTOMS, 0)]);
-        }
+    /** What the share {@code psi} of {@code solvent} holds with what it {@code caught} of the gas, mol, bound compounds taken apart: what a gas can strip of it. */
+    public double[] pool(double[] caught, double[] solvent, double psi) {
+        double[] out = caught.clone();
+        for (int i = 0; i < out.length; i++) out[i] += psi * solvent[i];
+        return binds(psi) ? reference.solvent.trays.apparent(out) : out;
+    }
+
+    private boolean binds(double psi) {
+        return psi > 0 && !untreated && reference.solvent != null && reference.solvent.trays != null && this.solvent != null && !this.solvent.unboiled;
+    }
+
+    /**
+     * What leaves at the bottom, mol, of {@code caught} from the gas and of {@code solvent} whose share {@code psi} met it, less what of their {@link #pool} {@code stays} on the
+     * trays: those bound as this table's bottoms are, the rest as it came.
+     */
+    public double[] rich(double[] caught, double[] solvent, double psi, double[] stays) {
+        double[] out = pool(caught, solvent, psi);
+        for (int i = 0; i < out.length; i++) out[i] = Math.max(0, out[i] - stays[i]);
+        if (binds(psi)) reference.solvent.trays.bind(out, this.solvent.bound[product(Port.BOTTOMS, 0)]);
         for (int i = 0; i < out.length; i++) out[i] += (1 - psi) * solvent[i];
         return out;
     }

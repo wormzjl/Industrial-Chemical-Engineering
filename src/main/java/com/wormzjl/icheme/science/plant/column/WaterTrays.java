@@ -226,6 +226,19 @@ public class WaterTrays {
         return out;
     }
 
+    /** Takes up to {@code asked} mol of compound {@code c} out of {@code moles}, in place: what is free of it, then what its bonds let go, whose amines stay. Returns what it took. */
+    public double strip(double[] moles, int c, double asked) {
+        double took = Math.min(moles[c], asked);
+        moles[c] -= took;
+        for (var b : bonds) if (b.gas == c && took < asked) {
+            double n = Math.min(moles[b.compound], asked - took);
+            moles[b.compound] -= n;
+            moles[b.amine] += n;
+            took += n;
+        }
+        return took;
+    }
+
     /** The share of each bond's gas that {@code moles}, as the network carries them, hold in it. */
     double[] arrived(double[] moles) {
         double[] whole = apparent(moles), out = new double[bonds.length];
