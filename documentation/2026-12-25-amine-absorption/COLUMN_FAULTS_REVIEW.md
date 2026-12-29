@@ -353,7 +353,7 @@ A joined run has to confirm it.
 
 **Dust.** The gas space counts what is beyond 1e-12 of its stream as an overdraw, as an outlet's booking does (`PortPlan.DUST`). T-302's two lines at 1e-45 mol log nothing; the amount is owed as any other.
 
-## 14. P-502 started on a leg of water (2026-12-30: the ramp carries it, option A stays open)
+## 14. P-502 started on a leg of water (2026-12-30: cured, option B)
 
 **Expected.** 1.4 kg of water stands in the tee under T-501's outlet. The pump draws it, oil at 580 K follows, and after a second the leg is full of oil: 24 kg/s at 91 % speed, 41 at 97 %.
 
@@ -389,7 +389,26 @@ T-501's oil stands at its boiling point in the fitting above and flashes with it
 
 Recommended: C now, for it is the unit's own flow controller, and A as a piece of its own.
 
-**Taken (main thread, 2026-12-30):** C now; A is a piece of its own, later.
+**Taken (main thread, 2026-12-30):** first C, then B in its place, after run 8 of the joined world: the ramp did not carry the pump. With the pump standing the leg is at rest, and gas in a line at rest already rises out (S48), so B with that rule does what A asks.
+
+**Built.** Two rules in the pass loop (`DeviceModes`, `MoverSuction.lock`, `PassiveStepSolver`):
+1. *Bound by gas.* A converged pass on the suction limit finds the pump's head short of what the line asks and gives it back to its law. If the next pass fails on that law with the suction under its floor, the pump has neither root: it is shut for the rest of the solve, as one that starts on gas is. A pump whose limit pass stands is not touched. No count and no tuned figure.
+2. *The bleed shuts first.* Where a pressure valve under its set lets its drain's gas back in the same pass in which a pump would leave its suction limit, the valve shuts and the pump is judged again. Without this the pump of section 16 was judged on gas from the bleed's drain, and stood shut for good at 450 to 720 passes an interval.
+
+The ruling names a pump that goes to its limit and back "with no converged pass between". That does not occur: a pump leaves its limit only on a converged pass. Rule 1 is the fact that does.
+
+**Proof** *(measured, on the saved jobs, 20 s intervals)*
+
+| Start, % | Before | Now |
+|---|---|---|
+| 92 at once | held in the first | bound in the first, 10.5 in the second, then 27.3 kg/s |
+| 100 at once | held in the first | bound in the first two, then 47.8 kg/s |
+| 79, 92 | held in the third or second | bound in the second and third, 21.6, then 27.3 kg/s |
+| 79, 97 | held in the third | bound in the second, 16.4, then 41.0 kg/s |
+
+The leg vents by the rule that exists: the tee's gas is gone by the interval in which the pump lifts. `joined-5801` itself solves with and without the cure (44 passes); six intervals on, the old solver is held at its deadline (1,852 passes) and the new one passes (103). Fourteen intervals run on, none held.
+
+**Not cured** *(measured)*. A scan of 72 small legs with three made-up oils, 600 passes allowed an interval: 48 were held before, 46 are now. In the one that was traced the pump stands on its limit with the bottoms valve at its set, and the Newton itself stalls there; no mode takes turns with another. Of the lightest oil 6 of 24 are held, of the two heavier 20 of 24 each. The plant's own jobs do not show it.
 
 ## 15. A solve refused for more steam than feed (2026-12-30, T-501)
 
@@ -403,7 +422,7 @@ Recommended: C now, for it is the unit's own flow controller, and A as a piece o
 
 **Tests.** `V3StageContinuationTest.aColumnTakesMoreSteamThanFeed` (1.36), `ColumnSolveTest.aFeedWithMoreWaterThanOilSolves` (its water and the sump's steam 1.05 times its oil).
 
-## 16. P-502 outruns its column: held at 94 % speed (2026-12-30, not built)
+## 16. P-502 outruns its column: held at 94 % speed (2026-12-30: no hold since section 14's cure; the pump goes in turns)
 
 **Expected.** T-501's bottoms valve gives 23.4 kg/s, and P-502 at 94.1 % would take 34. The pump draws its suction down to where the oil boils and passes what comes, 23.4 kg/s, for as long as it runs that fast.
 
@@ -425,3 +444,5 @@ a longer step counts more of the gas that stands above the tee (*candidate*).
 The program that keeps P-502 at 98 % of the bottoms is in the plant (*read*: `HydroCrackerRig.RECYCLE_SHARE`), and in this save it did not: the pump is set to 0.0530 m3/s where the column gives 0.031, and the bleed that should pass the rest is shut. Why is not traced.
 
 Recommended: B now, A with the self-venting suction of section 14, for both are about gas in a pump's leg.
+
+**With the cure of section 14** *(measured)*. The same job takes 34 passes for 3,604, and the fourteen intervals after it 10 to 14 each, none held; before, the second was held. The pump now goes in turns: one interval on its suction limit at 23.4 kg/s, all the column gives, and one that ends with the pump bound, at 14.0 kg/s on average with 2.2 through the bleed. That is 18.7 kg/s over the two. Options A and B above stay open for the rest.

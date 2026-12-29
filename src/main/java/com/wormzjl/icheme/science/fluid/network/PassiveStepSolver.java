@@ -766,6 +766,8 @@ public final class PassiveStepSolver {
         // their own after a valve had moved, and cost the hydrogen network several times the work.
         int[] struck=new int[seeds.size()],standing=new int[seeds.size()];
         List<FluidThermodynamics.State> beforeStrike=null;
+        // The pump the last converged pass took off its suction limit onto its law, -1 for none ({@link DeviceModes#cavitates}).
+        int offLimit=-1;
         // Owner decision D39 B: the phase the last converged point's check added to one node, until a pass converges again.
         Proposal proposal=null;
         int maximumPasses=Math.min(512,16+2*graph.reservoirs().size()+2*graph.pipes().size());
@@ -887,7 +889,7 @@ public final class PassiveStepSolver {
                 if(DeviceModes.liftForLevel(graph,()->equations.states(failure.lastVariables()),modes,boundaryClosed,startClosed,liftedOnFailure))continue;
                 // Owner decisions D59 (4) and D14: a pump whose law pulled its suction below the vapour pressure of the liquid
                 // it draws cavitates; the pass is solved again with it on its suction limit.
-                if(devices.cavitates(equations,failure.lastVariables(),modes,boundaryClosed,tolerance))continue;
+                if(devices.cavitates(equations,failure.lastVariables(),modes,boundaryClosed,tolerance,offLimit))continue;
                 // Batch 2026-11-10-rigid-reservoir: a rigid vessel holding no gas whose draw the iterate holds below its
                 // vapour pressure flashes; the pass is solved again with it laid out at its fixed-volume equilibrium.
                 var flashed=phaseSet.flashes(equations,failure.lastVariables(),seeds,flashedNodes,checkpoint);
@@ -959,7 +961,7 @@ public final class PassiveStepSolver {
                 seeds=changedSeeds;continue;
             }
             // A pass that converges ends the proposal it was laid out with (D39 B): the network's closure kept it.
-            proposal=null;passRecord.converged=true;failures=0;beforeStrike=null;
+            proposal=null;passRecord.converged=true;failures=0;beforeStrike=null;offLimit=-1;
             double[] x=numerical.variables();var states=equations.states(x);double[] flows=new double[graph.pipes().size()],heads=new double[flows.length];
             // The edge unknowns are the law flows; the transported flows are their saturation at the caps (saturated).
             double[] lawFlows=Arrays.copyOfRange(x,equations.edgeOffset,equations.edgeOffset+flows.length);
@@ -971,7 +973,7 @@ public final class PassiveStepSolver {
             // dry (what reaches it is more than its outlets take at the ambient): it holds contents at the step's end and is
             // solved again as the vessel it is, unless an earlier converged pass of this solve has confirmed it emptying.
             if(emptying!=null){var kept=PhaseActiveSet.keptEmptying(original,states,emptying,emptied);if(kept!=null){emptying=kept;continue;}}
-            boolean changed=false;int illegalDirection=-1,deviceChange=-1,pressureEntry=-1;FlowControl.Mode deviceNext=null,changedFrom=null;boolean[] reopened=null;
+            boolean changed=false;int illegalDirection=-1,deviceChange=-1,pressureEntry=-1,reversed=-1;FlowControl.Mode deviceNext=null,changedFrom=null;boolean[] reopened=null;
             for(int i=0;i<flows.length;i++) {
                 flows[i]=equations.flow(i,x[equations.edgeOffset+i],equations.cachedTransport);heads[i]=equations.controlOffsets[i]<0?0:x[equations.controlOffsets[i]]*1e5;
                 if(boundaryClosed[i]||modes.get(i)==FlowControl.Mode.CLOSED){flows[i]=0;x[equations.edgeOffset+i]=0;lawFlows[i]=0;}
@@ -984,7 +986,7 @@ public final class PassiveStepSolver {
                 var mode=modes.get(i);var next=mode;
                 // Of several, the one that carries most: a weak supply that swallows a header's flow draws its outlets backwards, and
                 // the closure taken stands for the step (batch 2026-12-23-test-world-hydroprocessing, fault 42).
-                if(!boundaryAllowed(graph,pipe,flows[i])&&Math.abs(flows[i])>1e-10){if(illegalDirection<0||Math.abs(flows[i])>Math.abs(flows[illegalDirection]))illegalDirection=i;continue;}
+                if(!boundaryAllowed(graph,pipe,flows[i])&&Math.abs(flows[i])>1e-10){if(reversed<0&&DeviceModes.letsBack(graph,modes,boundaryClosed,i,flows[i],states))reversed=i;if(illegalDirection<0||Math.abs(flows[i])>Math.abs(flows[illegalDirection]))illegalDirection=i;continue;}
                 if(boundaryClosed[i])continue;
                 next=devices.nextMode(equations,x,modes,i,mode,flows[i],heads[i],states,up,suction,tolerance);
                 // Owner decision of 2026-11-02 ("Lower target wins") in a series of a pressure valve and a flow regulator (batch
@@ -1005,6 +1007,8 @@ public final class PassiveStepSolver {
                     }
                 }
             }
+            // A pressure valve under its set that lets back what lies beyond it shuts before a pump leaves its suction limit: the pump is judged on the fluid that comes to it.
+            if(reversed>=0&&deviceChange>=0&&modes.get(deviceChange)==FlowControl.Mode.PUMP_SUCTION_LIMIT){deviceChange=reversed;deviceNext=FlowControl.Mode.CLOSED;illegalDirection=-1;}
             // Once a pass of this solve has carried its point (a mode change, a closure, the segments, what arrives), that point
             // starts the passes after it, so each later converged pass replaces it with its own: a phase proposal after a flow
             // valve's change to regulation started from the open pass's flows (677 kg/s) on states laid out for the regulated
@@ -1027,6 +1031,7 @@ public final class PassiveStepSolver {
             }
             if(deviceChange>=0) {
                 var deviceBefore=modes.get(deviceChange);changedFrom=deviceBefore;
+                if(deviceBefore==FlowControl.Mode.PUMP_SUCTION_LIMIT&&deviceNext==FlowControl.Mode.MOVER_LAW)offLimit=deviceChange;
                 if(SolverDiagnostics.ENABLED&&flowValve(graph.pipes().get(deviceChange))
                         &&(deviceBefore==FlowControl.Mode.VALVE_OPEN&&deviceNext==FlowControl.Mode.VALVE_REGULATING||deviceBefore==FlowControl.Mode.VALVE_REGULATING&&deviceNext==FlowControl.Mode.VALVE_OPEN))
                     SolverDiagnostics.count(SolverDiagnostics.valveModeChanges);
