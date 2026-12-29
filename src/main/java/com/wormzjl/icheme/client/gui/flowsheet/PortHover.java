@@ -89,7 +89,7 @@ public final class PortHover {
         };
         if (vesselRole != null) return texts.get("vessel.role." + vesselRole);
         int slash = role.indexOf('/');
-        if (slash > 0 && (placeholder || role.startsWith("side/") || role.startsWith("bottom/")))
+        if (slash > 0 && (placeholder || role.startsWith("side/")))
             return physicalName(texts, type, role.substring(0, slash), true) + " " + role.substring(slash + 1);
         String key = placeholder ? "vessel.role." + role : PORT + role;
         String label = placeholder ? texts.get(key) : name(texts, role);

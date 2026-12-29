@@ -38,13 +38,13 @@ class PortMarkingsTest {
     }
 
     @Test
-    void aDrumsSideConnectionsTakeItsFeedAndAStorageVesselsPortsServeEitherWay() {
+    void aDrumsSideConnectionsTakeItsFeedATanksNozzlesFillOrDrawAndASpheresServeEitherWay() {
         assertEquals(Flow.IN, PortMarkings.flow(Kind.DRUM, Role.SIDE));
         assertEquals(Flow.OUT, PortMarkings.flow(Kind.DRUM, Role.BOOT_DRAIN));
-        for (var role : Role.values()) {
-            assertEquals(Flow.NONE, PortMarkings.flow(Kind.TANK, role));
-            assertEquals(Flow.NONE, PortMarkings.flow(Kind.SPHERE, role));
-        }
+        assertEquals(Flow.IN, PortMarkings.flow(Kind.TANK, Role.FEED));
+        assertEquals(Flow.OUT, PortMarkings.flow(Kind.TANK, Role.LIQUID_OUTLET));
+        assertEquals(Flow.NONE, PortMarkings.flow(Kind.TANK, Role.OVERFLOW));
+        for (var role : Role.values()) assertEquals(Flow.NONE, PortMarkings.flow(Kind.SPHERE, role));
     }
 
     /**
