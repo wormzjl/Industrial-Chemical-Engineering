@@ -351,3 +351,21 @@ The sheets of U-400 and U-500 that stand do not hold on this model: U-400 runs c
 - Naphthalene's 0.4 stands for every aromatic; three rings (0.57) give b 1.74 in the law tool.
 - The aged state at check b, 1,000 h of the model's own wear, is taken.
 - The model takes 69 % and 99.9 % of a residue's nitrogen at a and b. The catalyst batch's notes hold no figure for these two points. The nearest *(read off Alvarez and Ancheyta's figure 5, in `law.mjs`)*: a residue of 5,960 ppm at 98 bar and 0.25 /h loses 43 % at 380 C and 63 % at 400 C. At b the model may take too much.
+
+### 6.12 U-300 on revision 2
+
+Make-up 31.3 mol/s fresh and 26.1 at a year old (26.04 and 22.6 before): what reacts, 6.5 mol/s dissolved in the oil, and 1 % of the recycle for the purge. The recycle, the inlet (335 C), the beds and the quench sets stay.
+
+| | Before | Now |
+|---|---|---|
+| E-303 | 7 m tubes | 6 m |
+| A-301 | 3.5 x 7 m, 1 path, 3 rows | 2 x 4 m, 3 paths, 4 rows |
+| A-302, A-303 | 1.5 x 3 m, 2 rows; 2 x 4 m, 1 row | 1.5 x 3 m, 3 rows, both |
+| Line `make-up 1` | 50 mm | 75 mm |
+
+Every size is green but the condenser's, which is the smallest shell there is. At a year old E-302 is green again.
+
+**In the game alone** *(measured, `review-hydro-diesel`)*: it comes up by itself, its last product at tick 3,757 of 6,000 allowed; four outages of 600 ticks are ridden through with no network held; the hottest thermowell is 326 C on the way up and 320 C at rest (alarm 416 C). Mass closes to 1.2e-4 of the feed.
+**The wash water's outage:** P-302's drive stops 101 ticks after the header is shut and starts again after it opens. The box stops it on a *low* suction reading (1.0 bar). A *lost* reading came only at tick 500, before the pump had run; so the drive's stop on a lost signal is still shown by the direct test alone.
+
+U-800's sheet, sizes and stored case follow the three units' make-up; they are made again once, after U-500 and U-400. Until then `HydrogenUnitTest` fails in three of its tests.
