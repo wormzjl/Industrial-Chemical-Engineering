@@ -64,7 +64,7 @@ final class HydroCrackerSheet {
 
     /** U-500 on {@code oil}, both catalysts {@code hours} process hours old, with {@code makeup} mol/s of make-up hydrogen. */
     static Flowsheet sheet(MaterialCatalog catalog, HydroUnitSheets.Oil oil, double hours, double makeup) {
-        var s = new HydroUnitSheets.Sheet();
+        var s = new HydroUnitSheets.Sheet(UnitSheet.cracker());
         boolean aged = hours > 0;
         double inlet = aged ? COKED_INLET : TREATER_INLET;
         var gas = SOUR_GAS;
@@ -74,9 +74,9 @@ final class HydroCrackerSheet {
 
         // The treating stage.
         charge(s, oil, inlet);
-        s.unit(FEED_EXCHANGER, "exchanger", 140, 70, HydroUnitSheets.exchanger(inlet - FEED_BELOW_INLET, 1e5, 2e5));
-        s.unit(TREATER, TrickleBedUnit.TYPE, 400, 40, HydroUnitSheets.reactor(TREATER_DIAMETER, REACTOR_PRESSURE, TREATER_BEDS, TREATER_QUENCH_FLOWS, QUENCH_CAPACITY, hours));
-        s.unit(TREAT_GAS_EXCHANGER, "exchanger", 240, 190, HydroUnitSheets.exchanger(TREATER_GAS_INLET, .5e5, .5e5));
+        s.unit(FEED_EXCHANGER, "exchanger", HydroUnitSheets.exchanger(inlet - FEED_BELOW_INLET, 1e5, 2e5));
+        s.unit(TREATER, TrickleBedUnit.TYPE, HydroUnitSheets.reactor(TREATER_DIAMETER, REACTOR_PRESSURE, TREATER_BEDS, TREATER_QUENCH_FLOWS, QUENCH_CAPACITY, hours));
+        s.unit(TREAT_GAS_EXCHANGER, "exchanger", HydroUnitSheets.exchanger(TREATER_GAS_INLET, .5e5, .5e5));
         s.stream("feed 1", CHARGE_PUMP, "out", FEED_EXCHANGER, "tube_a");
         s.stream("feed 2", FEED_EXCHANGER, "tube_b", HEATER, "a");
         s.stream(CHARGE, HEATER, "b", TREATER, TrickleBedUnit.FEED);
@@ -85,11 +85,11 @@ final class HydroCrackerSheet {
         s.guess("treated 5", TREAT_GAS_EXCHANGER, "shell_b", EFFLUENT_MIXER, "in/1", treated);
 
         // The cracking stage, on T-501's bottoms.
-        s.unit(OIL_PUMP, "pump", 1180, 700, HydroUnitSheets.outlet(CHARGE_PRESSURE));
-        s.unit(GAS_HEATER, "fired_heater", 900, 440, HydroUnitSheets.heater(aged ? COKED_CRACKER_INLET : CRACKER_INLET, 2e5, 1e5));
-        s.unit(CRACKER, TrickleBedUnit.TYPE, 700, 440, HydroUnitSheets.reactor(CRACKER_DIAMETER, REACTOR_PRESSURE, CRACKER_BEDS, CRACKER_QUENCH_FLOWS, QUENCH_CAPACITY, hours));
-        s.unit(CRACKER_GAS_EXCHANGER, "exchanger", 660, 590, HydroUnitSheets.exchanger(aged ? COKED_CRACKER_GAS_INLET : CRACKER_GAS_INLET, .5e5, .5e5));
-        s.unit(PRODUCT_EXCHANGER, "exchanger", 760, 620, HydroUnitSheets.exchanger(PRODUCT_PREHEAT, .5e5, .5e5));
+        s.unit(OIL_PUMP, "pump", HydroUnitSheets.outlet(CHARGE_PRESSURE));
+        s.unit(GAS_HEATER, "fired_heater", HydroUnitSheets.heater(aged ? COKED_CRACKER_INLET : CRACKER_INLET, 2e5, 1e5));
+        s.unit(CRACKER, TrickleBedUnit.TYPE, HydroUnitSheets.reactor(CRACKER_DIAMETER, REACTOR_PRESSURE, CRACKER_BEDS, CRACKER_QUENCH_FLOWS, QUENCH_CAPACITY, hours));
+        s.unit(CRACKER_GAS_EXCHANGER, "exchanger", HydroUnitSheets.exchanger(aged ? COKED_CRACKER_GAS_INLET : CRACKER_GAS_INLET, .5e5, .5e5));
+        s.unit(PRODUCT_EXCHANGER, "exchanger", HydroUnitSheets.exchanger(PRODUCT_PREHEAT, .5e5, .5e5));
         s.guess(RECYCLE_OIL, BOTTOMS_SPLIT, "out/recycle", OIL_PUMP, "in", estimate(RECYCLE_NEAR_REST, 587.5, 1.74e5));
         s.stream("recycle oil 2", OIL_PUMP, "out", GAS_HEATER, "a");
         s.stream(RECYCLE_CHARGE, GAS_HEATER, "b", CRACKER, TrickleBedUnit.FEED);
@@ -98,39 +98,39 @@ final class HydroCrackerSheet {
         s.guess("cracked 3", PRODUCT_EXCHANGER, "shell_b", EFFLUENT_MIXER, "in/2", cracked);
 
         // Both effluents' way to the separator, and its gas's back.
-        s.unit(EFFLUENT_MIXER, "mixer", 450, 190, "{\"inlets\":3}");
-        s.unit(WASH_PUMP, "pump", 450, 110, HydroUnitSheets.outlet(WASH_PRESSURE));
+        s.unit(EFFLUENT_MIXER, "mixer", "{\"inlets\":3}");
+        s.unit(WASH_PUMP, "pump", HydroUnitSheets.outlet(WASH_PRESSURE));
         s.feed(WASH_WATER, WASH_PUMP, "in", new Flowsheet.Feed(SUPPLY_TEMPERATURE, SourWaterUnit.WASH_HEADER, Map.of("Water", WASH_FLOW), List.of()));
         s.stream(WASHED, WASH_PUMP, "out", EFFLUENT_MIXER, "in/3");
-        s.unit(TREATER_COOLER, "cooler", 510, 180, HydroUnitSheets.cooler(SEPARATOR_TEMPERATURE, .5e5));
-        s.unit(TREATER_SEPARATOR, "drum", 600, 180, HydroUnitSheets.drum(SEPARATOR_PRESSURE));
+        s.unit(TREATER_COOLER, "cooler", HydroUnitSheets.cooler(SEPARATOR_TEMPERATURE, .5e5));
+        s.unit(TREATER_SEPARATOR, "drum", HydroUnitSheets.drum(SEPARATOR_PRESSURE));
         s.guess(EFFLUENT, EFFLUENT_MIXER, "out", TREATER_COOLER, "a", both);
         s.guess("effluent 2", TREATER_COOLER, "b", TREATER_SEPARATOR, "in", both);
         s.stream(SOUR_WATER, TREATER_SEPARATOR, "water", null, null);
-        ABSORBER.on(s, catalog, TREATER_SEPARATOR, SEPARATOR_TEMPERATURE, SEPARATOR_PRESSURE, PURGE_SPLIT, RECYCLE_FLOW, gas, 740, -190);
-        s.unit(SUCTION_MIXER, "mixer", 800, 100, "{\"inlets\":2}");
-        s.unit(TREATER_COMPRESSOR, "compressor", 740, 30, HydroUnitSheets.outlet(LOOP_PRESSURE));
-        s.unit(GAS_SPLIT, "splitter", 560, 60, "{\"mode\":\"flows\",\"outlets\":[{\"id\":\"quench1\",\"flow\":" + TREATER_QUENCH_GAS + "},{\"id\":\"quench2\",\"flow\":" + CRACKER_QUENCH_GAS
+        ABSORBER.on(s, catalog, TREATER_SEPARATOR, SEPARATOR_TEMPERATURE, SEPARATOR_PRESSURE, PURGE_SPLIT, RECYCLE_FLOW, gas);
+        s.unit(SUCTION_MIXER, "mixer", "{\"inlets\":2}");
+        s.unit(TREATER_COMPRESSOR, "compressor", HydroUnitSheets.outlet(LOOP_PRESSURE));
+        s.unit(GAS_SPLIT, "splitter", "{\"mode\":\"flows\",\"outlets\":[{\"id\":\"quench1\",\"flow\":" + TREATER_QUENCH_GAS + "},{\"id\":\"quench2\",\"flow\":" + CRACKER_QUENCH_GAS
                 + "},{\"id\":\"top1\",\"flow\":" + TREATER_GAS + "},{\"id\":\"top2\"}]}");
         s.stream(RECYCLE, PURGE_SPLIT, "out/recycle", SUCTION_MIXER, "in/1");
-        s.train(TRAIN, HydrogenUnit.makeup(makeup), SUCTION_MIXER, "in/2", 700, 330);
+        s.train(TRAIN, HydrogenUnit.makeup(makeup), SUCTION_MIXER, "in/2");
         s.stream(SUCTION_GAS, SUCTION_MIXER, "out", TREATER_COMPRESSOR, "in");
         s.stream(TREAT_GAS, TREATER_COMPRESSOR, "out", GAS_SPLIT, "in");
         s.stream(TREATER_QUENCH, GAS_SPLIT, "out/quench1", TREATER, TrickleBedUnit.QUENCH);
         s.stream("hydrogen 1", GAS_SPLIT, "out/top1", TREAT_GAS_EXCHANGER, "tube_a");
         s.stream(TREATER_HYDROGEN, TREAT_GAS_EXCHANGER, "tube_b", TREATER, TrickleBedUnit.HYDROGEN);
         s.stream(CRACKER_QUENCH, GAS_SPLIT, "out/quench2", CRACKER, TrickleBedUnit.QUENCH);
-        s.unit(CRACKER_GAS_VALVE, "valve", 610, 520, HydroUnitSheets.outlet(CRACKER_GAS_PRESSURE));
+        s.unit(CRACKER_GAS_VALVE, "valve", HydroUnitSheets.outlet(CRACKER_GAS_PRESSURE));
         s.stream("hydrogen 3", GAS_SPLIT, "out/top2", CRACKER_GAS_VALVE, "a");
         s.stream("hydrogen 5", CRACKER_GAS_VALVE, "b", CRACKER_GAS_EXCHANGER, "tube_a");
         s.stream(CRACKER_HYDROGEN, CRACKER_GAS_EXCHANGER, "tube_b", CRACKER, TrickleBedUnit.HYDROGEN);
 
         // The oil to T-501, and its bottoms' two ways.
-        s.unit(TREATER_LETDOWN, "valve", 1000, 700, HydroUnitSheets.outlet(FLASH_PRESSURE));
-        s.unit(FLASH_DRUM, "drum", 1070, 690, "{}");
-        s.unit(COLUMN_HEATER, "fired_heater", 1160, 620, HydroUnitSheets.heater(COLUMN_INLET, 1.5e5, 1e5));
-        s.unit(COLUMN, "column", 1290, 420, column(1));
-        s.unit(BOTTOMS_SPLIT, "splitter", 1300, 620, HydroUnitSheets.flows("recycle", RECYCLE_OIL_FLOW, "bleed"));
+        s.unit(TREATER_LETDOWN, "valve", HydroUnitSheets.outlet(FLASH_PRESSURE));
+        s.unit(FLASH_DRUM, "drum", "{}");
+        s.unit(COLUMN_HEATER, "fired_heater", HydroUnitSheets.heater(COLUMN_INLET, 1.5e5, 1e5));
+        s.unit(COLUMN, "column", column(1));
+        s.unit(BOTTOMS_SPLIT, "splitter", HydroUnitSheets.flows("recycle", RECYCLE_OIL_FLOW, "bleed"));
         s.stream("separator oil 1", TREATER_SEPARATOR, "oil", TREATER_LETDOWN, "a");
         s.stream("flashing oil 1", TREATER_LETDOWN, "b", FLASH_DRUM, "in");
         s.stream(FLASH_GAS, FLASH_DRUM, "gas", null, null);
@@ -150,7 +150,7 @@ final class HydroCrackerSheet {
 
     /** P-501 and H-501 alone on {@code oil}: what the heater fires while no hot effluent warms the feed. */
     static Flowsheet charge(MaterialCatalog catalog, HydroUnitSheets.Oil oil) {
-        var s = new HydroUnitSheets.Sheet();
+        var s = new HydroUnitSheets.Sheet(UnitSheet.cracker());
         charge(s, oil, TREATER_INLET);
         s.stream("feed 1", CHARGE_PUMP, "out", HEATER, "a");
         s.stream(CHARGE, HEATER, "b", null, null);
@@ -159,8 +159,8 @@ final class HydroCrackerSheet {
 
     private static void charge(HydroUnitSheets.Sheet s, HydroUnitSheets.Oil oil, double inlet) {
         s.feed(FEED, CHARGE_PUMP, "in", HydroUnitSheets.oil(oil, FEED_PRESSURE));
-        s.unit(CHARGE_PUMP, "pump", 40, 70, HydroUnitSheets.outlet(CHARGE_PRESSURE));
-        s.unit(HEATER, "fired_heater", 290, 40, HydroUnitSheets.heater(inlet, 2e5, 1e5));
+        s.unit(CHARGE_PUMP, "pump", HydroUnitSheets.outlet(CHARGE_PRESSURE));
+        s.unit(HEATER, "fired_heater", HydroUnitSheets.heater(inlet, 2e5, 1e5));
     }
 
     /** T-501's settings at {@code share} of the sheet's side draws, its diameter still to size. */

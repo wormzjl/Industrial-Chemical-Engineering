@@ -42,16 +42,16 @@ public record LoopAbsorber(String tag, String unit, double diameter, double pres
     }
 
     /**
-     * It on {@code sheet} at ({@code x}, {@code y}), between {@code separator}'s gas and the splitter {@code splitter}, which gives the outlet {@code recycle} {@code flow} mol/s and
+     * It on {@code sheet}, between {@code separator}'s gas and the splitter {@code splitter}, which gives the outlet {@code recycle} {@code flow} mol/s and
      * {@link #PURGE} the rest: a purge set to a share lets a loop short of gas run dry. The loop may be torn on either side of it, so both gases have a first estimate: {@code gas}, mol/s.
      */
-    void on(HydroUnitSheets.Sheet sheet, MaterialCatalog catalog, String separator, double kelvin, double held, String splitter, double flow, Map<String, Double> gas, int x, int y) {
+    void on(HydroUnitSheets.Sheet sheet, MaterialCatalog catalog, String separator, double kelvin, double held, String splitter, double flow, Map<String, Double> gas) {
         var treated = new LinkedHashMap<>(gas);
         treated.remove("HydrogenSulfide");
-        sheet.unit(tag, "column", x, y, settings(pressure));
+        sheet.unit(tag, "column", settings(pressure));
         sheet.guess(GAS, separator, "gas", tag, ColumnUnit.FEED, new Flowsheet.Feed(kelvin, held, gas, List.of()));
         sheet.feed(LEAN, tag, ColumnUnit.SOLVENT, TreatingUnitSheets.lean(catalog, pump()));
-        sheet.unit(splitter, "splitter", x + 80, y, HydroUnitSheets.flows("recycle", flow, "purge"));
+        sheet.unit(splitter, "splitter", HydroUnitSheets.flows("recycle", flow, "purge"));
         sheet.guess(TREATED, tag, ColumnUnit.OVERHEAD, splitter, "in", new Flowsheet.Feed(TreatingUnit.LEAN_TEMPERATURE, pressure, treated, List.of()));
         sheet.stream(PURGE, splitter, "out/purge", null, null);
         sheet.stream(RICH, tag, ColumnUnit.BOTTOMS, null, null);

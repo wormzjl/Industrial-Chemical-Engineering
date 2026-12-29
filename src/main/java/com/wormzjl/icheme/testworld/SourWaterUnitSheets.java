@@ -28,25 +28,25 @@ public final class SourWaterUnitSheets {
      * P-702 sends the three units their wash water; the rest leaves.
      */
     public static Flowsheet stripping(MaterialCatalog catalog) {
-        var s = new HydroUnitSheets.Sheet();
+        var s = new HydroUnitSheets.Sheet(UnitSheet.sourWater());
         s.feed(SourWaterUnit.FEED, SourWaterUnit.DRUM, "in", sour());
-        s.unit(SourWaterUnit.DRUM, "drum", 60, 60, HydroUnitSheets.drum(SourWaterUnit.DRUM_PRESSURE));
+        s.unit(SourWaterUnit.DRUM, "drum", HydroUnitSheets.drum(SourWaterUnit.DRUM_PRESSURE));
         s.stream(SourWaterUnit.DRUM_GAS, SourWaterUnit.DRUM, "gas", null, null);
-        s.unit(SourWaterUnit.FEED_PUMP, "pump", 130, 140, HydroUnitSheets.outlet(SourWaterUnit.PUMP_PRESSURE));
+        s.unit(SourWaterUnit.FEED_PUMP, "pump", HydroUnitSheets.outlet(SourWaterUnit.PUMP_PRESSURE));
         s.stream("sour 1", SourWaterUnit.DRUM, "water", SourWaterUnit.FEED_PUMP, "in");
-        s.unit(SourWaterUnit.EXCHANGER, "exchanger", 220, 140, HydroUnitSheets.exchanger(SourWaterUnit.FEED_PREHEAT, .2e5, .3e5));
+        s.unit(SourWaterUnit.EXCHANGER, "exchanger", HydroUnitSheets.exchanger(SourWaterUnit.FEED_PREHEAT, .2e5, .3e5));
         s.stream("sour 2", SourWaterUnit.FEED_PUMP, "out", SourWaterUnit.EXCHANGER, "tube_a");
-        s.unit(SourWaterUnit.STRIPPER, "column", 370, 40, column(1));
+        s.unit(SourWaterUnit.STRIPPER, "column", column(1));
         s.stream(SourWaterUnit.COLUMN_FEED, SourWaterUnit.EXCHANGER, "tube_b", SourWaterUnit.STRIPPER, ColumnUnit.FEED);
         s.stream(SourWaterUnit.SOUR_GAS, SourWaterUnit.STRIPPER, ColumnUnit.OVERHEAD, null, null);
         s.feed(SourWaterUnit.STEAM, SourWaterUnit.STRIPPER, "reboiler_a", water(TreatingUnit.STEAM_TEMPERATURE, TreatingUnit.STEAM_PRESSURE, SourWaterUnit.STEAM_FLOW));
         s.stream(SourWaterUnit.CONDENSATE, SourWaterUnit.STRIPPER, "reboiler_b", null, null);
         s.guess("stripped 1", SourWaterUnit.STRIPPER, ColumnUnit.BOTTOMS, SourWaterUnit.EXCHANGER, "shell_a",
                 water(SourWaterUnit.WATER_BOILS, SourWaterUnit.COLUMN_PRESSURE + SourWaterUnit.TRAYS * HydroUnit.TRAY_DROP, SourWaterUnit.water() * WATER_MASS));
-        s.unit(SourWaterUnit.WASH_COOLER, "cooler", 220, 260, HydroUnitSheets.cooler(SourWaterUnit.WASH_TEMPERATURE, .1e5));
-        s.unit(SourWaterUnit.WASH_DRUM, "drum", 320, 250, HydroUnitSheets.drum(SourWaterUnit.WASH_DRUM_PRESSURE));
-        s.unit(SourWaterUnit.WASH_SPLIT, "splitter", 420, 280, HydroUnitSheets.flows("wash", SourWaterUnit.washed(), "excess"));
-        s.unit(SourWaterUnit.WASH_PUMP, "pump", 500, 250, HydroUnitSheets.outlet(SourWaterUnit.WASH_HEADER));
+        s.unit(SourWaterUnit.WASH_COOLER, "cooler", HydroUnitSheets.cooler(SourWaterUnit.WASH_TEMPERATURE, .1e5));
+        s.unit(SourWaterUnit.WASH_DRUM, "drum", HydroUnitSheets.drum(SourWaterUnit.WASH_DRUM_PRESSURE));
+        s.unit(SourWaterUnit.WASH_SPLIT, "splitter", HydroUnitSheets.flows("wash", SourWaterUnit.washed(), "excess"));
+        s.unit(SourWaterUnit.WASH_PUMP, "pump", HydroUnitSheets.outlet(SourWaterUnit.WASH_HEADER));
         s.stream("stripped 2", SourWaterUnit.EXCHANGER, "shell_b", SourWaterUnit.WASH_COOLER, "a");
         s.stream("stripped 3", SourWaterUnit.WASH_COOLER, "b", SourWaterUnit.WASH_DRUM, "in");
         s.stream("wash 1", SourWaterUnit.WASH_DRUM, "water", SourWaterUnit.WASH_SPLIT, "in");

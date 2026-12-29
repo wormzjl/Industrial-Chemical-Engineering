@@ -51,6 +51,10 @@ public final class ControlPrototypes {
             FlowsheetPageSheets.render(out);
             return;
         }
+        if (System.getProperty("only", "").equals("test-world")) {
+            TestWorldSheets.render(out);
+            return;
+        }
         if (System.getProperty("only", "").equals("wall")) {
             WallSheets.render(out);
             return;

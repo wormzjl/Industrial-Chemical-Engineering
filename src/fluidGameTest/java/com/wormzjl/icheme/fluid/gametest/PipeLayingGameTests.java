@@ -357,41 +357,68 @@ public final class PipeLayingGameTests {
         }
     }
 
+    /**
+     * The rack's steel since 2026-12-29: a bay on the ground is a flat sill, and the columns stand in the legs under a raised tier. A
+     * leg under a turn is a tower, a column at each corner; where the tier does not turn, the leg has columns on its open sides alone.
+     */
     @GameTest(template = "empty", timeoutTicks = 100, batch = "rack-grid-center")
-    public static void aSharedRackCornerStandsOnAPostOnlyWhileItIsAnInsideCorner(GameTestHelper helper) {
+    public static void aLegIsATowerOnlyWhileItsTierTurnsAndNoPostStandsOnTheGround(GameTestHelper helper) {
         var level = helper.getLevel();
-        var northwest = helper.absolutePos(new BlockPos(3, 1, 3));
-        BlockPos east = northwest.east(), south = northwest.south(), fourth = northwest.south().east();
-        var occupied = List.of(northwest, east, south);
+        var leg = helper.absolutePos(new BlockPos(3, 1, 3));
         var support = ModBlocks.PIPE_RACK.get().defaultBlockState();
-        for (var bay : occupied) level.setBlock(bay, support, 3);
-        // The corner the four bays share: the north-west bay's south-east corner. Posts stand at the rack's corners and
-        // every two blocks from its anchor (the least X and Z), so the north-west bay's own north-west corner always has one.
-        var shared = Shapes.box(.95, .45, .95, .99, .55, .99);
-        var outer = Shapes.box(.01, .45, .01, .05, .55, .05);
+        var turn = List.of(leg, leg.east(), leg.south());
+        var fourth = leg.south().east();
         helper.startSequence()
+                .thenExecute(() -> turn.forEach(bay -> level.setBlock(bay, support, 3)))
                 .thenIdle(1)
                 .thenExecute(() -> {
-                    var shape = support.getCollisionShape(level, northwest);
-                    helper.assertTrue(Shapes.joinIsNotEmpty(shape, outer, BooleanOp.AND), "The rack's outer corner stands on a post");
-                    // Two joined bays without their diagonal: their girders meet at the inside corner on a re-entrant post.
-                    helper.assertTrue(Shapes.joinIsNotEmpty(shape, shared, BooleanOp.AND), "An inside corner of three bays stands on a post");
+                    assertFlatSills(helper, turn);
                     level.setBlock(fourth, support, 3);
                 })
                 .thenIdle(1)
                 .thenExecute(() -> {
-                    // Two bays wide, the shared corner is mid-span: the girders cross there within two blocks of the outer posts.
-                    helper.assertTrue(!Shapes.joinIsNotEmpty(support.getCollisionShape(level, northwest), shared, BooleanOp.AND),
-                            "The shared corner of a two-by-two rack is mid-span, with no post");
-                    level.removeBlock(fourth, false);
+                    assertFlatSills(helper, List.of(leg, leg.east(), leg.south(), fourth));
+                    for (var bay : List.of(leg.east(), leg.south(), fourth)) level.removeBlock(bay, false);
+                    // The same turn one block up, on the north-west bay as its leg.
+                    turn.forEach(bay -> level.setBlock(bay.above(), support, 3));
                 })
                 .thenIdle(1)
                 .thenExecute(() -> {
-                    helper.assertTrue(Shapes.joinIsNotEmpty(support.getCollisionShape(level, northwest), shared, BooleanOp.AND),
-                            "Removing the fourth bay puts the inside corner back on its post");
-                    for (var bay : occupied) level.removeBlock(bay, false);
+                    assertColumns(helper, leg, true, "A leg under a turn");
+                    level.setBlock(fourth.above(), support, 3);
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    // Two bays by two turn nowhere: the bay over the leg is open to the west and the north, which meet at one corner.
+                    assertColumns(helper, leg, false, "A leg under the corner of a two-by-two tier");
+                    level.removeBlock(fourth.above(), false);
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    assertColumns(helper, leg, true, "A leg under a turn that came back");
+                    turn.forEach(bay -> level.removeBlock(bay.above(), false));
+                    level.removeBlock(leg, false);
                 })
                 .thenSucceed();
+    }
+
+    /** Each rack bay's collision is its sill at the floor: no post at any corner. */
+    private static void assertFlatSills(GameTestHelper helper, List<BlockPos> bays) {
+        for (var bay : bays) {
+            var shape = helper.getLevel().getBlockState(bay).getCollisionShape(helper.getLevel(), bay);
+            helper.assertTrue(!shape.isEmpty() && shape.max(Direction.Axis.Y) < .1, "Steel stands in a rack bay on the ground at " + bay + ": " + shape);
+        }
+    }
+
+    /** At half its height, a leg has a column at its north-west corner, and at its other three corners as {@code tower} says. */
+    private static void assertColumns(GameTestHelper helper, BlockPos leg, boolean tower, String what) {
+        var shape = helper.getLevel().getBlockState(leg).getCollisionShape(helper.getLevel(), leg);
+        for (boolean east : new boolean[]{false, true}) for (boolean south : new boolean[]{false, true}) {
+            double x = east ? .95 : .01, z = south ? .95 : .01;
+            boolean stands = Shapes.joinIsNotEmpty(shape, Shapes.box(x, .45, z, x + .04, .55, z + .04), BooleanOp.AND);
+            helper.assertTrue(stands == (tower || !east && !south), what + (stands ? " has a" : " has no") + " column at its "
+                    + (south ? "south-" : "north-") + (east ? "east" : "west") + " corner");
+        }
     }
 
     @GameTest(template = "empty", timeoutTicks = 100, batch = "rack-grid-routing")

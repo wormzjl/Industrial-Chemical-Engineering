@@ -2075,6 +2075,24 @@ public final class SimulatorRender {
     }
 
     /** The two bundled crude sheets and a closer view of each furnace's connections, before a run. */
+    /** The reaction test world's units, by the names of their stored cases. */
+    static final List<String> TEST_WORLD_UNITS = List.of("u300", "u400", "u500", "u600", "u700", "u800");
+
+    /** The sheet of {@code unit} as its case holds it: the shipped one, or the one in the folder {@code -Dcases}. */
+    static Flowsheet stored(String unit) throws Exception {
+        var folder = Path.of(System.getProperty("cases", "src/main/resources/data/icheme/test_world"));
+        return FlowsheetFile.read(com.wormzjl.icheme.science.flowsheet.SheetBody.unpack(Files.readAllBytes(folder.resolve(unit + ".case"))).sheet());
+    }
+
+    /** {@code -Donly=test-world}: the reaction test world's six flowsheets as its process simulators open them (batch 2026-12-25-amine-absorption, L7), in the light and the dark door and at the least window. */
+    private static void testWorld(Path out) throws Exception {
+        for (var unit : TEST_WORLD_UNITS) {
+            var drawn = stored(unit);
+            for (int[] size : new int[][]{{W, H}, {SimulatorFrame.LEAST_W, SimulatorFrame.LEAST_H}})
+                sheet(out, "simulator-" + unit + "-" + size[0] + "x" + size[1], size[0], size[1], List.of("U-" + unit.substring(1) + ", process simulator"), List.of(scene(drawn, null, 0, new Host(false, null), nothing())));
+        }
+    }
+
     private static void bundledFurnaces(Path out) throws Exception {
         var builtIn = examples();
         var host = new Host(false, null);
@@ -2116,6 +2134,10 @@ public final class SimulatorRender {
         }
         if ("bundled-furnaces".equals(System.getProperty("only"))) {
             bundledFurnaces(out);
+            return;
+        }
+        if ("test-world".equals(System.getProperty("only"))) {
+            testWorld(out);
             return;
         }
         if ("furnace-ports".equals(System.getProperty("only"))) {
