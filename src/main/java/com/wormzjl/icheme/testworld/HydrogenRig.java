@@ -276,10 +276,12 @@ public final class HydrogenRig extends HydroUnitRig {
     /** The share of hydrogen sulfide in what stands in the line {@code stream}, by moles; NaN before its first reading. */
     private double sulfide(String stream) {
         var view = plant.world.view(tools.id(lines.get(stream).get(1)));
-        if (view == null || view.state() == null) return Double.NaN;
+        // A line's block shows its contents in its pipe's reading, a vessel's in its state.
+        var phases = view == null ? null : view.pipeInfo() != null ? view.pipeInfo().contents().phaseMoles() : view.state() == null ? null : view.state().phaseMoles();
+        if (phases == null) return Double.NaN;
         double all = 0, sulfide = 0;
         int at = model().components().indexOf("HydrogenSulfide");
-        for (var phase : view.state().phaseMoles()) for (int c = 0; c < phase.length; c++) {
+        for (var phase : phases) for (int c = 0; c < phase.length; c++) {
             all += phase[c];
             if (c == at) sulfide += phase[c];
         }
