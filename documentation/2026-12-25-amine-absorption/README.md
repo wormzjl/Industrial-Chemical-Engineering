@@ -623,6 +623,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: The reaction test world a player makes is the refinery plot: six units by their racks, 19 lines between them, the control room; built whole in `review-refinery`, not run with its settings in
 - 2026-12-29: The row of the reaction test world is gone, with its line builders and their tests: the plot is the only form. `review-refinery` asks that each of the 20 check valves between the units bears its unit boundary mark; `review-reaction-start` (new) makes the world as its first load does, until all settings are in. U-800's beds are filled to what they hold (992 items since its set is 3.2 m; its GameTest is green). In the joined world the hydrogen loops of U-500 and U-400 go held 500 and 600 ticks after the settings; the column thread has the saves.
 - 2026-12-30: A check valve marked a unit boundary never gives over what its upstream line stands at (U-800's import had raised its header from 21.5 to 50 bar), and an empty one no longer takes the line behind it for one that takes nothing (the make-up of U-300 and U-500 had stopped for good): CHECK_VALVE_CUT_PLAN section 19.
+- 2026-12-30: The check valve's bound is what its upstream line stands at, not the void's own pressure (the first cure of section 19 bounded too low: control loops across a valve found no rest, and U-700's sour water trickled); a vessel that fills is told from a line that loses: CHECK_VALVE_CUT_PLAN section 19.1.
 
 ## Open items
 

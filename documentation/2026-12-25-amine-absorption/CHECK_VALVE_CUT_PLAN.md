@@ -702,3 +702,12 @@ Both stood in the joined world on the plot (saves `joined-1301`, `joined-3501-2`
 - The branch that gave up to a tenth over the shown pressure, and without a bound where the line took less than it was given, is gone. A line that holds its flow is remembered by no highest pressure any more, but for the cycles its void is shut (a shut line shows nothing).
 - Where nothing comes in, the stock leaves at the pressure it came in at (6099e9c31), also into a line that stands over the source by then: up to the stock of some cycles, and never at more than its source had.
 - Tests: `aSourceBeforeADeadEndedHeaderNeverRaisesItOverItsOwnPressure`, `anEmptyValvePassesAgainWhenItsSourceIsBack` (law alone), `aHeaderNeverStandsOverWhatFeedsIt` (solver). The laws out of the two saves, a cycle on: the import gives at 21.50 bar, the make-up voids open to 0.46 and 0.050 kg/s.
+
+### 19.1 The first cure bounded too low (2026-12-30)
+
+`ca493a466` bounded the pressure given by the void's own, where the line held its flow: 3 of 12 in `CheckLoopLawTest` came to no rest, and the sour water of one unit trickled into U-700 (valve 14171: 1.20 bar given, from a line that could give 7.4 bar, .004 of .6 kg/s given; saves `joined-3006` to `joined-3616`). What the law does now:
+
+- **The bound** is the higher of the void's pressure and that of the line's last node in that cycle, for a held flow; else the line's own law without flow. A law that loses more than the pressure it is read at is no bound: two vessels once had 1.4 bar taken for 9.9.
+- **A vessel that fills** is told from a line that loses: slope times flow less twice the line's loss. A surge through a pipe once showed the void 18 bar where 7 were needed, and three valves in a row never settled.
+- **The generator** gives the need and two cycles' rise over it, or all there is where the line took less than it was given.
+- **Shut** also where the upstream line, without a flow, stands no higher than the downstream one does.
