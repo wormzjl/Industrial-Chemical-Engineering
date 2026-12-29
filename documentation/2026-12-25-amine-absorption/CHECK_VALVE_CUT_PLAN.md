@@ -334,3 +334,34 @@ The cure is one for each:
 With both, the last stock leaves and the ends are up to 5 % off 1.50, the downstream over the upstream, as a real valve leaves them after a surge. Every steady placement keeps its flow within 0.02 %, and the stock at a start falls: 3.00 to 2.12 cycles behind the 12 bar pump, 5.03 to 3.56 for a make-up, 8.67 to 6.13 for the import. The first needs the upstream's still pressure when the valve is placed (`CheckLaw.State.start` with both sides).
 
 **For stage 2**: an interval at rest solves no step, so it tells nothing of its ports. The valve then keeps each side's last law, and reads the pressure a standing line shows from its graph. `IslandCertificate` and `IslandSets` build results anew and drop the answers.
+
+## 14. Stage 2 as written (2026-12-29), not compiled and not run
+
+**Ruled**: the cure of the two gas volumes, both parts. Stage 2 is steps 3 to 7 of section 11; step 8, the rigs, is the plant thread's.
+
+**Written**
+| Step | What |
+|---|---|
+| The cure | `CheckLaw`: a start half way between the two still pressures; the stock keeps the pressure its source stood at (`State.reached`). The hand model gives the last row of section 13's table |
+| 3 | `UnitPorts.CHECK_INLET` and `CHECK_OUTLET`; `PhysicalFluidTopology`: the valve's pipe is no node, each side a half link to a port node. The mask for check valves is gone |
+| 4 | `PhysicalRegistry`: the pipe is a member of both networks and ends each walk; neither network's compound list is the other's; it reads its upstream line |
+| 5 | `CheckCut` on `UnitCut`; `CheckUnit` |
+| 6 | the ledger's stock, `CheckFacts` (facts schema 37, appended), state format **63**, the world's wiring |
+| 7 | two lines on the pipe's page; `HydroUnitRig.heldMoles` counts the stocks, `checksHeld()` gives them in kg |
+
+**What differs from the plan**
+| Change | Why |
+|---|---|
+| `IslandCertificate` and `IslandSets` carry no answers | A line at rest is asked nothing: the valve keeps what the line last told, and reads its standing pressure off its nodes (`PortAnswer.resting`) |
+| What the upstream line reaches comes from its law while it flows | The pressure a flowing line tells is that of the last node before the valve. With it, 1.9 kg stayed behind 100 m³; with the law, none *(computed)* |
+| A new valve is shut for the rest of its first cycle | Nothing is known of either side before. The line behind it gets its first flow two cycles after the placing |
+| A shown pressure may stand off by what moves the flow 0.1 %, at most 1 %; without a flow 0.01 % | Section 7's bound, stated for a line without a slope too |
+| A run with a unit's port at both ends keeps both valves | Two check valves in a row need it. It also gives a line laid straight from a unit's outlet to a unit's inlet the inlet's valve, which it lacked before |
+
+**Loops across a check valve.** A control valve's or a drive's loop works only on a sensor of its own network. A discharge pressure behind a check valve now reads NOT SAME PROCESS. *Read*: no loop of the test world's rigs crosses one: the make-up valves and their drums stand behind the valve, the spillbacks and level loops before it, and the wash pumps follow the oil by a program, which the rule does not bind. Whether a loop may reach over is not decided. I would leave it: a program with a Hold block does it at the cadence.
+
+**What the run must show**
+- `CheckLawTest`, `CheckCutTest`, `PipelineFittingTest`, `PipeLineResizeTest`, `FluidFactsCompatTest` (it writes the image `schema-37-check-valve` and fails once: copy it), `FluidPacketCodecTest`, `DeviceColumnTest`, the language file, and what `select` picks.
+- `HeldIslandCapturesTest` is red until `tools/load-hold/HeldFormatScratchTest.java` has stepped the four captures from 62 to 63.
+- For the three make-up trains, how far the shown pressure stands from the law's at rest, in per cent (ruled for the review).
+- That a wide-open port at the edge of its set does not flutter, and that a steady line rests: `aSteadyLineRests`.
