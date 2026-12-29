@@ -672,9 +672,29 @@ trim leaves 5 % of the pump's rise on the valve: more than the oil loses in a sl
 
 | Save | The drive holds the flow (6.22) | The valve holds it |
 |---|---|---|
-| `joined-5902`, the oil warming as in the run | 0.08 kg/s at 2,481 rpm in the seventh slice; the bleed takes 1,224 of 4,395 kg | the ask in all but three of 20 slices, at least 4.8 kg/s; the bleed takes 433 of 4,591 kg |
+| `joined-5902`, the oil warming as in the run | 0.08 kg/s at 2,481 rpm in the seventh slice; the bleed takes 1,224 of 4,395 kg | the ask in 16 of 20 slices, never under 3.2 kg/s; the bleed takes 433 of 4,591 kg |
 | `joined-7801` | 22.9 kg/s, 0.47 to the bleed | the same, from the second slice |
 
 **The mark.** A reactor's oil counts as on at 95 % of its sheet's rate where it is set. A reactor on a recycle takes what the plant makes, and counts as on at 90 %, as a column does on its feed: 35.6 kg/s for
 R-502. The share is open to the owner's veto.
+
+### 6.25 The tenth joined run, on `acd69aeb1`: red, by 0.17 kg/s of R-502's oil; no network held (2026-12-30)
+
+*Measured.* No hold, no job cut off, no error line of a column or network, 8 minutes. Every mark was reached but U-500's "oil on R-502": 35.47 kg/s at tick 12,664 for the 35.64 it needs, 89.6 % of the sheet's
+39.6. T-501 was on its table at 9,657 (the eighth run: 12,685). The relief on the purges' main passed 0.124 kg/s at tick 4,264.
+
+| Tick | P-502, m³/s | rpm | R-502's oil, kg/s | Bleed, kg/s |
+|---|---|---|---|---|
+| 6,064 | 0.0044 | 2,435 | 3.81 | 1.11 |
+| 6,664 | 0.0127 | 2,532 | 10.22 | 0.94 |
+| 7,264 | 0.0211 | 2,629 | 16.09 | 0.77 |
+| 7,864 | 0.0259 | 2,705 | 19.52 | 0.78 |
+
+The bleed took 1.2 t in the run, 2.8 t in the ninth: the valve works.
+
+**R-502's oil levels off at the mark.** The last readings are 33.72, 34.68, 35.21 and 35.47 kg/s. *Computed*: an exponential through the last five ends at 35.7. The make, 36.3 kg/s, times the 98 % the valve lets
+through gives 35.6. So the plant's own recycle is some 90 % of the sheet's, not the 94 to 97 % the fits of runs 8 and 9 gave. *Computed*, the loop turns 41 % of the oil it feeds into products on each pass where the
+sheet has 39 %. *Candidate*: the fresh catalyst.
+
+U-400's charge held 32.1 kg/s from tick 8,464 to the end. T-402 took 87 to 104 % of its feed and stood off its table at each reading, T-403 87 to 90 %.
 
