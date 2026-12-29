@@ -247,7 +247,8 @@ final class DeviceModes {
     /**
      * The same before a pass whose sets alone say that it has no root (batch 2026-12-25-amine-absorption): valves regulate every flow of a set of junctions, and what they
      * let in is not what they let out. Such a pass fails, at the price of several that converge, and its failure says nothing more: a purifier's gas main whose outlet
-     * shuts cost each step three. Not asked of a set a mover gives into, or of one that a density decides ({@link #openUnbalanced}'s {@code certain}).
+     * shuts cost each step three. Not asked of a set a mover gives into, or of one that a density decides ({@link #openUnbalanced}'s {@code certain}):
+     * a valve that holds a volume flow, or a full fitting, which passes on what its volume does not hold at the pressure it stands at ({@link ConservativeTransport.Emptying}).
      */
     boolean levelHasNoRoot(StepEquations equations,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] startClosed) {
         boolean regulated=false;for(int edge=0;edge<modes.size()&&!regulated;edge++)regulated=regulatesFlow(equations.graph,modes,boundaryClosed,edge);
@@ -261,8 +262,9 @@ final class DeviceModes {
             var pipe=graph.pipes().get(edge);
             flows[edge]=solver.lines.target(edge,(FlowControl.Valve)pipe.control(),PortStreams.endDensity(model,graph.reservoirs().get(pipe.first()).state(),PortEnd.first(graph,pipe)));
         }
-        return openUnbalanced(graph,modes,boundaryClosed,startClosed,flows,groups(graph,modes,boundaryClosed),last==null)
-                ||openUnbalanced(graph,modes,boundaryClosed,startClosed,flows,PassiveStepSolver.pockets(graph,modes,boundaryClosed,true),last==null);
+        var full=last==null?solver.emptyings:null;
+        return openUnbalanced(graph,modes,boundaryClosed,startClosed,flows,groups(graph,modes,boundaryClosed),last==null,full)
+                ||openUnbalanced(graph,modes,boundaryClosed,startClosed,flows,PassiveStepSolver.pockets(graph,modes,boundaryClosed,true),last==null,full);
     }
     /**
      * Opens, once a solve ({@code lifted}, per connection, set here), every shut pressure valve out of a pocket ({@link PassiveStepSolver#pockets}) whose
@@ -286,14 +288,15 @@ final class DeviceModes {
     }
     /**
      * {@link #openForLevel}'s change on the sets of junctions {@code of}: by node, the index of its set, or -1. {@code certain}: only on a set whose flows are all known
-     * and that no density can balance, one whose valves all hold a mass flow or all let in, or all let out.
+     * and that no density can balance: one whose valves all hold a mass flow or all let in, or all let out, and that has no full fitting ({@code full}, by node; null: none).
      *
      * <p>The valve that stands wide open is the last the moving pressure comes to. One it passes on the way, which the others do without, ends shut: a pressure that rises
      * past what an inlet comes from stops it, and one that falls under what an outlet gives into stops that. A main without an outlet ends at its strongest inlet's pressure, every
      * other inlet shut. A shut valve that the converged point finds with a head opens again ({@link #nextMode}).</p>
      */
-    private static boolean openUnbalanced(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] startClosed,double[] flows,int[] of,boolean certain) {
-        double[] net=new double[of.length],through=new double[of.length];boolean[] dense=new boolean[of.length];
+    private static boolean openUnbalanced(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] startClosed,double[] flows,int[] of,boolean certain,ConservativeTransport.Emptying @org.jetbrains.annotations.Nullable [] full) {
+        double[] net=new double[of.length],through=new double[of.length];boolean[] dense=new boolean[of.length],gives=new boolean[of.length];
+        if(full!=null)for(int node=0;node<of.length;node++)if(of[node]>=0&&full[node]!=null&&full[node].volume()>0&&!full[node].stands())gives[of[node]]=true;
         for(int edge=0;edge<modes.size();edge++)if(regulatesFlow(graph,modes,boundaryClosed,edge)||PassiveStepSolver.displaces(graph.pipes().get(edge),modes.get(edge),boundaryClosed[edge])) {
             int from=of[graph.pipes().get(edge).first()],to=of[graph.pipes().get(edge).second()];if(from==to)continue;
             boolean volume=!(graph.pipes().get(edge).control() instanceof FlowControl.ControlValve valve)||valve.source()==FlowControl.ValveSource.VOLUME_FLOW;
@@ -302,7 +305,7 @@ final class DeviceModes {
         }
         boolean changed=false;
         for(int set=0;set<net.length;set++) {
-            if(!(Math.abs(net[set])>LEVEL_BALANCE*through[set])||certain&&dense[set]&&Math.abs(net[set])<through[set]*(1-LEVEL_BALANCE))continue;
+            if(!(Math.abs(net[set])>LEVEL_BALANCE*through[set])||certain&&(gives[set]||dense[set]&&Math.abs(net[set])<through[set]*(1-LEVEL_BALANCE)))continue;
             for(double left=net[set];;) {
                 int opens=-1;double most=0;
                 for(int edge=0;edge<modes.size();edge++)if(regulatesFlow(graph,modes,boundaryClosed,edge)) {

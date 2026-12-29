@@ -502,4 +502,28 @@ class FittingVolumeTest {
         assertEquals(.67, result.endpointFlows()[0], .01);
         assertEquals(.67, result.endpointFlows()[2], 1e-6);
     }
+
+    /**
+     * A full fitting of gas states the pressure of a header whose valves all hold their flows (batch 2026-12-25-amine-absorption), from the hydrogen header as it was held: a supply at
+     * 25 bar behind a wide-open valve, a purge of lighter gas and an outlet that takes {@code asked}. The purge alone brings less than that, and with the old gas it pushes out more.
+     * The supply shuts and the header's pressure rises, until it holds what the outlet leaves or the purge's own 28 bar stop it.
+     */
+    @ParameterizedTest
+    @CsvSource({".2, .1, .25, .5, 25.9", ".5, .1, .4, .5, 26.6", ".5, .2, .9, .5, 27.0", ".2, .2, .25, 4, 28.0"})
+    void aHeaderOfSetFlowsStandsAtThePressureItsGasIsHeldAt(double nitrogen, double purge, double asked, double seconds, double bar) {
+        java.util.function.BiFunction<Double, Double, PipeResistance.Geometry> run = (length, bore) -> new PipeResistance.Geometry(length, bore, .000045, 0);
+        var header = PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1, 0, hydrogen(nitrogen, 25e5), NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(2, 0, hydrogen(nitrogen, 25e5 - 50), NodeKind.JUNCTION), new PassiveNetwork.Reservoir(3, 0, hydrogen(0, 28e5), NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(4, 0, hydrogen(nitrogen, 22.5e5), NodeKind.VOID), new PassiveNetwork.Reservoir(5, 0, hydrogen(nitrogen, 25e5 - 20), NodeKind.JUNCTION)),
+                List.of(new PassiveNetwork.Pipe(10, 0, 4, run.apply(5., .2)), new PassiveNetwork.Pipe(11, 2, 1, run.apply(10., .1), set(purge)),
+                        new PassiveNetwork.Pipe(12, 1, 3, run.apply(40., .2), set(asked)), new PassiveNetwork.Pipe(13, 4, 1, run.apply(40., .2), set(10.8)))), MODEL);
+        var result = new PassiveIntervalSolver(MODEL).solve(header, seconds, new PassiveIntervalSolver.Settings(seconds, seconds, 64), NOOP);
+        var flows = result.averageMassFlows();
+        assertEquals(0, result.rejectedSubsteps());
+        assertEquals(asked, flows[2], 1e-6, "the outlet has its set");
+        assertEquals(0, flows[0], 1e-6, "the supply stands");
+        assertEquals(bar < 28 ? FlowControl.Mode.VALVE_REGULATING : FlowControl.Mode.VALVE_OPEN, result.endpointModes().get(1), "the purge");
+        assertEquals(bar, result.graph().reservoirs().get(1).state().pressure() / 1e5, .1);
+        assertEquals(mass(header, 1) + (flows[1] + flows[3] - flows[2]) * seconds, mass(result.graph(), 1), 1e-6 * mass(header, 1), "what the header holds");
+    }
 }
