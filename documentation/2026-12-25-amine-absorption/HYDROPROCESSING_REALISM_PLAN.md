@@ -528,3 +528,49 @@ R-402's drop on the first cold oil stops the feed pump for some 900 ticks (secti
 **The same fault makes liquid from nothing.** *Measured* in the fifth run's log: 1,382 lines `OVERDRAWN` at the bottoms of T-302 and T-502, some 700 and 1,870 kg given that the accounts did not hold; none at T-401. *Read*: the share is up to the whole bottoms account, taken after the outlet's plan was made on it. It covers T-302's rich solvent, 0.6 to 1.1 kg/s over its lean from tick 9,669 on. *Candidate* for its lost treating (78.8 ppm at the end): the liquid put back counts against a full sump's room, and the cycle's own solvent is cut.
 
 X-801's tail gas showed no hydrogen sulfide reading: the rig read a line's block as a vessel. It reads the pipe's contents now; not yet seen in a run.
+
+### 6.18 The sixth joined run: the amine circuit stands, two units' fractionators do not (2026-12-30, on `bea70900f`)
+
+*Measured*, to tick 12,700 of the world. No network held, no error line of the mod. Red: "U-400 has not reached [T-402 on its table, T-403 on its table]". Every other mark of the six units was reached.
+
+| Absorber | Lean solvent, set, kg/s | Treated gas, limit 10 ppm H2S |
+|---|---|---|
+| T-302 | 1.321, 1.320 | 1.6 |
+| T-401 | 14.107, 14.106 | 0.6 |
+| T-502 | 6.643, 6.643 | 0.7 |
+
+U-600: rich loading 0.289, reboiler 6.57 MW, acid gas 0.782 kg/s of 0.908, both still rising. X-801's tail gas: 0.1 ppm H2S.
+
+- **P-502** needs no change. Its box orders the flow and its drive finds the speed on the density at the suction: 79 % was right for the cold water in its leg. The drive went from 2,428 to 2,843 rpm by itself as hot oil came; oil on R-502 at tick 7,600.
+- **U-400.** From tick 9,673 neither product column is refused or passing. Both are `LIMITED`, for they get less than their set feed: T-402 takes 29.5 kg/s, where its three oils make 31.0 on the sheet. The reactors take in some 35.4 kg/s and give 32.3. The fresh catalyst holds 4.7 t of coke, laid in some 10 h of its own clock, which is 2.2 kg/s on average. *Candidate*: that coke is the whole gap; the rate at the end was not measured.
+- **U-500's T-501 does not run steadily**, though its mark was reached at tick 1,200, before any oil. The cause is in 6.19.
+
+### 6.19 Why T-501's feed ran short and then surged: D-501 held its oil too low (2026-12-30)
+
+*Expected*: D-501 parts the wash water from both stages' oil, 66 kg/s; D-504 gives T-501 that oil dry, and the line has room to spare.
+
+*It did*: with R-502's oil on, D-501 drained 1.0 to 1.4 of the 2.75 kg/s of wash water, and up to 1.9 kg/s left T-501's top beside its own steam. By T-501's products its line passed some 44 kg/s at tick 9,073, and D-504 filled by the other 22.
+
+**The cause** *(computed by the law of the running drum, `Separation`, on the sheet's streams)*. The drops need N of 1 or more: their speed times the oil's plan area, over the oil's flow. D-501's size was chosen half full. The rig held 10 %, set when 26 kg/s came.
+
+| D-501's level | 10 % | 20 % | 25 % | 30 % | **35 %** | 50 % |
+|---|---|---|---|---|---|---|
+| N at the sheet's flow | 0.64 | 0.90 | 1.00 | 1.09 | **1.16** | 1.34 |
+| N at the design flow, 1.1 of it | 0.58 | 0.82 | 0.91 | 0.99 | **1.06** | 1.22 |
+
+D-301 (3.6 at its 25 %) and D-402 (81 at its 2.5 %) settle well.
+
+**What the water does** *(measured, the end state of the sixth run marched on by itself, the inlet valve wide open)*:
+
+| The feed line | Passes, kg/s |
+|---|---|
+| Dry, the oil out of E-506 at 200 to 220 C (the sheet: 260) | 125 |
+| 3 % of water, out of E-506 at 155 C, the end state's | 71 to 78 |
+| 3 % of water, out of E-506 at 225 C | 31 after 20 s, 50 after 100 s |
+
+The water boils in E-506 and fills the line with steam. When less came, the line opened and D-504's surplus went through at 106 kg/s; H-503 has 19.8 MW, enough for the sheet's 66 kg/s off E-506's 260 C, so it gave some 250 C. The level loop on the column's feed asked for the right thing all the time.
+
+**Built**: D-501 holds 35 %, `HydroCrackerRig.SEPARATOR_LEVEL`, held to the law by `HydroCrackerUnitTest.theWashWaterSettlesAtTheSeparatorsLevel`. It takes some 14 t more oil to fill, about 2,700 ticks of the treater's oil. No loop, valve or size changed. *Not run in the world yet.*
+
+**The mark "on its table"** (ruled 02:06): a solved table, nothing refused or passed, no limit but a short feed, and at least 90 % of the sheet's feed by mass. A review says each column's share.
+

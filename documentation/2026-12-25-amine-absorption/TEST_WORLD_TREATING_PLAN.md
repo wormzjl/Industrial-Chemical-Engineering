@@ -628,7 +628,7 @@ W1 and the retune moved the same cases first (2026-12-26).
 - **U-500 has 215 ticks to spare.** Its last product, the column's off gas, comes 5,785 ticks after the settings on fresh catalyst and 5,685 on aged; the limit is
   6,000 (`SOUR_WATER_IONISATION_REVIEW.md`, D-501's level). T1.5 and T1.6 must not use that up. If U-500 with its absorber needs more, it goes to the main
   thread before anything is changed.
-- D-501 holds 10 % for its water to settle. Lower, a sixth of the wash water goes on with the oil, and its ammonia reaches R-502.
+- D-501 holds 35 % (10 % before R-502's oil came to it, 2026-12-30) for its water to settle. Lower, a sixth of the wash water goes on with the oil, and its ammonia reaches R-502.
 - A regenerator's steady lean line rests in 104 of 200 cycles only (open item of the batch): the world's cost at rest is read by counters at T1.4.
 - Every line that carries solvent lists the solvent's compounds from the start; a gas line built without them asks a rebuild when the first drop comes.
 - A gas outlet that has been full of liquid hardly drains (open item, `AmineColumnRunTest`): T-601's off gas line is built with nitrogen.

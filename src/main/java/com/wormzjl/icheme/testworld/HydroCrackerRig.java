@@ -56,7 +56,11 @@ public final class HydroCrackerRig extends HydroUnitRig {
     private static final double GAS_STANDS = .6, GAS_GONE = .4;
     /** The torque of K-501's motor over what its frame takes. */
     private static final double TORQUE = 1.3;
-    /** The drums' levels and D-501's boot's, percent. */
+    /**
+     * The drums' levels, percent. D-501's is the least, to 5 %, at which the wash water settles out of the oil of both stages at the drum's design flow, by the law its size is chosen by
+     * ({@code DrumSizing}): the lower the oil stands, the smaller the plan area the drops fall on. At 10 % a third of the water went on with the oil and boiled in T-501's feed line.
+     */
+    static final double SEPARATOR_LEVEL = 35;
     private static final double LEVEL = 10, BOOT_LEVEL = 50;
 
     /** The shutoff valves on H-502's fuel, on H-503's and on D-504's oil; R-501's gas valve. R-502's is the sheet's V-502. */
@@ -341,7 +345,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         valve(COLUMN_FEED_SHUTOFF, "product oil 1", true, Duty.SHUTOFF, 0);
         valve(UNCONVERTED, UNCONVERTED, true, Duty.PRESSURE, bleedPressure());
         treated(RECYCLE);
-        level(TREATER_SEPARATOR, TREATER_LETDOWN, LEVEL);
+        level(TREATER_SEPARATOR, TREATER_LETDOWN, SEPARATOR_LEVEL);
         boot(TREATER_SEPARATOR, SOUR_WATER, BOOT_LEVEL);
         var desk = desk(FLASH_DRUM);
         feedLevel(FLASH_DRUM, LEVEL, desk.getX(), desk.getZ());
@@ -553,11 +557,6 @@ public final class HydroCrackerRig extends HydroUnitRig {
     /** The oil round R-502, kg/s, and the bleed. */
     public double[] recycled() {
         return new double[]{charged(CRACKER), crossing(UNCONVERTED)};
-    }
-
-    /** Whether drum {@code tag}'s body stands within a tenth of its level's set. */
-    public boolean atLevel(String tag) {
-        return Math.abs(levelPercent(tag, false) / LEVEL - 1) <= .1;
     }
 
     /** The unit in one line, from the published readings: bar, degrees C, kg/s, percent. */

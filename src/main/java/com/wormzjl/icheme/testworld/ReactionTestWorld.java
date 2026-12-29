@@ -111,7 +111,7 @@ public final class ReactionTestWorld {
 
         /** The unit's readings in one line. */
         public String status() {
-            return unit.status().apply(rig);
+            return unit.status().apply(rig) + rig.columnFeeds();
         }
 
         /** Whether its Control station is cabled and shows the unit. */
