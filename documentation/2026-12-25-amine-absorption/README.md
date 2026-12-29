@@ -1,6 +1,6 @@
 # Amine absorption: the absorber, the regenerator and the sour water stripper
 
-Status: **In progress since 2026-12-25** (planning). Branch `claude/gallant-bhaskara-bd89db`.
+Status: **Second part merged as 0.47.0 (2026-12-30)**; the first part as 0.45.0 and a load fix as 0.45.1 (2026-12-26). Branch `claude/gallant-bhaskara-bd89db`. What is open stands in the CHANGELOG's 0.47.0 entry.
 
 ## Purpose
 
@@ -686,3 +686,4 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: The two holds of the joined world's start are cured: what a full fitting displaces and no end takes stays in it (U-500's make-up ring), and a pump on a line that fills in the step has its NPSH limit from the first drop (U-400's wash water). Both pass from three saves of the run; the world itself has not been run on them ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), sections 36 and 37).
 - 2026-12-29: L7: the process simulators' flowsheets take their places from `UnitSheet` as the stations' tiles do, on cells arranged again so that nothing overlaps; the six cases made again, their results kept ([TEST_WORLD_LAYOUT_PLAN.md](TEST_WORLD_LAYOUT_PLAN.md), section 14).
 - 2026-12-29: the second part merges as 0.47.0 on the owner's word of one hour: both threads frozen at 22:58, their tips `70b06fcd8` and `728819226` in the batch; the final lane runs only what no thread had passed on the same code (`LANE_TIPS`, the owner's rule of the day in `AGENTS.md`); what is open stands in the CHANGELOG's entry. Owed after the merge: the tooling cleanup.
+- 2026-12-30: the second part merges as 0.47.0. The eleventh joined run, alone on `2303429e5` to tick 28,855, has all six units at every mark with no network held, no job cut off and no error line, and the world's rest checks hold, also after a pump stood for 600 ticks ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.27). The final lane ran again for each tip made after its thread's last pass (`LANE_TIPS`); the last one on `f2cf13033`. T-402's pending solve and the rest of what is open stand in the CHANGELOG's entry. The line of 2026-12-29 above was written before the joined world had run; no merge was made then.
