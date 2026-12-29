@@ -16,4 +16,20 @@ public record PortAnswer(double flow,double pressure,double still,double slope) 
         if(!(flow>=0)||!Double.isFinite(flow)||!Double.isFinite(pressure)||!Double.isFinite(still)||slope<0)
             throw new IllegalArgumentException("Invalid port answer: "+flow+" kg/s, "+pressure+" Pa, "+still+" Pa, "+slope+" Pa s/kg");
     }
+    /**
+     * What the line at port node {@code port} of {@code graph} shows while nothing passes: an interval at rest solves no step and tells nothing, so the
+     * pressure without flow is read off the line's next node, its column counted. Null where no valve ends at the port.
+     */
+    @org.jetbrains.annotations.Nullable public static PortAnswer resting(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model,PassiveNetwork graph,long port) {
+        var nodes=graph.reservoirs();
+        for(var pipe:graph.pipes()) {
+            if(!(pipe.control() instanceof FlowControl.Valve))continue;
+            boolean first=nodes.get(pipe.first()).id()==port;if(!first&&nodes.get(pipe.second()).id()!=port)continue;
+            int line=first?pipe.second():pipe.first();var beyond=nodes.get(line);var own=nodes.get(first?pipe.first():pipe.second());
+            double column=PortStreams.columnDensity(model,beyond.state(),PortEnd.at(graph,pipe,line));
+            double still=PortStreams.columnEndPressure(model,beyond,pipe.portAt(line),beyond.state(),column)+column*PassiveStepSolver.GRAVITY*(beyond.elevation()-own.elevation());
+            return new PortAnswer(0,own.state().pressure(),still,Double.NaN);
+        }
+        return null;
+    }
 }

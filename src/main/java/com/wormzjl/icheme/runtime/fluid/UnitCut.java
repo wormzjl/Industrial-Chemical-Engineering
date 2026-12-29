@@ -55,7 +55,12 @@ abstract class UnitCut implements IslandCoordinator.Ports {
 
     /** The pressure port node {@code node} moves to for {@code pascal}, its unit's own there; NaN, where it stands, within {@link #HEAD_STEP} of it. */
     static double stepped(PassiveNetwork.Reservoir node, double pascal) {
-        return Math.abs(node.state().pressure() - pascal) > HEAD_STEP ? pascal : Double.NaN;
+        return stepped(node, pascal, HEAD_STEP);
+    }
+
+    /** As {@link #stepped(PassiveNetwork.Reservoir, double)}, within {@code bound} Pa. */
+    static double stepped(PassiveNetwork.Reservoir node, double pascal, double bound) {
+        return Math.abs(node.state().pressure() - pascal) > bound ? pascal : Double.NaN;
     }
 
     /** Whether {@code now} is past the deadband, and {@code trace} in the value's unit, from the value {@code was} a plan read. */
@@ -272,6 +277,27 @@ abstract class UnitCut implements IslandCoordinator.Ports {
         double keep = Math.clamp(before > 0 ? (held - made) / before : 0, LEAST_HELD - 1, MOST_HELD - 1);
         double gives = held > MOST_HELD * made ? Math.min(held - keep * made, Math.max(held / MOST_HELD, before)) : Math.min(held / LEAST_HELD, made);
         return new Outflow(gives / cycle, Math.min(keep, (held - gives) / made));
+    }
+
+    /** Of {@code c}, the part whose compounds island {@code island} carries, at its share of the energy by mass; null for none: what an outlet gives until its island's list has grown. */
+    final @Nullable Contents listed(long island, Contents c) {
+        var list = coordinator.model(island).components();
+        var moles = c.moles().clone();
+        var off = new boolean[moles.length];
+        for (int i = 0; i < moles.length; i++)
+            if (moles[i] > 0 && !list.contains(axis.get(i))) {
+                off[i] = true;
+                moles[i] = 0;
+            }
+        double all = mass(c.moles()), left = mass(moles);
+        if (!(left > 0)) return null;
+        var tag = c.tags();
+        if (tag != null) {
+            var kg = tag.kg();
+            for (var row : kg) for (int i = 0; i < row.length; i++) if (off[i]) row[i] = 0;
+            tag = tags.adopt(kg);
+        }
+        return new Contents(moles, c.energy() * left / all, c.solids(), tag);
     }
 
     /** How often account {@code c} holds {@code part}, compound by compound; what rounds away in it aside ({@link PortPlan#DUST}). */

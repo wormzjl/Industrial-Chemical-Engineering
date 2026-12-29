@@ -57,14 +57,15 @@ public final class PhysicalRegistry {
     private final Map<Long, Map<PhysicalFluidTopology.BoundaryEnd, PhysicalFluidTopology.Contact>> boundaryContacts = new HashMap<>();
     /** Compiled diverter locations for plant-sheet drawing, by island and pipe. */
     private final Map<Long,Map<Long,List<PhysicalFluidTopology.DiverterWaypoint>>> pipeDiverters=new HashMap<>();
-    /** Each owned device's island; for a fixed boundary (a generator or a void), the lowest of its islands. */
+    /** Each owned device's island; for one several islands hold (a generator, a void, a check valve), the lowest of its islands. */
     private final Map<Long,Long> owners=new HashMap<>();
-    /** Each cut desalter's port node, the island that holds it (batch 2026-11-24-test-world-desalter). */
+    /** The port node of each cut unit's nozzle and of each check valve's side, the island that holds it. */
     private final Map<Long,Long> portOwners=new HashMap<>();
     /**
      * Every island of each owned fixed boundary. A generator or a void belongs to every island that reaches it (owner
      * decision D17): islands that meet only at one are separate, and an edit near one changes only the islands its walk
-     * reaches through devices that are not fixed boundaries. An edit of the boundary itself changes all of them.
+     * reaches through devices that are not fixed boundaries. An edit of the boundary itself changes all of them. A check valve
+     * (batch 2026-12-25-amine-absorption) is such a device too: it belongs to the network of each of its sides.
      */
     private final Map<Long,TreeSet<Long>> fixedOwners=new HashMap<>();
     /** The state of every applied fixed boundary, the one every island holding it carries (nothing changes it), with the model
@@ -216,7 +217,7 @@ public final class PhysicalRegistry {
         for(var r:topology.latest().values())if(r.device().filter())cakes.putIfAbsent(r.device().id(),emptyFilter);
         var active=topology.active();
         for(var entry:stock.entrySet()){var r=active.get(entry.getKey());if(r!=null&&r.device().fixed()){fixedStates.put(entry.getKey(),entry.getValue());fixedModels.put(entry.getKey(),stockModels.get(entry.getKey()));}}
-        addBurnerSinks(active.values(),stock,model);DesalterCut.boundaries(active.values(),stock,model);BoilerCut.boundaries(active.values(),stock,model);ReactorCut.boundaries(active.values(),stock,model);PurifierCut.boundaries(active.values(),stock,model);StorageCut.boundaries(active.values(),stock,model);
+        addBurnerSinks(active.values(),stock,model);DesalterCut.boundaries(active.values(),stock,model);BoilerCut.boundaries(active.values(),stock,model);ReactorCut.boundaries(active.values(),stock,model);PurifierCut.boundaries(active.values(),stock,model);StorageCut.boundaries(active.values(),stock,model);CheckCut.boundaries(active.values(),topology.checks(),stock,model);
         var devices=active.values().stream().map(WorldTopologyLedger.Registration::device).toList();
         // A disconnected filter's ports stand at the ambient (NetworkReduction.ambient), as an empty vessel does.
         var ambient=com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model);
@@ -400,9 +401,12 @@ public final class PhysicalRegistry {
     }
     /** The registration at a position, queued events applied. */
     public Optional<WorldTopologyLedger.Registration> at(PhysicalFluidTopology.Position position){return Optional.ofNullable(topology.latestAt(position));}
-    /** The island that owns a device, or null; for a generator or a void in several islands, the lowest of them. */
-    public Long owner(long device){return owners.get(device);}
-    /** The island that holds a cut desalter's process or safety outlet boundary, or null. */
+    /** The island that owns a device, or null; for a generator or a void in several islands, the lowest of them; for a check valve, its upstream line's, or the downstream one's where it has no other. */
+    public Long owner(long device) {
+        Long own=owners.get(device);if(own==null||!fixedOwners.containsKey(device))return own;
+        return portOwners.getOrDefault(CheckCut.port(device,true),own);
+    }
+    /** The island that holds the port node of a cut unit's nozzle, of its safety outlet, or of a check valve's side; or null. */
     public Long portOwner(long node){return portOwners.get(node);}
     /** Every island that holds a port node of cut unit {@code unit}. */
     private Set<Long> portIslands(long unit) {
@@ -411,12 +415,12 @@ public final class PhysicalRegistry {
     }
     /**
      * Whether {@code record} divides the networks at it: a generator or a void (owner decision D17), or a cut unit (a desalter, a
-     * boiler, a reactor, a gas purifier, a storage tank), whose lines end at port nodes of their own. An edit that does not edit it ends there, and
+     * boiler, a reactor, a gas purifier, a storage tank) or a check valve ({@link CheckCut}), whose lines end at port nodes of their own. An edit that does not edit it ends there, and
      * the networks beyond keep their results; an edit of it changes every network at it (owner, 2026-12-24: such equipment divides
      * a plant's networks).
      */
-    private static boolean divides(WorldTopologyLedger.Registration record){return record.device().fixed()||Placement.cutUnit(record);}
-    /** Every island a device belongs to (several only for a generator or a void, owner decision D17), in identity order. */
+    private static boolean divides(WorldTopologyLedger.Registration record){return record.device().fixed()||record.device().parts()||Placement.cutUnit(record);}
+    /** Every island a device belongs to (several only for a generator or a void, owner decision D17, and for a check valve), in identity order. */
     public Set<Long> islands(long device){return Collections.unmodifiableSet(new TreeSet<>(islandsOf(device)));}
     /** The devices an island owns, in identity order. */
     public List<Long> members(long island){return members.getOrDefault(island,List.of());}
@@ -737,7 +741,7 @@ public final class PhysicalRegistry {
                 componentCakes.put(id,cake);
             }
         }
-        addBurnerSinks(component.values(),componentStock,model);DesalterCut.boundaries(component.values(),componentStock,model);BoilerCut.boundaries(component.values(),componentStock,model);ReactorCut.boundaries(component.values(),componentStock,model);PurifierCut.boundaries(component.values(),componentStock,model);StorageCut.boundaries(component.values(),componentStock,model);
+        addBurnerSinks(component.values(),componentStock,model);DesalterCut.boundaries(component.values(),componentStock,model);BoilerCut.boundaries(component.values(),componentStock,model);ReactorCut.boundaries(component.values(),componentStock,model);PurifierCut.boundaries(component.values(),componentStock,model);StorageCut.boundaries(component.values(),componentStock,model);CheckCut.boundaries(component.values(),topology.checks(),componentStock,model);
         var compiled=PhysicalFluidTopology.compile(component.values().stream().map(WorldTopologyLedger.Registration::device).toList(),componentStock,componentCakes,
                 com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model),flowmeters,reliefs(component.values()),closedSides(component.values()),fouling(component.values()),outlets(component.values()));
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.topologyBatches);FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.topologyEvents,events.size());
@@ -747,7 +751,7 @@ public final class PhysicalRegistry {
         var partsOf=new HashMap<Long,Set<Integer>>();
         for(int k=0;k<compiled.islands().size();k++) {
             var island=compiled.islands().get(k);if(island.physicalIds().stream().noneMatch(selected::contains))continue;
-            for(long device:island.physicalIds()){if(fixedDevice(device))continue;Long holder=owners.get(device);if(holder!=null&&affected.contains(holder))partsOf.computeIfAbsent(holder,x->new HashSet<>()).add(k);}
+            for(long device:island.physicalIds()){if(shared(device))continue;Long holder=owners.get(device);if(holder!=null&&affected.contains(holder))partsOf.computeIfAbsent(holder,x->new HashSet<>()).add(k);}
         }
         var split=new HashSet<Long>();partsOf.forEach((holder,parts)->{if(parts.size()>1)split.add(holder);});
         // The heat sides this batch restates (queued again unchanged at a deposit step, Integrity.flushAndRestate), by their
@@ -781,14 +785,14 @@ public final class PhysicalRegistry {
                 long only=island.physicalIds().iterator().next();
                 if(fixedDevice(only)&&islandsOf(only).stream().anyMatch(other->!affected.contains(other)))continue;
             }
-            for(long device:island.physicalIds()){Long holder=owners.get(device);if(holder!=null&&!affected.contains(holder)&&!fixedDevice(device))
+            for(long device:island.physicalIds()){Long holder=owners.get(device);if(holder!=null&&!affected.contains(holder)&&!shared(device))
                 throw new IllegalStateException("Topology event reached device "+device+" outside the islands it fenced");}
             var restatedHere=new HashSet<Long>();if(!restated.isEmpty())for(var pipe:island.graph().pipes())if(restated.contains(pipe.id()))restatedHere.add(pipe.id());
             // The originals whose lines it has: TopologyChange carries their last interval onto it.
             var asRan=lastLaws.get(island);
             var kept=new HashSet<Long>();for(var original:originalGraphs.entrySet())if(PassiveNetwork.sameLines(original.getValue(),asRan,restatedHere))kept.add(original.getKey());
             var carry=carries.get(island);var lost=new ArrayList<LineCarry.Held>();
-            for(long device:island.physicalIds()){Long holder=owners.get(device);if(holder!=null)for(var line:lines)if(line.island()==holder&&gone.remove(line))lost.add(line);}
+            for(long device:island.physicalIds()){Long holder=partedDevice(device)?null:owners.get(device);if(holder!=null)for(var line:lines)if(line.island()==holder&&gone.remove(line))lost.add(line);}
             // The island's own compound list (V2) and its graph on it; the recompile's junctions are minted there (start state,
             // decision D37, and buffer size, D25), and each fill is booked at its fitting (LineCarry).
             var compounds=compounds(island,affected,split,kept,origins,id->current(changed,active,id),carry.values(),lost);
@@ -809,6 +813,13 @@ public final class PhysicalRegistry {
         // The chunk index follows a moved device (a layout refresh, decision D7): out of its old chunk, into its new one.
         for(var entry:changed.entrySet()){var before=active.get(entry.getKey());if(entry.getValue().isEmpty()){if(before!=null){removedDevices.add(entry.getKey());removedRecords.add(before);}}else{var after=entry.getValue().orElseThrow();if(before==null)addedRecords.add(after);else if(!before.device().position().equals(after.device().position())){removedRecords.add(before);addedRecords.add(after);}}}
         var samples=samples(affected,replacementMembers,coordinator);
+        // A check valve the batch does not edit, at the edge of its walk, keeps what it shows of the network beyond it.
+        var beyond=new HashMap<Long,List<PhysicalFluidTopology.View>>();var replaced=new HashSet<Long>();
+        for(var graph:originalGraphs.values())for(var pipe:graph.pipes())replaced.add(pipe.id());
+        for(var record:component.values())if(record.device().parts()&&!editedIds.contains(record.device().id())) {
+            var stays=pipeViews(record.device().id()).stream().filter(view->!replaced.contains(view.pipeId())).toList();
+            if(!stays.isEmpty())beyond.put(record.device().id(),stays);
+        }
         host.topology(batch.dimension(),eventIds,affected,replacements,batch.tick(),topology.onlineTick(),additions,removed.keySet(),recovered==null?Map.of():Map.of(PhysicalFluidTopology.filterIdentity(recoveredFilter),released),()->{
             topology.commit(prepared);
             for(var entry:startingFills.entrySet()) {
@@ -817,6 +828,7 @@ public final class PhysicalRegistry {
             for(long id:component.keySet()){diagnostics.remove(id);pipeViews.remove(id);tankContacts.remove(id);}
             for(long id:removedDevices){diagnostics.remove(id);pipeViews.remove(id);tankContacts.remove(id);owners.remove(id);fixedOwners.remove(id);fixedStates.remove(id);fixedModels.remove(id);}
             diagnostics.putAll(compiled.diagnostics());pipeViews.putAll(compiled.pipeViews());tankContacts.putAll(compiled.tankContacts());
+            beyond.forEach((id,stays)->{diagnostics.remove(id);pipeViews.merge(id,stays,(made,old)->java.util.stream.Stream.concat(made.stream(),old.stream()).toList());});
             for(var entry:origins.entrySet())if(fixedDevice(entry.getKey())){fixedStates.put(entry.getKey(),entry.getValue().node());fixedModels.put(entry.getKey(),entry.getValue().model());}
             for(long island:affected){var devices=members.remove(island);if(devices!=null)for(long device:devices)unbind(device,island);}
             replacementMembers.forEach((island,devices)->{members.put(island,devices);for(long device:devices)bind(device,island);});
@@ -866,7 +878,8 @@ public final class PhysicalRegistry {
         for(long device:island.physicalIds()) {
             // W3b option A: a column or still outlet names Water whatever its account holds now, so its island is wet.
             if(fixedDevice(device)){set.addAll(host.portCompounds(device,registration));continue;}
-            Long holder=owners.get(device);
+            // A check valve is of both its networks: neither's list is the other's, but for what its port may give (above).
+            Long holder=partedDevice(device)?null:owners.get(device);
             if(holder!=null&&affected.contains(holder)&&!split.contains(holder))keep(host.coordinator().model(holder),set);
         }
         IslandSets.boundGas(set,model);
@@ -920,20 +933,28 @@ public final class PhysicalRegistry {
         var record=topology.active().get(id);if(record==null)record=topology.latest().get(id);
         return record!=null&&record.device().fixed();
     }
-    /** Every island a device belongs to: all of a fixed boundary's, the one of any other owned device, none otherwise. */
+    /** Whether a registered device (applied, else queued) is a check valve, or was one before the batch at hand, and so belongs to the network of each of its sides. */
+    private boolean partedDevice(long id) {
+        var now=topology.active().get(id);var next=topology.latest().get(id);
+        return CheckCut.valve(now)||CheckCut.valve(next);
+    }
+    /** Whether several islands may hold {@code id}: a fixed boundary or a check valve. */
+    private boolean shared(long id){return fixedDevice(id)||partedDevice(id);}
+    /** Every island a device belongs to: all of a fixed boundary's or a check valve's, the one of any other owned device, none otherwise. */
     private Set<Long> islandsOf(long device) {
         var shared=fixedOwners.get(device);if(shared!=null)return shared;
         Long owner=owners.get(device);return owner==null?Set.of():Set.of(owner);
     }
     /**
      * The islands an event's touched device stands for: every island of a device the event edits (a cut unit's are those of its ports), the island of any
-     * other owned device, and none for a fixed boundary it only passes (islands that share a generator or a void are
-     * independent of each other, owner decision D17). A lone boundary is the exception: an edit that touches it joins it,
+     * other owned device, and none for a fixed boundary or a check valve it only passes (islands that share a generator or a void are
+     * independent of each other, owner decision D17, as a check valve's two are). A lone boundary is the exception: an edit that touches it joins it,
      * and the batch that puts it into the joined island ends its island of one, so that island is fenced and replaced
      * with the rest (D32).
      */
     private Set<Long> standsFor(long device,Set<Long> edited) {
         if(edited.contains(device)){var record=topology.active().get(device);return record!=null&&Placement.cutUnit(record)?portIslands(device):islandsOf(device);}
+        if(CheckCut.valve(topology.active().get(device)))return Set.of();
         if(!fixedDevice(device))return islandsOf(device);
         Long lone=loneIsland(device);return lone==null?Set.of():Set.of(lone);
     }
@@ -944,11 +965,12 @@ public final class PhysicalRegistry {
     }
     private static Set<Long> edited(WorldTopologyLedger.Event event){var ids=new HashSet<Long>();for(var edit:event.edits())ids.add(edit.id());return ids;}
     private void bind(long device,long island) {
-        if(fixedDevice(device)){var set=fixedOwners.computeIfAbsent(device,ignored->new TreeSet<>());set.add(island);owners.put(device,set.first());}
+        if(fixedDevice(device)||CheckCut.valve(topology.active().get(device))){var set=fixedOwners.computeIfAbsent(device,ignored->new TreeSet<>());set.add(island);owners.put(device,set.first());}
         else owners.put(device,island);
     }
     private void unbind(long device,long island) {
         var set=fixedOwners.get(device);
+        // By what it was bound as: a pipe that took a check valve, or lost it, is unbound under its old kind.
         if(set!=null){set.remove(island);if(set.isEmpty()){fixedOwners.remove(device);owners.remove(device);}else owners.put(device,set.first());}
         else owners.remove(device,island);
     }

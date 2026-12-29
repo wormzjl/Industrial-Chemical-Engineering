@@ -92,7 +92,7 @@ public final class CheckLaw {
      * What a check valve keeps from cycle to cycle beside its account. {@code flowDown}: the generator is told the flow and the void the pressure, or the
      * other way round. {@code upR}, {@code downR}: each side's r, Pa s2/kg2 (NaN before its first flow, infinite for a side that holds its flow), and
      * {@code upHeld}, {@code downHeld} the flow it held last. {@code pressure}: the last answer while both sides flowed, else NaN. {@code flow}: the
-     * last answer's. {@code reached}: the pressure the upstream line stands at without flow, as it last told. {@code inlet}: what that was while the
+     * last answer's. {@code reached}: the pressure the upstream line stands at without flow, as the last cycle left it. {@code inlet}: what that was while the
      * account's stock came in, its mean by mass. {@code offer}: what the ports show in the cycle under way.
      */
     public record State(boolean flowDown,double upR,double downR,double upHeld,double downHeld,double pressure,double flow,double reached,double inlet,Offer offer,Swings swings) {
@@ -128,8 +128,9 @@ public final class CheckLaw {
         if(!(seconds>0)||!(account>=0))throw new IllegalArgumentException("Invalid check valve cycle: "+seconds+" s, "+account+" kg");
         var a=local(up,1,s.upR(),s.upHeld(),s.offer().voidFlow()>0);var b=local(down,-1,s.downR(),s.downHeld(),s.offer().giveFlow()>0);
         double upHeld=a.holds()&&a.flows()?a.q():s.upHeld(),downHeld=b.holds()&&b.flows()?b.q():s.downHeld();
-        // What came in stood at the higher of the pressures the line told before and after it: a volume that ran down stood at the first.
-        double came=Math.min(up.mass(),account),stood=Math.max(s.reached(),up.still());
+        // What the line reaches without flow: on its law while it flows, for the pressure told is then of the last node before the valve. What came in stood
+        // at the higher of the pressures before and after it: a volume that ran down stood at the first.
+        double reached=a.flows()&&Double.isFinite(a.e())?a.e():up.still(),came=Math.min(up.mass(),account),stood=Math.max(s.reached(),reached);
         double inlet=account>0?((account-came)*s.inlet()+came*stood)/account:stood,all=OFFERED*account/seconds;
         var swings=s.swings().after(down.mass()/seconds);
         boolean both=a.flows()&&b.flows(),twoFlows=a.holds()&&b.holds();
@@ -138,7 +139,7 @@ public final class CheckLaw {
         else if(a.e()<=b.e()) {
             // Shut: the upstream line meets the pressure it would have to pass, so the next flow starts when that pressure is there.
             var offer=new Offer(Math.max(FLOOR,b.flows()?down.pressure():b.e()),OPEN,Math.max(FLOOR,inlet),all);
-            return new State(true,a.r(),b.r(),upHeld,downHeld,Double.NaN,0,up.still(),inlet,offer,swings);
+            return new State(true,a.r(),b.r(),upHeld,downHeld,Double.NaN,0,reached,inlet,offer,swings);
         }
         else if(a.holds()){q=a.q();p=b.known()?b.e()+b.r()*q*q:b.e()*1.05;}
         else if(b.holds()){q=b.q();p=a.known()?a.e()-a.r()*q*q:a.e()*.95;}
@@ -154,6 +155,6 @@ public final class CheckLaw {
         var offer=flowDown
                 ?new Offer(p,closed?0:OPEN,Math.clamp(a.e(),p*1.001,p*(1+BAND)),Math.min(b.known()?q+more:OPEN,all))
                 :new Offer(Math.clamp(b.e(),p*(1-BAND),p*.999),closed?0:Math.max(0,q-more),p,all);
-        return new State(flowDown,a.r(),b.r(),upHeld,downHeld,both?p:Double.NaN,q,up.still(),inlet,offer,swings);
+        return new State(flowDown,a.r(),b.r(),upHeld,downHeld,both?p:Double.NaN,q,reached,inlet,offer,swings);
     }
 }

@@ -106,6 +106,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     final BoilerHeaters boilerHeaters;
     /** The cooling towers' makeup and blowdown units (steam generation batch, WP7). */
     final TowerCut towers;
+    /** The check valves, each a cut between two networks (batch 2026-12-25-amine-absorption). */
+    final CheckCut checks;
     /** The pumps' health (W10b). */
     final MachineHealth health;
     /** The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2). */
@@ -301,7 +303,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // What a tank's cycle lets out of the world reaches the air and the ground as an open vessel's vent and spill do.
         storages.operation().losses((tank,spill,out,kilograms)->{if(releases!=null)releases.tank(tank,spill,out.moles(),out.solids().massKg(),model.tagModel(),out.tags());});
         towers=new TowerCut(topology,runtime.coordinator(),registry::owner,model);
-        stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,IslandCoordinator.Ports.both(desalters,IslandCoordinator.Ports.both(boilers,IslandCoordinator.Ports.both(reactors,IslandCoordinator.Ports.both(purifiers,IslandCoordinator.Ports.both(storages,IslandCoordinator.Ports.both(towers,new Separators(runtime.coordinator()))))))))))));
+        checks=new CheckCut(topology,runtime.coordinator(),registry::portOwner,model);
+        stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,IslandCoordinator.Ports.both(desalters,IslandCoordinator.Ports.both(boilers,IslandCoordinator.Ports.both(reactors,IslandCoordinator.Ports.both(purifiers,IslandCoordinator.Ports.both(storages,IslandCoordinator.Ports.both(towers,IslandCoordinator.Ports.both(checks,new Separators(runtime.coordinator())))))))))))));
         stills.solves((pot,island,job,done)->{
             var at=registrations().get(pot);if(at==null)return false;
             var dimension=net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,net.minecraft.resources.ResourceLocation.parse(at.device().position().dimension()));
@@ -483,6 +486,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public StorageCut storages(){owned();return storages;}
     /** The cooling towers' makeup and blowdown units (WP7). */
     public TowerCut towers(){owned();return towers;}
+    /** The check valves. */
+    public CheckCut checks(){owned();return checks;}
     /** The island holding device {@code id}'s node, or null for none (a cut unit's vessel has none). */
     public Long islandOf(long id){owned();return registry.owner(id);}
     /** Whether what device {@code id} reads stands with a hold: its network's, or for a cut unit one of its ports' networks'. For display. */
@@ -2592,6 +2597,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         storages.grow(this::engineEdit);
         // So does a tower's generator whose account holds a compound its island lacks (WP7).
         towers.grow(this::engineEdit);
+        // So does a check valve that holds a compound its downstream line lacks.
+        checks.grow(this::engineEdit);
         // So does a vessel holding the ions of an acid or base its island does not list (WP4b-2, Reactions.ions).
         reactions.grow(this::engineEdit);
         // A converter's queued settings (W4), each a fact its island reads at its next slice.
@@ -3454,6 +3461,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 if(ReactorCut.cut(unit))return reactors==null?Set.of():reactors.compoundsOf(port);
                 if(PurifierCut.cut(unit))return purifiers==null?Set.of():purifiers.compoundsOf(port);
                 if(StorageCut.cut(unit))return storages==null?Set.of():storages.compoundsOf(port);
+                if(CheckCut.valve(unit))return checks==null?Set.of():checks.compounds(port);
                 return Set.of();
             }
             var column=columns==null?Set.<String>of():columns.compounds(port);var still=stills==null?Set.<String>of():stills.compounds(port);
