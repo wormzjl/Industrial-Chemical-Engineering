@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.control.Dimension;
 import com.wormzjl.icheme.science.control.Scan;
 import com.wormzjl.icheme.science.control.Signal;
 import com.wormzjl.icheme.science.fluid.network.*;
+import com.wormzjl.icheme.science.math.DeterministicMath;
 
 import java.util.*;
 
@@ -438,7 +439,7 @@ final class HoldLaws implements Scan.Regulator {
         double cadence = process.time().seconds(ControlService.CADENCE), taken = Double.NaN, requested;
         if (filled != null && filled.round()) {
             double now = elapsed > 0 ? mean - filled.gained() / loops / elapsed : mean;
-            taken = elapsed > 0 && !Double.isNaN(previous.taken()) ? previous.taken() + (1 - Math.pow(1 - ROUND_PART, elapsed / cadence)) * (now - previous.taken()) : mean;
+            taken = elapsed > 0 && !Double.isNaN(previous.taken()) ? previous.taken() + (1 - DeterministicMath.pow(1 - ROUND_PART, elapsed / cadence)) * (now - previous.taken()) : mean;
             requested = Math.max(0, taken + (desired - inventory) / loops / cadence);
         } else requested = Math.max(0, InventoryControl.target(inventory / loops, desired / loops, mean, prior / loops, elapsed, horizon, outlet) + (filled == null ? 0 : filled.more() / loops));
         levels.put(key, new LevelSample(sensor.instance(), s.output(), mass, filled == null ? 0 : filled.pocket(), filled == null ? 0 : filled.set(), reading.tick(),
