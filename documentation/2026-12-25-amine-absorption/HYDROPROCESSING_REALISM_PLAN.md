@@ -345,6 +345,12 @@ The sheets of U-400 and U-500 that stand do not hold on this model: U-400 runs c
 
 **Moved references.** The fixture: `saturation/plug` hydrogen 2.538 to 2.159 mol/kg, `plugOffReference` 2.475 to 2.176 (bound 1e-9), and the new cases `sites` and `rates`; no other number of the fixture moved. The tutorial card's `pore_life.json` is recorded again: the pore's core at 500 h 6.629 to 6.640 nm, the end states the same (plugged at 13,000 h; bound 1e-9).
 
+**The gaps to the published units, as they stand** (the owner, 2026-12-29: "every crude is different so it's normal that they are different"). The units are checks of size, not targets: no constant was
+tuned and no term added to close a gap.
+- Hydrogen: a 1.06 for 0.75 to 1.0 wt%, b 1.65 for 1.67.
+- Sulfur: a loses 88.6 % for 75 to 78, b 100 for 93. Metals: a loses 63.9 % for 86, b 99.7 for over 90. Recorded, not chased.
+- Between laboratories the site constants differ a thousand times (Lo 1981 against Ho 1984), and the source itself says that agreement in numbers is lacking.
+
 **What the physics does not force:**
 - Lo's constant is one laboratory's. Ho 1984 gives a thousand times less; check a then stands at 1.31 in the law tool.
 - The site constants have no temperature.
