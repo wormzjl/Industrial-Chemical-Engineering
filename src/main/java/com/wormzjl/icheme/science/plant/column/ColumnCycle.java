@@ -109,19 +109,20 @@ public final class ColumnCycle {
      * @param solvent          an absorber's solvent taken; its {@code feed} is the gas. Empty for every other column
      * @param caught           what the cycle took of an absorber's gas: its gas goes by in the network, and the cycle takes what the solvent
      *                         caught of it ({@link #contact}). Null for every other column, which takes its feed
+     * @param stays            what of an absorber's takings waits on its trays for the gas to strip it, in no product: it goes back to the gas inlet's account
      */
     public record Step(double alpha, Account feed, List<Account> steam, List<Account> products, double reboiler, double[] pumparounds,
                        double condenser, double solvedCondenser, List<Condition.Active> conditions, Account motive, double motiveDuty, Account solvent,
-                       @org.jetbrains.annotations.Nullable Account caught) {
+                       @org.jetbrains.annotations.Nullable Account caught, Account stays) {
         /** A column with one feed. */
         public Step(double alpha, Account feed, List<Account> steam, List<Account> products, double reboiler, double[] pumparounds,
                     double condenser, double solvedCondenser, List<Condition.Active> conditions, Account motive, double motiveDuty) {
-            this(alpha, feed, steam, products, reboiler, pumparounds, condenser, solvedCondenser, conditions, motive, motiveDuty, Account.empty(feed.moles.length), null);
+            this(alpha, feed, steam, products, reboiler, pumparounds, condenser, solvedCondenser, conditions, motive, motiveDuty, Account.empty(feed.moles.length), null, Account.empty(feed.moles.length));
         }
 
-        /** An absorber's cycle: the {@code gas} that went by, what was {@code caught} of it, the {@code solvent} taken. It has no duty and no steam. */
-        public static Step absorber(double alpha, Account gas, Account caught, Account solvent, List<Account> products, List<Condition.Active> conditions) {
-            return new Step(alpha, gas, List.of(), products, 0, new double[0], 0, 0, conditions, Account.empty(gas.moles.length), 0, solvent, caught);
+        /** An absorber's cycle: the {@code gas} that went by, what was {@code caught} of it, the {@code solvent} taken, what of both {@code stays} on the trays. It has no duty and no steam. */
+        public static Step absorber(double alpha, Account gas, Account caught, Account solvent, Account stays, List<Account> products, List<Condition.Active> conditions) {
+            return new Step(alpha, gas, List.of(), products, 0, new double[0], 0, 0, conditions, Account.empty(gas.moles.length), 0, solvent, caught, stays);
         }
 
         /** Without an ejector. */
@@ -132,7 +133,7 @@ public final class ColumnCycle {
 
         /** This step under other conditions. */
         public Step withConditions(List<Condition.Active> value) {
-            return new Step(alpha, feed, steam, products, reboiler, pumparounds, condenser, solvedCondenser, value, motive, motiveDuty, solvent, caught);
+            return new Step(alpha, feed, steam, products, reboiler, pumparounds, condenser, solvedCondenser, value, motive, motiveDuty, solvent, caught, stays);
         }
 
         public Step {
@@ -562,6 +563,9 @@ public final class ColumnCycle {
      * ({@link ContactLaw}) takes from it as it arrives; the cycle makes the bottoms of what was {@code caught}, all of it, and of at most
      * {@code demand} mol of the {@code solvent}.
      *
+     * <p>What the gas will strip of the liquid until the next cycle, dissolved gas and water above all, stays on the trays: once in the bottoms it is the rich solvent's line's to take.
+     * The gas takes it from there as it goes by; what it left joins the next cycle's bottoms.</p>
+     *
      * <p>The bottoms' room cuts the solvent and nothing the gas: a blocked bottoms line stops the solvent, and the gas goes by untreated. Trays that flood cut
      * neither: their load says so.</p>
      *
@@ -593,13 +597,24 @@ public final class ColumnCycle {
             conditions.add(new Condition.Active(Condition.HIGH_LOAD, loaded, flood.tray(),
                     String.format(java.util.Locale.ROOT, loaded > 1 ? "tray %d floods, at %.0f %% of its limit" : "tray %d at %.0f %% of flood", table.trayNumber(flood.tray()), 100 * loaded)));
         // The solvent that met the gas is bound as the solve found it; the rest runs down as it came. What waited from a gas that has stopped finds all of it.
-        double met = noGas ? took.total() > 0 ? 1 : 0 : table.meet(gas.moles(), runs.moles()).psi();
+        double[] came = ContactLaw.met(table, gas.moles(), seconds);
+        var meeting = table.meet(came, runs.moles());
+        double met = noGas ? took.total() > 0 ? 1 : 0 : meeting.psi(), all = Arrays.stream(came).sum();
+        double[] strips = new double[table.axis().size()], leaves = meeting.top(), pool = table.pool(took.moles(), runs.moles(), met);
+        double cycles = all > 0 ? STRIP_CYCLES * Math.max(1, table.reference().setpoints().designFeedRate() * seconds / all) : 0;
+        for (int i = 0; i < strips.length; i++) strips[i] = Math.min(pool[i], cycles * Math.max(0, leaves[i] - came[i]));
+        double stays = Arrays.stream(strips).sum(), energy = took.energy() + runs.energy();
+        // At the liquid's own heat a mole: what leaves it as a gas takes the rest from what stays behind.
+        var waiting = new Account(strips, stays > 0 ? energy * stays / (took.total() + runs.total()) : 0);
         var products = new Account[2];
         products[top] = treated;
-        products[bottoms] = new Account(table.rich(took.moles(), runs.moles(), met), took.energy() + runs.energy());
+        products[bottoms] = new Account(table.rich(took.moles(), runs.moles(), met, strips), energy - waiting.energy());
         var binding = Condition.binding(conditions);
-        return Step.absorber(binding != null ? binding.value() : 1, gas, took, runs, List.of(products), conditions);
+        return Step.absorber(binding != null ? binding.value() : 1, gas, took, runs, waiting, List.of(products), conditions);
     }
+
+    /** What the gas strips in a cycle that an absorber's trays keep for it, times: at the gas that comes or the design's, whichever is more, and as much again for a gas that comes faster. */
+    static final double STRIP_CYCLES = 2;
 
     /** The share of its set solvent that is there from which an absorber says nothing: what stands at just that much is a hair under it. */
     private static final double ALL_THERE = .99;
@@ -648,6 +663,11 @@ public final class ColumnCycle {
             }
 
             @Override
+            public Stage rises(Account store) {
+                return Stage.liquid(store.moles().length);
+            }
+
+            @Override
             public double boiling(double[] liquid) {
                 return Double.NaN;
             }
@@ -656,8 +676,60 @@ public final class ColumnCycle {
         /** What one stage makes of {@code feed}. */
         Stage stage(Account feed);
 
+        /** What leaves the sump's {@code store}, with its own heat at the bottoms' pressure, as vapour, and that vapour cooled in the condenser. */
+        Stage rises(Account store);
+
         /** The energy, J, of {@code liquid} at its boiling point at the bottoms' pressure; NaN where it is not known. */
         double boiling(double[] liquid);
+    }
+
+    /**
+     * A sump's store as a cycle leaves it.
+     *
+     * @param store     what stays: the liquid
+     * @param rose      what left it, by the table's products; the bottoms' own is empty
+     * @param condenser J into the column (0 or less) that condensed it
+     */
+    public record Settled(Account store, List<Account> rose, double condenser) {
+        public Settled {
+            rose = List.copyOf(rose);
+        }
+    }
+
+    /**
+     * The sump's {@code store} once a cycle's bottoms joined it: what a flash of its contents leaves as liquid. The trays judge what comes in, and the store it
+     * joins can boil on it: water that a cold start left there under oil that comes at 588 K later stayed as steam in the bottoms, and the pump on them never took
+     * its suction (batch 2026-12-25-amine-absorption). What boils off goes with the cycle's overhead to the condenser and passes no tray; what has no outlet there
+     * stays. Moles and energy close by difference. Null where nothing rises, and for an absorber, whose sump stands under its own gas.
+     */
+    public static @Nullable Settled settle(SplitTable table, Account store, Flash flash) {
+        int bottoms = table.product(Port.BOTTOMS, 0);
+        if (bottoms < 0 || table.absorber() || !(store.total() > 0)) return null;
+        var stage = flash.rises(store);
+        var rose = new Account[table.products().size()];
+        Arrays.fill(rose, Account.empty(table.axis().size()));
+        overhead(table, stage, rose);
+        double[] stays = store.moles();
+        double energy = store.energy() - stage.cooled();
+        boolean any = stage.cooled() > 0;
+        for (var p : rose) {
+            double[] n = p.moles();
+            for (int i = 0; i < n.length; i++) stays[i] = Math.max(0, stays[i] - n[i]);
+            energy -= p.energy();
+            any |= p.total() > 0;
+        }
+        return any ? new Settled(new Account(stays, energy), List.of(rose), -stage.cooled()) : null;
+    }
+
+    /** Puts what {@code stage} sends over the top into {@code makes}, by the outlets the table names; whether condensed liquid goes back down for want of one. */
+    private static boolean overhead(SplitTable table, Stage stage, Account[] makes) {
+        int gas = table.product(Port.OFF_GAS, 0), distillate = table.product(Port.DISTILLATE, 0), boot = table.product(Port.SOUR_WATER, 0);
+        var condensed = stage.liquid();
+        if (boot >= 0) makes[boot] = stage.water();
+        else condensed = condensed.plus(stage.water());
+        if (gas >= 0) makes[gas] = stage.gas();
+        if (distillate >= 0) makes[distillate] = condensed;
+        return distillate < 0 && condensed.total() > 0;
     }
 
     /**
@@ -705,7 +777,7 @@ public final class ColumnCycle {
     private static Step pass(SplitTable table, double seconds, List<Account> steam, double[] steamPerFeed, Account feed, double[] room, Rooms rooms, double demand, Pass pass, String text) {
         int bottoms = table.product(Port.BOTTOMS, 0);
         if (bottoms < 0) return null;
-        int m = table.axis().size(), gas = table.product(Port.OFF_GAS, 0), distillate = table.product(Port.DISTILLATE, 0), boot = table.product(Port.SOUR_WATER, 0);
+        int m = table.axis().size();
         var empty = Account.empty(m);
         double held = feed.total(), own = table.solvent() == null ? Double.NaN : table.solvent().boiling(), ratio = 0;
         if (!Double.isNaN(own)) for (int j = 0; j < steam.size(); j++) if (steam.get(j).total() > 0) ratio += steamPerFeed[j];
@@ -713,13 +785,8 @@ public final class ColumnCycle {
         var stage = held > 0 ? pass.flash.stage(feed) : Stage.liquid(m);
         var makes = new Account[table.products().size()];
         Arrays.fill(makes, empty);
-        var condensed = stage.liquid();
-        if (boot >= 0) makes[boot] = stage.water();
-        else condensed = condensed.plus(stage.water());
-        if (gas >= 0) makes[gas] = stage.gas();
         double cooled = stage.cooled();
-        boolean returns = distillate < 0 && condensed.total() > 0;
-        if (distillate >= 0) makes[distillate] = condensed;
+        boolean returns = overhead(table, stage, makes);
         double[] down = feed.moles();
         double heat = feed.energy() - cooled, over = 0;
         for (var p : makes) {

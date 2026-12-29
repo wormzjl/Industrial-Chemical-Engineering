@@ -30,12 +30,32 @@ public record StageFlash(FluidThermodynamics thermo, double top, double bottom, 
             var zone = thermo.equilibriumPH(near, top, in.energy(), in.moles(), () -> { });
             if (zone == null || !(total(zone.vaporAmounts()) > 0)) return ColumnCycle.Stage.liquid(m);
             double[] none = new double[m];
-            var rises = phase(zone.temperature(), zone.vaporAmounts(), none, none);
-            var empty = Account.empty(m);
-            if (!(condenser > 0 && zone.temperature() > condenser)) return new ColumnCycle.Stage(rises, empty, empty, 0);
-            var drum = thermo.flashTP(condenser, top, rises.moles(), () -> { });
-            Account gas = phase(condenser, drum.vaporAmounts(), none, none), oil = phase(condenser, none, drum.liquidAmounts(), none), water = phase(condenser, none, none, drum.aqueousAmounts());
-            return new ColumnCycle.Stage(gas, water, oil, Math.max(0, rises.energy() - gas.energy() - oil.energy() - water.energy()));
+            return over(zone.temperature(), phase(zone.temperature(), zone.vaporAmounts(), none, none));
+        } catch (RuntimeException refused) {
+            return ColumnCycle.Stage.liquid(m);
+        }
+    }
+
+    /** {@code rises}, a vapour at {@code kelvin}, cooled to the condenser's temperature, or as it is where nothing cools it. */
+    private ColumnCycle.Stage over(double kelvin, Account rises) {
+        double[] none = new double[rises.moles().length];
+        var empty = Account.empty(none.length);
+        if (!(condenser > 0 && kelvin > condenser)) return new ColumnCycle.Stage(rises, empty, empty, 0);
+        var drum = thermo.flashTP(condenser, top, rises.moles(), () -> { });
+        Account gas = phase(condenser, drum.vaporAmounts(), none, none), oil = phase(condenser, none, drum.liquidAmounts(), none), water = phase(condenser, none, none, drum.aqueousAmounts());
+        return new ColumnCycle.Stage(gas, water, oil, Math.max(0, rises.energy() - gas.energy() - oil.energy() - water.energy()));
+    }
+
+    @Override
+    public ColumnCycle.Stage rises(Account store) {
+        int m = store.moles().length;
+        try {
+            var sump = thermo.equilibriumPH(near, bottom, store.energy(), store.moles(), () -> { });
+            if (sump == null) return ColumnCycle.Stage.liquid(m);
+            sump = thermo.folded(sump);
+            double[] none = new double[m], vapour = sump.vaporAmounts();
+            if (!(total(vapour) > 0)) return ColumnCycle.Stage.liquid(m);
+            return over(sump.temperature(), new Account(vapour, thermo.state(sump.temperature(), bottom, vapour, none, none).enthalpy()));
         } catch (RuntimeException refused) {
             return ColumnCycle.Stage.liquid(m);
         }

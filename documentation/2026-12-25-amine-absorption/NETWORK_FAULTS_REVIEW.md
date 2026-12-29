@@ -1417,7 +1417,7 @@ whose liquid has no root at its temperature, which was refused at every step siz
 | Refused | 24 | 0 |
 | Fitting shows 343 to 350 K | 51 | 0 |
 
-**Test:** `RestingFittingTest`, the island with its tank at five pressures. The seed itself was not run again.
+**Test:** `RestingFittingTest`, the island with its tank at five pressures. The seed itself, run on it, was held again 60 ticks later: sections 42 and 43.
 
 ## 39. The valve before U-500's exchanger, held as the first oil comes: built (2026-12-30)
 
@@ -1461,3 +1461,33 @@ The pressure between the two rises until the valve stands wide open, and the lin
 
 **Now** (*measured*, offline at the drives' live power): `joined-3006` takes 3 steps for 64 attempts before, and no cycle for 34; the three later saves pass without a refused step. `joined-3508` (tick 2944) was held offline as well, after 37 attempts, and passes in 2 steps.
 U-700's sour water line (`joined-3303`, island 16905) passes offline with and without the change, so this says nothing of its hold. **Test:** `FlowValveLineTest.aVolumeOfTheWaterThatComesFillsTheLineBehindIt`.
+
+## 42. Coking seed 441, a liquid that is none: built (2026-12-30)
+
+On the rule of section 38 the seed was held 60 ticks later (committed tick 1632, island 31): "Liquid root absent" at 741.08 K and 38.98 bar, 21 refusals.
+
+**Expected.** Methane comes to a fitting of oil at 741 K. The two are near their critical point: the oil holds a quarter of methane, and a mixture of mostly methane is one gas.
+
+**What the code did** (*measured* on the fittings of the report). `ConservativeTransport.repartition` states what a step booked in the phases the fitting had, each component shared out as it was. The gas that passes over the oil, shared as the oil's methane was, gives a liquid of mostly methane, and there is none at 741 K.
+Each fitting's phases with each other fitting's amounts: 21 of 125 pairs refused, all with little of the fitting's own contents in what is booked. That it was such a pair that held the seed is *read* from its words and temperature; the island rebuilt from the report at rest does not come to one.
+
+**The rule** (approved 2026-12-30). A node's phases are what a flash of its contents gives. Where a phase the node had has no root for its share, the booked amounts are flashed at the node's temperature and pressure. No amount changes.
+
+**Now** (*measured*): 125 of 125 pairs are stated. The seed, run once, has none of these refusals and goes on to the next hold (section 43). **Test:** `RestingFittingTest.aFittingIsStatedInThePhasesItsContentsHave`.
+
+## 43. Coking seed 441, a ring of fittings at rest: built (2026-12-30)
+
+With section 42 in, the seed was held at committed tick 1664 (island 31): "Junction mass continuity does not close", 20 refusals.
+
+**Expected.** Four fittings joined in a ring, nothing flowing. Each keeps what it holds and shows what it showed.
+
+**What the code did.** The solve ends on flows of 1e-20 to 1e-34 kg/s, whose balance at a fitting is off by any share of them. `pinnedFlows` corrects that fitting by fitting in flow order, and a ring has no first one: there the difference goes into the fitting's stock. A fitting whose liquid stands has no stock in its row.
+Its fractions then sum to what came over what went on, and must sum to 1 within 1e-8. No step size changes that. *Measured* on the booking of the report's own ring: 24 of 72 cases refused with the seed's words, at every flow from 1e-32 to 1e-3 kg/s. That the seed's steps did this is *read*, not traced.
+
+**The rule** (`ConservativeTransport`). Two statements that held elsewhere hold here too:
+- A line of a standing fitting that carries at most `NO_FLOW`, 1e-10 kg/s, books nothing, at both its ends.
+- What comes in over what goes on joins the stock that stands; what goes on over what comes in is that stock's. Before, what came to a standing fitting that passes nothing on was booked out of its donor and into nothing.
+
+Flows whose balance closes within 1e-8, all that were accepted before, are booked as they were, but for those under 1e-10 kg/s.
+
+**Now** (*measured*): 72 of 72 cases are booked, each component of the ring unchanged to 2e-15 mol. **Test:** `RestingFittingTest.aRingOfFittingsIsBookedWhateverItsFlowsLeaveOver`. The seed was not run on this rule: its one run was used for section 42.

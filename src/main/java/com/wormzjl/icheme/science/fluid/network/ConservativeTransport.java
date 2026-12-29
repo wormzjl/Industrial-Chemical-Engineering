@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.linalg.*;
 import com.wormzjl.icheme.science.fluid.solver.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.fluid.thermo.HydrocarbonModel;
 import com.wormzjl.icheme.science.fluid.thermo.NetworkCrystals;
 import java.util.*;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
@@ -297,7 +298,7 @@ public final class ConservativeTransport {
         for(double q:solvedFlows)if(!Double.isFinite(q))throw new IllegalArgumentException("Nonfinite candidate flow/head");
         // The flows this reconstruction books: the solved flows with every junction's mass held (an emptying vessel's taken
         // to zero, a full fitting's to what its volume takes); see pinnedFlows.
-        final double[] flows=pinnedFlows(graph,candidate,solvedFlows,model,draws,emptying);
+        final double[] flows=pinnedFlows(graph,candidate,stilled(graph,solvedFlows,emptying),model,draws,emptying);
         TowerExchange.Rates[] towerExchanges=null;
         for(int n=0;n<nodes;n++)if(graph.reservoirs().get(n).inventory().tower()!=null){
             if(towerExchanges==null)towerExchanges=new TowerExchange.Rates[nodes];
@@ -380,7 +381,7 @@ public final class ConservativeTransport {
         for(var transfer:graph.scheduledTransfers()) {
             int node=transfer.node();
             if(transfer instanceof ScheduledTransfer.Withdrawal out){outgoing[node]+=out.massKgPerSecond();endMass[node]-=dt*out.massKgPerSecond();}
-            else if(transfer instanceof ScheduledTransfer.Injection in){var n=in.molesPerSecond();for(int c=0;c<components;c++)endMass[node]+=dt*n[c]*molecularWeight[c];endMass[node]+=dt*in.solidsPerSecond().massKg();}
+            else if(transfer instanceof ScheduledTransfer.Injection in){var n=in.molesPerSecond();double rate=in.solidsPerSecond().massKg();for(int c=0;c<components;c++){endMass[node]+=dt*n[c]*molecularWeight[c];rate+=n[c]*molecularWeight[c];}endMass[node]+=dt*in.solidsPerSecond().massKg();incoming[node]+=rate;}
         }
         if(towerExchanges!=null)for(int n=0;n<nodes;n++)if(towerExchanges[n]!=null)endMass[n]-=dt*towerExchanges[n].massLoss();
         if(contacts!=null)for(int n=0;n<nodes;n++)if(contacts[n]!=null)endMass[n]-=dt*contacts[n].mass(molecularWeight);
@@ -409,13 +410,25 @@ public final class ConservativeTransport {
         // is endMass*w: the relaxation state the next step's row reads (owner decision D46: a buffer, not inventory).
         var columns=new ArrayList<TreeMap<Integer,Double>>();for(int c=0;c<count;c++)columns.add(new TreeMap<>());
         double[][] rhs=new double[conserved][count];
-        boolean[] aside=new boolean[nodes];
+        boolean[] aside=new boolean[nodes];double[] joins=new double[nodes];
         for(int node=0;node<nodes;node++)if(index[node]>=0) {
             checkpoint.run();int row=index[node];var reservoir=graph.reservoirs().get(node);
             // A fitting whose liquid stands (Emptying): its stock has no part in the row, which is what arrives alone, Q w = sum q w_e. Where nothing
-            // does, what the candidate shows stays over the liquid.
+            // does, what the candidate shows stays over the liquid. In a ring of fittings the flows are not pinned (pinnedFlows), and what comes and what goes
+            // on differ by the solve's residual: the stock takes that in, or gives it, as an ordinary fitting's does. Without it the row's fractions are In/Out in
+            // sum, and no step size closes that (coking seed 441, batch 2026-12-25-amine-absorption).
             if(aside[node]=Emptying.stands(emptying,node)) {
-                if(outgoing[node]>0){add(columns,row,row,dt*outgoing[node]);continue;}
+                double out=outgoing[node],in=incoming[node],excess=Math.abs(in-out)>CLOSES*out?in-out:0;
+                if(out>0||excess>0) {
+                    add(columns,row,row,dt*(out+Math.max(0,excess)));joins[node]=dt*excess;
+                    if(excess<0) {
+                        double held=reservoir.inventory().solids().massKg();for(int c=0;c<components;c++)held+=old[node][c]*molecularWeight[c];
+                        double share=-joins[node]/held;if(!(share<1))throw new SparseNewton.Nonconvergence("Candidate overdraws a reservoir");
+                        for(int c=0;c<components;c++)rhs[c][row]=share*old[node][c]*molecularWeight[c];
+                        for(int c=0;c<populationKeys.size();c++)rhs[components+c][row]=share*reservoir.inventory().solids().mass(populationKeys.get(c));
+                    }
+                    continue;
+                }
                 var over=candidate.get(node);double[] shows=PhaseLayout.totalAmounts(over);double kg=0;
                 for(int c=0;c<components;c++)kg+=shows[c]*=molecularWeight[c];
                 for(int c=0;c<populationKeys.size();c++)kg+=over.solids().mass(populationKeys.get(c));
@@ -556,8 +569,18 @@ public final class ConservativeTransport {
             double total=0,molesPerKg=0;
             for(int c=0;c<components;c++){double w=solved[c][index[node]];if(w<0||!Double.isFinite(w))throw new SparseNewton.Nonconvergence("Negative transport reconstruction");fractions[node][c]=w;total+=w;molesPerKg+=w/molecularWeight[c];}
             for(int c=components;c<conserved;c++){double w=solved[c][index[node]];if(w<0||!Double.isFinite(w))throw new SparseNewton.Nonconvergence("Negative solid reconstruction");fractions[node][c]=w;total+=w;}
-            if(Math.abs(total-1)>1e-8)throw new SparseNewton.Nonconvergence("Junction mass continuity does not close");
-            if(aside[node]){ownedMoles[node]=old[node];ownedSolids[node]=reservoir.inventory().solids();}
+            if(Math.abs(total-1)>CLOSES)throw new SparseNewton.Nonconvergence("Junction mass continuity does not close");
+            if(aside[node]) {
+                // What it gives has its own contents, what it takes in is what passes.
+                double kg=joins[node];ownedMoles[node]=old[node];ownedSolids[node]=reservoir.inventory().solids();
+                if(kg!=0) {
+                    double keeps=1;if(kg<0){double held=ownedSolids[node].massKg();for(int c=0;c<components;c++)held+=old[node][c]*molecularWeight[c];keeps=1+kg/held;}
+                    double takes=Math.max(0,kg);ownedMoles[node]=new double[components];for(int c=0;c<components;c++)ownedMoles[node][c]=keeps*old[node][c]+takes*fractions[node][c]/molecularWeight[c];
+                    var owned=new ArrayList<SolidInventory.Population>();
+                    for(int c=0;c<populationKeys.size();c++){var source=populationBasis.get(populationKeys.get(c));owned.add(new SolidInventory.Population(source.material(),source.size(),keeps*reservoir.inventory().solids().mass(populationKeys.get(c))+takes*fractions[node][components+c]));}
+                    ownedSolids[node]=new SolidInventory(owned);
+                }
+            }
             else if(reservoir.junction()) {
                 ownedMoles[node]=new double[components];for(int c=0;c<components;c++)ownedMoles[node][c]=endMass[node]*fractions[node][c]/molecularWeight[c];
                 var owned=new ArrayList<SolidInventory.Population>();
@@ -893,6 +916,20 @@ public final class ConservativeTransport {
         System.arraycopy(fluid,0,solved,0,components);
         return solved;
     }
+    /** The share of its throughput by which a node's booked fractions may miss 1. */
+    private static final double CLOSES=1e-8;
+    /**
+     * {@code flows} without those that bring or take nothing at a fitting whose stock stands: at {@link PhaseActiveSet#NO_FLOW} nothing arrives there, and the solve leaves such a flow at its
+     * rounding, one way into the fitting and another out of it. Both ends of the line book none.
+     */
+    private static double[] stilled(PassiveNetwork graph,double[] flows,Emptying[] emptying) {
+        double[] result=flows;if(emptying==null)return flows;
+        for(int edge=0;edge<flows.length;edge++) {
+            var pipe=graph.pipes().get(edge);if(flows[edge]==0||Math.abs(flows[edge])>PhaseActiveSet.NO_FLOW||!Emptying.stands(emptying,pipe.first())&&!Emptying.stands(emptying,pipe.second()))continue;
+            if(result==flows)result=flows.clone();result[edge]=0;
+        }
+        return result;
+    }
     /**
      * The flows a reconstruction books so that every junction passes exactly what it receives, a full one also what its volume
      * does not take ({@link Emptying}): a junction is a fitting full of fluid (the fitting's mass continuity, owner decision D46). The Newton's net-mass row at a junction
@@ -903,7 +940,7 @@ public final class ConservativeTransport {
      * composition; with no outflow its inflows from non-junction donors are scaled by
      * {@code g_J = (Out - In'_junction)/In'_other} when that lies in [0, 1] (an inflow is only ever reduced, since
      * amplifying one moves the junction's composition off the Newton's); otherwise (a junction cycle, or nothing to
-     * scale) it stays unpinned. Applies to every reconstruction. Exact: every edge still books one amount at both ends,
+     * scale) it stays unpinned: its stock takes the residual, that of a standing fitting too. Applies to every reconstruction. Exact: every edge still books one amount at both ends,
      * so the change of the vessels plus the junction term equals the boundaries per component, solid population and
      * energy; only the booking moves, the flows, states and pipe histories are unchanged.
      *
@@ -961,7 +998,9 @@ public final class ConservativeTransport {
      * step's flows deliver nitrogen to, hold class E3) has no phase to go to and no partial pressure to be evaluated at,
      * so such a node is flashed at its temperature and pressure instead, the phase set the booked amounts form; it is
      * never committed as it stands, the pass loop reseeds the node from it and solves the pass again. Every other node is
-     * restated exactly as before, with the flash's trace-phase rule applied to the split (decision D34,
+     * restated in its own phases, unless one of them has no root for its share of the booked amounts at the node's temperature and pressure ({@link HydrocarbonModel.RootAbsent}): its
+     * phases are then what a flash of the amounts gives. The gas that passes over a fitting's hot oil, split as the oil was, is a liquid that is none (coking seed 441, batch
+     * 2026-12-25-amine-absorption). The flash's trace-phase rule applies to the split (decision D34,
      * {@link FluidThermodynamics#foldTracePhases}): a node is never committed with a phase its flash would not give it.
      */
     static FluidThermodynamics.State repartition(FluidThermodynamics model,FluidThermodynamics.State state,double[] moles){return repartition(model,state,moles,false);}
@@ -986,9 +1025,12 @@ public final class ConservativeTransport {
             for(int slot=0;slot<3;slot++){if(slot==largest)continue;out[slot][c]=moles[c]*(state.amountsView(slot)[c]/total);rest-=out[slot][c];}
             out[largest][c]=rest;
         }
-        if(rigid)return model.folded(model.adoptingState(state.temperature(),state.pressure(),out[0],out[1],out[2],null),false,true).withSolidState(state.solids(),state.solidMoments());
-        if(model.foldTracePhases(out[0],out[1],out[2]))SolverDiagnostics.count(SolverDiagnostics.traceFolds);
-        return model.adoptingState(state.temperature(),state.pressure(),out[0],out[1],out[2],null).withSolidState(state.solids(),state.solidMoments());
+        FluidThermodynamics.State restated;
+        try {
+            if(!rigid&&model.foldTracePhases(out[0],out[1],out[2]))SolverDiagnostics.count(SolverDiagnostics.traceFolds);
+            restated=model.adoptingState(state.temperature(),state.pressure(),out[0],out[1],out[2],null);
+        } catch(HydrocarbonModel.RootAbsent absent){restated=model.flashTP(state.temperature(),state.pressure(),moles,()->{});}
+        return (rigid?model.folded(restated,false,true):restated).withSolidState(state.solids(),state.solidMoments());
     }
     /** A vessel that held no fluid at the step start and that the step solved with no phase support: no unknowns, its state
      * the ambient or its solids' (decision D54, {@code PassiveStepSolver.dry}). One the step laid out holds its own phases. */

@@ -15,13 +15,15 @@ final class PassedGas {
         var set = solvent.part(lean > 0 ? Math.min(1, demand / lean) : 0);
         double[] came = gas.moles(), has = solvent.moles(), treated = new double[came.length], caught = new double[came.length];
         var take = ContactLaw.of(table, came, set.moles(), price).take(came, gas.energy());
-        // What the solvent gave the gas is paid by a share of all it holds, as the column's accounts do.
+        // What the gas stripped of the solvent comes out of it alone, at the solvent's own heat a mole, as the column's accounts do.
         double pays = 0;
-        for (int i = 0; i < came.length; i++) if (take.moles()[i] < 0) pays = Math.max(pays, -take.moles()[i] / has[i]);
         for (int i = 0; i < came.length; i++) {
             treated[i] = Math.max(0, came[i] - take.moles()[i]);
-            caught[i] = Math.max(0, take.moles()[i] + pays * has[i]);
+            caught[i] = Math.max(0, take.moles()[i]);
+            double gives = Math.min(has[i], Math.max(0, -take.moles()[i]));
+            has[i] -= gives;
+            pays += lean > 0 ? gives * solvent.energy() / lean : 0;
         }
-        return ColumnCycle.contact(table, seconds, gas, new Account(treated, gas.energy() - take.energy()), new Account(caught, take.energy() + pays * solvent.energy()), solvent.part(1 - pays), demand, room, trays);
+        return ColumnCycle.contact(table, seconds, gas, new Account(treated, gas.energy() - take.energy()), new Account(caught, take.energy() + pays), new Account(has, solvent.energy() - pays), demand, room, trays);
     }
 }

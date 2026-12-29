@@ -517,7 +517,7 @@ final class PhaseActiveSet {
         return over>filled.over()?new ConservativeTransport.Emptying(filled.stock(),0,filled.volume(),over,filled.seconds()):filled;
     }
     /** The flow, kg/s, up to which a pass does not tell a flow from none: what it lets pass the wrong way through a one-way end. A gauge's flow is no such floor: a gas trickle under it empties a fitting of its water in minutes. */
-    private static final double NO_FLOW=1e-10;
+    static final double NO_FLOW=1e-10;
     /** What {@code arriving} does to a fitting that would end the step over its volume: mix with what it holds, carry that along, or pass over it. */
     enum Arrives { MIXES, SWEEPS, PASSES }
     /** What reaches a fitting: moles/s, kg/s, m3/s and its temperature, K, by mass. */

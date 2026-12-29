@@ -267,3 +267,66 @@ The left-out `HydroDieselUnitTest.theUnitIsSizedAgainAndHoldsCokedCatalyst` fail
 - U-400's T-402 and T-403 are refused on states of the unit's start (*measured* by direct call on the feed of tick 6,801). A column is first solved without its steam; there 27 % of T-402's feed is vapour, but 24 % is hydrogen and hydrogen sulfide that no condenser condenses, so the start does not stand, and the hotter start of `dryStartKelvin` counts that gas as vapour.
   Approved: count only the vapour a condenser can condense, and try the hotter start wherever the ladder without steam fails. Tried in direct runs: T-402 solves 30 to 170 K of heat colder, T-403 at 80 K colder. With two or three times the gas and a feed under about 515 K the steam's ramp still fails, in patches.
 - What a request that stays refused costs with the second run of this section, in ladders and Newton iterations, is not counted.
+
+## 11. A column's store boils what it cannot hold as liquid (2026-12-30, T-501 and P-502)
+
+**Expected.** Water that a cold start leaves in a fractionator's sump boils when hot oil comes, and leaves by the top. The sump holds oil at its boiling point, and the pump under it draws a liquid.
+
+**What the code did.** A cycle's bottoms joined the outlet's account and nothing looked at the sum. At the end of the fifth joined run T-501's store held 26.4 t at 306 C and 1.71 bar with 24.9 kg of water: 0.85 % of its moles were vapour. At the tee over P-502 that is 17 % of the volume, the pump's head falls to 3 % of its own, and it stayed CLOSED for 9,000 ticks.
+
+**The rule** (`ColumnCycle.settle`, `StageFlash.rises`; approved 01:16). Once a cycle's bottoms joined it, the store is what a flash of its contents leaves as liquid, at the bottoms' pressure and with its own heat. One rule for every column, passing or on its table, with no number of its own.
+- What boils off goes where a pass's vapour goes: through the condenser to the gas outlet, the boot and the distillate. It passes no tray. What has no outlet stays. A column without a condenser gives it to the gas outlet hot.
+- It leaves with the cycle's other products, so an outlet's log still has one entry a cycle. Its tags go by the split's own rule.
+- The condenser is owed the heat. Its room does not hold the vapour back, for the store is not feed. The largest seen is 58 MJ, 3 s of T-501's condenser.
+- An absorber is left out: its sump stands under its own gas.
+
+**How much water stays** *(measured)*. The oil dissolves water. T-501's store gives 10.4 of 24.6 kg in the first cycle, and 33 kg of oil with it. 14.2 kg stay dissolved, 0.8 % of the moles, and leave with the bottoms over some 200 cycles. "None" is not what the thermo engine says.
+
+**Which columns it moves** *(measured on the nine columns of that end state)*: T-501 alone. Eight stores hold no vapour, those of the four water columns among them.
+
+**P-502** *(measured, 20 s intervals chained from the saved state, its speed set by hand)*
+
+| | Store as it was | Store settled |
+|---|---|---|
+| Gas at the tee, by volume | 17 %, falling to 4 % in eleven intervals | 0 from the first |
+| P-502 at 79 % speed | CLOSED | turns on its law, 0 kg/s: its head there is less than the line asks |
+| At 91 % | not run | 24.0 kg/s |
+| At 97 % | not run | 41.1 kg/s (its set is some 40) |
+| At 100 % | on its suction limit, 14.7 kg/s | 47.9 kg/s |
+
+So the pump also needs its drive to go over about 88 %; that is the plant's.
+One case is held: 100 or 92 % speed in the first interval, with cold water in the leg and an empty line at 135 bar ahead. From one interval at 79 % every way up passes.
+
+**Not removed.** A pass still caps its bottoms at their boiling point: the reboiler needs that number, and a water sump's is its column's own.
+
+**Tests.** `ColumnCycleTest.aStoreGivesWhatBoilsToTheOverhead`, `StageFlashTest.freeWaterBoilsOutOfAHotSump`, `ColumnTagsTest.theWaterOfAColdStartBoilsOutOfTheBottomsStore`: moles, tags and energy over the world.
+
+## 12. A gas that strips a trace took the whole sump (2026-12-30, T-302 and T-502)
+
+**Expected.** Lean solvent carries dissolved nitrogen, 5e-5 of its moles, and a gas without nitrogen strips it. The gas gains 2 mmol/s and the liquid stays. Rich solvent is lean solvent and the gas taken up: 1.35 + 0.05 kg/s.
+
+**What the code did.** `caught` paid for what the gas stripped with a share of the whole sump, large enough to hold that much nitrogen. The sump holds almost none, so the share was all of it. The liquid went to the gas inlet's account, and the next cycle made it bottoms again. Two faults came of it:
+- The rich solvent's line had already been planned on that sump. Its booking found nothing, was clamped, and the liquid existed twice: 1,382 OVERDRAWN lines in the fifth joined run, some 700 kg in T-302 and 1,870 kg in T-502 *(measured by the plant thread)*.
+- Where the sump held too little, a share of the lean solvent's account went the same way, so the inlet's valve opened over its set: U-500's 8 %.
+
+**The cure: two rulings, one change.**
+- *The compound alone.* The gas takes the compound it strips and moves no other. An amine that held it stays, freed.
+- *Never from the sump.* A cycle keeps on the trays what the gas will strip until the next one, before the rest goes down (`Step.stays`). It stands in the gas inlet's account: two cycles' worth, at the gas that comes or the design's. The gas takes from there, and only a gas that comes faster takes from the lean solvent's account.
+- So nothing but an outlet's own line takes from its account while a slice runs. A cycle runs after its lines have booked, and a slice is planned after its cycle. *(Read: every change of an account in `ColumnOperation`.)* An outlet cannot be asked for more than it holds, and no booking has to be cut back.
+
+This departs from the order ruled (the bottoms first, then the solvent): taking even the one compound from the sump would overdraw the line of it.
+
+**Measured**, U-300's case with 5e-5 of nitrogen in its lean solvent (`AbsorberRunTest.aGasStripsTheNitrogenAndLeavesTheSolvent`)
+
+| | |
+|---|---|
+| Lean solvent, set 1.3509 kg/s | 1.3508 |
+| Rich solvent, expected 1.40 kg/s | 1.399 |
+| Its account, aim 40.5 kg | 40.5 to 47.3, a cycle's solvent apart |
+| Nitrogen in, and out with the rich solvent | 2.3e-3 and 2e-7 mol/s |
+| Treated gas | 8.2 ppm, steady |
+| Overdrawn | none; moles and energy close to 1e-14 |
+
+**Why T-302 lost its treating.** Measured in the log: the overdraws come in every second from tick 9,900 on, and the treated gas goes from 2.4 to 182 ppm between 10,269 and 10,869. Read: the sump's liquid that waits at the gas inlet goes down first and fills the sump's room, so the cycle's own solvent is cut (PRODUCT_FULL, the last status line). OFF_TABLE says that a solve is pending, no more; none was refused. A joined run has to confirm it.
+
+**A result that moved.** `anAbsorberComesUpByItselfAndRests`: the rich line rests later. The start's dissolved hydrogen washes out of the sump and the line over some 290 cycles, no longer stirred by the sump's own liquid. The test waits 400 cycles where it waited 200; the line then rests in 169 of 200 (it was 109; the bound is 100). At the old wait it was 64.

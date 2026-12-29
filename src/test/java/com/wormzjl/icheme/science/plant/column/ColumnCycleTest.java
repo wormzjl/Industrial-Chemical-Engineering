@@ -753,6 +753,11 @@ class ColumnCycleTest {
             }
 
             @Override
+            public ColumnCycle.Stage rises(Account store) {
+                return stage(store);
+            }
+
+            @Override
             public double boiling(double[] liquid) {
                 return boiling * java.util.Arrays.stream(liquid).sum();
             }
@@ -808,6 +813,30 @@ class ColumnCycleTest {
         assertEquals(0, of.apply(Port.DRAW).total(), 0, "a side draw gives nothing");
         assertEquals(-COOLED * 500, step.condenser(), 1e-6);
         assertEquals(0, step.reboiler(), 0);
+    }
+
+    /** What boils out of a store goes where a pass's vapour goes, what has no outlet stays, and moles and energy close; a liquid alone and an absorber's sump are left as they are. */
+    @Test
+    void aStoreGivesWhatBoilsToTheOverhead() {
+        var store = new Account(new double[] {3, 40, 900, 57}, -1e9);
+        for (var table : List.of(table(), without(table(), Port.SOUR_WATER), without(table(), Port.SOUR_WATER, Port.DISTILLATE), without(table(), Port.OFF_GAS))) {
+            var settled = ColumnCycle.settle(table, store, flash(0));
+            double[] all = settled.store().moles();
+            double joule = settled.store().energy();
+            for (var p : settled.rose()) {
+                for (int i = 0; i < 4; i++) all[i] += p.moles()[i];
+                joule += p.energy();
+            }
+            assertArrayEquals(store.moles(), all, 1e-12);
+            assertEquals(store.energy() + settled.condenser(), joule, 1e-6, "the condenser takes what the condensate lost");
+            assertEquals(-COOLED * 1000, settled.condenser(), 1e-6);
+            assertEquals(0, settled.rose().get(table.product(Port.BOTTOMS, 0)).total(), 0);
+            boolean gas = table.product(Port.OFF_GAS, 0) >= 0, boot = table.product(Port.SOUR_WATER, 0) >= 0, distillate = table.product(Port.DISTILLATE, 0) >= 0;
+            assertEquals(gas ? 2.7 : 3, settled.store().moles()[0], 1e-12, "gas without an outlet stays");
+            assertEquals(boot || distillate ? 0 : 57, settled.store().moles()[3], 1e-12, "the water leaves by the boot, or with the condensate");
+        }
+        assertEquals(null, ColumnCycle.settle(table(), store, ColumnCycle.Flash.LIQUID));
+        assertEquals(null, ColumnCycle.settle(table(), Account.empty(4), flash(0)));
     }
 
     /** Without a boot the water goes with the condensate; without a distillate either both go down, and the bottoms stand at no more than their boiling point, the condenser taking the rest. */

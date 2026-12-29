@@ -51,11 +51,11 @@ class AbsorberCycleTest {
         return step;
     }
 
-    /** What the cycle took is in the bottoms, to the bit of each mole and the energy; its other product is the gas that went by. */
+    /** What the cycle took is in the bottoms or stays on the trays for the gas, to the bit of each mole and the energy; its other product is the gas that went by. */
     private static void closes(ColumnCycle.Step step) {
-        double[] in = step.taken().moles(), out = step.products().get(BOTTOMS).moles();
+        double[] in = step.taken().moles(), out = step.products().get(BOTTOMS).plus(step.stays()).moles();
         for (int i = 0; i < in.length; i++) assertEquals(in[i], out[i], 1e-12 * Math.max(1, in[i]), AXIS.get(i));
-        assertEquals(step.taken().energy(), step.products().get(BOTTOMS).energy(), 1e-12 * Math.abs(step.taken().energy()) + 1e-12);
+        assertEquals(step.taken().energy(), step.products().get(BOTTOMS).energy() + step.stays().energy(), 1e-12 * Math.abs(step.taken().energy()) + 1e-12);
         assertEquals(step.taken().energy(), step.fromFeed().energy() + step.solvent().energy(), 1e-12 * Math.abs(step.taken().energy()) + 1e-12);
     }
 
@@ -77,8 +77,8 @@ class AbsorberCycleTest {
         var both = cycle(gas(1), solvent(1));
         assertEquals(List.of(), found(both));
         assertEquals(.001 * 20.1, sour(both), 1e-12);
-        double[] all = both.products().get(TOP).plus(both.products().get(BOTTOMS)).moles();
-        for (int i = 0; i < all.length; i++) assertEquals(GAS[i] + SOLVENT[i], all[i], 1e-12 * (GAS[i] + SOLVENT[i]), "the gas and the solvent are in the two products: " + AXIS.get(i));
+        double[] all = both.products().get(TOP).plus(both.products().get(BOTTOMS)).plus(both.stays()).moles();
+        for (int i = 0; i < all.length; i++) assertEquals(GAS[i] + SOLVENT[i], all[i], 1e-12 * (GAS[i] + SOLVENT[i]), "the gas and the solvent are in the two products and on the trays: " + AXIS.get(i));
 
         var half = cycle(gas(1), solvent(.5));
         assertEquals(20 * (1 - .5 / .95), sour(half), .03, "the gas that found no solvent goes by");
@@ -143,6 +143,31 @@ class AbsorberCycleTest {
             assertTrue(step.products().get(BOTTOMS).total() <= bottoms * (1 + 1e-9), "the bottoms' room");
             assertEquals(1000 * g, step.feedMoles(), 1e-9 * 1000 * g, "nothing here holds the gas back");
         }
+    }
+
+    /** What the gas strips of the solvent waits on the trays, that compound alone, and the rest goes down. */
+    @Test
+    void whatTheGasStripsStaysOnTheTrays() {
+        // The table sends .001 of the solvent's third compound's like up, and the gas brings none of it.
+        double[] lean = solvent(1).moles();
+        lean[0] = .02;
+        var clean = new Account(new double[] {0, 1000, 0, 0}, -5e6);
+        var step = ColumnCycle.contact(TABLE, SECONDS, clean, clean, Account.empty(4), new Account(lean, solvent(1).energy()), DEMAND, FREE, 1);
+        closes(step);
+        double up = TABLE.meet(clean.moles(), step.solvent().moles()).top()[0];
+        assertTrue(up > .9 * step.solvent().moles()[0], "the gas strips it: " + up);
+        assertEquals(Math.min(step.solvent().moles()[0], ColumnCycle.STRIP_CYCLES * up), step.stays().moles()[0], 1e-15);
+        assertTrue(step.stays().total() < 1e-3 * step.solvent().total(), "and little else: " + step.stays());
+        // A cycle later it gave a cycle's worth to the gas; the bottoms get what of the solvent's the gas leaves.
+        var waits = step.stays().moles();
+        waits[0] -= up;
+        var next = ColumnCycle.contact(TABLE, SECONDS, clean, clean, new Account(waits, step.stays().energy()), step.solvent(), DEMAND, FREE, 1);
+        closes(next);
+        assertEquals(waits[0] + step.solvent().moles()[0] - next.stays().moles()[0], next.products().get(BOTTOMS).moles()[0], 1e-15);
+        // Without a gas they keep it for the one the table was made for, which comes back at once.
+        var still = ColumnCycle.contact(TABLE, SECONDS, Account.empty(4), Account.empty(4), step.stays(), step.solvent(), DEMAND, FREE, 1);
+        closes(still);
+        assertTrue(still.stays().total() < 1e-3 * step.solvent().total());
     }
 
     /** A blocked bottoms line stops the solvent, and what was caught waits; the gas goes by untreated from then on (section 5, "Cases"). */

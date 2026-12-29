@@ -100,4 +100,35 @@ class StageFlashTest {
         assertTrue(vapour(state.temperature() + .05, BOTTOM, n) > 0, () -> "boils just over " + state.temperature() + " K");
         assertArrayEquals(moles(Map.of("N-hexane", 20.0, "crude_pc07", 60.0)), n, 0, "the search leaves what it was given");
     }
+
+    /**
+     * A fractionator's sump that kept the free water of a cold start: 26 t of oil at 578 K and 1.7 bar, 25 kg of water. The oil holds some of it dissolved at its boiling point; the rest
+     * leaves as steam and stands in the boot, and the store is a liquid, colder by the heat of it.
+     */
+    @Test
+    void freeWaterBoilsOutOfAHotSump() {
+        double kelvin = 578, pascal = 1.7e5;
+        int water = MODEL.components().indexOf("Water");
+        double[] oil = moles(Map.of("crude_pc09", 40_000.0, "crude_pc10", 30_000.0)), wet = moles(Map.of("Water", 1_390.0));
+        var hot = new Account(oil, MODEL.flashTP(kelvin, pascal, oil.clone(), () -> { }).enthalpy());
+        var store = hot.plus(new Account(wet, MODEL.flashTP(350, pascal, wet.clone(), () -> { }).enthalpy()));
+        var flash = new StageFlash(MODEL, 1.6e5, pascal, DRUM, 500, null);
+        var before = MODEL.equilibriumPH(500, pascal, store.energy(), store.moles(), () -> { });
+        assertTrue(Arrays.stream(before.vaporAmounts()).sum() > 0, "it boils");
+        var up = flash.rises(store);
+        var stays = down(store, up);
+        var after = MODEL.equilibriumPH(500, pascal, stays.energy(), stays.moles(), () -> { });
+        assertEquals(0, Arrays.stream(after.vaporAmounts()).sum(), 1e-9 * stays.total(), () -> "liquid alone at " + after.temperature() + " K");
+        assertEquals(0, Arrays.stream(after.aqueousAmounts()).sum(), 0, "and no free water");
+        assertTrue(up.water().moles()[water] > .3 * 1_390, () -> "water in the boot " + up.water().moles()[water]);
+        assertEquals(before.temperature(), after.temperature(), .01, "at the temperature its steam left it at");
+        assertTrue(after.temperature() < kelvin - .5, () -> "colder by the heat of it: " + after.temperature() + " K");
+        assertTrue(up.cooled() > 0);
+        // Once settled it stands.
+        var again = flash.rises(stays);
+        assertEquals(0, again.gas().total() + again.water().total() + again.liquid().total(), 1e-6 * stays.total());
+        // What the oil alone holds is a liquid, and nothing leaves it.
+        var dry = new Account(oil, MODEL.flashTP(kelvin - 20, pascal, oil.clone(), () -> { }).enthalpy());
+        assertEquals(0, flash.rises(dry).gas().total() + flash.rises(dry).water().total() + flash.rises(dry).liquid().total() + flash.rises(dry).cooled(), 0);
+    }
 }

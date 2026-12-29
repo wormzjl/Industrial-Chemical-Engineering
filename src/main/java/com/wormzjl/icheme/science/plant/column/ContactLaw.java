@@ -10,6 +10,15 @@ import com.wormzjl.icheme.science.fluid.network.GasContact;
 public final class ContactLaw {
     private ContactLaw() {}
 
+    /** The gas a contact is planned for, mol over {@code seconds}: {@code gas}, or, where none came, the one {@code table} was made for. */
+    public static double[] met(SplitTable table, double[] gas, double seconds) {
+        for (double n : gas) if (n > 0) return gas;
+        double[] like = table.reference().feedFractions();
+        double all = table.reference().alpha() * table.reference().setpoints().designFeedRate() * seconds;
+        for (int i = 0; i < like.length; i++) like[i] *= all;
+        return like;
+    }
+
     /**
      * The contact of {@code gas} and {@code solvent} (mol on the table's axis, one cycle's) on {@code table}, the treated gas at {@code price} (J/mol a compound: the
      * off gas's row of the cycle's prices).

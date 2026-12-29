@@ -500,7 +500,7 @@ R-402's drop on the first cold oil stops the feed pump for some 900 ticks (secti
 - P-502's flow is near an edge: the same start primes it or not.
 
 **Open at the freeze of 22:43**
-- T-501's store: the pass flashes what comes in and not the store it joins. To propose: the store takes part in the stage.
+- T-501's store: built 2026-12-30. Every column's store is flashed once its bottoms joined it ([COLUMN_FAULTS_REVIEW.md](COLUMN_FAULTS_REVIEW.md), section 11).
 - A bed's drop as a resistance in the step: the plant's part follows the column thread's.
 - U-400 from cold a second time, on the thermowell's rule, the passing column and the start solves to come. Its first two runs miss their marks (6.15).
 - The runs at 1,000 h of U-400 and U-500 in the game. The cases are computed (6.15; 6.13).

@@ -474,6 +474,44 @@ class ColumnTagsTest {
     }
 
     /** WP7c: with ammonium at 2 mol per mol of acid on the feed's water the sour water stands near pH 8.2 and about half the ammonia leaves in the off gas. */
+    @Test void theWaterOfAColdStartBoilsOutOfTheBottomsStore() {
+        var r=topRig(TOP_PORTS,ColumnTagsTest::topProduct,0,false,330,0);var world=r.world();var model=world.model;var names=model.components();int m=names.size(),water=m-1;
+        r.ops().solves(new ColumnOperation.Solves() {
+            @Override public com.wormzjl.icheme.science.column.v3.V3ColumnInput design(ColumnUnit unit){return ColumnRunTest.Fake.DESIGN;}
+            @Override public boolean submit(long unit,ColumnSolve.Job job,java.util.function.Consumer<ColumnSolve.Outcome> done){return false;}});
+        world.runTo(3000);
+        // The store: oil at 560 K over three hundredths of its moles of water, half of what its outlet holds.
+        final double OIL=.5*r.ops().run(r.unit()).capacities.get(r.products()[4]);
+        var oil=new double[m];oil[names.indexOf("crude_pc09")]=.6*OIL;oil[names.indexOf("crude_pc10")]=.4*OIL;var wet=new double[m];wet[water]=.03*OIL;
+        var store=new Account(oil,model.flashTP(560,RECEIVER_PA,oil.clone(),()->{}).enthalpy()).plus(new Account(wet,model.flashTP(330,RECEIVER_PA,wet.clone(),()->{}).enthalpy()));
+        var u=world.ledger.column(r.unit());var stations=new ArrayList<>(u.stations());
+        for(int i=0;i<stations.size();i++)if(stations.get(i).port()==Port.BOTTOMS)stations.set(i,stations.get(i).withAccount(store).withTags(null));
+        world.ledger.column(u.withStations(true,stations));
+        var moles0=worldMoles(r);var tags0=world(r);var totals0=world.ledger.column(r.unit()).totals();double held0=accounts(r),ledger0=ledgerEnergy(r);
+        double boot0=station(r,Port.SOUR_WATER).account().moles()[water]+r.tally().movedMoles.getOrDefault(r.products()[1],new double[m])[water];
+        world.runTo(5000);
+        var u1=world.ledger.column(r.unit());var bottoms=station(r,Port.BOTTOMS).account();
+        var state=model.equilibriumPH(500,RECEIVER_PA,bottoms.energy(),bottoms.moles(),()->{});
+        assertEquals(0,Arrays.stream(state.vaporAmounts()).sum(),1e-9*bottoms.total(),"the store is a liquid at "+state.temperature()+" K");
+        assertTrue(bottoms.moles()[water]<.8*.03*OIL,"water left in the store: "+bottoms.moles()[water]+" mol");
+        double boot=station(r,Port.SOUR_WATER).account().moles()[water]+r.tally().movedMoles.getOrDefault(r.products()[1],new double[m])[water]-boot0;
+        double fed=u1.totals().taken().moles()[water]-totals0.taken().moles()[water];
+        assertTrue(boot>fed+.2*.03*OIL,"the boot got "+boot+" mol, the feed brought "+fed);
+        // Every mole, tag and joule is somewhere.
+        var moles1=worldMoles(r);for(int c=0;c<m;c++)assertEquals(moles0[c],moles1[c],1e-9*Math.max(1,store.total()),names.get(c));
+        var tags1=world(r);for(int q=0;q<tags0.length;q++)assertEquals(tags0[q],tags1[q],1e-9*Math.max(1e-3,Math.abs(tags0[q])),model.tagModel().tags().get(q).id());
+        double condensed=u1.totals().condenser()-totals0.condenser();
+        assertTrue(condensed<-4e4*.2*.03*OIL,"the condenser took the steam's heat: "+condensed+" J");assertTrue(fed>0,"the column went on taking its feed");
+        assertEquals(u1.totals().taken().energy()-totals0.taken().energy()+condensed+ledgerEnergy(r)-ledger0,accounts(r)-held0,1e-9*Math.abs(store.energy()),"the energy closes on the condenser");
+        System.out.printf(Locale.ROOT,"STORE_BOILS %.1f mol of oil, water %.3f to %.3f mol, the boot %.3f of which %.3f came with the feed, condenser %.4e J%n",OIL,.03*OIL,bottoms.moles()[water],boot,fed,condensed);
+        assertTrue(world.held.isEmpty(),"no island held: "+world.held);assertEquals(0,r.ops().overdrawnTags);
+    }
+    /** The energy of the products' accounts and of what their ports gave, J. */
+    private static double accounts(Rig r) {
+        double joule=0;for(int k=0;k<TOP_PORTS.length;k++)joule+=station(r,TOP_PORTS[k]).account().energy()+r.tally().movedEnergy.getOrDefault(r.products()[k],0.);
+        return joule;
+    }
+
     @Test void withTwiceTheAmmoniaTheSourWaterIsBasicAndHalfTheAmmoniaLeavesAsGas() {
         var r=runTop(TOP_PORTS,ColumnTagsTest::topProduct,2,"ammonia");var world=r.world();var model=world.model;var axis=model.tagModel();var names=model.components();
         int nh4=tag(axis,"ammonium"),nh3=names.indexOf("Ammonia");

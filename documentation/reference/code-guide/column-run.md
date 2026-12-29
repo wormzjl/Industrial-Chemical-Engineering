@@ -91,7 +91,9 @@ their own (`rebound`). Set points are per mole of the network's feed, its gas bo
   nozzle is its bulk end, the treated gas's its vapour end, and the two valves at them are the player's.
   - Each dispatch the unit puts a `GasContact` on that node (`ContactLaw`, from the last cycle's gas and the set solvent): the share of each compound that stays in the gas, what the solvent gives it, the energy of
     a mole taken. `ContactExchange` applies it to the gas that arrives in a step, in the Newton's rows and in the booking alike. What was caught is booked `CONTACT`, the liquid that came or condensed `DRAIN`.
-  - `cycle` takes what was caught since the last one and the set solvent to `ColumnCycle.contact`. What the gas took out of the solvent comes out of the bottoms' account, and of the solvent's where that is empty.
+  - `cycle` takes what was caught since the last one and the set solvent to `ColumnCycle.contact`. What the gas is about to strip of the
+    liquid (dissolved gas, water) stays behind, in the gas inlet's account (`Step.stays`: `STRIP_CYCLES` 2 cycles of it, at the gas that comes or the design's), and `caught` takes it from there,
+    that compound alone; of a gas that comes faster, from the solvent's account. Nothing but the rich solvent's own line takes from the bottoms' account during a slice: its plan counts on all of it.
   - The solve is made at the gas space's pressure. The solvent inlet and the bottoms stand as far off the pressure they were placed at as the gas space off the design's, in steps of 0.2 bar (`follows`, `FOLLOW_PASCAL`).
   - Limits: a gas space that is empty passes its first step's gas untreated; amine vapour stays in the solvent where the gas's island does not carry the compound. An absorber without a gas space (an older save) stands
     until it is stopped and started again.
