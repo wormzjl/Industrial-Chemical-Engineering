@@ -992,7 +992,7 @@ public abstract class HydroUnitRig {
         var path = lines.get(line);
         for (int k = 1; k < path.size() - 1; k++) {
             int i = first ? k : path.size() - 1 - k;
-            if (!clear(path, i) || !open(path, i)) continue;
+            if (!clear(path, i) || !open(path, i) || duty == Duty.PRESSURE && !sighted(path, i)) continue;
             valve(name, line, path.get(i), duty, set);
             return;
         }
@@ -1035,6 +1035,12 @@ public abstract class HydroUnitRig {
         return true;
     }
 
+    /** Whether a pressure probe on top of a valve on pipe {@code i} of {@code path} can be reached: it looks along the line, so nothing stands on the pipes beside the valve. */
+    private boolean sighted(List<BlockPos> path, int i) {
+        for (var beside : List.of(path.get(i - 1), path.get(i + 1))) if (beside.getY() == path.get(i).getY() && !plant.level.getBlockState(beside.above()).isAir()) return false;
+        return true;
+    }
+
     /** The cells beside it stay clear of the lines laid after it: its data socket and its probe stand there. */
     private void valve(String name, String line, BlockPos at, Duty duty, double set) {
         var path = lines.get(line);
@@ -1043,6 +1049,7 @@ public abstract class HydroUnitRig {
         for (var side : Direction.values()) {
             var beside = at.relative(side);
             if (!beside.equals(path.get(i - 1)) && !beside.equals(path.get(i + 1))) plant.kept.add(beside);
+            else if (duty == Duty.PRESSURE && beside.getY() == at.getY()) plant.kept.add(beside.above());
         }
     }
 

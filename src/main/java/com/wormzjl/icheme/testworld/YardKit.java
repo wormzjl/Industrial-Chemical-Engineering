@@ -115,7 +115,8 @@ public final class YardKit {
                         return s.instance();
                     }
             }
-            tried.add(m.id());
+            var seen = level.clip(new net.minecraft.world.level.ClipContext(fitter.getEyePosition(), m.centre(), net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, fitter));
+            tried.add(m.id() + " at " + m.centre() + " to " + m.normal() + ", in sight " + level.getBlockState(seen.getBlockPos()).getBlock() + " at " + seen.getBlockPos().toShortString());
         }
         IChemE.LOGGER.warn("control_yard sensor={} kind={} at={}: no mount took it; mounts {}", what, kind, host.toShortString(), tried);
         return null;
