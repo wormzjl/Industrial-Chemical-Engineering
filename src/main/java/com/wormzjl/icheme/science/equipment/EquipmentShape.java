@@ -1722,6 +1722,11 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         return width() / 2.0;
     }
 
+    /** The normal level of the liquid in a column's sump over its origin, m ({@link ColumnTrays#sumpLevel}). */
+    public double sumpLevel() {
+        return bottomTangent() + ColumnTrays.sumpLevel();
+    }
+
     double bottomTangent() {
         return skirt() ? support : headDepth();
     }

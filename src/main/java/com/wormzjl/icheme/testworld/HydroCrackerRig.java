@@ -429,9 +429,9 @@ public final class HydroCrackerRig extends HydroUnitRig {
         fuel(GAS_HEATER, FUEL_SHUTOFF, "recycle oil 2", FUEL_ON * recycle, FUEL_OFF * recycle, desk.getX(), desk.getZ());
     }
 
-    /** What the bleed's valve holds in P-502's suction line, Pa: T-501's sump and most of the head down to the valve, over the oil's own boiling. */
+    /** What the bleed's valve holds in P-502's suction line, Pa: T-501's sump and most of the head of its liquid down to the valve, over the oil's own boiling. */
     private double bleedPressure() {
-        double metres = CrudeUnitPlant.front(plant.column, Role.BOTTOMS, 0).getY() - lines.get(UNCONVERTED).getFirst().getY();
+        double metres = plant.column.origin().getY() + plant.column.shape().sumpLevel() - lines.get(UNCONVERTED).getFirst().getY() - .5;
         return streams.get(BOTTOMS).pressure() + HELD_HEAD * mass(BOTTOMS) / cubicMetres(BOTTOMS) * 9.80665 * Math.max(0, metres);
     }
 

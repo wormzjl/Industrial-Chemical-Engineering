@@ -340,6 +340,28 @@ class AmineColumnRunTest {
         return -r.world.ledger.snapshot().destroyed().tagMasses().getOrDefault("degraded_amine", 0.);
     }
 
+    /** A column that stands on a 10 m skirt gives its bottoms the head of the solvent in it, once its first solve knows that solvent; the other ports stand where they stood. */
+    @Test
+    void aSkirtGivesTheBottomsItsHead() {
+        double[] stood = new double[2], gas = new double[2];
+        double metres = 0;
+        for (int tall = 0; tall < 2; tall++) {
+            var r = rig(373.15, 373.15, 7.5e6, 323.15, 0, 0, 2.4);
+            if (tall == 1) {
+                var shape = com.wormzjl.icheme.science.equipment.EquipmentShape.column(2.5, com.wormzjl.icheme.science.equipment.ColumnTrays.simple(16, 3), com.wormzjl.icheme.science.equipment.EquipmentShape.Heading.NORTH, 10);
+                r.world.ledger.structure(r.world.ledger.columns().get(r.unit).master(), new WorldTopologyLedger.Structure(shape, com.wormzjl.icheme.science.equipment.Paint.DEFAULT, "", ""));
+                metres = shape.sumpLevel() - .5 + 6;
+            }
+            run(r, 3_000, 10, "AMINE_SKIRT");
+            stood[tall] = r.world.registry.registrations().get(r.bottoms).spec().pressure();
+            gas[tall] = r.world.registry.registrations().get(r.gas).spec().pressure();
+        }
+        // The rig's outlet stands 6 m under the column's origin.
+        double density = (stood[1] - stood[0]) / 9.80665 / metres;
+        assertTrue(density > 900 && density < 1050, "the head of the lean solvent: " + density + " kg/m3 over " + metres + " m");
+        assertEquals(gas[0], gas[1], 1e-6);
+    }
+
     /**
      * L1: the hot hold-up of a regenerator loses amine at the law's rate on the corrosion year's clock (500 process hours), and
      * the lean solvent carries it as the tag, kg for kg.
