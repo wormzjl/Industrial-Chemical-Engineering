@@ -639,6 +639,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-30: The tenth joined run, on `acd69aeb1`, holds no network and is red by 0.17 kg/s of R-502's oil, which levels off at its mark ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.25).
 - 2026-12-30: A flow the plant makes (a column's feed, the oil of a reactor on a recycle) counts as on at three quarters of its sheet's figure, and a recycle's valve must pass 95 % of its set ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.26).
 - 2026-12-30: U-800's flowsheet, `HydrogenUnitSheets`, moves to the tests: the game loads its stored case.
+- 2026-12-30: The eleventh joined run, on `2303429e5`, is green: no network held, no error line, every mark reached; R-502's oil settles at 96 % of its sheet, T-402 keeps a solve pending ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.27).
 
 ## Open items
 

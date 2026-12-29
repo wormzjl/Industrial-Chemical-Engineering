@@ -692,19 +692,42 @@ R-502. The share is open to the owner's veto.
 
 The bleed took 1.2 t in the run, 2.8 t in the ninth: the valve works.
 
-**R-502's oil levels off at the mark.** The last readings are 33.72, 34.68, 35.21 and 35.47 kg/s. *Computed*: an exponential through the last five ends at 35.7. The make, 36.3 kg/s, times the 98 % the valve lets
-through gives 35.6. So the plant's own recycle is some 90 % of the sheet's, not the 94 to 97 % the fits of runs 8 and 9 gave. *Computed*, the loop turns 41 % of the oil it feeds into products on each pass where the
-sheet has 39 %. *Candidate*: the fresh catalyst.
+**R-502's oil was still rising when the run ended**, by 0.26 kg/s in the last 600 ticks. An exponential through the last five readings ends at 35.7, 90 % of the sheet; the eleventh run (6.27), 16,000 ticks longer,
+shows that reading was wrong: the oil goes on to 38.3 kg/s.
 
 U-400's charge held 32.1 kg/s from tick 8,464 to the end. T-402 took 87 to 104 % of its feed and stood off its table at each reading, T-403 87 to 90 %.
 
 ### 6.26 One rule for the marks (2026-12-30)
 
-A recycle is R = F (1 - x) / x, with F the fresh oil and x what a pass turns. At the sheet's x = 39 % a point more takes 4 % off R, and the 41 % of the tenth run gives the 90 % of the sheet it measured. So a
-mark at 90 or 95 % of the sheet tests the sheet, and passes by chance.
+A recycle is R = F (1 - x) / x, with F the fresh oil and x what a pass turns. At the sheet's x = 39 % a point more takes 4 % off R. So a mark at 90 or 95 % of the sheet tests the sheet's conversion, and how far
+the loop has filled when the time runs out. The tenth run's 90 % was the second, not a settled flow (6.27).
 
 - **A flow that is set** (a charge, a wash, a valve's set) counts as on at 95 % of its set, as before.
 - **A flow the plant makes** (a column's feed, the oil of a reactor on a recycle) counts as on at three quarters of its sheet's figure. The two 90 % of before are gone.
 - **A reactor on a recycle** also needs its recycle's set held: "OIL TO R-502" passes 95 % of what the program sets it to, 98 % of the outlet meter's reading and at most the sheet's flow.
 
 Each review line states each column's and each reactor's share of the sheet, and the recycle's share of its set. The three quarters is open to the owner's veto.
+
+### 6.27 The eleventh joined run, on `2303429e5`: green (2026-12-30)
+
+*Measured.* Alone on the machine, 11 minutes, to tick 28,855. No network held, no job cut off, no error line. All six units reached all their marks, the last "oil on R-502" at tick 9,801. The world's own checks
+(gas treated, waters round by U-700, U-600 and U-700 at their sets) held on three reports in a row from 21,655. P-302 was then stopped from 22,855 to 23,455, and they held again on three from 27,655. What took
+the time was water: D-702 filled from 31 to 45 % of its height between 10,255 and 18,655.
+
+| Tick | P-502, m³/s | rpm | R-502's oil, kg/s | Share of the sheet | Bleed, kg/s |
+|---|---|---|---|---|---|
+| 6,055 | 0.0085 | 2,435 | 7.25 | 18 % | 0.54 |
+| 6,655 | 0.0178 | 2,635 | 13.86 | 35 % | 0.71 |
+| 7,255 | 0.0243 | 2,635 | 18.46 | 46 % | 0.73 |
+| 7,855 | 0.0296 | 2,712 | 22.26 | 56 % | 1.05 |
+| 9,655 | 0.0393 | 2,782 | 29.40 | 74 % | 0.90 |
+| 13,855 | 0.0476 | 2,846 | 35.83 | 90 % | 0.81 |
+| 19,255 | 0.0508 | 2,846 | 38.26 | 96 % | 0.79 |
+| 28,855 | 0.0508 | 2,846 | 38.35 | 96 % | 0.78 |
+
+**R-502's oil settles at 96 % of the sheet**, near tick 19,000, and stays between 38.2 and 38.4 kg/s. *Computed*: the loop then turns 39.8 % on a pass; the sheet has 39 %. The valve passes 95 to 100 % of its set from
+6,055 on.
+
+**T-402 is not at rest.** From tick 3,655 each of the 43 readings shows it "off its table", with a solve pending, and its feed goes between 94 and 108 % of the sheet's after 19,000. Its mark, reached at 6,739, asks a
+solved table and three quarters of the feed; *read*, a pending solve does not stop it (`HydroUnitRig.onTable`). The readings are 600 ticks apart and do not show the ticks between. T-403 takes 92 to 93 % and shows
+the same at 4 of its readings. The cause is not traced. U-400's charge held 32.1 kg/s throughout.
