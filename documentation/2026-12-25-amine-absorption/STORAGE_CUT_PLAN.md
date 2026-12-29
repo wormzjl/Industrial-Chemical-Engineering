@@ -1,6 +1,6 @@
 # The storage tank as a cut unit: facts and a proposal
 
-2026-12-29. For the main thread, which writes the build plan from it. Nothing built, nothing run.
+2026-12-29. For the main thread, which writes the build plan from it. Accepted with rulings on all ten open points and written the same day, not compiled and not run: section 11 says what was written and what differs from the sections before it.
 
 **In short**
 - The floating-roof tank can end the network of every line on its nozzles, with its own contents as the only stock. Nothing is in transit beside them.
@@ -291,3 +291,38 @@ The brief's "a full tank stops its inlet by `room`" is replaced by `aFullTankOve
 - To check when built: the longest job. Five warm solves in one is new for the absorber's worker budget.
 
 **My pick:** 10.2 now (one line and its tests), 10.1 with the next change of the table, since it adds a solve a table and a state field.
+
+## 11. What was written
+
+Written 2026-12-29 on the plant's branch merged into the column's, in the steps of section 8, one commit each. Nothing was compiled or run. State format 62; facts schema 37 and wire `icheme-53` stand.
+
+**Rulings that changed the proposal**
+- No existing nozzle moves. A 4 or 5 m tank has 2 inlets and 2 outlets (not 3), at 1 m either side of the left face's middle and at today's front and back.
+- From 6 m: inlets on the left at -2, 0, +2 and on the right at its back end; outlets at the back at -2, 0, +2 and today's front one. Layout 5.
+- The overflow has no arrow: it gives only, but its place at the fill height says so.
+
+**What differs from section 2, and why**
+| The proposal | Written | Why |
+|---|---|---|
+| The table's own chemistry call | `StorageTable` runs `SoluteExchange` on a network of one vessel | the answer is a vessel's by construction |
+| A table asked each cycle | one in flight at a time | asked on contents whose change is still to come, a table finds that change twice |
+| The change made as found | scaled to the share of the contents left, and never into what is set aside for a held line | the contents move for two cycles before it is made |
+| An outlet offers its allotment | 0.998 of it (`StorageCut.OFFERED`) | its valve stands wide open, and a generator may stand off its makeup by the valves' deadband |
+| The last head saved per nozzle | the step of 200 Pa is taken from the node's own pressure | nothing to save |
+| The refresh turns a tank into a unit | the load does (`FluidFacts.rebuild`), the refresh adds the nozzles | every older save passes there, for no reader reads a state under 62 |
+| The charge a `MINT` record | booked by the ledger as constructed, once (`minted`) | a `MINT` record is an island's, and a tank is on none |
+
+**Rules that act on other units too**
+- An outlet of any unit now stands while its valve is wide open and its line takes less than its new rate (`IslandCoordinator.portPlanned`): before, only an inlet did.
+- `UnitPorts` has 16 slots a unit. No test writes a port's identity as a number.
+
+**Also**
+- Crystals melt into the contents, as in every unit's account.
+- A blasted tank releases its unit's contents; a breached one keeps its mark.
+- All nine valves are declared whatever the size; a small tank has no line on four of them.
+- Clashes of the new nozzles with the ladder, the gauge, the probes and the service case: none by arithmetic, at any size. The nozzles stay inside the frames a placed tank keeps (`TankPlacement`), at all 37 diameters and 21 shells.
+
+**Waits for the first run**
+- The corpus image `schema-37-storage-tank` and the three tank rows of `compat/layouts/layouts.txt`: the tests write both.
+- The drawings (`tools/equipment-drawings/`), and a look at the drawn nozzles.
+- The four other languages: two keys new, four gone, one text changed.
