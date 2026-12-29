@@ -409,22 +409,52 @@ With both, the last stock leaves and the ends are up to 5 % off 1.50, the downst
 
 - *Passed*: no flow is an answer too. Once neither side passes, neither asks. The stock then stays where it is, at 185 kg.
 - *Asked*: it opens, but both sides now hold their flow, and `CheckLaw` has no pressure to choose by: it raises the shown pressure by about 6 % a cycle until the pump can pass nothing against it. The stock runs from 0 to 203 kg across one valve and to 1,166 kg across three.
-- With the raise held to 0.1 % this form rests across one valve in every load, within 20 kg after 1 to 37 cycles, but not across two and three (10 and 24 kg/s). So the shares stand.
+- This table is from before the cure below. **With the cure the *asked* form rests in all but one load**, cycles until the drum stays within 20 kg:
 
-**Open in stage 2's law, found by this**: the same creep comes with any two devices that hold the same flow on both sides of a check valve. Two flow valves at 2 kg/s: the pressure between them climbs from 3.8 to 10.9 bar and the line behind falls under 1.9 kg/s in 29 of 180 cycles. With the raise at 0.1 % where both sides hold their flow, in none *(computed)*. Not changed: it waits for a ruling.
+| Check valves, control valve | *Asked*, with the cure | Taken: 1/4 and 1/20 |
+|---|---|---|
+| 1, behind | 2, 1, 37 | 13 and 10 |
+| 1, before | 4, 2, 1 | 7 |
+| 2, behind | 24, 1, 40 | 113, 31, 34 |
+| 2, before | 73, 11, 13 | 31 to 113 |
+| 3, behind | 2, 1, 42 | 67 to 147 |
+| 3, before | 98 (the flow still swings 0.09 kg/s), 59, 71 | not computed |
+
+  The shares were ruled on the ground that it does not rest. That ground is gone; the shares stand until the ruling is looked at again.
+
+**The creep, cured in `CheckLaw`** (ruled 12:36). Where two devices hold the same flow on both sides of a check valve, no pressure follows from the flows. The law raised it, about 6 % a cycle, until the upstream side could pass nothing against it: two flow valves at 2 kg/s went from 3.8 to 10.9 bar, and the line behind fell under 1.9 kg/s in 29 of 180 cycles.
+- *Now* the shown pressure stands where it was while both sides hold their flow and both flow (`stands`). The other port stands a thousandth above or below it, so that both stay open.
+- *This is not the ruling's own form*, a pressure that follows the stock. That form was tried: with the upstream valve set 5 % over it swung; with weights of 0.3, 1 and 3 on the stock's change the line fell short in 481, 1,197 and 9,605 cycles under a noise of 0.1 to 1 %, against 389 with none. So the weight is none.
+- *A real difference of the two flows* needs no raise of the law's own. The stock moves to its limit, the port on the side of the larger flow cuts that side off, and a side that is cut off tells the pressure at which it stands: the line shows that.
+
+| Upstream, downstream set, 5,000 cycles *(computed)* | Flows | Shown pressure |
+|---|---|---|
+| 2.0, 2.0 kg/s | 2.0000 both, every cycle | 1.700 bar, does not move |
+| 2.1, 2.0 (5 % over) | equal, 2.0 | rises to 7.80 bar, the pump side's, and stands |
+| 1.9, 2.0 (5 % under) | equal, 1.9 | 1.68 bar, stands |
+
+  Over two and three valves in a row, and 4,700 cycles, equal sets: no cycle short of flow, where 330 to 830 were. With noise 0 to 2 cycles across one valve, 13 to 37 across two and three (92 to 325 before). No case of section 4, nor the drum's level loops as taken, moves by it.
 
 **Two check valves in a row**
 - *A fault of stage 2, cured in `CheckLaw`*: two in a row could jam at 0.03 kg/s for good. The first gulp starves the line between them; the second valve took that trickle for a flow its line holds, shut on a stock of a hundred cycles of it, and gave that back at one and a half times the trickle. What is over three cycles now leaves in four. No case with one valve moves in the hand model, nor any with pumps beside each other that settles.
 - *Level*: at a twentieth it rests within 20 kg after 31 to 113 cycles; across three after 67 to 147.
-- *Pressure, open*: a drive over two in a row mostly comes to rest, after 9 to 204 cycles, but in 2 of 12 loads not within 300. The valves are the cause and not the loop: with the drive at a fixed speed a load took up to 77 cycles, and one had not come to rest after 299. Half the correction rests in all 12, after 7 to 59 cycles. No gain was changed for it: half the correction across two or more is the cure I would take, and it waits for a ruling. Across three it does not rest in every load with any share tried.
+- *A drive on its discharge pressure* (ruled 12:36, `HoldLaws.drivePressure`):
 
-**The page**: the loop's Status group says "A check valve stands between the sensor and the controlled device. This controller acts every 5 seconds on the sensor's last reading." (`gui.icheme.control.across_check_valve`). A program's page does not say it.
+| Marked check valves between drive and sensor | What the loop does | Cycles until within 0.05 bar *(computed, 12 loads)* |
+|---|---|---|
+| 1 | the whole correction | 5 to 15 |
+| 2 | half of it in a cadence (`TWO_PART`) | 7 to 59, rests in all |
+| 3 or more | refused: TOO MANY UNIT BOUNDARIES | with a half and with a quarter 2 of 12 do not rest |
+
+  With the whole correction two of the 12 loads across two did not rest within 300 cycles. The valves are the cause and not the loop: at a fixed speed a load took up to 77. The refusal's sentence on the loop's page: "The sensor stands more than two unit boundaries from the drive. A drive's pressure loop does not come to rest across more than two. Use a sensor closer to the drive." The level loop across three stays as written.
+
+**The page**: the loop's Status group says "A unit boundary stands between the sensor and the controlled device. This controller acts every 5 seconds on the sensor's last reading." (`gui.icheme.control.across_check_valve`). A program's page does not say it.
 
 **When the valve cannot pass the flow** (its line too narrow, or shut by hand further on): the drum fills or empties by the difference, by the physics, with no guard and no hold. With 1 kg/s passed of 3, a 10 t drum gains 2.5 t in 60 cycles, the valve's stock never passes 339 kg, and the level is back within 20 kg 38 cycles after the line opens *(computed; 43 where nothing passed)*. The page then says "The controlled device passes less flow than this controller asks for, so the level moves away from its set point." (`passes_less`; under 98 % of what the loop asked a cadence before). It says so for every level loop on a valve or a machine, inside one network too; that changes no number there.
 
 **A correction to section 14's first text**: a program with a Hold block was no way round. Its native pair asked for one network as the plain loop did.
 
-**What the run must show**: `CheckLawTest` (its old numbers unchanged, and `twoValvesInARowPassTheFlow`), `CheckLoopLawTest`, `CheckLoopWorldTest`, `PressureFillLawTest`, `CheckCutTest`, `ControlColumnsTest`, `GasPocketTest`, `DriveLawTest`, `HeatMoverLawTest`, and what `select` picks. The drive is tested between stated lines only: no test world of this kind runs a shaft.
+**What the run must show**: `CheckLawTest` (its old numbers unchanged, `twoValvesInARowPassTheFlow` and `betweenTwoFlowValvesThePressureStands`), `CheckLoopLawTest` (with `aDriveComesToRestAcrossTwoUnitBoundaries` and `aDriveIsRefusedAcrossMoreThanTwoUnitBoundaries`), `CheckLoopWorldTest`, `PressureFillLawTest`, `CheckCutTest`, `ControlColumnsTest`, `GasPocketTest`, `DriveLawTest`, `HeatMoverLawTest`, and what `select` picks. The drive is tested between stated lines only: no test world of this kind runs a shaft.
 
 ## 16. Only a marked unit boundary parts its line (2026-12-29), written, not compiled and not run
 
@@ -465,5 +495,7 @@ With both, the last stock leaves and the ends are up to 5 % off 1.50, the downst
 **To the bit**: `PlainCheckValveTest` holds four lines (gas forward, gas held back, a pump through its check valve and a flow valve, a pump against one) against what commit `c14eeb0b6`, the last before the cut, gave after 40 cycles, every vessel's moles and energy as hexadecimal numbers. **The stored result is not made yet**: it takes one run of that class at that commit, where it compiles as it stands, and a copy of the file it writes to `src/test/resources/check-valve/plain-c14eeb0b6.txt`. The older tests of the mask in `PipelineFittingTest` stand again as they were; stage 2's versions of them stand beside them on a marked valve.
 
 **What the run must show**, besides the lists of sections 14 and 15: `PlainCheckValveTest`; in `CheckCutTest` `markingAndUnmarkingARunningLineDestroysNothing`, `aJoiningValveKeepsWhatItsLineDoesNotTake` and `aSaveKeepsEachMark`; `DeviceColumnTest`; `FluidFactsCompatTest`, whose new image now holds a marked and a plain valve.
+
+**The tutorial** (the owner: "put this into tutorial so players are aware about how to split units"): a chapter of its own, "Splitting a plant", after Control and before Hydrotreating, the first chapter that joins a second unit by its lines. A step holds two sentences and 25 words at most, so the seven points are eight steps. The card `boundary` shows two units, one with a fault, and the switch "Unit boundary". The terms "network" and "unit boundary" are new. The check valve's item opens the step `boundary/split`. The guide has no form for a number out of a constant, so the text says 5 seconds and `GuideCoverageTest` holds it to `CheckCut.CYCLE_TICKS`. Tests: `GuideFileTest`, `GuideCoverageTest`, `TutorialTextTest`, `GuidePageTest`, `PhotoCoverageTest`, `ProgressTest`, `EquipmentInfoCoverageTest`, `BoundaryCardTest`; the look by `renderTutorialGuide -PtutorialGuideOnly=boundary`.
 
 **The test world**: `PlantBuilder.installCheck` places plain valves. Which are marked is the plant thread's step.
