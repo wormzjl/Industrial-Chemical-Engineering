@@ -1,0 +1,415 @@
+package com.wormzjl.icheme.runtime.fluid;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
+import com.wormzjl.icheme.science.solute.TagSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/**
+ * A check valve as a cut between two networks, in a test world (batch 2026-12-25-amine-absorption, {@code CHECK_VALVE_CUT_PLAN.md}). Every line lies
+ * along x at one height; the valve points east unless a test turns it.
+ */
+class CheckCutTest {
+    private static final int Y = 64, CYCLE = CheckCut.CYCLE_TICKS;
+    private static final double BORE = .1, SECONDS = EventPathWorld.time.seconds(CYCLE);
+    private static final PhysicalFluidTopology.Direction EAST = PhysicalFluidTopology.Direction.EAST, WEST = PhysicalFluidTopology.Direction.WEST;
+
+    /** The valve's two ends as the booking recorder reads them. */
+    private enum End implements UnitPorts.Nozzle {
+        INLET, OUTLET;
+
+        @Override public UnitPorts.Place place() {
+            return new UnitPorts.Place(PassiveNetwork.PhasePort.BULK, 0, this == INLET);
+        }
+    }
+
+    private static PhysicalFluidTopology.Position at(int x, int z) {
+        return new PhysicalFluidTopology.Position(EventPathWorld.DIM, x, Y, z);
+    }
+
+    /** A world, one valve under watch and what crossed its two ends. */
+    private static final class Rig {
+        final EventPathWorld w;
+        long id;
+        ReactorWorldClosureTest.Booked booked;
+
+        Rig() {
+            w = new EventPathWorld();
+            w.runTo(100);
+        }
+
+        void pipes(int from, int to, int z) {
+            for (int x = from; x <= to; x++) w.place(x, Y, z, Kind.PIPE, EAST, BORE);
+        }
+
+        long check(int x, int z) {
+            long pipe = w.place(x, Y, z, Kind.PIPE, EAST, BORE);
+            assertTrue(w.registry.installPipeValve(pipe, EAST, PhysicalFluidTopology.Cutoff.CHECK));
+            return pipe;
+        }
+
+        long meter(int x, int z, double kg) {
+            return w.place(x, Y, z, Kind.VALVE, EAST, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, kg, new UUID(8, x), 1), null, BORE);
+        }
+
+        void source(int x, int z) {
+            w.place(x, Y, z, Kind.GENERATOR, EAST, StorageRig.water(0), BORE);
+        }
+
+        void sink(int x, int z) {
+            w.place(x, Y, z, Kind.VOID, EAST, StorageRig.sink(), BORE);
+        }
+
+        /** A closed vessel of {@code volume} m³ of nitrogen at {@code pascal} and 298.15 K, open to {@code face}. */
+        long vessel(int x, PhysicalFluidTopology.Direction face, double volume, double pascal) {
+            return w.placeCharged(at(x, 0), List.of(new PhysicalFluidTopology.Port(at(x, 0), face, PassiveNetwork.PhasePort.BULK)), volume, 1, false,
+                    new StartingCharge(Map.of("Nitrogen", pascal * volume / (8.314462618 * 298.15)), 298.15));
+        }
+
+        /** Applies what is placed and watches valve {@code valve}. */
+        Rig watch(long valve) {
+            id = valve;
+            w.runTo(w.ledger.onlineTick() + 1);
+            booked = new ReactorWorldClosureTest.Booked(w, id) {
+                @Override UnitPorts.Port<?> port(long node) {
+                    int slot = UnitPorts.slot(node);
+                    return slot == UnitPorts.CHECK_INLET || slot == UnitPorts.CHECK_OUTLET ? new UnitPorts.Port<>(UnitPorts.device(node), slot == UnitPorts.CHECK_INLET ? End.INLET : End.OUTLET, node) : null;
+                }
+            };
+            w.coordinator.ports(IslandCoordinator.Ports.both(w.units(), booked));
+            return this;
+        }
+
+        void cycles(int n) {
+            w.runTo(w.ledger.onlineTick() + (long) n * CYCLE);
+        }
+
+        DesalterUnit.Held stock() {
+            var u = w.ledger.check(id);
+            return u == null ? DesalterUnit.Held.empty(w.model.componentCount()) : u.stock();
+        }
+
+        double kilograms() {
+            return w.checks.shown(id).kilograms();
+        }
+
+        /** What the valve gave its downstream line in its last cycle, kg/s. */
+        double flow() {
+            var law = w.checks.law(id);
+            return law == null ? 0 : law.swings().last();
+        }
+
+        Long side(boolean inlet) {
+            return w.registry.portOwner(CheckCut.port(id, inlet));
+        }
+
+        PassiveNetwork.Reservoir vessel(long vessel) {
+            return StartingChargeTest.vessel(w, vessel);
+        }
+
+        /** Over the valve's life what its lines brought less what they took is what stands in it: components, energy, tags. */
+        void closes(String label) {
+            var held = stock();
+            var tm = w.model.tagModel();
+            var n = held.account().moles();
+            double worst = 0;
+            for (int i = 0; i < n.length; i++) worst = Math.max(worst, Math.abs(n[i] - booked.moles[i]));
+            assertTrue(worst <= 1e-11 * Math.max(1, booked.grossMoles), label + ": the components close: " + worst + " of " + booked.grossMoles);
+            double energy = Math.abs(held.account().energy() - booked.energy);
+            assertTrue(energy <= 1e-11 * Math.max(1, booked.gross), label + ": the energy closes: " + energy + " of " + booked.gross);
+            TagSet set = held.tags() == null ? tm.defaults(n) : AccountTags.onAxis(held.tags(), tm);
+            for (int t = 0; t < tm.tagCount(); t++) {
+                double brought = 0;
+                for (double x : booked.tags[t]) brought += x;
+                assertEquals(brought, set.total(t), 1e-11 * Math.max(1, booked.grossMoles), label + ": tag " + tm.tags().get(t).id());
+            }
+            for (double x : n) assertTrue(x >= 0, label + ": nothing below none");
+            assertTrue(w.held.isEmpty(), label + ": no held network: " + w.held);
+            assertEquals(0, w.checks.crossed(), label + ": no line ran past a cycle");
+        }
+
+        WorldTopologyLedger.Edit metered(int x, int z, double kg) {
+            var was = w.registry.at(at(x, z)).orElseThrow();
+            return new WorldTopologyLedger.Edit(was.device().id(), new WorldTopologyLedger.Registration(
+                    was.device().withControl(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, kg, new UUID(8, x), 1)), was.spec(), was.revision() + 1));
+        }
+
+        void edit(WorldTopologyLedger.Edit edit) {
+            w.registry.submit(List.of(edit), w.ledger.nextIdentity(), null);
+        }
+    }
+
+    /** Water from 1.5 bar through the valve at x = 2 and a flow valve set to {@code kg} kg/s at x = 4, to 0.95 bar. */
+    private static Rig metered(double kg) {
+        var rig = new Rig();
+        rig.source(0, 0);
+        rig.pipes(1, 1, 0);
+        long valve = rig.check(2, 0);
+        rig.pipes(3, 3, 0);
+        rig.meter(4, 0, kg);
+        rig.pipes(5, 5, 0);
+        rig.sink(6, 0);
+        return rig.watch(valve);
+    }
+
+    /** Two vessels of {@code volume} m³ with the valve between them, open from the west one to the east one. */
+    private static long[] vessels(Rig rig, double volume, double west, double east) {
+        long a = rig.vessel(0, EAST, volume, west);
+        rig.pipes(1, 1, 0);
+        long valve = rig.check(2, 0);
+        rig.pipes(3, 3, 0);
+        long b = rig.vessel(4, WEST, volume, east);
+        rig.watch(valve);
+        return new long[] {a, b};
+    }
+
+    /** Every mole, joule and tag that came in went out or stands in the valve, over a start, a stop, a start, a reversal and the valve's removal. */
+    @Test void theBooksClose() {
+        var rig = metered(2);
+        rig.cycles(12);
+        assertEquals(2, rig.flow(), .02, "it runs");
+        rig.closes("a start");
+        rig.edit(rig.metered(4, 0, 0));
+        rig.cycles(8);
+        rig.closes("a stop");
+        assertEquals(0, rig.flow(), 1e-6, "it stands");
+        rig.edit(rig.metered(4, 0, 2));
+        rig.cycles(12);
+        assertEquals(2, rig.flow(), .02, "it runs again");
+        double before = rig.kilograms();
+        assertTrue(before > 0);
+        rig.w.registry.togglePipeCutoff(rig.id);
+        rig.w.runTo(rig.w.ledger.onlineTick() + 1);
+        assertEquals(before, rig.kilograms(), 2 * 2 * SECONDS, "a valve turned round keeps its stock");
+        rig.cycles(10);
+        rig.closes("a reversal");
+        assertEquals(0, rig.flow(), 1e-6, "from 0.95 bar nothing goes to 1.5 bar");
+        double[] stands = rig.stock().account().moles(), was = rig.w.ledger.snapshot().destroyed().moles();
+        assertTrue(rig.w.registry.removePipeAccessory(rig.id));
+        rig.cycles(3);
+        assertFalse(rig.w.ledger.checks().containsKey(rig.id), "the valve is gone");
+        var gone = rig.w.ledger.snapshot().destroyed().moles();
+        // The edit may flush a junction of the lines too: no less than the stock is booked.
+        for (int i = 0; i < stands.length; i++) assertTrue(gone[i] - was[i] >= stands[i] * (1 - 1e-9), "its stock is booked as destroyed");
+        assertEquals(rig.w.registry.owner(rig.w.registry.at(at(1, 0)).orElseThrow().device().id()), rig.w.registry.owner(rig.w.registry.at(at(3, 0)).orElseThrow().device().id()), "one network again");
+    }
+
+    /** Two gas volumes come to rest beside each other with next to nothing left in the valve, at whatever size. */
+    @Test void twoGasVolumesMeet() {
+        for (double volume : new double[] {1, 10, 100}) {
+            var rig = new Rig();
+            long[] v = vessels(rig, volume, 200_000, 100_000);
+            rig.cycles(60);
+            double west = rig.vessel(v[0]).state().pressure(), east = rig.vessel(v[1]).state().pressure();
+            System.out.println("CHECK_VOLUMES " + volume + " m3: west " + west + " Pa, east " + east + " Pa, left " + rig.kilograms() + " kg");
+            rig.closes(volume + " m³");
+            assertEquals(150_000, west, 12_000, volume + " m³: the west one");
+            assertEquals(150_000, east, 12_000, volume + " m³: the east one");
+            assertTrue(rig.kilograms() <= .02, volume + " m³: left in the valve " + rig.kilograms() + " kg");
+        }
+    }
+
+    /** While the downstream vessel stands higher, the upstream one keeps its contents. */
+    @Test void nothingComesBack() {
+        var rig = new Rig();
+        long[] v = vessels(rig, 1, 100_000, 200_000);
+        rig.cycles(3);
+        double[] west = rig.vessel(v[0]).inventory().moles(), east = rig.vessel(v[1]).inventory().moles();
+        rig.cycles(40);
+        assertArrayEquals(west, rig.vessel(v[0]).inventory().moles(), 0, "the west vessel's contents, to the bit");
+        assertArrayEquals(east, rig.vessel(v[1]).inventory().moles(), 0, "and the east one's");
+        assertEquals(0, rig.kilograms(), 0, "nothing stands in the valve");
+        assertFalse(rig.w.checks.shown(rig.id).passes());
+        rig.closes("the higher vessel downstream");
+    }
+
+    /** A pump that pushes against the valve's outlet moves nothing through it. */
+    @Test void aPumpAgainstItMovesNothing() {
+        var rig = new Rig();
+        rig.sink(0, 0);
+        rig.pipes(1, 1, 0);
+        long valve = rig.check(2, 0);
+        rig.pipes(3, 3, 0);
+        rig.w.place(4, Y, 0, Kind.PUMP, WEST, BORE);
+        rig.pipes(5, 5, 0);
+        rig.source(6, 0);
+        rig.watch(valve);
+        rig.cycles(20);
+        rig.closes("a pump against it");
+        assertEquals(0, rig.booked.grossMoles, 0, "nothing crossed either end");
+    }
+
+    /** The two sides are two networks, and an edit behind the valve leaves the one before it as it is. */
+    @Test void twoSidesAreTwoNetworks() {
+        var rig = metered(2);
+        rig.cycles(10);
+        long up = rig.side(true), down = rig.side(false);
+        assertNotEquals(up, down);
+        assertEquals(java.util.Set.of(up, down), rig.w.registry.islands(rig.id), "the valve's pipe is of both");
+        assertEquals(up, rig.w.registry.owner(rig.id), "and reads the line before it");
+        rig.edit(rig.metered(4, 0, 1));
+        rig.cycles(10);
+        assertEquals(up, rig.side(true), "the network before it stands");
+        assertNotEquals(down, rig.side(false), "the one behind it is another");
+        assertEquals(1, rig.flow(), .01);
+        rig.closes("an edit behind it");
+    }
+
+    /** At a storage tank's nozzle, with a second valve right behind it: three networks in a row, and the set flow through all. */
+    @Test void itStandsBesideANozzleAndBesideAnother() {
+        var rig = new Rig();
+        rig.w.storages();
+        long tank = rig.w.placeStorage(at(0, 0), StorageRig.PORTS, StorageRig.TANK, new StartingCharge(Map.of("Water", 200_000.), 298.15));
+        long first = rig.check(1, 0), second = rig.check(2, 0);
+        rig.meter(3, 0, 1);
+        rig.pipes(4, 4, 0);
+        rig.sink(5, 0);
+        rig.watch(second);
+        rig.cycles(15);
+        assertEquals(1, rig.flow(), .02, "the set flow passes both");
+        assertEquals(1, rig.w.checks.law(first).swings().last(), .02);
+        assertEquals(rig.w.registry.portOwner(CheckCut.port(first, false)), rig.side(true), "one line between the two");
+        assertNotEquals(rig.side(true), rig.side(false));
+        assertNotEquals(rig.w.registry.portOwner(CheckCut.port(first, true)), rig.side(true));
+        for (var s : rig.w.coordinator.snapshots()) assertTrue(s.graph().reservoirs().stream().noneMatch(n -> n.id() == tank), "the tank is a node of none");
+        assertTrue(rig.w.held.isEmpty(), "no held network: " + rig.w.held);
+        assertEquals(0, rig.w.checks.crossed());
+    }
+
+    /** A pump into forty blocks of line comes to its flow and stays there, with one to two and a half cycles of it in the valve. */
+    @Test void aPumpIntoALongLineSettles() {
+        var rig = new Rig();
+        rig.source(0, 0);
+        rig.pipes(1, 1, 0);
+        rig.w.place(2, Y, 0, Kind.PUMP, EAST, BORE);
+        rig.pipes(3, 3, 0);
+        long valve = rig.check(4, 0);
+        rig.pipes(5, 44, 0);
+        rig.sink(45, 0);
+        rig.watch(valve);
+        rig.cycles(20);
+        double flow = rig.flow();
+        System.out.println("CHECK_PUMP flow " + flow + " kg/s, stock " + rig.kilograms() + " kg");
+        assertEquals(9.97, flow, .1, "the pump's set flow");
+        for (int k = 0; k < 20; k++) {
+            rig.cycles(1);
+            assertEquals(flow, rig.flow(), .005 * flow, "cycle " + k);
+        }
+        assertTrue(rig.w.checks.shown(rig.id).settled() && rig.w.checks.shown(rig.id).passes());
+        assertTrue(rig.kilograms() >= flow * SECONDS && rig.kilograms() <= 2.5 * flow * SECONDS, "the stock: " + rig.kilograms() / flow / SECONDS + " cycles");
+        rig.closes("a pump");
+    }
+
+    /** A flow valve behind it holds its flow to a part in a thousand. */
+    @Test void aFlowValveBehindItHoldsItsFlow() {
+        var rig = metered(2);
+        rig.cycles(12);
+        for (int k = 0; k < 20; k++) {
+            rig.cycles(1);
+            assertEquals(2, rig.flow(), .002, "cycle " + k);
+        }
+        rig.closes("a flow valve");
+    }
+
+    /** Two pumps, each with its valve, into one line: both run, and neither swings. */
+    @Test void twoPumpsSideBySideSettle() {
+        var rig = new Rig();
+        var valves = new long[2];
+        for (int k = 0; k < 2; k++) {
+            int z = 2 * k;
+            rig.source(0, z);
+            rig.pipes(1, 1, z);
+            rig.w.place(2, Y, z, Kind.PUMP, EAST, new FlowControl.Pump(.005, 500_000), null, BORE);
+            rig.pipes(3, 3, z);
+            valves[k] = rig.check(4, z);
+            rig.pipes(5, 5, z);
+        }
+        rig.w.place(5, Y, 1, Kind.PIPE, EAST, BORE);
+        rig.pipes(6, 15, 0);
+        rig.sink(16, 0);
+        rig.watch(valves[0]);
+        rig.cycles(30);
+        for (long valve : valves) {
+            assertEquals(4.985, rig.w.checks.law(valve).swings().last(), .06, "each pump's set flow");
+            assertTrue(rig.w.checks.shown(valve).settled(), "settled");
+        }
+        rig.closes("two pumps");
+    }
+
+    /** The line behind the valve is held: the valve fills to its limit and shuts, the line before it is not held, and once the held one recovers the flow is back. */
+    @Test void aHeldLineStopsWhatFeedsItAndNothingElse() {
+        var rig = metered(2);
+        rig.cycles(12);
+        rig.w.beforeSolves = () -> rig.w.failing.add(rig.side(false));
+        rig.edit(rig.metered(4, 0, 1.5));
+        rig.cycles(20);
+        assertTrue(rig.w.coordinator.held(rig.side(false)), "the line behind it is held: " + rig.w.coordinator.observe(rig.side(false)).status());
+        assertFalse(rig.w.coordinator.held(rig.side(true)), "the one before it is not");
+        double full = rig.kilograms();
+        assertTrue(full <= 4.5 * 2 * SECONDS, "no more than its limit and a cycle stands in it: " + full + " kg");
+        rig.cycles(5);
+        assertEquals(full, rig.kilograms(), 1e-9, "and it takes nothing more");
+        rig.w.beforeSolves = () -> { };
+        rig.w.failing.clear();
+        rig.w.held.clear();
+        // A held network is asked again at most 64 cycles after its last failure.
+        rig.cycles(90);
+        assertFalse(rig.w.coordinator.held(rig.side(false)), "it recovers");
+        assertEquals(1.5, rig.flow(), .02);
+        rig.w.held.clear();
+        rig.closes("a held line");
+    }
+
+    /** A steady flow through the valve costs no solve: fifty cycles on certified lines. */
+    @Test void aSteadyLineRests() {
+        var rig = metered(2);
+        rig.cycles(60);
+        long solves = rig.w.requests;
+        rig.cycles(50);
+        assertEquals(solves, rig.w.requests, "no line solves");
+        assertEquals(2, rig.flow(), .01);
+        rig.closes("at rest");
+    }
+
+    /** A save keeps the stock to the bit, with its state and by its facts alone; loaded, the valve runs on. */
+    @Test void aSaveKeepsItsStock() {
+        for (int off : new int[] {0, 37}) {
+            var rig = metered(2);
+            rig.cycles(12);
+            rig.w.runTo(rig.w.ledger.onlineTick() + off);
+            var entries = rig.w.entries();
+            var stock = rig.stock();
+            assertTrue(rig.kilograms() > 0);
+            byte[] bytes = FluidCheckpointCodec.encodeTopology(rig.w.ledger.snapshot());
+            var saved = FluidCheckpointCodec.decodeTopology(bytes, rig.w.ledger.onlineTick(), key -> rig.w.model);
+            assertArrayEquals(bytes, FluidCheckpointCodec.encodeTopology(saved), "what is read is what was written, to the bit");
+            assertEquals(rig.w.ledger.check(rig.id).state(), saved.checks().get(rig.id).state(), "its cycle");
+            var store = FluidCheckpointStore.memory();
+            store.commit(store.prepare(new FluidCheckpointCodec.Checkpoint(entries), Optional.of(rig.w.ledger.snapshot()), rig.w.ledger.onlineTick(), key -> key.on(rig.w.model)));
+            var core = store.image().core().copy();
+            core.putInt("StateFormat", FluidCheckpointCodec.VERSION + 1);
+            CheckpointImages.reseal(core);
+            var facts = FluidCheckpointStore.memory(new FluidCheckpointCodec.Image(core, store.image().packs())).load(core, key -> key.on(rig.w.model), EventPathWorld.CATALOG);
+            assertEquals(FluidCheckpointStore.Route.FACTS, facts.route(), facts.reason());
+            for (var next : List.of(new EventPathWorld(1, saved, entries), new EventPathWorld(1, facts.world().orElseThrow(), facts.checkpoint().islands()))) {
+                var kept = next.ledger.check(rig.id).stock();
+                assertArrayEquals(stock.account().moles(), kept.account().moles(), 0, "the stock");
+                assertEquals(stock.account().energy(), kept.account().energy(), 0, "and its energy");
+                next.runTo(next.ledger.onlineTick() + 15L * CYCLE);
+                assertTrue(next.held.isEmpty(), "no held network: " + next.held);
+                assertEquals(2, next.checks.law(rig.id).swings().last(), .02, "it runs on");
+            }
+        }
+    }
+}

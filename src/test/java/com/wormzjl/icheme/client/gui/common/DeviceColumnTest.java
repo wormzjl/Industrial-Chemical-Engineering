@@ -257,6 +257,28 @@ class DeviceColumnTest {
         assertEquals(Set.of(), texts.missing);
     }
 
+    /** A check valve's two lines, what it holds and whether it passes, stand whole and in line at every width, in each of its three states. */
+    @Test
+    void aCheckValvesTwoLinesFitTheDoorAtEverySupportedWidth() {
+        var texts = new HeatControlColumnTest.Recording();
+        for (boolean[] state : new boolean[][]{{true, true}, {true, false}, {false, true}}) {
+            var group = DeviceColumn.checkValve("123.4", state[0], state[1], texts);
+            assertEquals(2, group.rows().size());
+            assertEquals("kg", assertInstanceOf(Column.Reading.class, group.rows().getFirst()).unit());
+            var words = assertInstanceOf(Column.Words.class, group.rows().getLast()).value();
+            assertEquals(texts.get("check_valve_flow." + (!state[0] ? "shut" : state[1] ? "passes" : "unsettled")), words);
+            for (int width = 300; width <= 790; width += 7) {
+                var column = Column.place(List.of(group), 10, 74, FluidGuiLayout.side(width) - 10, M, Column.Metrics.COMPACT);
+                for (var p : column.rows()) {
+                    assertTrue(p.rect().right() <= column.bounds().right(), "a row at " + width);
+                    for (var t : p.texts()) assertTrue(M.width(t) <= p.rect().w(), "a text cut at " + width + ": " + t);
+                }
+                assertInLine(column, "check valve at " + width);
+            }
+        }
+        assertEquals(Set.of(), texts.missing);
+    }
+
     /** A fan tower's control keeps its words whole and in line at every width, for an editor and a reader, and a natural tower shows none. */
     @Test
     void aTowersControlFitsTheDoorAtEverySupportedWidth() {

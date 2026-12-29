@@ -586,11 +586,11 @@ class FluidPacketCodecTest {
     @Test void pipeInspectionRoundTripsAndRejectsInvalidMetricValues(){
         var base=generatorMenu("");int count=base.components().size();double[][] n=new double[3][count];n[2][0]=4;
         var info=new FluidView.PipeInfo(new PipeTransfer.Stream(2,n,new double[]{0,0,.5}),
-            List.of(new FluidView.PipeConnection(17,1,2,3,true)),true,true);
+            List.of(new FluidView.PipeConnection(17,1,2,3,true)),true,true).withCheck(new FluidView.Check(12.5,true,false));
         var data=new FluidNetwork.MenuData(TopologyCompiler.Kind.PIPE,base.view().withPipeInfo(info),base.controls(),
             base.components(),base.presets(),"",base.materialNames(),base.molecularWeights());
         var gson=new Gson();var copy=FluidNetwork.MenuData.of(data.staticData(0),FluidNetwork.decodeLive(gson.toJson(live(data))));
-        assertEquals(info.connections(),copy.view().pipeInfo().connections());
+        assertEquals(info.connections(),copy.view().pipeInfo().connections());assertEquals(info.check(),copy.view().pipeInfo().check());
         assertTrue(copy.view().pipeInfo().junction());assertTrue(copy.view().pipeInfo().changedDirection());
         assertArrayEquals(info.contents().componentMoles(),copy.view().pipeInfo().contents().componentMoles());
         assertThrows(IllegalArgumentException.class,()->new FluidView.PipeConnection(1,-1,2,3,false));
