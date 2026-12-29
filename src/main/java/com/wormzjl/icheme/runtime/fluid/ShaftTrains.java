@@ -179,6 +179,11 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             this.kappa = kappa;
         }
 
+        /** Whether the machine asks the same torque at every speed: every frame, or a machine whose law says so. */
+        boolean constantTorque() {
+            return frame != null || law != null && law.constantTorque();
+        }
+
         static Duty machine(double flow, double pressure, double setFlow, double setPressure, com.wormzjl.icheme.science.machine.MachineLaw law, double head, double density, double suction, double kappa,
                             double speed, double valveDrop) {
             return new Duty(flow, pressure, setFlow, setPressure, law, null, head, density, suction, kappa, speed, valveDrop);
@@ -282,6 +287,9 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         /** Startup asks for the full passage until a booked steam state supplies the work per kilogram. */
         double admission = FlowControl.Mover.MAXIMUM_VOLUME_FLOW * 1000;
         boolean fresh = true, booked;
+        /** Whether the drive had to step down under its set ({@link ShaftTrain#closesIn}), and the network each driven member's machine was last booked on: a topology change makes another. */
+        boolean closesIn;
+        final long[] lines;
         long stepped = Long.MIN_VALUE;
         String status = "RUNNING";
         double electric, governorPower;
@@ -296,6 +304,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             power = new double[n];
             output = new double[n];
             duties = new Duty[n];
+            lines = new long[n];
         }
 
         /** Unit {@code unit}'s slot: its first entry in {@code train.driven()}, or -1. */
@@ -323,6 +332,14 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         Duty duty(long unit) {
             int i = slot(unit);
             return i < 0 ? null : duties[i];
+        }
+
+        /** Member {@code unit}'s machine was booked on network {@code island}; on another than before, its line has changed and what the drive could not do on the old one is forgotten. */
+        void line(long unit, long island) {
+            int i = slot(unit);
+            if (i < 0 || lines[i] == island) return;
+            lines[i] = island;
+            closesIn = false;
         }
 
         void duty(long unit, Duty duty) {
@@ -1113,6 +1130,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             Long key = trainOf.get(unit);
             var run = key == null ? null : runs.get(key);
             if (run == null) continue;
+            run.line(unit, island);
             var suction = node.state();
             double density = suction.volume() > 0 ? suction.mass() / suction.volume() : 0;
             switch (pipe.control()) {
@@ -1335,7 +1353,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
                 : new ShaftTrain.Measure(demand, run.available, steamShort, trimmed ? Double.NaN : run.measured, run.target, state.previousSpeed(), state.previousMeasured(), run.available > 0 || idleSupply);
         // N7: the train's gearboxes limit the driver's power to their ratings (a gearbox rated 0, from an older save, limits nothing).
         double gear = ShaftNetwork.gearLimit(train, id -> {var u = topology.shaft(id); return u == null ? 0 : u.ratedPower();}, run::power);
-        measure = measure.withGearLimit(gear);
+        measure = measure.withGearLimit(gear).withConstantTorque(!run.closesIn && constantTorque(run, train));
         // A motor needs its live feed and buffered energy: its draw is booked at this step, from its last booking to now, at the
         // power this step decided (reading A59); one that runs short stops here (NO POWER) and restarts on the cadence.
         boolean motor = d.kind() == ShaftNetwork.Kind.MOTOR && electric != null;
@@ -1363,6 +1381,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             step=new ShaftTrain.Step(step.speed(),step.trip(),step.status(),step.governorPower(),step.speed()>0?com.wormzjl.icheme.science.machine.Motor.electricPower(actualDemand,d.ratedPower(),d.poles(),true):0);
         }
         if (motor && electric.draw(d.id(), step.electricPower(), now)) step = ShaftTrain.step(driver(d, false), state.speed(), measure);
+        run.closesIn = ShaftTrain.closesIn(run.closesIn, state.speed(), step, driver.setSpeed());
         // Publish only finite mechanical capacity left after the internal machines. External demand is booked once above.
         double internal=0;for(var m:train.driven())if(!createLoads.contains(m.id()))internal+=run.power(m.id())/m.efficiency();
         double capacity=driver.drive()==ShaftTrain.Drive.TURBINE?Math.min(driver.limit(),run.available):driver.limit();
@@ -1463,6 +1482,18 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             run.power[slot] *= share;
         }
         return dutyRequest(duty, generators, others);
+    }
+
+    /** Whether all of the train's load asks the same torque at every speed: each driven part that takes power is a machine whose last booking says so. */
+    private static boolean constantTorque(Run run, ShaftNetwork.Train train) {
+        boolean any = false;
+        for (var m : train.driven()) {
+            if (!(run.power(m.id()) > 0)) continue;
+            var duty = run.duty(m.id());
+            if (duty == null || !duty.constantTorque()) return false;
+            any = true;
+        }
+        return any;
     }
 
     /**

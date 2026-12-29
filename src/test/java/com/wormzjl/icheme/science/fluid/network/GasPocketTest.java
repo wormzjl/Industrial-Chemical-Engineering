@@ -41,6 +41,14 @@ final class GasPocketTest extends PortFixture {
         var pocket=read(plant(a,b,open(13,A,B)),6e5);assertTrue(pocket.feeds()&&pocket.room()&&!pocket.behind());
     }
 
+    /** The gas side of an absorber ({@link ContactExchange}) is gas like any other: the make-up valve's pocket goes on through it. */
+    @Test
+    void aPocketRunsThroughAContactVessel() {
+        var a=nitrogenAt(5e5);var b=nitrogenAt(8e5);var graph=plant(a,b,open(13,A,B));var nodes=new ArrayList<>(graph.reservoirs());var trays=nodes.get(A);
+        nodes.set(A,new PassiveNetwork.Reservoir(trays.id(),trays.elevation(),trays.state(),trays.kind(),trays.inventory().withContact(GasContact.none(mw.length))));
+        assertEquals(read(graph,6e5),read(new PassiveNetwork(nodes,graph.pipes()),6e5));
+    }
+
     @Test
     void whatItLacksIsAtEachVesselsOwnPressure() {
         var a=nitrogenAt(5e5);var b=nitrogenAt(8e5);var graph=plant(a,b,open(13,A,B));

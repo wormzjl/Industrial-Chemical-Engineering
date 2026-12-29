@@ -368,9 +368,10 @@ final class ExchangerCoupling {
             }
         }
     }
-    /** Whether every other island holding the other side of one of {@code island}'s exchangers has booked through {@code tick}. */
+    /** Whether every other island holding the other side of one of {@code island}'s exchangers has booked through {@code tick}, or is
+     * stopped ({@link #stoppedSide}): two networks joined by an exchanger alone do not wait for each other's hold. */
     private boolean partnersThrough(Island island,long tick) {
-        for(var other:partners(island))if(!coordinator.reached(other.id,tick))return false;
+        for(var other:partners(island))if(!stoppedSide(other)&&!coordinator.reached(other.id,tick))return false;
         return true;
     }
 

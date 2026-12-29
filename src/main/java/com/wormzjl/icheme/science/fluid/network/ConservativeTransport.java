@@ -84,9 +84,11 @@ public final class ConservativeTransport {
          * no node pays. The tag pass books what it adds at the model's default contents, as a compile's mint holds. */
         /** {@code AQUEOUS} (appended; batch 2026-12-25-amine-absorption, stage A2): what the water's chemistry moved in a vessel at the
          * interval's start ({@link AqueousExchange}): the compounds' change as their ions come and go, with its energy, or an amine, its gas
-         * and their compound at 0 J, which moves no tag. */
+         * and their compound at 0 J, which moves no tag. {@code CONTACT} and {@code DRAIN} (appended; the same batch, {@link ContactExchange}): what the solvent of a contact vessel took of the gas that
+         * arrived (below 0) and gave to it (above 0), and the liquid that came with that gas and fell to the sump. Both leave for the unit that owns the
+         * trays, booked at the vessel's node; rates a steady island repeats. */
         public enum Kind {
-            EXCHANGE, FLUSH, VENT, SPILL, HEAT, ATMOSPHERE, SHAFT, DEPOSIT, SOLUTE, REACTION, MINT, AQUEOUS;
+            EXCHANGE, FLUSH, VENT, SPILL, HEAT, ATMOSPHERE, SHAFT, DEPOSIT, SOLUTE, REACTION, MINT, AQUEOUS, CONTACT, DRAIN;
             /** Whether a vessel's own stock changed form at the interval's start, and nothing crossed the island's boundary. */
             public boolean conversion() { return this == SOLUTE || this == AQUEOUS; }
         }
@@ -299,6 +301,13 @@ public final class ConservativeTransport {
             if(towerExchanges==null)towerExchanges=new TowerExchange.Rates[nodes];
             towerExchanges[n]=TowerExchange.at(graph,n,candidate,flows,draws,model);
         }
+        // What the solvent of a contact vessel takes of the gas that arrives (batch 2026-12-25-amine-absorption).
+        ContactExchange[] contacts=null;
+        for(int n=0;n<nodes;n++)if(graph.reservoirs().get(n).inventory().contact()!=null) {
+            var exchange=ContactExchange.at(graph,n,candidate,flows,draws,model);if(exchange==null)continue;
+            if(contacts==null)contacts=new ContactExchange[nodes];
+            contacts[n]=exchange;
+        }
         var populationBasis=new TreeMap<SolidInventory.Key,SolidInventory.Population>();
         for(var node:graph.reservoirs())for(var population:node.inventory().solids().populations())populationBasis.merge(population.key(),population,(a,b)->{if(!a.material().equals(b.material()))throw new IllegalArgumentException("Conflicting solid material definitions");return a;});
         for(var transfer:graph.scheduledTransfers())if(transfer instanceof ScheduledTransfer.Injection in)for(var population:in.solidsPerSecond().populations())populationBasis.merge(population.key(),population,(a,b)->{if(!a.material().equals(b.material()))throw new IllegalArgumentException("Conflicting solid material definitions");return a;});
@@ -372,6 +381,7 @@ public final class ConservativeTransport {
             else if(transfer instanceof ScheduledTransfer.Injection in){var n=in.molesPerSecond();for(int c=0;c<components;c++)endMass[node]+=dt*n[c]*molecularWeight[c];endMass[node]+=dt*in.solidsPerSecond().massKg();}
         }
         if(towerExchanges!=null)for(int n=0;n<nodes;n++)if(towerExchanges[n]!=null)endMass[n]-=dt*towerExchanges[n].massLoss();
+        if(contacts!=null)for(int n=0;n<nodes;n++)if(contacts[n]!=null)endMass[n]-=dt*contacts[n].mass(molecularWeight);
         // An open vessel's vent and spill leave it as fixed amounts (OpenVessel), off its right-hand side below.
         if(releases!=null)for(int node=0;node<nodes;node++)if(releases[node]!=null)for(var released:releases[node].each())endMass[node]-=released.mass(molecularWeight);
         // Owner decision D61 (JunctionCrystals): per solved junction, the crystal each population is if it melts there (else
@@ -451,6 +461,8 @@ public final class ConservativeTransport {
         }
         if(towerExchanges!=null)for(int n=0;n<nodes;n++)if(towerExchanges[n]!=null&&index[n]>=0)
             for(int c=0;c<components;c++)rhs[c][index[n]]-=dt*towerExchanges[n].loss(c);
+        if(contacts!=null)for(int n=0;n<nodes;n++)if(contacts[n]!=null&&index[n]>=0)
+            for(int c=0;c<components;c++)rhs[c][index[n]]-=dt*contacts[n].loss(c)*molecularWeight[c];
         double[][] solved;
         // One backward-error check on the first component vector qualifies this factorization; the
         // remaining component columns are bounded by the junction continuity and conservation
@@ -496,11 +508,31 @@ public final class ConservativeTransport {
                 b[index[donor]]+=weight*drawn[edge][c];if(index[receiver]>=0)b[index[receiver]]-=weight*drawn[edge][c];
                 add(partition,index[donor],index[donor],weight*ratio[edge]);if(index[receiver]>=0)add(partition,index[donor],index[receiver],-weight*ratio[edge]);
             }
+            // A solvent's take of the component is so many of what arrives in this booking, not of the candidate's: the rest that stays is never below 0.
+            if(contacts!=null)for(int n=0;n<nodes;n++)if(contacts[n]!=null&&index[n]>=0) {
+                double share=contacts[n].share(c);b[index[n]]+=dt*(contacts[n].loss(c)+contacts[n].given()[c])*molecularWeight[c];
+                for(int edge=0;edge<flows.length;edge++) {
+                    var pipe=graph.pipes().get(edge);if(!ContactExchange.meets(pipe,n,flows[edge]))continue;
+                    int donor=flows[edge]>=0?pipe.first():pipe.second();double weight=dt*Math.abs(flows[edge]);
+                    if(index[donor]>=0)add(partition,index[donor],index[n],weight*share*(from[edge]>=0?ratio[edge]:1));
+                    else b[index[n]]-=weight*share*(drawn[edge]!=null?drawn[edge][c]:fractions[donor][c]);
+                }
+            }
             try{solved[c]=SparseLuSolver.factor(matrix(partition)).solveMultiple(new double[][]{b},SparseLuSolver.Verification.UNTIL_VERIFIED)[0];}
             catch(SparseLuSolver.SolveFailure failure){throw new SparseNewton.Nonconvergence("Transport reconstruction failed: "+failure.getMessage());}
             readRoundingZeros(solved[c]);
             // The streams now carry what the implicit booking moved, which the boundary and junction bookings below read.
             for(int edge=0;edge<flows.length;edge++)if(from[edge]>=0)drawn[edge][c]=ratio[edge]*solved[c][from[edge]];
+            // And the solvent takes what this booking took from what arrives.
+            if(contacts!=null)for(int n=0;n<nodes;n++)if(contacts[n]!=null&&index[n]>=0&&contacts[n].arriving()[c]>0) {
+                double arrives=0;
+                for(int edge=0;edge<flows.length;edge++) {
+                    var pipe=graph.pipes().get(edge);if(!ContactExchange.meets(pipe,n,flows[edge]))continue;
+                    int donor=flows[edge]>=0?pipe.first():pipe.second();
+                    arrives+=Math.abs(flows[edge])*(drawn[edge]!=null?drawn[edge][c]:index[donor]>=0?solved[c][index[donor]]:fractions[donor][c]);
+                }
+                contacts[n].rescale(c,arrives/(contacts[n].arriving()[c]*molecularWeight[c]));
+            }
         }
         double[][] moles=new double[nodes][];var states=new ArrayList<FluidThermodynamics.State>();
         // A junction's buffer (endMass*w) and its solids; its state keeps the Newton's free amount scale, which the
@@ -564,6 +596,13 @@ public final class ConservativeTransport {
             for(int c=0;c<components;c++){amounts[c]=-dt*exchange.loss(c)/molecularWeight[c];external[c]+=amounts[c];}
             boundaries.add(new BoundaryTransfer(graph.reservoirs().get(n).id(),amounts,heatMoved,SolidInventory.EMPTY,0,BoundaryTransfer.Kind.ATMOSPHERE));
         }
+        if(contacts!=null)for(int n=0;n<nodes;n++)if(contacts[n]!=null)for(var kind:new BoundaryTransfer.Kind[]{BoundaryTransfer.Kind.CONTACT,BoundaryTransfer.Kind.DRAIN}) {
+            boolean gas=kind==BoundaryTransfer.Kind.CONTACT;var rates=gas?contacts[n].taken():contacts[n].liquid();
+            double heatMoved=-dt*(gas?contacts[n].takenWatt():contacts[n].liquidWatt());var amounts=new double[components];boolean any=heatMoved!=0;
+            for(int c=0;c<components;c++){amounts[c]=-dt*rates[c];any|=rates[c]!=0;external[c]+=amounts[c];}
+            energy[n]+=heatMoved;externalEnergy+=heatMoved;
+            if(any)boundaries.add(new BoundaryTransfer(graph.reservoirs().get(n).id(),amounts,heatMoved,SolidInventory.EMPTY,0,kind));
+        }
         for(var transfer:graph.scheduledTransfers()) {
             checkpoint.run();int node=transfer.node();var state=states.get(node);double[] moved=new double[components];double movedEnergy,mass=0;
             if(transfer instanceof ScheduledTransfer.Withdrawal out) {
@@ -593,7 +632,9 @@ public final class ConservativeTransport {
             var released=kind==BoundaryTransfer.Kind.VENT?releases[node].vent():releases[node].spill();if(released==null)continue;
             var moved=released.moles();for(int c=0;c<components;c++){moved[c]=-moved[c];external[c]+=moved[c];}
             energy[node]-=released.energyJoule();externalEnergy-=released.energyJoule();
-            boundaries.add(new BoundaryTransfer(graph.reservoirs().get(node).id(),moved,-released.energyJoule(),released.solids(),released.solids().empty()?0:-1,kind));
+            boundaries.add(new BoundaryTransfer(graph.reservoirs().get(node).id(),moved,-released.energyJoule(),released.solids(),released.solids().empty()?0:-1,
+                    // What condenses in a contact vessel falls to its sump, as the liquid that arrives does.
+                    graph.reservoirs().get(node).inventory().contact()!=null?BoundaryTransfer.Kind.DRAIN:kind));
         }
         for(int node=0;node<nodes;node++)if(ventedEmpty[node]){double ambient=-energy[node];energy[node]=0;externalEnergy+=ambient;boundaries.add(new BoundaryTransfer(graph.reservoirs().get(node).id(),new double[components],ambient));}
         var filters=new HashMap<Long,InlineFilter>();

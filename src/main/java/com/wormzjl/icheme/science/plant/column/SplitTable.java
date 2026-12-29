@@ -354,6 +354,19 @@ public record SplitTable(List<String> axis, List<Product> products, double reboi
         return new Meeting(phi, psi, treated, top, bottom);
     }
 
+    /** What leaves at the bottom, mol, of {@code caught} from the gas and of {@code solvent} whose share {@code psi} met it: those bound as this table's bottoms are, the rest as it came. */
+    public double[] rich(double[] caught, double[] solvent, double psi) {
+        double[] out = new double[caught.length];
+        if (untreated || reference.solvent == null || reference.solvent.trays == null || this.solvent == null || this.solvent.unboiled) psi = 0;
+        for (int i = 0; i < out.length; i++) out[i] = caught[i] + psi * solvent[i];
+        if (psi > 0) {
+            out = reference.solvent.trays.apparent(out);
+            reference.solvent.trays.bind(out, this.solvent.bound[product(Port.BOTTOMS, 0)]);
+        }
+        for (int i = 0; i < out.length; i++) out[i] += (1 - psi) * solvent[i];
+        return out;
+    }
+
     /** The share of {@code gas} the share {@code psi} of an amine {@code solvent} can take the acid gas of. */
     private double contact(double[] gas, double[] solvent, double psi) {
         double all = rich(gas, solvent, 1, psi), none = rich(gas, solvent, 0, psi), most = reference.solvent.limit * (1 + LIMIT_ROUNDING) * psi * reference.solvent.trays.amines(solvent);

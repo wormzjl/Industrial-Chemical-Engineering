@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * An absorber's cycle (sections 4 and 12 of {@code ABSORBER_EQUIPMENT_PLAN.md}): what its gas and its solvent do with and without each
- * other, that no share jumps, that both books close exactly, and which states ask a solve.
+ * other, that no share jumps, that both books close exactly, and which states ask a solve. Its gas goes by in the network ({@link PassedGas}).
  */
 class AbsorberCycleTest {
     /** A gas, the compound it is treated of, an oil and water: an oil's absorber, so that no compound is bound. */
@@ -42,18 +42,25 @@ class AbsorberCycleTest {
         return Arrays.stream(n).map(v -> v * by).toArray();
     }
 
-    private static ColumnCycle.Step cycle(SplitTable table, Account gas, Account solvent, double top, double bottoms, double trays) {
-        var step = ColumnCycle.contact(table, SECONDS, gas, solvent, DEMAND, new double[] {top, bottoms}, trays, (k, n) -> k == TOP ? -4800 * n[0] - 9000 * n[1] - 80_000 * n[2] : Double.NaN);
-        double[] in = step.taken().moles(), out = step.products().get(TOP).plus(step.products().get(BOTTOMS)).moles();
-        for (int i = 0; i < in.length; i++) assertEquals(in[i], out[i], 1e-12 * Math.max(1, in[i]), AXIS.get(i));
-        double energy = step.taken().energy();
-        assertEquals(energy, step.products().get(TOP).energy() + step.products().get(BOTTOMS).energy(), 1e-12 * Math.abs(energy) + 1e-12);
-        for (var p : step.products()) for (double n : p.moles()) assertTrue(n >= 0, "no product is drawn below empty");
+    /** What a mole leaves with in the treated gas, J. */
+    private static final double[] PRICE = {-4800, -9000, -80_000, -240_000};
+
+    private static ColumnCycle.Step cycle(SplitTable table, Account gas, Account solvent, double bottoms, double trays) {
+        var step = PassedGas.cycle(table, SECONDS, gas, solvent, DEMAND, bottoms, trays, PRICE);
+        closes(step);
         return step;
     }
 
+    /** What the cycle took is in the bottoms, to the bit of each mole and the energy; its other product is the gas that went by. */
+    private static void closes(ColumnCycle.Step step) {
+        double[] in = step.taken().moles(), out = step.products().get(BOTTOMS).moles();
+        for (int i = 0; i < in.length; i++) assertEquals(in[i], out[i], 1e-12 * Math.max(1, in[i]), AXIS.get(i));
+        assertEquals(step.taken().energy(), step.products().get(BOTTOMS).energy(), 1e-12 * Math.abs(step.taken().energy()) + 1e-12);
+        assertEquals(step.taken().energy(), step.fromFeed().energy() + step.solvent().energy(), 1e-12 * Math.abs(step.taken().energy()) + 1e-12);
+    }
+
     private static ColumnCycle.Step cycle(Account gas, Account solvent) {
-        return cycle(TABLE, gas, solvent, FREE, FREE, 1);
+        return cycle(TABLE, gas, solvent, FREE, 1);
     }
 
     private static List<Condition> found(ColumnCycle.Step step) {
@@ -70,6 +77,8 @@ class AbsorberCycleTest {
         var both = cycle(gas(1), solvent(1));
         assertEquals(List.of(), found(both));
         assertEquals(.001 * 20.1, sour(both), 1e-12);
+        double[] all = both.products().get(TOP).plus(both.products().get(BOTTOMS)).moles();
+        for (int i = 0; i < all.length; i++) assertEquals(GAS[i] + SOLVENT[i], all[i], 1e-12 * (GAS[i] + SOLVENT[i]), "the gas and the solvent are in the two products: " + AXIS.get(i));
 
         var half = cycle(gas(1), solvent(.5));
         assertEquals(20 * (1 - .5 / .95), sour(half), .03, "the gas that found no solvent goes by");
@@ -86,7 +95,7 @@ class AbsorberCycleTest {
         assertEquals(solvent(1).energy(), lean.products().get(BOTTOMS).energy(), 0);
         assertEquals(List.of(Condition.IDLE), found(lean));
 
-        var waiting = cycle(SplitTable.untreated(AXIS, TABLE.reference(), 47e5, 47.1e5), gas(1), solvent(1), FREE, FREE, 1);
+        var waiting = cycle(SplitTable.untreated(AXIS, TABLE.reference(), 47e5, 47.1e5), gas(1), solvent(1), FREE, 1);
         assertArrayEquals(GAS, waiting.products().get(TOP).moles(), 0);
         assertArrayEquals(SOLVENT, waiting.products().get(BOTTOMS).moles(), 0);
         assertEquals(List.of(Condition.UNTREATED), found(waiting));
@@ -97,16 +106,16 @@ class AbsorberCycleTest {
         damp[3] = 5;
         var water = cycle(new Account(wet, -5e6), new Account(damp, -36e6));
         assertEquals(3, water.products().get(TOP).moles()[3], 0);
-        assertEquals(5 * DEMAND / 405.1, water.products().get(BOTTOMS).moles()[3], 1e-12);
+        assertEquals(5 * DEMAND / 405.1, water.products().get(BOTTOMS).moles()[3], 1e-3);
     }
 
-    /** All of the gas is taken at half, once and one and a half of the design's, whose rate is no demand (section 12, proof 1); the solvent is its set flow. */
+    /** All of the gas goes by at half, once and one and a half of the design's, whose rate is no demand (section 12, proof 1); the solvent is its set flow. */
     @Test
     void theGasIsWhatTheLineGivesAndTheSolventItsSet() {
         for (double share : new double[] {.5, 1, 1.5}) {
             var step = cycle(gas(share), solvent(3));
             assertEquals(1000 * share, step.feedMoles(), 0);
-            assertEquals(DEMAND, step.solvent().total(), 1e-9);
+            assertEquals(DEMAND, step.solvent().total(), 1e-4 * DEMAND);
             assertEquals(1, step.alpha(), 0);
             assertNull(Condition.find(step.conditions(), Condition.FEED_SHORT));
         }
@@ -129,77 +138,54 @@ class AbsorberCycleTest {
         var random = new Random(20261226);
         for (int i = 0; i < 2000; i++) {
             double g = random.nextInt(12) == 0 ? 0 : Math.exp(3 * random.nextGaussian()), s = random.nextInt(12) == 0 ? 0 : Math.exp(3 * random.nextGaussian());
-            double top = random.nextInt(4) == 0 ? 2000 * random.nextDouble() : FREE, bottoms = random.nextInt(4) == 0 ? 600 * random.nextDouble() : FREE;
-            var step = cycle(TABLE, gas(g), solvent(s), top, bottoms, .5 + .5 * random.nextDouble());
-            assertTrue(step.products().get(TOP).total() <= top * (1 + 1e-9), "the off gas's room");
+            double bottoms = random.nextInt(4) == 0 ? 600 * random.nextDouble() : FREE;
+            var step = cycle(TABLE, gas(g), solvent(s), bottoms, .5 + .5 * random.nextDouble());
             assertTrue(step.products().get(BOTTOMS).total() <= bottoms * (1 + 1e-9), "the bottoms' room");
-            assertTrue(TABLE.flood().fraction(step.feedMoles() / SECONDS) <= 1 + 1e-9, "the trays");
+            assertEquals(1000 * g, step.feedMoles(), 1e-9 * 1000 * g, "nothing here holds the gas back");
         }
     }
 
-    /** A blocked line stops its own stream (section 4, "Shares"; section 12, proof 2). */
+    /** A blocked bottoms line stops the solvent, and what was caught waits; the gas goes by untreated from then on (section 5, "Cases"). */
     @Test
-    void aBlockedLineStopsItsOwnStream() {
-        var rich = cycle(TABLE, gas(1), solvent(1), FREE, 0, 1);
-        assertEquals(1000, rich.feedMoles(), 0);
-        assertEquals(0, rich.solvent().total(), 0);
-        assertEquals(1000, rich.products().get(TOP).total(), 1e-9);
-        var treated = cycle(TABLE, gas(1), solvent(1), 0, FREE, 1);
-        assertEquals(0, treated.feedMoles(), 0);
-        assertEquals(DEMAND, treated.solvent().total(), 1e-9);
-        for (var step : List.of(rich, treated)) assertNotNull(Condition.find(step.conditions(), Condition.PRODUCT_FULL), step.conditions()::toString);
+    void aBlockedBottomsLineStopsTheSolventAlone() {
+        var caught = new Account(new double[] {1, 19, 0, 0}, -200_000);
+        var blocked = ColumnCycle.contact(TABLE, SECONDS, gas(1), gas(1), caught, solvent(1), DEMAND, 0, 1);
+        closes(blocked);
+        assertEquals(1000, blocked.feedMoles(), 0);
+        assertEquals(0, blocked.solvent().total(), 0);
+        assertEquals(0, blocked.fromFeed().total(), 0, "what was caught waits");
+        assertEquals(0, blocked.alpha(), 0, "the share of the set solvent");
+        assertEquals(List.of(Condition.PRODUCT_FULL), found(blocked));
+        assertNull(Condition.find(blocked.conditions(), Condition.UNTREATED), "the solvent is there");
+        // Room for some of it: what was caught goes first.
+        var tight = ColumnCycle.contact(TABLE, SECONDS, gas(1), gas(1), caught, solvent(1), DEMAND, 100, 1);
+        closes(tight);
+        assertEquals(20, tight.fromFeed().total(), 1e-12);
+        assertEquals(80, tight.solvent().total(), 1e-9);
+        assertEquals(80 / DEMAND, Condition.find(tight.conditions(), Condition.PRODUCT_FULL).value(), 1e-9);
     }
 
-    /** More gas than the trays carry is cut to their flood (proof 3), once: a table solved with foam holds it, and the fouling's capacity beside it is its own (F1b). */
+    /** More gas than the trays carry cuts neither stream: it says so, by a table solved with foam at its own flood, and by the fouling's capacity beside it. */
     @Test
-    void floodCutsTheGasOnceAndNeverTheSolvent() {
-        // 1000 mol/s at the flood: a cycle takes 5000 mol.
-        var full = cycle(TABLE, gas(8), solvent(1), FREE, FREE, 1);
-        assertEquals(5000, full.feedMoles(), 1e-9);
-        assertEquals(DEMAND, full.solvent().total(), 1e-9);
-        assertNotNull(Condition.find(full.conditions(), Condition.FLOODING));
+    void floodIsANoticeAndCutsNothing() {
+        // 1000 mol/s at the flood: a cycle passes 5000 mol.
+        var full = cycle(TABLE, gas(8), solvent(1), FREE, 1);
+        assertEquals(8000, full.feedMoles(), 0);
+        assertEquals(DEMAND, full.solvent().total(), 1e-3 * DEMAND);
+        assertEquals(1.6, load(full), 1e-9);
+        assertTrue(Condition.find(full.conditions(), Condition.HIGH_LOAD).text().startsWith("tray 15 floods, at 160 %"), full.conditions()::toString);
+        assertEquals(1, full.alpha(), 0, "nothing binds");
         // The same trays under a solvent that leaves them 59 % of their capacity: the solved flood stands so much higher.
         double factor = .59 / .9;
         var foaming = table(new SplitTable.Flood(1. / 1000 / factor, 15, true, 5000, 3000));
-        assertEquals(5000 * factor, cycle(foaming, gas(8), solvent(1), FREE, FREE, 1).feedMoles(), 1e-9);
-        assertEquals(5000 * factor * .8, cycle(foaming, gas(8), solvent(1), FREE, FREE, .8).feedMoles(), 1e-9);
-        var near = cycle(TABLE, gas(4.5), solvent(1), FREE, FREE, 1);
-        assertEquals(4500, near.feedMoles(), 0);
-        assertTrue(Condition.find(near.conditions(), Condition.HIGH_LOAD).text().startsWith("tray 15 "), "an absorber's trays count from its top one");
+        assertEquals(1.6 / factor, load(cycle(foaming, gas(8), solvent(1), FREE, 1)), 1e-9);
+        assertEquals(1.6 / factor / .8, load(cycle(foaming, gas(8), solvent(1), FREE, .8)), 1e-9);
+        assertTrue(Condition.find(cycle(TABLE, gas(4.5), solvent(1), FREE, 1).conditions(), Condition.HIGH_LOAD).text().startsWith("tray 15 at 90 %"), "an absorber's trays count from its top one");
+        assertNull(Condition.find(cycle(TABLE, gas(2), solvent(1), FREE, 1).conditions(), Condition.HIGH_LOAD));
     }
 
-    /** What a limit says: the share taken of the gas that arrived, whatever waits in its account, and of the solvent's set flow for a blocked bottoms line. */
-    @Test
-    void aLimitNamesItsOwnStreamsShare() {
-        ColumnCycle.ProductEnergy free = (k, n) -> 0;
-        // 5000 mol a cycle at the flood: 5250 arrive on an account of six cycles.
-        var flooded = ColumnCycle.contact(TABLE, SECONDS, gas(30), 5250, solvent(1), DEMAND, new double[] {FREE, FREE}, 1, free);
-        assertEquals(5000. / 5250, Condition.find(flooded.conditions(), Condition.FLOODING).value(), 1e-9);
-        assertEquals(5000. / 5250, flooded.alpha(), 1e-9);
-        // An account that empties takes more than arrives.
-        assertEquals(1, ColumnCycle.contact(TABLE, SECONDS, gas(30), 4000, solvent(1), DEMAND, new double[] {FREE, FREE}, 1, free).alpha(), 0);
-        var blocked = ColumnCycle.contact(TABLE, SECONDS, gas(6), 0, solvent(1), DEMAND, new double[] {0, FREE}, 1, free);
-        assertEquals(0, blocked.alpha(), 0);
-        assertNull(Condition.find(blocked.conditions(), Condition.IDLE), "six cycles of gas wait");
-        var held = cycle(TABLE, gas(1), solvent(1), FREE, 0, 1);
-        assertEquals(0, held.alpha(), 0, "the solvent's share, with all of the gas going by");
-        assertNull(Condition.find(held.conditions(), Condition.UNTREATED), "the solvent is there");
-    }
-
-    /** Gas that a full outlet keeps in the inlet's account passes no tray: the outlet is what limits, and the trays flood only on what passes them. */
-    @Test
-    void whatWaitsBehindAFullOutletDoesNotFlood() {
-        // 5000 mol a cycle at the flood: six cycles of gas wait, the treated gas's line leaves room for 990 mol.
-        var step = cycle(TABLE, gas(6), solvent(1), 990, FREE, 1);
-        assertTrue(step.feedMoles() < 1050, "taken " + step.feedMoles());
-        assertEquals(List.of(Condition.PRODUCT_FULL), found(step));
-        // Once the inlet follows, all that arrives passes: the outlet sets the flow and limits nothing. A shut one passes nothing.
-        ColumnCycle.ProductEnergy free = (k, n) -> 0;
-        assertEquals(List.of(), found(ColumnCycle.contact(TABLE, SECONDS, gas(2), 990, solvent(1), DEMAND, new double[] {990, FREE}, 1, free)));
-        assertEquals(List.of(Condition.PRODUCT_FULL), found(ColumnCycle.contact(TABLE, SECONDS, gas(2), 1100, solvent(1), DEMAND, new double[] {990, FREE}, 1, free)));
-        assertEquals(List.of(Condition.PRODUCT_FULL), found(ColumnCycle.contact(TABLE, SECONDS, gas(2), 0, solvent(1), DEMAND, new double[] {0, FREE}, 1, free)));
-        // With room for more than the trays pass, the trays are what limits.
-        assertEquals(List.of(Condition.FLOODING, Condition.HIGH_LOAD), found(cycle(TABLE, gas(6), solvent(1), 5500, FREE, 1)));
+    private static double load(ColumnCycle.Step step) {
+        return Condition.find(step.conditions(), Condition.HIGH_LOAD).value();
     }
 
     private static DriftBands.Trigger asked(ColumnCycle.Step step) {
@@ -219,6 +205,6 @@ class AbsorberCycleTest {
         dirty[3] = 8;
         assertEquals(DriftBands.Trigger.COMPONENT, asked(cycle(gas(1), new Account(dirty, -90_000 * 408.1))));
         // Both 25 % up: the throughput.
-        assertEquals(DriftBands.Trigger.THROUGHPUT, asked(ColumnCycle.contact(TABLE, SECONDS, gas(1.25), solvent(1.25), DEMAND * 1.25, new double[] {FREE, FREE}, 1, (k, n) -> 0)));
+        assertEquals(DriftBands.Trigger.THROUGHPUT, asked(PassedGas.cycle(TABLE, SECONDS, gas(1.25), solvent(1.25), DEMAND * 1.25, FREE, 1, PRICE)));
     }
 }

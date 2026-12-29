@@ -161,6 +161,7 @@ public final class HydroResidueReviewWorld {
             out.addAll(rig.offLevels());
             out.addAll(rig.absorberMisses());
             out.addAll(rig.ventMisses());
+            out.addAll(rig.washMisses());
             if (rig.hotSeparatorKelvin() > HOT_LIMIT) out.add("D-401 at " + (rig.hotSeparatorKelvin() - 273.15) + " C");
             double feed = crossed(null, HydroResidueUnit.FEED), laid = rig.coke(HydroResidueUnit.REACTOR) - coke;
             double rate = feed / rig.plant.world.time().seconds(rig.plant.world.onlineTick() - opened), asked = rig.feed();

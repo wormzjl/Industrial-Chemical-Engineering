@@ -261,8 +261,22 @@ final class ProgramRun {
     }
 
     /**
+     * The tick box {@code panel}'s program counts time by at online tick {@code now}: the oldest tick among the readings its tags
+     * read, {@code now} where it reads none. A control acts once on a reading: while a network's committed tick stands (it is held,
+     * or its solve runs long), so do the timers, ramps, totalizers and searches of the programs that read it. A tag without a good
+     * reading counts for nothing (a meter that never read, a thermometer in a line that stands still).
+     */
+    static long clock(Plant plant, UUID panel, ProgramFacts facts, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings, long now) {
+        long oldest = now;
+        for (var block : facts.program().blocks())
+            if (block instanceof Block.Tag tag && read(plant, panel, sensors, readings, tag.tag(), tag.dimension()).good())
+                oldest = Math.min(oldest, readings.get(tag.tag()).tick());
+        return oldest;
+    }
+
+    /**
      * Box {@code panel}'s program {@code facts} (revision {@code revision}, compiled as {@code compiled}) at one scan, which
-     * covers {@code seconds} of process time (brief 4: those since the box's last scan, 0 at its first).
+     * covers {@code seconds} of process time (brief 4: those its readings moved on since the box's last scan, {@link #clock}; 0 at its first).
      */
     static Result run(Plant plant, UUID panel, long revision, ProgramFacts facts, ProgramCompiler.Compiled compiled,
                       Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings, Scan.Memory memory, double seconds) {

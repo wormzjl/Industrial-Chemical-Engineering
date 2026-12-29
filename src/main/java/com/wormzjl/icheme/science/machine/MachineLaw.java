@@ -28,6 +28,14 @@ public sealed interface MachineLaw permits CentrifugalPump, CentrifugalCompresso
     /** The shaft power, W, at {@code flow} and {@code speed}. */
     double shaftPower(double flow, double speed, double density, double pressure, double k);
 
+    /**
+     * Whether the shaft asks the same torque at every speed against a given rise, so its power goes with the speed: a positive displacement machine. A
+     * rotodynamic one's goes near the cube of the speed.
+     */
+    default boolean constantTorque() {
+        return false;
+    }
+
     /** The suction volume flow at the rated point, m³/s. */
     double ratedFlow();
 

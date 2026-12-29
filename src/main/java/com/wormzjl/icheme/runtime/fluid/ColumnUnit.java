@@ -35,9 +35,13 @@ import java.util.Objects;
  * construction, its structure's as its Start found it. A save before the fields reads a clean, new carbon steel column, which
  * keeps carbon steel until its next Start. All three survive a Stop. The column is one wall (WP7g of batch
  * 2026-11-16-solute-reaction-system): {@code wallLoss} grows at the rate of its worst spot.</p>
+ *
+ * <p>{@code vessel} (batch 2026-12-25-amine-absorption, {@code ABSORBER_GAS_SIDE_PLAN.md}): the registered vessel that is the column's gas space, whose two nozzles stand for
+ * its gas inlet's and its treated gas's ports; 0 for a column whose gas has ports of its own, as every column had before the field. It keeps its gas and
+ * its identity while the column is stopped, held.</p>
  */
 public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean running,Setpoints setpoints,List<Station> stations,Totals totals,List<Long> condensers,State state,boolean leaving,double airSurface,Utilities utilities,Members members,
-                         double trayFouling,double wallLoss,Metallurgy material) {
+                         double trayFouling,double wallLoss,Metallurgy material,long vessel) {
     /** The most stations a saved unit may hold. A column has at most twelve today (ColumnTrays): a feed, two steams, an ejector's motive steam, an off-gas, a sour water, a distillate, four draws, a bottoms. */
     public static final int MAXIMUM_STATIONS=16;
     /** The most condenser water sides: one a shell, as many as a design's condenser count allows. */
@@ -56,6 +60,9 @@ public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean r
     public ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean running,Setpoints setpoints,List<Station> stations,Totals totals,List<Long> condensers,State state,boolean leaving,double airSurface,Utilities utilities){this(id,master,running,setpoints,stations,totals,condensers,state,leaving,airSurface,utilities,Members.NONE);}
     /** A clean, new carbon steel column (WP8): no tray fouling, no wall loss. */
     public ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean running,Setpoints setpoints,List<Station> stations,Totals totals,List<Long> condensers,State state,boolean leaving,double airSurface,Utilities utilities,Members members){this(id,master,running,setpoints,stations,totals,condensers,state,leaving,airSurface,utilities,members,0,0,Metallurgy.CARBON_STEEL);}
+    /** Without a gas space: every gas port its own. */
+    public ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean running,Setpoints setpoints,List<Station> stations,Totals totals,List<Long> condensers,State state,boolean leaving,double airSurface,Utilities utilities,Members members,
+                      double trayFouling,double wallLoss,Metallurgy material){this(id,master,running,setpoints,stations,totals,condensers,state,leaving,airSurface,utilities,members,trayFouling,wallLoss,material,0);}
     public ColumnUnit {
         Objects.requireNonNull(master);Objects.requireNonNull(setpoints);Objects.requireNonNull(totals);stations=List.copyOf(stations);
         if(id<=0||master.lane()!=0||stations.size()>MAXIMUM_STATIONS)throw new IllegalArgumentException("Invalid column unit");
@@ -66,6 +73,7 @@ public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean r
             int w=s.account().moles().length;if(width<0)width=w;else if(w!=width)throw new IllegalArgumentException("Column accounts on one axis");
         }
         if(width>=0&&(totals.taken().moles().length!=width||totals.produced().moles().length!=width))throw new IllegalArgumentException("Column totals on the accounts' axis");
+        if(vessel<0)throw new IllegalArgumentException("Invalid gas space identity");
         if(state!=null&&!running)throw new IllegalArgumentException("A stopped column has no engine state");
         condensers=List.copyOf(condensers);
         if(condensers.size()>MAXIMUM_CONDENSERS||condensers.stream().anyMatch(c->c<=0)||new HashSet<>(condensers).size()!=condensers.size())throw new IllegalArgumentException("Invalid condenser sides");
@@ -213,15 +221,17 @@ public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean r
         return kept;
     }
     /** These stations, running or not; a stopped column forgets its engine state. */
-    public ColumnUnit withStations(boolean value,List<Station> next){return new ColumnUnit(id,master,value,setpoints,next,totals,condensers,value?state:null,leaving,airSurface,utilities,members,trayFouling,wallLoss,material);}
-    public ColumnUnit withSetpoints(Setpoints value){return new ColumnUnit(id,master,running,value,stations,totals,condensers,state,leaving,airSurface,utilities,members,trayFouling,wallLoss,material);}
-    public ColumnUnit withTotals(Totals value){return new ColumnUnit(id,master,running,setpoints,stations,value,condensers,state,leaving,airSurface,utilities,members,trayFouling,wallLoss,material);}
-    public ColumnUnit withState(State value){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,value,leaving,airSurface,utilities,members,trayFouling,wallLoss,material);}
-    public ColumnUnit leave(){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,state,true,airSurface,utilities,members,trayFouling,wallLoss,material);}
+    public ColumnUnit withStations(boolean value,List<Station> next){return new ColumnUnit(id,master,value,setpoints,next,totals,condensers,value?state:null,leaving,airSurface,utilities,members,trayFouling,wallLoss,material,vessel);}
+    public ColumnUnit withSetpoints(Setpoints value){return new ColumnUnit(id,master,running,value,stations,totals,condensers,state,leaving,airSurface,utilities,members,trayFouling,wallLoss,material,vessel);}
+    public ColumnUnit withTotals(Totals value){return new ColumnUnit(id,master,running,setpoints,stations,value,condensers,state,leaving,airSurface,utilities,members,trayFouling,wallLoss,material,vessel);}
+    public ColumnUnit withState(State value){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,value,leaving,airSurface,utilities,members,trayFouling,wallLoss,material,vessel);}
+    public ColumnUnit leave(){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,state,true,airSurface,utilities,members,trayFouling,wallLoss,material,vessel);}
     /** This unit with its trays fouled to {@code fouling} and its wall lost by {@code loss} mm (WP8). */
-    public ColumnUnit withWear(double fouling,double loss){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,state,leaving,airSurface,utilities,members,fouling,loss,material);}
+    public ColumnUnit withWear(double fouling,double loss){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,state,leaving,airSurface,utilities,members,fouling,loss,material,vessel);}
+    /** This unit with {@code value} as its gas space. */
+    public ColumnUnit withVessel(long value){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,state,leaving,airSurface,utilities,members,trayFouling,wallLoss,material,value);}
     /** This unit built of {@code value} (WP8: its structure's material, taken at Start). */
-    public ColumnUnit withMaterial(Metallurgy value){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,state,leaving,airSurface,utilities,members,trayFouling,wallLoss,value);}
+    public ColumnUnit withMaterial(Metallurgy value){return new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,state,leaving,airSurface,utilities,members,trayFouling,wallLoss,value,vessel);}
 
     /**
      * A running unit's engine state (plan section 12): its split table and the products' partial molar enthalpies (J/mol), the

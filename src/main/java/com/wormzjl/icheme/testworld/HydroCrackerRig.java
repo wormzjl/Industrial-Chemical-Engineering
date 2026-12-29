@@ -35,8 +35,8 @@ import static net.minecraft.core.Direction.*;
  * <pre>
  *  north; a character is 2 blocks by 4, x from -138, z from -116; m a motor; the gas oil comes from the west
  *
- *                                        A-501 (from z -110)
- *                                        ###
+ *                             P-503      A-501 (from z -110)
+ *                             m          ###
  *                                        ###
  *      P-501 H-501    R-501  E-501 E-504 ###           D-501
  *     ##    ####    #####   #  ##  ##    ###            ##
@@ -46,8 +46,8 @@ import static net.minecraft.core.Direction.*;
  *                                ##  ##    ####m
  *                                m
  *
- *                                 A-502
- *                               ########                       condenser, receiver
+ *                      P-504      A-502
+ *                      m        ########                       condenser, receiver
  *                               ########
  *         R-502   E-503 E-502 E-506      D-503 D-504 H-503      T-501
  *        ####     #   ##  #              ##   ##   #####          ##
@@ -59,7 +59,8 @@ import static net.minecraft.core.Direction.*;
  * The effluents run in the exchangers' shells on their north side, part of each round E-501, E-505 and E-503 through an open bypass; what they
  * heat enters the tubes from the south, where the bundles are drawn. D-501's oil is let down at E-505 and boils in D-502 beside it, which
  * stands on 8 m saddles for P-502's suction: the oil boils at 2 bar and 250 °C. P-502 lifts it to the cracking stage. All make-up hydrogen enters behind K-502. What that loop leaves over goes
- * through V-503 to D-501's gas, ahead of the absorber T-502, behind which the purge goes to U-800: the treating loop lives on it. The make-up holds D-501's pressure, two volumes away.
+ * through V-503 to D-501's gas, ahead of the absorber T-502, behind which the purge goes to U-800: the treating loop lives on it. The make-up holds D-503's pressure, V-503 D-501's.
+ * P-503 and P-504 bring the wash waters from U-700's header to the two effluents, each in ratio to its stage's oil; both sour waters go back there.
  *
  * <p>The offsets below are from T-501. Its rig ({@link CrudeUnitPlant.Rig}) stands on the same builder, or not at all: both loops then
  * run alone, the cracked oil ending in a void behind H-503, which is not fired.
@@ -93,6 +94,8 @@ public final class HydroCrackerRig extends HydroUnitRig {
     static final BlockPos LEAN_END = new BlockPos(22, 0, TREATING + 18), RICH_END = new BlockPos(22, 0, TREATING + 22);
     /** Its hydrogen's two, the make-up from U-800's header on the south edge and the purge to its feed beside the solvent's. */
     static final BlockPos MAKEUP_END = trainEnd(BELOW.getX(), 40), PURGE_END = new BlockPos(22, 0, TREATING + 26);
+    /** Its waters' four, the wash waters from U-700's header and the sour waters to its drum: the treating row's beside its hydrogen's, the cracking row's on the south edge. */
+    static final BlockPos SOUR_END = new BlockPos(22, 0, TREATING + 30), WASH_END = new BlockPos(22, 0, TREATING + 34), WASH_END_2 = new BlockPos(-70, 0, 40), SOUR_END_2 = new BlockPos(-62, 0, 40);
     /** The shutoff valve on H-502's fuel, and the valve at the column feed's end without a column. */
     static final String FUEL_SHUTOFF = "XV-502", OIL_VALVE = "LV-504";
     /** The heaters' fuel gas lines. */
@@ -197,6 +200,8 @@ public final class HydroCrackerRig extends HydroUnitRig {
         drum(FLASH_DRUM, Heading.SOUTH, 4, -57, 0);
         compressor(CRACKER_COMPRESSOR, Heading.NORTH, CRACKER_KILOWATTS, CRACKER_SPEED, -90, 22);
         heater(COLUMN_HEATER, Heading.NORTH, -47, 0);
+        plunger(WASH_PUMP, Heading.NORTH, WASH_KILOGRAMS / SourWaterUnit.WATER_DENSITY, WASH_PRESSURE, -76, TREATING - 33);
+        plunger(WASH_PUMP_2, Heading.NORTH, WASH_KILOGRAMS_2 / SourWaterUnit.WATER_DENSITY, WASH_PRESSURE_2, -102, -29);
         train(TRAIN, streams, BELOW.getX());
     }
 
@@ -204,17 +209,18 @@ public final class HydroCrackerRig extends HydroUnitRig {
         // Every run out of a nozzle and off the edge first, so no line takes another's.
         var feed = edge(FEED, generator(), -136, 0, TREATING + 3, EAST, 4);
         var fuel = edge(FUEL, generator(), -114, 0, TREATING - 14, SOUTH, 4);
-        var wash = edge(WASH_WATER, generator(), -63, 0, TREATING - 32, SOUTH, 4);
+        var wash = openEdge(WASH_WATER, generator(), WASH_END, WEST, 4);
         var drumGas = edge(DRUM_GAS, sink(), -66, 0, TREATING + 40, NORTH, 4);
         var purge = openEdge(LoopAbsorber.PURGE, sink(), PURGE_END, WEST, 4);
         var relief = edge(RELIEF, sink(), -38, 0, TREATING + 40, NORTH, 4);
-        var sour = edge(SOUR_WATER, sink(), -32, 0, TREATING + 40, NORTH, 4);
+        var sour = openEdge(SOUR_WATER, sink(), SOUR_END, WEST, 4);
         var lean = openEdge(LoopAbsorber.LEAN, generator(), LEAN_END, WEST, 4);
         var rich = openEdge(LoopAbsorber.RICH, sink(), RICH_END, WEST, 4);
         var gasFuel = edge(GAS_HEATER_FUEL, generator(), -137, 0, 14, EAST, 4);
-        var wash2 = edge(WASH_WATER_2, generator(), -92, 0, -30, SOUTH, 4);
+        var wash2 = openEdge(WASH_WATER_2, generator(), WASH_END_2, NORTH, 4);
         var makeup = openEdge(MAKEUP, generator(), MAKEUP_END, NORTH, 4);
-        var sour2 = edge(SOUR_WATER_2, sink(), -62, 0, 40, NORTH, 4);
+        var relief2 = edge(RELIEF_2, sink(), -66, 0, 40, NORTH, 4);
+        var sour2 = openEdge(SOUR_WATER_2, sink(), SOUR_END_2, NORTH, 4);
         var flash = edge(FLASH_GAS, sink(), -53, 0, 40, NORTH, 4);
         var columnFuel = edge(COLUMN_FUEL, generator(), -42, 0, -14, SOUTH, 4);
         var oilOut = column ? open(tools.feedLine, CrudeUnitPlant.out(plant.column, Role.FEED, 0)) : edge(CRACKED_OIL, sink(), -40, 0, 40, NORTH, 4);
@@ -267,6 +273,10 @@ public final class HydroCrackerRig extends HydroUnitRig {
         var flashVapour = lead(FLASH_DRUM, Role.VAPOUR_OUTLET);
         var flashOil = lead(FLASH_DRUM, Role.LIQUID_OUTLET);
         var fractionating = new Fired(COLUMN_HEATER);
+        var washIn = lead(WASH_PUMP, Role.SUCTION);
+        var washOut = lead(WASH_PUMP, Role.DISCHARGE);
+        var washIn2 = lead(WASH_PUMP_2, Role.SUCTION);
+        var washOut2 = lead(WASH_PUMP_2, Role.DISCHARGE);
         trainLeads();
 
         // The treating stage. A line that gives or takes a stream is laid at the wider part's bore from end to end.
@@ -283,7 +293,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         line("feed 1", discharge, feedSides.tubeIn, sized.bore("feed 1"));
         line("feed 2", feedSides.tubeOut, charging.in, sized.bore("feed 2"));
         line(FUEL, fuel, charging.fuel, fuelBore(HEATER));
-        tee(WASH_WATER, wash, "treated 8", false, sized.bore(WASH_WATER));
+        washed(WASHED, WASH_PUMP, washOut, "treated 8", false);
 
         // Its gas: the relief ahead of the absorber, the purge and the cracking loop's surplus behind it.
         line(LoopAbsorber.GAS, separatorGas, sourIn, sized.bore(LoopAbsorber.GAS));
@@ -311,10 +321,11 @@ public final class HydroCrackerRig extends HydroUnitRig {
         line("cracked 7", productSides.shellOut, coolerIn2, sized.bore("cracked 7"));
         line("cracked 8", coolerOut2, separatorIn2, sized.bore("cracked 8"));
         throttled(OIL_HEAT, OIL_BYPASS, CRACKED, "cracked 4", OIL_BYPASS_BORE, 1, OIL_HEAT_MOST);
-        tee(WASH_WATER_2, wash2, "cracked 7", false, sized.bore(WASH_WATER_2));
+        washed(WASHED_2, WASH_PUMP_2, washOut2, "cracked 7", false);
 
         // Its gas: the surplus to the treating loop, the rest through the compressor; the make-up, then the quench.
         line(RECYCLE_2, separatorGas2, gasSuction2, sized.bore(RECYCLE_2));
+        branch(RELIEF_2, RECYCLE_2, relief2, true, RELIEF_BORE);
         line(TREAT_GAS_2, gasDischarge2, gasSides2.tubeIn, sized.bore(TREAT_GAS_2));
         heating.crossover("crossover 2", "hydrogen 4");
         line("hydrogen 4", gasSides2.tubeOut, heating.in, sized.bore("hydrogen 4"));
@@ -335,6 +346,10 @@ public final class HydroCrackerRig extends HydroUnitRig {
         fractionating.crossover("crossover 3", "product oil 1");
         line(COLUMN_FEED, fractionating.out, oilOut, sized.bore(COLUMN_FEED));
         line(COLUMN_FUEL, columnFuel, fractionating.fuel, fuelBore(COLUMN_HEATER));
+
+        // Last, each across its whole row: they go round what stands.
+        line(WASH_WATER, wash, washIn, SourWaterUnit.branch(WASH_KILOGRAMS));
+        line(WASH_WATER_2, wash2, washIn2, SourWaterUnit.branch(WASH_KILOGRAMS_2));
     }
 
     /** An exchanger's four runs: the effluent through its shell, eastward out; the tubes from the south. */
@@ -372,12 +387,10 @@ public final class HydroCrackerRig extends HydroUnitRig {
 
     /** The valves and what works them (the plan's table of P4a, with what U-300 and U-400 taught). */
     private void controlled() {
-        // Shut until their boxes write: 20 s of water before the first scan filled every empty line it reached.
-        valve(WASH_WATER, WASH_WATER, true, Duty.FLOW, 0);
-        valve(WASH_WATER_2, WASH_WATER_2, true, Duty.FLOW, 0);
-        valve(RELIEF, RELIEF, true, Duty.PRESSURE, TREATER_SEPARATOR_PRESSURE);
+        valve(RELIEF, RELIEF, true, Duty.PRESSURE, RELIEF_PRESSURE);
+        valve(RELIEF_2, RELIEF_2, true, Duty.PRESSURE, RELIEF_PRESSURE_2);
         valve(LoopAbsorber.PURGE, LoopAbsorber.PURGE, true, Duty.FLOW, streams.get(LoopAbsorber.PURGE).mass());
-        valve(BLEED_VALVE, BLEED, true, Duty.PRESSURE, CRACKER_SEPARATOR_PRESSURE);
+        valve(BLEED_VALVE, BLEED, true, Duty.FLOW, streams.get(BLEED).mass());
         valve(DRUM_GAS, DRUM_GAS, true, Duty.PRESSURE, GAS_DRUM_PRESSURE);
         valve(FLASH_GAS, FLASH_GAS, true, Duty.PRESSURE, FLASH_PRESSURE);
         // The let-downs beside what they fill: what flashes over the valve has a short way.
@@ -400,14 +413,16 @@ public final class HydroCrackerRig extends HydroUnitRig {
         cascade(FEED_HEAT, "feed 2", FEED_PREHEAT, 0, FEED_HEAT_MOST, true, -89, TREATING + 14);
         cascade(LETDOWN_HEAT, DRUM_FEED, GAS_DRUM_TEMPERATURE, 0, LETDOWN_HEAT_MOST, true, -62, TREATING + 14);
         cascade(OIL_HEAT, CLEAN_CHARGE, OIL_INLET, OIL_HEAT_LEAST, OIL_HEAT_MOST, true, -116, 14);
-        refill(MAKEUP, TREATER_SEPARATOR, TREATER_COMPRESSOR, RECYCLE, makeup(), -104, 30);
-        refillAlso(MAKEUP, CRACKER_COMPRESSOR, RECYCLE_2, CRACKER_VOLUME, CRACKER_DENSITY, CRACKER_HOLD_UP);
+        refill(MAKEUP, CRACKER_SEPARATOR, CRACKER_SEPARATOR_PRESSURE, MAKEUP_MOST, LoopAbsorber.PURGE, -104, 30);
+        refill(BLEED_VALVE, TREATER_SEPARATOR, LoopAbsorber.takesFrom(ABSORBER.pressure()), MAKEUP_MOST, -108, 30);
         // Oil on a bed without hydrogen turns to coke.
         permissive(CHARGE_PUMP, TREATER_HYDROGEN, TREATER_STANDS, TREATER_GONE, GAS_DRUM, TREATER, -124, TREATING + 14);
         permissive(OIL_PUMP, CRACKER_HYDROGEN, CRACKER_STANDS, CRACKER_GONE, FLASH_DRUM, CRACKER, GAS_DRUM, level(GAS_DRUM), SPARE * OIL_VOLUME, -86, TREATING + 28);
+        quenches(TREATER, FEED_KILOGRAMS, streams.get(TREAT_GAS).mass(), TREATER_QUENCH_FLOWS, warmer(TREATER_OUTLETS, aged, COKED_INLET - TREATER_INLET), warmer(TREATER_INLETS, aged, COKED_INLET - TREATER_INLET), -131, TREATING + 14);
+        quenches(CRACKER, CLEAN_KILOGRAMS, streams.get(TREAT_GAS_2).mass(), CRACKER_QUENCH_FLOWS, warmer(CRACKER_OUTLETS, aged, COKED_HYDROGEN_INLET - CRACKER_HYDROGEN_INLET), warmer(CRACKER_INLETS, aged, COKED_HYDROGEN_INLET - CRACKER_HYDROGEN_INLET), -127, 14);
         // The wash waters take the ammonia out of what the oils gave: without oil they only fill the lines, which the gas then has to push clear.
-        ratio(WASH_WATER, List.of(CHARGE_PUMP), WASH_KILOGRAMS / FEED_KILOGRAMS, WASH_KILOGRAMS, -66, TREATING - 28);
-        ratio(WASH_WATER_2, List.of(OIL_PUMP), WASH_KILOGRAMS_2 / CLEAN_KILOGRAMS, WASH_KILOGRAMS_2, -95, -26);
+        lowSuction(WASH_PUMP, WASH_WATER, CHARGE_PUMP, WASH_KILOGRAMS / FEED_KILOGRAMS, WASH_KILOGRAMS, -66, TREATING - 28);
+        lowSuction(WASH_PUMP_2, WASH_WATER_2, OIL_PUMP, WASH_KILOGRAMS_2 / CLEAN_KILOGRAMS, WASH_KILOGRAMS_2, -95, -26);
         // With no oil R-502 takes its gas's heat, 405 °C, on aged catalyst 430 °C: H-502 goes out with the oil's flow.
         fuel(GAS_HEATER, FUEL_SHUTOFF, "clean oil 2", FUEL_ON * CLEAN_KILOGRAMS, FUEL_OFF * CLEAN_KILOGRAMS, -120, 14);
     }
@@ -429,6 +444,11 @@ public final class HydroCrackerRig extends HydroUnitRig {
     static final double OIL_HEAT_LEAST = 8;
     /** E-503's bypass, m, for the sheet's 0.15: it takes 0.62 of the effluent, and at 0.15 m an open one took 0.09. */
     static final double OIL_BYPASS_BORE = .2;
+    /** Where D-501's safety valve opens, Pa, and D-503's. */
+    static final double RELIEF_PRESSURE = relief(TREATER_SEPARATOR_PRESSURE), RELIEF_PRESSURE_2 = relief(CRACKER_SEPARATOR_PRESSURE);
+    /** The tops of the beds under each quench, K, as the first thermowell of each reads it at rest on fresh catalyst: R-501's and R-502's; and the bottoms of the beds over them. */
+    static final List<Double> TREATER_INLETS = List.of(634.15, 658.15, 666.15), CRACKER_INLETS = List.of(638.15, 641.15, 643.15),
+            TREATER_OUTLETS = List.of(622.15, 664.15, 678.15), CRACKER_OUTLETS = List.of(641.15, 644.15, 646.15);
     /** The relief's bore, m, over the sheet's 0.05, as in U-400. The column heater's feed's. */
     static final double RELIEF_BORE = .1, PRODUCT_BORE = .15;
     /** The two wash waters' sets, the oil and the clean oil, kg/s, as the sheet has them. */
@@ -441,11 +461,6 @@ public final class HydroCrackerRig extends HydroUnitRig {
      * it has been filled, by the compression alone, and K-501 takes 0.7 of its moles until the loop has cooled it, over 2,000 ticks. The quench, 0.95 kg/s, comes on top.
      */
     static final double TREATER_STANDS = .664, TREATER_GONE = .443, CRACKER_STANDS = 3.006, CRACKER_GONE = 1.670;
-    /** The gas K-502 takes, kg/m³, hydrogen at 142 bar and 45 °C, and the time of its flow the cracking loop holds outside D-503, s: estimated as the treating loop's. */
-    private static final double CRACKER_DENSITY = 10, CRACKER_HOLD_UP = 60;
-
-    /** What the wash waters stand at behind their valves, Pa: over their lines, where the sheet has them under. */
-    static final double WASH_SUPPLY = 140e5, WASH_SUPPLY_2 = 150e5;
     /** What the unit's edge takes its products at, Pa: the gases at pressure a fuel gas main, the rest tanks at the ground: D-502 and T-501 stand at 2 and 1.6 bar. */
     static final double MAIN = 3e5, TANK = 1.05e5;
     private final Map<String, FlowStream> streams = sheet("U-500", simulatorCase());
@@ -461,17 +476,9 @@ public final class HydroCrackerRig extends HydroUnitRig {
     }
 
     /**
-     * What works the make-up. All of it enters the cracking loop, and the treating loop lives on that loop's surplus through V-503. So the
-     * make-up does not hold D-503, whose bleed it would shut, but D-501, at the 130.5 bar T-502 takes all gas from; the relief opens at 131. A treating loop
-     * short of gas asks for more, D-503 rises to its 142 bar, and V-503 passes the rest on. The unit uses the sheet's make-up: what reacts, what leaves in the oils, and the purge, which its valve holds.
-     * The most, kg/s, is what its own compression gives ({@link #train}): the valve's own set too, until D-501 reads.
-     * The treating loop holds 150 s of K-501's flow outside D-501, some 300 kg in R-501 and the lines (measured; at the 60 s first estimated the loop
-     * stood short of gas for 1,700 ticks with D-501 at its pressure). It takes up some 3.3 kg a bar (estimated).
+     * The most make-up, kg/s: what its own compression gives ({@link #train}). All of it enters the cracking loop and holds D-503's pressure; what the treating loop uses comes from there through V-503,
+     * which holds D-501's.
      */
-    ControlExamples.Makeup makeup() {
-        return new ControlExamples.Makeup(makeupKilograms(), MAKEUP_MOST, LoopAbsorber.takesFrom(ABSORBER.pressure()), TREATER_SEPARATOR_PRESSURE, 3.3e-5, TREATER_VOLUME, 9.2, 150, 60);
-    }
-
     private static final double MAKEUP_MOST = SPARE * MAKEUP_FLOW * .00201588;
 
     double makeupKilograms() {
@@ -506,14 +513,13 @@ public final class HydroCrackerRig extends HydroUnitRig {
         var catalog = MaterialRuntime.active();
         loopEnds(streams);
         supply(FEED, source(streams.get(FEED)), sized.bore(FEED), true);
-        supply(WASH_WATER, new FluidDeviceSpec(1, SUPPLY_TEMPERATURE, WASH_SUPPLY, tools.only(catalog, "Water")), sized.bore(WASH_WATER), true);
-        supply(WASH_WATER_2, new FluidDeviceSpec(1, SUPPLY_TEMPERATURE, WASH_SUPPLY_2, tools.only(catalog, "Water")), sized.bore(WASH_WATER_2), true);
+        waterEnds(List.of(WASH_WATER, WASH_WATER_2), List.of(SOUR_WATER, SOUR_WATER_2));
         for (var fuel : List.of(Map.entry(FUEL, HEATER), Map.entry(GAS_HEATER_FUEL, GAS_HEATER), Map.entry(COLUMN_FUEL, COLUMN_HEATER)))
             supply(fuel.getKey(), new FluidDeviceSpec(1, 298.15, CrudeUnitPlant.FUEL_SUPPLY, tools.only(catalog, "Methane")), fuelBore(fuel.getValue()), column || !fuel.getValue().equals(COLUMN_HEATER));
         sink(RELIEF, RELIEF_BORE, MAIN, tools.only(catalog, "Hydrogen"));
+        sink(RELIEF_2, RELIEF_BORE, MAIN, tools.only(catalog, "Hydrogen"));
         sink(FLASH_GAS, sized.bore(FLASH_GAS), MAIN, tools.only(catalog, "Hydrogen"));
         sink(DRUM_GAS, sized.bore(DRUM_GAS), TANK, tools.only(catalog, "Hydrogen"));
-        for (var water : List.of(SOUR_WATER, SOUR_WATER_2)) sink(water, sized.bore(water), TANK, tools.only(catalog, "Water"));
         if (!column) sink(CRACKED_OIL, sized.bore(COLUMN_FEED), TANK, shares(streams.get(COLUMN_FEED)));
     }
 
@@ -651,12 +657,12 @@ public final class HydroCrackerRig extends HydroUnitRig {
                 1e6 * gasShare(CRACKER_SEPARATOR, "Ammonia"), 100 * gasShare(TREATER_SEPARATOR, "Hydrogen"), crossing(FEED), crossing(WASH_WATER), crossing(WASH_WATER_2), crossing(MAKEUP), passing(valves.get(BLEED_VALVE).at())));
         if (column) out.append(String.format(Locale.ROOT, "; T-501 %s feed %.0f C steam %.3f;", fractionated(), temperature(COLUMN_FEED) - 273.15, crossing(STEAM)));
         for (var stream : outlets()) out.append(String.format(Locale.ROOT, " %s %.4f", stream.toLowerCase(Locale.ROOT), crossing(stream)));
-        return out.append(absorbed()).append(trainStatus()).append("; ").append(hydrogen(List.of(TREATER, CRACKER), List.of(TREATER_SEPARATOR, CRACKER_SEPARATOR))).toString();
+        return out.append(washing()).append(absorbed()).append(trainStatus()).append("; ").append(hydrogen(List.of(TREATER, CRACKER), List.of(TREATER_SEPARATOR, CRACKER_SEPARATOR))).toString();
     }
 
     /** Every stream that leaves the unit, by its name. */
     public List<String> outlets() {
-        var out = new ArrayList<>(List.of(RELIEF, LoopAbsorber.PURGE, SOUR_WATER, DRUM_GAS, SOUR_WATER_2, FLASH_GAS));
+        var out = new ArrayList<>(List.of(RELIEF, RELIEF_2, LoopAbsorber.PURGE, SOUR_WATER, DRUM_GAS, SOUR_WATER_2, FLASH_GAS));
         if (column) out.addAll(PRODUCTS.keySet());
         else out.add(CRACKED_OIL);
         return out;

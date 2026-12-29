@@ -47,6 +47,47 @@ class OpeningValveTest extends PortFixture {
         ConservationAssertions.energy(energy,ownedEnergy(second.graph()),externalEnergy,energyTurnover);
     }
 
+    /** A header (1, 2) at {@code header} bar between a feed valve, a user's valve and a spillback set at 5 bar, whose line ends in a drum that holds nothing yet. */
+    private PassiveNetwork header(double header) {
+        var full=PassiveNetwork.placeholderJunction(2,0,nitrogenAt(header*BAR));
+        var nodes=List.of(gas(1,0,1,10*BAR,PassiveNetwork.NodeKind.GENERATOR),full,PassiveNetwork.placeholderJunction(3,0,nitrogenAt(header*BAR)),fitting(4,0),fitting(5,0),PassiveNetwork.emptyVessel(6,1,7,model),gas(7,0,1,BAR,PassiveNetwork.NodeKind.VOID));
+        var pipes=List.of(pipe(11,0,1,5,.05,flow(.1)),pipe(12,1,2,3,.1,new FlowControl.Passive()),pipe(13,2,3,6,.05,pressure(5*BAR)),pipe(14,3,4,10,.1,new FlowControl.Passive()),pipe(15,5,4,2,.1,new FlowControl.Passive()),pipe(16,2,6,5,.05,flow(.1)));
+        return new PassiveNetwork(nodes,pipes);
+    }
+    private static List<FlowControl.Mode> modes(FlowControl.Mode spillback) {
+        return new ArrayList<>(List.of(FlowControl.Mode.VALVE_REGULATING,FlowControl.Mode.PASSIVE,spillback,FlowControl.Mode.PASSIVE,FlowControl.Mode.PASSIVE,FlowControl.Mode.VALVE_REGULATING));
+    }
+    /**
+     * The drum's nozzle, shut on the pressures the solve started from, is the only way on from a spillback that regulates (batch 2026-12-25-amine-absorption,
+     * NETWORK_FAULTS_REVIEW.md section 20): shut, the fittings between the two have no row for their pressure, singular at every step size. It is taken back,
+     * and only there.
+     */
+    @Test void theOnlyWayOnFromARegulatingValveStaysOpen() {
+        var graph=header(6);
+        for(boolean regulating:new boolean[]{true,false}) {
+            boolean[] shut=new boolean[6],closed=new boolean[6];shut[4]=closed[4]=true;
+            OneWayClosures.openSealedOutlets(graph,shut,closed,modes(regulating?FlowControl.Mode.VALVE_REGULATING:FlowControl.Mode.CLOSED));
+            assertEquals(!regulating,closed[4]);
+        }
+        // Another way on, a second nozzle: the closure stands.
+        var pipes=new ArrayList<>(graph.pipes());pipes.add(pipe(17,4,6,5,.05,new FlowControl.Passive()));var modes=modes(FlowControl.Mode.VALVE_REGULATING);modes.add(FlowControl.Mode.PASSIVE);
+        boolean[] shut=new boolean[7],closed=new boolean[7];shut[4]=closed[4]=true;
+        OneWayClosures.openSealedOutlets(new PassiveNetwork(graph.reservoirs(),pipes),shut,closed,modes);assertTrue(closed[4]);
+    }
+    /**
+     * A header whose set flows balance: the flows say nothing of its pressure, and a compressor's took it to its own relief rise, where Newton stalled at every
+     * step size. The failed iterate has it over the spillback's set, so the spillback opens with its line, once a solve; under the set it stays shut.
+     */
+    @Test void aSpillbackOpensWhereTheIterateStandsOverItsSet() {
+        for(double at:new double[]{6,4}) {
+            var graph=header(at);var states=graph.reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList();
+            var modes=modes(FlowControl.Mode.CLOSED);boolean[] shut=new boolean[6],closed=new boolean[6],lifted=new boolean[6];shut[4]=closed[4]=true;
+            assertEquals(at>5,DeviceModes.liftForLevel(graph,()->states,modes,closed,shut,lifted));
+            assertEquals(at>5?FlowControl.Mode.VALVE_REGULATING:FlowControl.Mode.CLOSED,modes.get(2));assertEquals(at<5,closed[4]);
+            modes.set(2,FlowControl.Mode.CLOSED);assertFalse(DeviceModes.liftForLevel(graph,()->states,modes,closed,shut,lifted));
+        }
+    }
+
     /**
      * A make-up valve asked for more hydrogen than its line passes, from the start with every flow valve shut: it stands open and
      * the line runs at its cap. Regulated at 5 kg/s it has no balance; opened from the shut line's point, at rest and at the void's

@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.control.Dimension;
 import com.wormzjl.icheme.science.control.Scan;
 import com.wormzjl.icheme.science.control.Signal;
 import com.wormzjl.icheme.science.fluid.network.*;
+import com.wormzjl.icheme.science.math.DeterministicMath;
 
 import java.util.*;
 
@@ -33,7 +34,7 @@ final class HoldLaws implements Scan.Regulator {
      * and the flow are a volume, or a mass where {@code mass} holds (a column's feed, a gas pocket); a sample of the other is no history.
      * A gas pocket's ({@link #fill}) is what it stood over its set {@code set}, by its vessels {@code pocket} ({@link GasPocket#members}), with {@code drawn} kg/s its machines would have drawn more at the set; a level's are 0.
      */
-    record LevelSample(UUID sensor, long output, boolean mass, long pocket, double set, long tick, double inventory, double drawn, IslandCoordinator.Transported booked, double requested) {}
+    record LevelSample(UUID sensor, long output, boolean mass, long pocket, double set, long tick, double inventory, double drawn, double taken, IslandCoordinator.Transported booked, double requested) {}
 
     /** A still controller's last correction: its pot, handle and target, the reading's tick and the setpoint. */
     record StillSample(long output, boolean firing, double target, long tick, double value) {}
@@ -212,16 +213,16 @@ final class HoldLaws implements Scan.Regulator {
             state.levels().remove(key);
             return Scan.Regulated.of(Signal.of(0, Dimension.MASS_FLOW));
         }
-        double asked = level(settings.output(), pocket.held(), Math.max(0, pocket.held() + SHARE * pocket.lack()), flow, false, true,
-                new Filled(pocket.members(), set, -pocket.below(), gained, pocket.drawn(), SHARE * drawn));
+        double asked = level(settings.output(), pocket.held(), Math.max(0, pocket.held() + (pocket.round() ? ROUND_SHARE : SHARE) * pocket.lack()), flow, false, true,
+                new Filled(pocket.members(), set, -pocket.below(), gained, pocket.drawn(), pocket.round() ? 0 : SHARE * drawn, pocket.round()));
         // The hold's limits are in its output's unit; on a pressure's there is none for a flow.
         double each = block.out() == Dimension.MASS_FLOW ? 1 : block.out() == Dimension.VOLUME_FLOW && valve != null ? valve.density() : Double.NaN;
         if (each > 0) asked = Math.max(0, Math.clamp(asked, block.low() * each, block.high() * each));
         return Scan.Regulated.of(Signal.of(asked, Dimension.MASS_FLOW));
     }
 
-    /** The gas pocket a balance is on: its vessels, its set, Pa, the gas it stands over that and has gained since the loop's last sample, kg; what its machines would draw more at the set, and what is asked for that, kg/s. */
-    private record Filled(long pocket, double set, double over, double gained, double drawn, double more) {}
+    /** The gas pocket a balance is on: its vessels, its set, Pa, the gas it stands over that and has gained since the loop's last sample, kg; what its machines would draw more at the set, and what is asked for that, kg/s; whether the valve's gas comes to it only by going round ({@link GasPocket#round}). */
+    private record Filled(long pocket, double set, double over, double gained, double drawn, double more, boolean round) {}
 
     /**
      * The part of the gas a pocket lacks that one decision brings. A valve's flow acts up to a cadence after the reading it was asked on: with the whole
@@ -229,6 +230,12 @@ final class HoldLaws implements Scan.Regulator {
      * overshoot there: an error halves in a cadence, z = ½ twice; with no delay it falls to three quarters.
      */
     static final double SHARE = .25;
+    /**
+     * The same for a valve whose gas goes round before it is read ({@link GasPocket#round}: a make-up behind the recycle compressor, that a reactor takes first), and the part of its estimate of what
+     * the pocket takes that one cadence renews. Such gas comes some cadences late, so a balance over one would answer the loop's own moves for good: U-300's swung by 0.2 bar, nine cadences
+     * round (batch 2026-12-25-amine-absorption). These are stable for gas that comes up to seven cadences late, mixed over one to eight, at any draw a loop's compressor has.
+     */
+    static final double ROUND_SHARE = .05, ROUND_PART = .1;
 
     /** How many loops fill gas pocket {@code pocket}, this one among them: those whose last sample, of this cadence or the one before, counted the same vessels through another valve. */
     private int filling(long pocket) {
@@ -429,9 +436,14 @@ final class HoldLaws implements Scan.Regulator {
         double horizon = InventoryControl.horizon(process.time().seconds(ControlService.CADENCE), elapsed,
                 booked == null ? Double.NaN : process.time().seconds(booked.sliceTicks()));
         int loops = filled == null ? 1 : filling(filled.pocket());
-        double requested = Math.max(0, InventoryControl.target(inventory / loops, desired / loops, mean, prior / loops, elapsed, horizon, outlet) + (filled == null ? 0 : filled.more() / loops));
+        double cadence = process.time().seconds(ControlService.CADENCE), taken = Double.NaN, requested;
+        if (filled != null && filled.round()) {
+            double now = elapsed > 0 ? mean - filled.gained() / loops / elapsed : mean;
+            taken = elapsed > 0 && !Double.isNaN(previous.taken()) ? previous.taken() + (1 - DeterministicMath.pow(1 - ROUND_PART, elapsed / cadence)) * (now - previous.taken()) : mean;
+            requested = Math.max(0, taken + (desired - inventory) / loops / cadence);
+        } else requested = Math.max(0, InventoryControl.target(inventory / loops, desired / loops, mean, prior / loops, elapsed, horizon, outlet) + (filled == null ? 0 : filled.more() / loops));
         levels.put(key, new LevelSample(sensor.instance(), s.output(), mass, filled == null ? 0 : filled.pocket(), filled == null ? 0 : filled.set(), reading.tick(),
-                filled == null ? inventory : filled.over(), filled == null ? 0 : filled.drawn(), booked, requested));
+                filled == null ? inventory : filled.over(), filled == null ? 0 : filled.drawn(), taken, booked, requested));
         levelDecisions.put(key, new ControlService.LevelDecision(process.onlineTick(), reading.tick(), horizon, false, exact));
         return requested;
     }

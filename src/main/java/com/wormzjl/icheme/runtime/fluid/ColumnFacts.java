@@ -56,6 +56,8 @@ final class ColumnFacts implements FactsSection {
                     if(!u.members().products().isEmpty())q.list(u.members().products(),(p,pump)->p.name(pump.port()).count(pump.index()).list(pump.movers(),(e,m)->e.count(m)));})
                 // Schema 29 (WP8): the trays' fouling (0 to 1), the wall lost (mm) and the material of construction, by name.
                 .f64(u.trayFouling()).f64(u.wallLoss()).name(u.material());
+        // Appended (batch 2026-12-25-amine-absorption): the vessel that is its gas space, written only where it has one.
+        if(u.vessel()!=0)f.count(u.vessel());
     }
     private static ColumnUnit column(Record f) {
         long id=f.count(0);var master=position(f);boolean running=f.bool(false);
@@ -87,7 +89,8 @@ final class ColumnFacts implements FactsSection {
         if(com.wormzjl.icheme.science.integrity.Metallurgy.named(named)==null)throw f.invalid("unknown Metallurgy "+named);
         if(!(fouling>=0&&fouling<=1))throw f.invalid("column tray fouling "+fouling);
         if(!(loss>=0&&loss<=WorldTopologyLedger.IntegrityFacts.MAX_LOSS))throw f.invalid("column wall loss "+loss);
+        long vessel=f.optional().count(0);
         required(master,f,"column origin");required(setpoints,f,"column setpoints");required(totals,f,"column totals");
-        return valid(f,"column unit "+id,()->new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,null,leaving,air,utilities,members,fouling,loss,material));
+        return valid(f,"column unit "+id,()->new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,null,leaving,air,utilities,members,fouling,loss,material,vessel));
     }
 }

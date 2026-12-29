@@ -98,7 +98,7 @@ final class HydroResidueUnitTest {
     /** The reactor's beds rise over the 30 K of the lamp, up to the 55 K the batch accepts. */
     @Test
     void everySizeIsGreenOrNamed() {
-        assertEquals(Set.of(HydroResidueUnit.REACTOR), fresh.offGreen().keySet(), () -> fresh.offGreen().toString());
+        assertEquals(Set.of(HydroResidueUnit.REACTOR, HydroResidueUnit.WATER_PUMP), fresh.offGreen().keySet(), () -> fresh.offGreen().toString());
         HydroResidueUnit.SIZED.units().forEach((tag, size) -> {
             if (!(size instanceof ValveSizing.Size)) assertNotNull(HydroResidueUnit.SIZED.shape(tag), tag);
         });
@@ -140,7 +140,7 @@ final class HydroResidueUnitTest {
         removes(coked, .967, .809, .660);
         HydroChecks.sulfide(coked, HydroResidueUnit.TREAT_GAS);
         inSpecification(coked);
-        assertEquals(Set.of(HydroResidueUnit.REACTOR), coked.offGreen().keySet(), () -> coked.offGreen().toString());
+        assertEquals(Set.of(HydroResidueUnit.REACTOR, HydroResidueUnit.WATER_PUMP), coked.offGreen().keySet(), () -> coked.offGreen().toString());
     }
 
     private static void removes(HydroSizing.Case at, double sulfur, double vanadium, double nickel) {

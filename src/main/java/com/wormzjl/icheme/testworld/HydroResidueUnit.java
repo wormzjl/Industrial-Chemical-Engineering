@@ -37,7 +37,7 @@ public final class HydroResidueUnit {
     /** The unit's tags. */
     public static final String CHARGE_PUMP = "P-401", FEED_EXCHANGER = "E-401", HEATER = "H-401", REACTOR = "R-401", HYDROGEN_EXCHANGER = "E-402", HOT_SEPARATOR = "D-401",
             GAS_COOLER = "A-401", COLD_SEPARATOR = "D-402", COMPRESSOR = "K-401", HOT_LETDOWN = "V-401", HOT_FLASH = "D-403", COLD_LETDOWN = "V-402", COLD_FLASH = "D-404",
-            HOT_OIL_VALVE = "V-403", FLASH_GAS_VALVE = "V-404", COLD_OIL_VALVE = "V-405", STEAM_FLASH = "D-405", OVERHEAD_COOLER = "A-402", OVERHEAD_DRUM = "D-406", DISTILLATE_PUMP = "P-402";
+            HOT_OIL_VALVE = "V-403", FLASH_GAS_VALVE = "V-404", COLD_OIL_VALVE = "V-405", STEAM_FLASH = "D-405", OVERHEAD_COOLER = "A-402", OVERHEAD_DRUM = "D-406", DISTILLATE_PUMP = "P-402", WATER_PUMP = "P-403", WASH_PUMP = "P-404";
     /** The sheet's joints, which the plant pipes as tees; the feed exchanger's bypass leaves at one and comes back at the other. */
     static final String WASH_MIXER = "M-401", MAKEUP_MIXER = "M-402", BYPASS_MIXER = "M-403", STEAM_MIXER = "M-404", OVERHEAD_MIXER = "M-405", PURGE_SPLIT = "S-401", QUENCH_SPLIT = "S-402",
             BYPASS_SPLIT = "S-403";
@@ -49,6 +49,8 @@ public final class HydroResidueUnit {
     static final String HOT_WATER = "HOT SEPARATOR WATER", HOT_FLASH_WATER = "HOT FLASH WATER", COLD_FLASH_WATER = "COLD FLASH WATER", STEAM_FLASH_WATER = "STEAM FLASH WATER";
     /** The streams at the reactor's four nozzles, the effluent round the feed exchanger, the treated gas at the compressor, the whole gas after the make-up. */
     public static final String CHARGE = "charge", HYDROGEN = "hydrogen 2", QUENCH = "quench", EFFLUENT = "effluent 1", BYPASS = "effluent bypass", RECYCLE = "recycle 1", TREAT_GAS = "treat gas";
+    /** The wash water behind its pump; the overhead drum's water ahead of its own. */
+    static final String WASHED = "wash", WATER_SUCTION = "overhead water 1";
 
     // The set points: Pa absolute, K, mol/s, m; the quench in kg/s.
     /** The share of the crude unit's residue this unit takes: what the vacuum unit leaves. */
@@ -90,6 +92,8 @@ public final class HydroResidueUnit {
      * gives A-402 one path through its bays, which loses more than the 0.2 bar between the flash and the drum.
      */
     public static final double FLASH_PRESSURE = 6e5, STEAM_FLASH_PRESSURE = 1.6e5, OVERHEAD_TEMPERATURE = 328.15, OVERHEAD_PRESSURE = 1.4e5, DISTILLATE_PRESSURE = 5e5;
+    /** The overhead drum's water behind its pump: the drum stands under the sour water's line to U-700. */
+    public static final double OVERHEAD_WATER_PRESSURE = 2.8e5;
     /** The steam the flash strips the fuel oil's hydrogen sulfide with. */
     public static final double STEAM_FLOW = 60, STEAM_TEMPERATURE = 623.15;
     /** The share of the effluent the sheet sends round the feed exchanger. */
@@ -135,6 +139,8 @@ public final class HydroResidueUnit {
         out.put(OVERHEAD_COOLER, new AirCoolerSizing.Size(2.5, 5, new ProcessUnit.Bank(2, 3), 1));
         out.put(OVERHEAD_DRUM, new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 5, true));
         out.put(DISTILLATE_PUMP, new PumpSizing.Size(0.05));
+        out.put(WATER_PUMP, new PumpSizing.Size(0.05));
+        out.put(WASH_PUMP, new PumpSizing.Plunger(2));
         out.put("K-402", new CompressorSizing.Size(UnitType.PISTON, 0.3, 2));
         out.put("A-403", new AirCoolerSizing.Size(6.0, 12, new ProcessUnit.Bank(1, 1), 1));
         out.put("K-403", new CompressorSizing.Size(UnitType.PISTON, 0.15, 4));
@@ -148,6 +154,7 @@ public final class HydroResidueUnit {
         var out = new LinkedHashMap<String, HydroUnit.Pump>();
         out.put(CHARGE_PUMP, new HydroUnit.Pump(144.765, 1871.73));
         out.put(DISTILLATE_PUMP, new HydroUnit.Pump(21.6297, 43.0385));
+        out.put(WATER_PUMP, new HydroUnit.Pump(4.07225, 14.4847));
         return out;
     }
 
@@ -170,7 +177,8 @@ public final class HydroResidueUnit {
         out.put("effluent 4", new LineSizing.Size(0.25, 1));
         out.put("effluent 5", new LineSizing.Size(0.25, 1));
         out.put("hot gas 1", new LineSizing.Size(0.25, 1));
-        out.put(WASH_WATER, new LineSizing.Size(0.05, 1));
+        out.put(WASH_WATER, new LineSizing.Size(0.075, 1));
+        out.put(WASHED, new LineSizing.Size(0.05, 1));
         out.put("hot gas 2", new LineSizing.Size(0.2, 1));
         out.put("hot gas 3", new LineSizing.Size(0.15, 1));
         out.put(SOUR_WATER, new LineSizing.Size(0.05, 1));
@@ -203,6 +211,7 @@ public final class HydroResidueUnit {
         out.put("overhead 1", new LineSizing.Size(0.35, 1));
         out.put("overhead 2", new LineSizing.Size(0.2, 1));
         out.put(OFF_GAS, new LineSizing.Size(0.15, 1));
+        out.put(WATER_SUCTION, new LineSizing.Size(0.05, 1));
         out.put(OVERHEAD_WATER, new LineSizing.Size(0.05, 1));
         out.put("distillate 1", new LineSizing.Size(0.1, 1));
         out.put(DISTILLATE, new LineSizing.Size(0.075, 1));
@@ -224,7 +233,7 @@ public final class HydroResidueUnit {
         out.put(FLASH_GAS, new HydroUnit.Product(0.044669, 322.445, 600000.0, 0.0000104982));
         out.put(FUEL_OIL, new HydroUnit.Product(27.0587, 579.894, 160000.0, 0.000322843));
         out.put(OFF_GAS, new HydroUnit.Product(0.354332, 327.638, 140000.0, 0.0000325401));
-        out.put(OVERHEAD_WATER, new HydroUnit.Product(1.0121, 327.638, 140000.0, 1.59102e-10));
+        out.put(OVERHEAD_WATER, new HydroUnit.Product(1.0121, 327.638, OVERHEAD_WATER_PRESSURE, 1.59102e-10));
         out.put(DISTILLATE, new HydroUnit.Product(4.35382, 327.888, 500000.0, 0.0000600602));
         return out;
     }
@@ -237,7 +246,7 @@ public final class HydroResidueUnit {
         out.put(FLASH_GAS, new HydroUnit.Product(0.0603618, 321.828, 600000.0, 0.0000279657));
         out.put(FUEL_OIL, new HydroUnit.Product(26.6564, 580.363, 160000.0, 7.68133E-4));
         out.put(OFF_GAS, new HydroUnit.Product(0.405312, 327.679, 140000.0, 0.0000909118));
-        out.put(OVERHEAD_WATER, new HydroUnit.Product(1.00986, 327.679, 140000.0, 4.91761e-10));
+        out.put(OVERHEAD_WATER, new HydroUnit.Product(1.00986, 327.679, OVERHEAD_WATER_PRESSURE, 4.91761e-10));
         out.put(DISTILLATE, new HydroUnit.Product(4.65887, 327.922, 500000.0, 0.000162282));
         return out;
     }

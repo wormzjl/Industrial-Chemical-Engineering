@@ -148,7 +148,7 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   divide both flood fractions by `Rooms.trays`, so HIGH LOAD and FLOODING come earlier. `Condition.binding` takes the TRIP, else the LIMIT
   with the lowest share (the first of equal ones). No limit asks a solve. Engine state, saved nowhere.
   A refused solve's `SOLVE_REFUSED` is said while the table kept does not serve what the column takes (`Run.served`); the refusal itself is remembered until
-  a solve is accepted, so that its state is not asked again. An absorber says `FLOODING` where the trays cut the gas, and `PRODUCT_FULL` alone where
+  a solve is accepted, so that its state is not asked again. An absorber says `FLOODING` where its load is over the trays' limit (it cuts nothing), and `PRODUCT_FULL` alone where
   the treated gas's outlet cuts it more: gas that waits in the inlet's account passes no tray. An outlet that lets 99 % of what arrives by is
   no limit: its line sets the gas's flow.
 - **Status words** (`ColumnStatus`): STARTING or NOT READY before a table; UPSET for a TRIP, LIMITED for a LIMIT, else
@@ -217,7 +217,8 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   every other tag dissolved in the solvent's water but a weak ion: `TagSplit` alone would give the gas a share by its water vapour.
 - **An absorber** (`ColumnComponents.Condenser.NONE`: no condenser, reflux, reboiler, draw, pumparound or steam). `ColumnTrays.overhead()`
   answers what a column's overhead does (`Overhead`: `REFLUX_RATIO`, `RETURNS_ALL`, `NONE`). The gas is its `FEED`, under the last tray
-  (`feed()` = `trays + 1`); the solvent enters over the top tray (`Port.SOLVENT`, the REFLUX nozzle). Its trays count from the top one:
+  (`feed()` = `trays + 1`); the solvent enters over the top tray (`Port.SOLVENT`, the REFLUX nozzle).
+  The gas goes by in the network, through the column's own gas space: [column-run.md](column-run.md), "An absorber's gas". Its trays count from the top one:
   `ColumnTrays.count`, `SplitTable.trayNumber`, `V3ColumnInput.trayNumber`; in every other column the condenser is tray 1.
   - The player sets the solvent's flow, kg/s (`Setpoints.solventFlow`); the gas has no set and comes as its line brings it.
   - `AbsorberColumn.solve` calls V3's running absorber: up to five solves a job settle the tray efficiencies. Short of settled the
@@ -226,18 +227,17 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
     min(1, 1/(.95 x)) of the solvent meets gas, and `phi` of the gas meets solvent; the rest leaves as it came. For an oil `phi` is
     min(1, x/.95). An amine takes the acid gas of all it meets up to its limit (`Reference.Entering.limit`), and only past it gas goes by.
     The limit is 5 % under the loading whose gas pressure in the sump equals the feed gas's (`WaterTrays`' law at the gas's pressures).
-    The bottoms are what the treated gas leaves, so moles and energy close exactly. Flood and the off gas's room cut the gas, the
-    bottoms' room cuts the solvent. Before the first solve the gas passes untreated (`UNTREATED`), and the loop fills.
+    The network books what the solvent took of the gas and gave it, so moles and energy close exactly. Nothing cuts the gas: a flood is a notice
+    and a higher drop, a blocked gas line raises the gas space's pressure. The bottoms' room cuts the solvent. Before the first solve the gas passes untreated (`UNTREATED`).
   - Its bands beside a column's: `SOLVENT_RATIO`, `LOADING` (the solvent's own, and what both inlets bring), the solvent's composition and
-    enthalpy, `PROFILE` (the efficiencies not settled yet) and `FOAMING`. A component its table did not hold asks at once. Every other
+    enthalpy, `PROFILE` (the efficiencies not settled yet) `FOAMING`, and `PRESSURE` (the gas space's, 5 % off the table's: `PRESSURE_BAND`). A component its table did not hold asks at once. Every other
     band has to stand (`Crossing.standing`, counted by `DriftBands.asks` on `Standing`): 6 cycles past it (`HEAVIER_STANDING`), and 60 where only the load (solvent per gas,
     throughput, acid gas) is lighter than the table's (`LIGHTER_STANDING`), so that the table reads too dirty. The two streams must also have come alike
     for the last 6 cycles, each within the bands of the throughput, the solvent per gas and the compositions of the cycle before; a state that keeps
     moving asks 6 cycles later. So a surge of gas is no state to solve. The count is of the table in force and is not saved. The first solve waits until both streams have been taken for 6 cycles in a row. A changed `solventFlow` is a set point and asks at once.
   - Where an amine leaves water trays, absorber or regenerator, the Operation tab's Basic info shows the acid gas per mole of amine in the bottoms (`OperationColumn.solvent`).
     The client works it out from the bottoms' composition in the snapshot (`WaterTrays.loading`); no field carries it.
-    A limit names the share of its own stream: of the gas that arrived in the cycle, or of the set solvent. A limit that lasts throttles its
-    inlet, so that share rises to 100 %. After a long block several cycles of gas go through at once, and part of it goes by untreated.
+    A limit names the share of the set solvent.
   - The liquid of the trays is read from the solvent, never from the gas. An amine's trays read their rates' efficiencies, a water without
     one is at equilibrium. Under ambient pressure an absorber is refused.
 - **Foaming in a plant** (`SolventFoaming`, F1b): each solve of an amine column or absorber takes what the solvent holds that foams it (oil,

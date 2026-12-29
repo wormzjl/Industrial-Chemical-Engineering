@@ -103,19 +103,24 @@ public final class ShaftTrain {
      * {@code admissionAvailable} also covers a pressurized but closed internal inlet at an established zero-load speed.
      * {@code gearLimit} the most power the driver may give through its train's gearboxes, W ({@link ShaftNetwork#gearLimit},
      * code base review N7; +∞ for none).
+     * {@code constantTorque} whether every machine that takes the power asks the same torque at any speed ({@link MachineLaw#constantTorque}).
      */
     public record Measure(double demand, double available, boolean steamShort, double measured, double target, double previousSpeed, double previousMeasured,
-                          boolean admissionAvailable, double gearLimit) {
+                          boolean admissionAvailable, double gearLimit, boolean constantTorque) {
         public Measure(double demand, double available, boolean steamShort, double measured, double target, double previousSpeed, double previousMeasured,
                        boolean admissionAvailable) {
-            this(demand, available, steamShort, measured, target, previousSpeed, previousMeasured, admissionAvailable, Double.POSITIVE_INFINITY);
+            this(demand, available, steamShort, measured, target, previousSpeed, previousMeasured, admissionAvailable, Double.POSITIVE_INFINITY, false);
         }
         public Measure(double demand, double available, boolean steamShort, double measured, double target, double previousSpeed, double previousMeasured) {
             this(demand, available, steamShort, measured, target, previousSpeed, previousMeasured, available > 0);
         }
         /** This measure with the train's gear limit {@code watts}. */
         public Measure withGearLimit(double watts) {
-            return new Measure(demand, available, steamShort, measured, target, previousSpeed, previousMeasured, admissionAvailable, watts);
+            return new Measure(demand, available, steamShort, measured, target, previousSpeed, previousMeasured, admissionAvailable, watts, constantTorque);
+        }
+        /** This measure of a load whose torque does not change with its speed ({@code value}). */
+        public Measure withConstantTorque(boolean value) {
+            return new Measure(demand, available, steamShort, measured, target, previousSpeed, previousMeasured, admissionAvailable, gearLimit, value);
         }
         public static Measure of(double demand) {
             return new Measure(demand, 0, false, Double.NaN, Double.NaN, Double.NaN, Double.NaN);
@@ -136,21 +141,23 @@ public final class ShaftTrain {
             return new Step(0, Trip.NO_POWER, tripped(Trip.NO_POWER), 0, 0);
         double demand = Math.max(0, measure.demand());
         double set = regulated(driver, speed, measure);
-        return geared(drive(driver, speed, measure, demand, set), speed, measure.gearLimit(), demand, set);
+        return geared(drive(driver, speed, measure, demand, set), speed, measure, demand, set);
     }
 
     /**
      * A train's gearboxes limit its power (code base review N7: protective, no wear): where the drive's next speed would ask
-     * more than the gear limit (its demand there by the cube law), the speed takes the damped power-limited step to the
+     * more than the gear limit (its demand there by {@link #load}), the speed takes the damped power-limited step to the
      * limit instead ({@link SpeedControl#powerLimited}), and the train says {@code GEAR LIMITED} while that holds it below its
      * set speed; a governor's feed-forward asks the power at that speed. A train below its gear limit keeps the drive's step.
      */
-    private static Step geared(Step step, double speed, double gear, double demand, double set) {
+    private static Step geared(Step step, double speed, Measure measure, double demand, double set) {
+        double gear = measure.gearLimit();
+        boolean constantTorque = measure.constantTorque();
         if (step.trip() != Trip.NONE || !(step.speed() > 0) || !(speed > 0) || !(demand > 0) || !(gear > 0) || gear == Double.POSITIVE_INFINITY) return step;
-        if (demand * cube(step.speed() / speed) < gear * (1 - 1e-9)) return step;
-        double capped = SpeedControl.powerLimited(speed, gear, demand, step.speed());
+        if (demand * load(step.speed() / speed, constantTorque) < gear * (1 - 1e-9)) return step;
+        double capped = constantTorque && demand <= gear ? Math.min(step.speed(), speed * gear / demand) : SpeedControl.powerLimited(speed, gear, demand, step.speed());
         if (!(capped < set * (1 - 1e-9))) return step;
-        return new Step(capped, Trip.NONE, "GEAR LIMITED", Math.min(step.governorPower(), demand * cube(capped / speed)), step.electricPower());
+        return new Step(capped, Trip.NONE, "GEAR LIMITED", Math.min(step.governorPower(), demand * load(capped / speed, constantTorque)), step.electricPower());
     }
 
     /** The drive's own step, before its train's gearboxes. */
@@ -158,12 +165,12 @@ public final class ShaftTrain {
         return switch (driver.drive()) {
             case VARIABLE_MOTOR, CREATIVE -> {
                 double limit=driver.drive()==Drive.VARIABLE_MOTOR?Motor.availablePower(driver.limit(),driver.designSpeed(),speed>0?speed:set):driver.limit();
-                double next = limited(speed, limit, demand, set);
+                double next = limited(speed, limit, driver.limit(), demand, set, measure.constantTorque());
                 String status = next < set * (1 - 1e-9) ? driver.drive() == Drive.CREATIVE ? "POWER LIMITED" : "CURRENT LIMITED" : "RUNNING";
                 yield new Step(next, Trip.NONE, status, 0, driver.drive() == Drive.CREATIVE ? 0 : electric(driver, demand));
             }
             case TURBINE -> turbine(driver, speed, measure, demand, set);
-            case CREATE -> create(driver, speed, demand);
+            case CREATE -> create(driver, speed, demand, measure.constantTorque());
             case FUEL -> fuel(driver, speed, measure, demand, set);
         };
     }
@@ -173,10 +180,10 @@ public final class ShaftTrain {
      * spares. Create at rest stands the train ({@code NO ROTATION}); no spare at all stands it too ({@code POWER LIMITED}),
      * where the creative motor's step would restart it at full speed from rest each slice (reading A146).
      */
-    private static Step create(Driver driver, double speed, double demand) {
+    private static Step create(Driver driver, double speed, double demand, boolean constantTorque) {
         double set = driver.setSpeed();
         if (!(set > 0)) return new Step(0, Trip.NONE, "NO ROTATION", 0, 0);
-        double next = driver.limit() > 0 ? limited(speed, driver.limit(), demand, set) : 0;
+        double next = driver.limit() > 0 ? limited(speed, driver.limit(), driver.limit(), demand, set, constantTorque) : 0;
         return new Step(next, Trip.NONE, next < set * (1 - 1e-9) ? "POWER LIMITED" : "RUNNING", 0, 0);
     }
 
@@ -201,7 +208,7 @@ public final class ShaftTrain {
         double next = Math.min(set, step.speed()), governor = step.governorPower();
         String status = step.status().equals("STEAM LIMITED") ? "LOW FUEL" : step.status();
         if (duty) {
-            double held = limited(speed, cap, demand, set);
+            double held = limited(speed, cap, cap, demand, set, measure.constantTorque());
             if (held < next) {
                 next = held;
                 if (held < set * (1 - 1e-9)) status = "DUTY LIMITED";
@@ -259,9 +266,15 @@ public final class ShaftTrain {
         return next * design;
     }
 
-    /** A drive at its current or power limit lowers its speed by the damped step and brings it back up when the load fits. */
-    private static double limited(double speed, double limit, double demand, double set) {
+    /**
+     * The next speed of a drive that gives {@code limit} W at {@code speed} and {@code most} at its base speed and over it. At its current or power limit it lowers its speed by the damped
+     * step, and brings it back up when the load fits. A load of constant torque ({@code constantTorque}) that fits goes at once to the highest speed, at most {@code set}, at which the
+     * driver gives the power it asks: its power goes with the speed, as a motor's does up to the base speed, so the share to spare is the same at every speed there, and the damped step,
+     * made for loads that go with the speed's cube, climbed by that share's sixth root for ever (batch 2026-12-25-amine-absorption: a wash pump with 27 % to spare took 2,500 ticks).
+     */
+    private static double limited(double speed, double limit, double most, double demand, double set, boolean constantTorque) {
         if (speed <= 0 || demand <= 0) return set;
+        if (constantTorque && demand <= limit) return Math.min(set, speed * most / demand);
         if (demand > limit || speed < set) return SpeedControl.powerLimited(speed, limit, demand, set);
         return set;
     }
@@ -274,6 +287,20 @@ public final class ShaftTrain {
     /** A trip's status word: {@code TRIPPED: NO POWER}, or a saved latched trip's {@code TRIPPED: OVERLOAD}. */
     public static String tripped(Trip trip) {
         return "TRIPPED: " + trip.name().replace('_', ' ');
+    }
+
+    /**
+     * Whether a drive goes on by the damped step after {@code step} from {@code speed}, though its load's torque does not change with its speed ({@code before}: whether it did so far). The
+     * torque to spare at one speed is not the torque at the set speed {@code set}: the flow a machine gives builds pressure in its line, and that is torque. So a drive that had to step
+     * down under its set closes in on the speed it can hold, instead of trying the set again and again, until it stands on its set; its caller forgets it with the line.
+     */
+    public static boolean closesIn(boolean before, double speed, Step step, double set) {
+        return step.speed() < set * (1 - 1e-9) && (before || step.speed() < speed);
+    }
+
+    /** A load's power at {@code share} of its present speed, as a share of its present power: with the speed at constant torque, else by the cube law. */
+    private static double load(double share, boolean constantTorque) {
+        return constantTorque ? share : cube(share);
     }
 
     private static double cube(double x) {

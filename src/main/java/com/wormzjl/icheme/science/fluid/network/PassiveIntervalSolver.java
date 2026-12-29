@@ -333,7 +333,8 @@ public final class PassiveIntervalSolver {
      * max(100 Pa, P0)) or mass (over m0) is at most {@link #STATE_CAP}; otherwise it is refused and the step halved. A
      * change that halving did not reduce (at least 0.9 of the refused change at twice the step) is an algebraic jump of
      * the node's state, not a trajectory error, and the step that shows it is accepted (water entering a dry gas tank
-     * drops its pressure about 5 % at any step size). A step at or below the transition floor is accepted whatever its
+     * drops its pressure about 5 % at any step size). Two refused changes, one at half the other's step, say how the change falls with the step: the
+     * halvings that they say are refused too are not tried ({@link #halvings}). A step at or below the transition floor is accepted whatever its
      * change. No rule on accepted-mode transitions: a symmetric pair of void edges opens and closes together, and a
      * one-transition rule halved every event to the floor.</li>
      * <li>Growth: after an accepted step the estimate grows by {@code clamp(0.9 sqrt(cap/change), 0.5, 2)} (2 at zero
@@ -374,6 +375,8 @@ public final class PassiveIntervalSolver {
         int transitionRejects=0;double beforeTransition=0;SolidEventIntegrator.Transition declared=null;
         // The last refused state change and its step, for the algebraic-jump test.
         double previousStateChange=0,previousStateStep=0;
+        // How often the next refused step is halved.
+        int halvings=1;
         // Runs already reopened for the attempted step (same t0 and step).
         var reopened=new HashSet<PassiveNetwork.Pipe.Identity>();double reopenElapsed=-1,reopenStep=-1;
         // The start time whose junction buffers were last settled ({@link JunctionCrystals#settle}): once per start time; and
@@ -442,7 +445,7 @@ public final class PassiveIntervalSolver {
                 boolean jump=change>STATE_CAP&&previousStateChange>0&&step<=.51*previousStateStep&&change>=.9*previousStateChange;
                 boolean ok=step<=transitionFloor||change<=STATE_CAP||jump;
                 SolverDiagnostics.attempt(attempt,step,ok,ok&&jump&&step>transitionFloor?"be-jump":ok&&step<=transitionFloor&&change>STATE_CAP?"be-floor":"be-state",change);
-                if(!ok){previousStateChange=change;previousStateStep=step;throw new StateChangeRejection("Backward-Euler state change "+change);}
+                if(!ok){halvings=halvings(previousStateChange,previousStateStep,change,step);previousStateChange=change;previousStateStep=step;throw new StateChangeRejection("Backward-Euler state change "+change);}
                 // HEAT_CONTROL_PLAN.md section 9: an air cooler holding an outlet temperature carries the air share that made its booked
                 // heat; section 10: a fitted bypass's regulating valve the flow it booked.
                 if(SolverDiagnostics.ENABLED){var valves=new HashMap<Long,String>();
@@ -492,7 +495,7 @@ public final class PassiveIntervalSolver {
                 if(hold!=null){rejectionReasons.merge(hold.reasonKey(),1,Integer::sum);lastHold=hold;holdRejections++;}
                 else count(rejectionReasons,String.valueOf(rejected.getMessage()).replaceAll("[-+]?[0-9]+(?:\\.[0-9]+)?(?:[Ee][-+]?[0-9]+)?","#"));
                 lastWasHold=hold!=null;
-                rejectedCount++;consecutiveRejects++;h=step*.5;
+                rejectedCount++;consecutiveRejects++;h=Math.scalb(step,-halvings);halvings=1;
                 if(consecutiveRejects==1)beforeRejects=step;
                 if(consecutiveRejects>=20||elapsed+h==elapsed) {
                     // Refinement exhausted: no step can be solved from this start. Once per start time the junction buffers
@@ -522,6 +525,17 @@ public final class PassiveIntervalSolver {
         double normalizer=declared==null?duration:elapsed;
         for(int i=0;i<transferred.length;i++)transferred[i]/=normalizer;
         return new Prefix(new Result(accepted,elapsed,transferred,acceptedCount,rejectedCount,work,boundaries,rejectionReasons,last.modes(),last.devicePressureChanges(),last.massFlows(),pipeTransfers.snapshot(),last.observations(),last.towers()),declared);
+    }
+    /**
+     * How often a step of {@code step} seconds, refused for its state {@code change}, is halved: once, or, where the refusal before it was {@code before} at twice the
+     * step ({@code beforeStep}), as often as the change needs to come under {@link #STATE_CAP} if it goes on falling as it did (batch 2026-12-25-amine-absorption). A 21 m3 drum
+     * filled at 0.25 bar a second changes by 5 % in 0.24 s, and halving from 4 s asked six solves of a network of three hundred connections for the one that passed.
+     */
+    private static int halvings(double before,double beforeStep,double change,double step) {
+        if(!(before>change)||step!=.5*beforeStep)return 1;
+        double falls=before/change;int n=1;
+        for(double next=change/falls;next>STATE_CAP&&n<30;next/=falls)n++;
+        return n;
     }
     /**
      * Whether {@code found}, seen at the end of a step of {@code step} seconds, closes at that end without a search (owner

@@ -41,10 +41,10 @@ public final class HydroReviewWorld {
         if (!ReviewBatch.skipped(helper, "review-hydro-loop")) UnitRun.run(helper, () -> new Diesel(built(helper, false), HydroUnit.MAKEUP, HydroUnit.FEED, HydroUnit.WASH_WATER));
     }
 
-    /** The whole unit, the stripper on the flashed oil: the hydrogen supply off and back. */
+    /** The whole unit, the stripper on the flashed oil: the hydrogen supply, the feed and the wash water's header each off and back; without its header P-302 stops. */
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-diesel")
     public static void theDieselUnitRuns(GameTestHelper helper) {
-        if (!ReviewBatch.skipped(helper, "review-hydro-diesel")) UnitRun.run(helper, () -> new Diesel(built(helper, true), HydroUnit.MAKEUP, HydroUnit.FEED));
+        if (!ReviewBatch.skipped(helper, "review-hydro-diesel")) UnitRun.run(helper, () -> new Diesel(built(helper, true), HydroUnit.MAKEUP, HydroUnit.FEED, HydroUnit.WASH_WATER));
     }
 
     private static HydroDieselRig built(GameTestHelper helper, boolean stripper) {
@@ -61,7 +61,15 @@ public final class HydroReviewWorld {
 
         Diesel(HydroDieselRig rig, String... outages) {
             super("U-300", rig, java.util.stream.Stream.concat(java.util.stream.Stream.of(Outage.solvent(rig)),
-                    java.util.Arrays.stream(outages).map(s -> s.equals(HydroUnit.MAKEUP) ? Outage.hydrogen(rig, s) : new Outage(s, 600, null, () -> RigWatch.supply(rig, s, false), () -> RigWatch.supply(rig, s, true)))).toList());
+                    java.util.Arrays.stream(outages).map(s -> outage(rig, s))).toList());
+        }
+
+        /** The wash header sinks to D-702's pressure, as it does without P-702; every other supply is shut. */
+        private static Outage outage(HydroDieselRig rig, String s) {
+            if (s.equals(HydroUnit.MAKEUP)) return Outage.hydrogen(rig, s);
+            if (s.equals(HydroUnit.WASH_WATER))
+                return new Outage(s, 600, HydroUnit.WASH_PUMP, () -> RigWatch.header(rig, s, com.wormzjl.icheme.testworld.SourWaterUnit.WASH_DRUM_PRESSURE), () -> RigWatch.header(rig, s, com.wormzjl.icheme.testworld.SourWaterUnit.WASH_HEADER));
+            return new Outage(s, 600, null, () -> RigWatch.supply(rig, s, false), () -> RigWatch.supply(rig, s, true));
         }
 
         @Override
@@ -100,6 +108,7 @@ public final class HydroReviewWorld {
             out.addAll(rig.offLevels());
             out.addAll(rig.absorberMisses());
             out.addAll(rig.ventMisses());
+            out.addAll(rig.washMisses());
             double rate = (rig.booked(HydroUnit.FEED) - taken) / rig.plant.world.time().seconds(rig.plant.world.onlineTick() - opened), asked = rig.feed();
             if (!(Math.abs(rate / asked - 1) <= FEED_BAND)) out.add("feed " + rate + " kg/s for " + asked);
             if (!(rig.recycled() >= .95)) out.add("K-301 at " + rig.recycled() + " of its flow");

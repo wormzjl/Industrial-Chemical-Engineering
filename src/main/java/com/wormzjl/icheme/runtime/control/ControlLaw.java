@@ -92,7 +92,7 @@ final class ControlLaw implements ProgramRun.Plant {
      * State, never saved: a program's cells are facts as well ({@link ControlFacts#cells}).
      */
     private final Map<UUID, Scan.Memory> memories = new HashMap<>();
-    /** The online tick of each box program's last scan (brief 4). State, never saved: after a load the first scan covers 0 s. */
+    /** The tick each box program has counted time to ({@link ProgramRun#clock}). State, never saved: after a load the first scan covers 0 s. */
     private final Map<UUID, Long> scannedAt = new HashMap<>();
     /** Each box program's block outputs at its last scan (brief 5), for the operator's view. State, never saved. */
     private final Map<UUID, Map<String, Signal[]>> values = new HashMap<>();
@@ -158,10 +158,11 @@ final class ControlLaw implements ProgramRun.Plant {
         for (var block : panel.program().program().blocks())
             if (block instanceof Block.Hold) keys.add(ProgramRun.key(panel.id(), block.id()));
         var memory = ProgramRun.memory(cells, memories.getOrDefault(panel.id(), Scan.Memory.EMPTY));
-        // The scan covers the process time since the box's last (brief 4): its timers, ramps and totalizers count real time.
-        long now = world.onlineTick();
-        Long last = scannedAt.put(panel.id(), now);
-        double seconds = last == null ? 0 : world.time().seconds(now - last);
+        // The scan covers the process time its readings moved on since the box's last: its timers, ramps and totalizers count that.
+        long clock = ProgramRun.clock(this, panel.id(), panel.program(), sensors, readings, world.onlineTick());
+        Long last = scannedAt.get(panel.id());
+        double seconds = last == null || clock <= last ? 0 : world.time().seconds(clock - last);
+        if (last == null || clock > last) scannedAt.put(panel.id(), clock);
         var result = ProgramRun.run(this, panel.id(), panel.revision(), panel.program(), compiled, sensors, readings, memory, seconds);
         memories.put(panel.id(), result.memory());
         values.put(panel.id(), result.values());

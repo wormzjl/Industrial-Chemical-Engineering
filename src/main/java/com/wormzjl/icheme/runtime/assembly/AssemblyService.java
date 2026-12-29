@@ -443,9 +443,14 @@ public final class AssemblyService {
 
     /** The Start of the column at {@code origin} (C7): its request from its complete report ({@link ColumnStarts}); null, or why it did not start. */
     public static @Nullable String start(ServerLevel level, BlockPos origin) {
+        return start(level, origin, volume -> null);
+    }
+
+    /** The same for a plant that is built charged: {@code charge} is what an absorber's gas space of so many m³ is first placed holding, null for nothing. No player's action names one. */
+    public static @Nullable String start(ServerLevel level, BlockPos origin, java.util.function.DoubleFunction<com.wormzjl.icheme.runtime.fluid.StartingCharge> charge) {
         var world = FluidWorldAuthority.find(level.getServer()).orElse(null);
         if (world == null) return "the fluid world is not running";
-        var built = ColumnStarts.build(level, world, origin);
+        var built = ColumnStarts.build(level, world, origin, charge);
         if (built.request() == null) return built.refusal();
         var served = world.columnServed();
         var refusal = world.startColumn(built.request());

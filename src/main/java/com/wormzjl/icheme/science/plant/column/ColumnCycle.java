@@ -105,18 +105,21 @@ public final class ColumnCycle {
      * @param motive           the ejector's motive steam taken ({@link Motive}), in the products and in the condenser's duties
      * @param motiveDuty       J into the column that steam gave the condenser (negative: removed), in both duties
      * @param solvent          an absorber's solvent taken; its {@code feed} is the gas. Empty for every other column
+     * @param caught           what the cycle took of an absorber's gas: its gas goes by in the network, and the cycle takes what the solvent
+     *                         caught of it ({@link #contact}). Null for every other column, which takes its feed
      */
     public record Step(double alpha, Account feed, List<Account> steam, List<Account> products, double reboiler, double[] pumparounds,
-                       double condenser, double solvedCondenser, List<Condition.Active> conditions, Account motive, double motiveDuty, Account solvent) {
+                       double condenser, double solvedCondenser, List<Condition.Active> conditions, Account motive, double motiveDuty, Account solvent,
+                       @org.jetbrains.annotations.Nullable Account caught) {
         /** A column with one feed. */
         public Step(double alpha, Account feed, List<Account> steam, List<Account> products, double reboiler, double[] pumparounds,
                     double condenser, double solvedCondenser, List<Condition.Active> conditions, Account motive, double motiveDuty) {
-            this(alpha, feed, steam, products, reboiler, pumparounds, condenser, solvedCondenser, conditions, motive, motiveDuty, Account.empty(feed.moles.length));
+            this(alpha, feed, steam, products, reboiler, pumparounds, condenser, solvedCondenser, conditions, motive, motiveDuty, Account.empty(feed.moles.length), null);
         }
 
-        /** An absorber's take of {@code gas} and {@code solvent}, split into {@code products}: it has no duty and no steam. */
-        public static Step absorber(double alpha, Account gas, Account solvent, List<Account> products, List<Condition.Active> conditions) {
-            return new Step(alpha, gas, List.of(), products, 0, new double[0], 0, 0, conditions, Account.empty(gas.moles.length), 0, solvent);
+        /** An absorber's cycle: the {@code gas} that went by, what was {@code caught} of it, the {@code solvent} taken. It has no duty and no steam. */
+        public static Step absorber(double alpha, Account gas, Account caught, Account solvent, List<Account> products, List<Condition.Active> conditions) {
+            return new Step(alpha, gas, List.of(), products, 0, new double[0], 0, 0, conditions, Account.empty(gas.moles.length), 0, solvent, caught);
         }
 
         /** Without an ejector. */
@@ -127,7 +130,7 @@ public final class ColumnCycle {
 
         /** This step under other conditions. */
         public Step withConditions(List<Condition.Active> value) {
-            return new Step(alpha, feed, steam, products, reboiler, pumparounds, condenser, solvedCondenser, value, motive, motiveDuty, solvent);
+            return new Step(alpha, feed, steam, products, reboiler, pumparounds, condenser, solvedCondenser, value, motive, motiveDuty, solvent, caught);
         }
 
         public Step {
@@ -135,6 +138,11 @@ public final class ColumnCycle {
             products = List.copyOf(products);
             pumparounds = pumparounds.clone();
             conditions = List.copyOf(conditions);
+        }
+
+        /** What the cycle took from the feed's account: the feed, or what an absorber's solvent caught of its gas. */
+        public Account fromFeed() {
+            return caught == null ? feed : caught;
         }
 
         /** The condition that binds: the TRIP, else the LIMIT with the lowest share; null where the cycle took its set feed. */
@@ -164,7 +172,7 @@ public final class ColumnCycle {
 
         /** Everything the step took, from every inlet. */
         public Account taken() {
-            var in = feed.plus(motive).plus(solvent);
+            var in = fromFeed().plus(motive).plus(solvent);
             for (var a : steam) in = in.plus(a);
             return in;
         }
@@ -537,87 +545,51 @@ public final class ColumnCycle {
     }
 
     /**
-     * One cycle of an absorber (batch 2026-12-25-amine-absorption, {@code ABSORBER_EQUIPMENT_PLAN.md} sections 4 and 12). It takes all
-     * of the {@code gas} its account holds and at most {@code demand} mol of the {@code solvent}, whatever comes of the other: the
-     * gas leaves at the top and the solvent at the bottom in any case, and only the shares that meet pass mass ({@link SplitTable#meet}).
+     * One cycle of an absorber (batch 2026-12-25-amine-absorption, {@code ABSORBER_GAS_SIDE_PLAN.md}). Its gas goes by in the network, whose contact
+     * ({@link ContactLaw}) takes from it as it arrives; the cycle makes the bottoms of what was {@code caught}, all of it, and of at most
+     * {@code demand} mol of the {@code solvent}.
      *
-     * <p>The off gas's room and the trays' flood cut the gas, the bottoms' room cuts the solvent, each its own stream: a blocked bottoms
-     * line stops the solvent and the gas goes by. The solvent is never cut by flood. Of the gas's two the one that cuts more is said.</p>
+     * <p>The bottoms' room cuts the solvent and nothing the gas: a blocked bottoms line stops the solvent, and the gas goes by untreated. Trays that flood cut
+     * neither: their load says so.</p>
      *
-     * <p>The bottoms are what the treated gas leaves, in moles per component and in energy, so both close exactly. The gas the trays
-     * treated has the table's price, a share that met no solvent its own energy.</p>
-     *
-     * <p>What limits the gas says how much of the gas that {@code arrived} in the cycle was taken, and a blocked bottoms line how much of the
-     * solvent's set flow: each its own stream. The step's {@code alpha} is the binding one's.</p>
-     *
-     * @param arrived the gas that came into its account since the last cycle, mol
-     * @param room   each product account's free room, mol, in the table's order
-     * @param trays  the trays' capacity left, 0 to 1 ({@link Rooms#trays})
+     * @param gas     what arrived in the cycle, for its load and for what the table is asked at
+     * @param treated what of it left at the top
+     * @param caught  what the solvent took of the gas, net of what it gave, and what fell to the sump, waiting for the cycle
+     * @param room    the bottoms account's free room, mol
+     * @param trays   the trays' capacity left, 0 to 1 ({@link Rooms#trays})
      */
-    public static Step contact(SplitTable table, double seconds, Account gas, double arrived, Account solvent, double demand, double[] room, double trays, ProductEnergy energy) {
+    public static Step contact(SplitTable table, double seconds, Account gas, Account treated, Account caught, Account solvent, double demand, double room, double trays) {
         if (!table.absorber()) throw new IllegalArgumentException("The table of a column that is no absorber");
-        if (room.length != table.products().size()) throw new IllegalArgumentException("One room per product");
         int top = table.product(Port.OFF_GAS, 0), bottoms = table.product(Port.BOTTOMS, 0);
-        double held = gas.total(), lean = solvent.total();
+        double lean = solvent.total(), waits = caught.total(), set = lean > 0 ? Math.min(lean, Math.max(0, demand)) : 0, space = Math.max(0, room);
+        var took = caught.part(waits > space ? space / waits : 1);
+        double left = Math.max(0, space - took.total()), cut = set > left ? left / set : 1;
+        var runs = solvent.part(set > 0 ? set * cut / lean : 0);
         var conditions = new java.util.ArrayList<Condition.Active>();
-        var flood = table.flood();
-        double offered = flood.fraction(held / seconds) / trays, a = offered > 1 ? 1 / offered : 1, b = lean > 0 ? Math.min(1, Math.max(0, demand) / lean) : 0;
-        double topRoom = Math.max(0, room[top]), bottomRoom = Math.max(0, room[bottoms]), topCut = 1, bottomCut = 1;
-        Account takenGas = gas.part(a), takenSolvent = solvent.part(b);
-        var met = table.meet(takenGas.moles(), takenSolvent.moles());
-        // Each product holds its own stream back; what one leaves moves the other by what the trays pass between them, so a few passes settle both.
-        for (int pass = 0; pass < ROOM_PASSES; pass++) {
-            double up = Arrays.stream(met.top()).sum(), down = Arrays.stream(met.bottom()).sum();
-            double cutUp = up > topRoom ? topRoom / up : 1, cutDown = down > bottomRoom ? bottomRoom / down : 1;
-            if (cutUp == 1 && cutDown == 1) break;
-            topCut *= cutUp;
-            bottomCut *= cutDown;
-            takenGas = gas.part(a * topCut);
-            takenSolvent = solvent.part(b * bottomCut);
-            met = table.meet(takenGas.moles(), takenSolvent.moles());
-        }
-        // The trays flood on what passes them: gas that a full outlet keeps in the inlet's account passes none. Once the inlet follows, the
-        // outlet sets the gas's flow and keeps nothing back of what arrives: that is back pressure, no limit.
-        if (topCut < 1) {
-            double passed = share(a * topCut * held, arrived);
-            if (passed < ALL_THERE) conditions.add(fullOutlet(table, top, passed));
-        } else if (offered > 1) conditions.add(new Condition.Active(Condition.FLOODING, share(a * held, arrived), flood.tray(), ""));
-        if (bottomCut < 1) conditions.add(fullOutlet(table, bottoms, bottomCut));
+        if (cut < 1) conditions.add(fullOutlet(table, bottoms, cut));
         double there = demand > 0 ? lean / demand : 1;
-        // What is there, not what was taken: a full outlet holds a stream back and says so itself.
-        boolean noGas = !(held > 0), noSolvent = !(lean > 0) || !(demand > 0);
+        // What is there, not what was taken: a full outlet holds the solvent back and says so itself.
+        boolean noGas = !(gas.total() > 0), noSolvent = !(lean > 0) || !(demand > 0);
         if (noGas) conditions.add(new Condition.Active(Condition.IDLE, noSolvent ? "waiting for its gas and its solvent" : "no gas: the solvent passes"));
         else if (noSolvent || table.untreated())
             conditions.add(new Condition.Active(Condition.UNTREATED, noSolvent ? "no solvent: the gas passes untreated" : "waiting for the first solve: the gas passes untreated"));
         if (there < ALL_THERE && !noSolvent) conditions.add(new Condition.Active(Condition.SOLVENT_SHORT, there, -1, String.format(java.util.Locale.ROOT, "%.0f %% of the set solvent is there", 100 * there)));
-        double loaded = flood.fraction(takenGas.total() / seconds) / trays;
+        var flood = table.flood();
+        double loaded = flood.fraction(gas.total() / seconds) / trays;
         if (loaded >= Condition.HIGH_LOAD_FRACTION)
             conditions.add(new Condition.Active(Condition.HIGH_LOAD, loaded, flood.tray(),
-                    String.format(java.util.Locale.ROOT, "tray %d at %.0f %% of flood", table.trayNumber(flood.tray()), 100 * Math.min(loaded, 1))));
-        double up = met.phi() < 1 ? takenGas.part(1 - met.phi()).energy() : 0;
-        if (met.phi() > 0) up += energy.energy(top, met.treated());
+                    String.format(java.util.Locale.ROOT, loaded > 1 ? "tray %d floods, at %.0f %% of its limit" : "tray %d at %.0f %% of flood", table.trayNumber(flood.tray()), 100 * loaded)));
+        // The solvent that met the gas is bound as the solve found it; the rest runs down as it came. What waited from a gas that has stopped finds all of it.
+        double met = noGas ? took.total() > 0 ? 1 : 0 : table.meet(gas.moles(), runs.moles()).psi();
         var products = new Account[2];
-        products[top] = new Account(met.top(), up);
-        products[bottoms] = new Account(met.bottom(), takenGas.energy() + takenSolvent.energy() - up);
+        products[top] = treated;
+        products[bottoms] = new Account(table.rich(took.moles(), runs.moles(), met), took.energy() + runs.energy());
         var binding = Condition.binding(conditions);
-        return Step.absorber(binding != null ? binding.value() : held > 0 ? share(takenGas.total(), arrived) : 1, takenGas, takenSolvent, List.of(products), conditions);
+        return Step.absorber(binding != null ? binding.value() : 1, gas, took, runs, List.of(products), conditions);
     }
 
-    /** The same where all of the gas its account holds arrived in the cycle. */
-    public static Step contact(SplitTable table, double seconds, Account gas, Account solvent, double demand, double[] room, double trays, ProductEnergy energy) {
-        return contact(table, seconds, gas, gas.total(), solvent, demand, room, trays, energy);
-    }
-
-    /** The share {@code taken} mol are of the {@code arrived}, at most all; where none arrived, all of it for a stream that runs and none for one that stands. */
-    private static double share(double taken, double arrived) {
-        return arrived > 0 ? Math.min(1, taken / arrived) : taken > 0 ? 1 : 0;
-    }
-
-    /** The share of its set solvent that is there, or of the arriving gas that a full outlet lets by, from which an absorber says nothing: what stands at just that much is a hair under it. */
+    /** The share of its set solvent that is there from which an absorber says nothing: what stands at just that much is a hair under it. */
     private static final double ALL_THERE = .99;
-
-    /** The passes that share two products' rooms between an absorber's two streams. */
-    private static final int ROOM_PASSES = 8;
 
     /** What {@code steam} brings over water at its boiling point, whose enthalpy per mole is the sump's own, {@code boiling}, J; 0 without steam. */
     private static double live(double boiling, List<Account> steam) {

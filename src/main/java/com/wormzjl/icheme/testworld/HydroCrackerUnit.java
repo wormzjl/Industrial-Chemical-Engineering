@@ -38,11 +38,11 @@ public final class HydroCrackerUnit {
 
     /** The treating stage's tags. */
     public static final String CHARGE_PUMP = "P-501", FEED_EXCHANGER = "E-501", HEATER = "H-501", TREATER = "R-501", TREAT_GAS_EXCHANGER = "E-504", LETDOWN_EXCHANGER = "E-505",
-            TREATER_COOLER = "A-501", TREATER_SEPARATOR = "D-501", TREATER_COMPRESSOR = "K-501", TREATER_LETDOWN = "V-501", GAS_DRUM = "D-502";
+            TREATER_COOLER = "A-501", TREATER_SEPARATOR = "D-501", TREATER_COMPRESSOR = "K-501", TREATER_LETDOWN = "V-501", GAS_DRUM = "D-502", WASH_PUMP = "P-503";
     /** The cracking stage's. */
     public static final String OIL_PUMP = "P-502", OIL_EXCHANGER = "E-503", CRACKER = "R-502", CRACKER_GAS_EXCHANGER = "E-502", PRODUCT_EXCHANGER = "E-506", CRACKER_COOLER = "A-502",
             CRACKER_SEPARATOR = "D-503", BLEED_VALVE = "V-503", CRACKER_COMPRESSOR = "K-502", GAS_HEATER = "H-502", CRACKER_LETDOWN = "V-502", FLASH_DRUM = "D-504", COLUMN_HEATER = "H-503",
-            COLUMN = "T-501";
+            COLUMN = "T-501", WASH_PUMP_2 = "P-504";
     /** The sheet's joints, which the plant pipes as tees; each bypassed exchanger's bypass leaves at one and comes back at another. */
     static final String WASH_MIXER = "M-501", SUCTION_MIXER = "M-502", FEED_BYPASS_MIXER = "M-503", WASH_MIXER_2 = "M-504", LETDOWN_BYPASS_MIXER = "M-505", OIL_BYPASS_MIXER = "M-506",
             MAKEUP_MIXER = "M-507", PURGE_SPLIT = "S-501", QUENCH_SPLIT = "S-502", FEED_BYPASS_SPLIT = "S-503", BLEED_SPLIT = "S-504", LETDOWN_BYPASS_SPLIT = "S-505", OIL_BYPASS_SPLIT = "S-506",
@@ -54,6 +54,8 @@ public final class HydroCrackerUnit {
             DIESEL = "DIESEL", UNCONVERTED = "UNCONVERTED OIL";
     /** The water outlets that stay dry at the set points. */
     static final String DRUM_WATER = "GAS DRUM WATER", FLASH_WATER = "FLASH WATER";
+    /** The two wash waters behind their pumps. */
+    static final String WASHED = "wash 1", WASHED_2 = "wash 2";
     /** R-501's nozzles. */
     public static final String CHARGE = "charge", TREATER_HYDROGEN = "hydrogen 2", TREATER_QUENCH = "quench 1", TREATED = "treated 1";
     /** R-502's. */
@@ -161,6 +163,8 @@ public final class HydroCrackerUnit {
         out.put(SheetSizing.member(COLUMN, "condenser"), new ExchangerSizing.Size(false, 1, 1.25, 4, ExchangerType.CROSSFLOW));
         out.put(SheetSizing.member(COLUMN, "receiver"), new DrumSizing.Size(UnitType.LYING_DRUM, 2.0, 6, true));
         out.put(SheetSizing.member(COLUMN, "reflux pump"), new PumpSizing.Size(0.125));
+        out.put(WASH_PUMP, new PumpSizing.Plunger(2));
+        out.put(WASH_PUMP_2, new PumpSizing.Plunger(2));
         out.put("K-503", new CompressorSizing.Size(UnitType.PISTON, 0.3, 2));
         out.put("A-503", new AirCoolerSizing.Size(6.0, 12, new ProcessUnit.Bank(1, 1), 1));
         out.put("K-504", new CompressorSizing.Size(UnitType.PISTON, 0.25, 2));
@@ -202,7 +206,8 @@ public final class HydroCrackerUnit {
         out.put("treated 6", new LineSizing.Size(0.2, 1));
         out.put("treated 7", new LineSizing.Size(0.2, 1));
         out.put("treated 8", new LineSizing.Size(0.25, 1));
-        out.put(WASH_WATER, new LineSizing.Size(0.05, 1));
+        out.put(WASH_WATER, new LineSizing.Size(0.075, 1));
+        out.put(WASHED, new LineSizing.Size(0.05, 1));
         out.put("treated 9", new LineSizing.Size(0.25, 1));
         out.put("treated 10", new LineSizing.Size(0.2, 1));
         out.put(SOUR_WATER, new LineSizing.Size(0.05, 1));
@@ -231,6 +236,7 @@ public final class HydroCrackerUnit {
         out.put("cracked 5", new LineSizing.Size(0.25, 1));
         out.put("cracked 6", new LineSizing.Size(0.25, 1));
         out.put(WASH_WATER_2, new LineSizing.Size(0.05, 1));
+        out.put(WASHED_2, new LineSizing.Size(0.05, 1));
         out.put("cracked 7", new LineSizing.Size(0.25, 1));
         out.put("cracked 8", new LineSizing.Size(0.25, 1));
         out.put(SOUR_WATER_2, new LineSizing.Size(0.05, 1));

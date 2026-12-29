@@ -168,6 +168,8 @@ public final class IslandCertificate {
             var kind=boundary.kind();
             return kind==com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.VENT||kind==com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.SPILL
                 ||kind==com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.ATMOSPHERE
+                // What a contact vessel's solvent takes and what drains to its sump (batch 2026-12-25-amine-absorption).
+                ||kind==com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.CONTACT||kind==com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.DRAIN
                 // WP4b-2: a steady vessel's speciation exchange repeats each interval, and a span scales it with its length.
                 ||kind.conversion();
         }

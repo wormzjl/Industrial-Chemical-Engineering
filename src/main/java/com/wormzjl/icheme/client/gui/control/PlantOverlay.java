@@ -344,7 +344,7 @@ public final class PlantOverlay {
     }
 
     /**
-     * What a bubble shows beside it: its value's text (a dash with no signal) and its tone (0 good, 1 no signal, 2 in alarm not
+     * What a bubble shows beside it: its value's text (a dash with no signal) and its tone (0 good, 1 no signal or held, 2 in alarm not
      * acknowledged, 3 in alarm acknowledged: brief 15).
      */
     public record Shown(String value, int tone) {}

@@ -459,7 +459,7 @@ public final class IslandCoordinator {
     public void controlDecisions(Controls value){owned();decisions=Objects.requireNonNull(value);}
 
     long committedTick(long id){return require(id).clock.committedTick();}
-    /** Where island {@code id}'s next slice starts while units' cycles do not wait for it ({@link #through}: it is held); {@code Long.MAX_VALUE} for any other. */
+    /** Where island {@code id}'s next slice starts while it is held, parked or suspended (units' cycles may have run on past it, {@link #through}); {@code Long.MAX_VALUE} for any other. */
     long heldFrom(long id){var island=islands.get(id);return island!=null&&(island.held||island.phaseParked||island.suspended)?island.clock.committedTick():Long.MAX_VALUE;}
     long admittedThrough(long id){var island=islands.get(id);return island==null?-1:island.clock.admittedThrough();}
     private long shaftFence(Island island){return shafts.inputThrough(island.id,island.clock.committedTick());}
@@ -794,6 +794,8 @@ public final class IslandCoordinator {
     public List<Snapshot> observe(){owned();return islands.values().stream().map(Island::snapshot).toList();}
     /** One island as it is stored, without materialising it: a diagnostic read that must not itself advance it. */
     public Snapshot observe(long id){owned();return require(id).snapshot();}
+    /** The counters of the island's last job, or of the one it runs ({@link SolveTally#line}); empty while it keeps no solver. A diagnostic read, for reviews. */
+    public String tally(long id){owned();var retained=require(id).retained;return retained==null?"":retained.tally().line();}
     /** Whether the island keeps solver caches; a certified island has released them. For tests. */
     boolean retainsSolver(long id){owned();return require(id).retained!=null;}
     /** Whether a phase hold reproduced on its retry and the island now waits for an input change. For tests. */
@@ -807,6 +809,13 @@ public final class IslandCoordinator {
         owned();var island=islands.get(id);
         return island!=null&&island.held&&island.capability==null&&!island.phaseParked&&island.holdStreak>=MAXIMUM_RETRY_DOUBLINGS;
     }
+    /**
+     * Whether nothing the island does by itself brings it on: suspended, a capability limit, parked on a reproduced phase hold, or
+     * held at the top of the retry ladder ({@link #unsolvable}; a retry that passes makes it late again). What reads it runs on.
+     */
+    private boolean runPast(Island island){return suspension!=null||island.suspended||island.capability!=null||island.phaseParked||unsolvable(island.id);}
+    /** Whether island {@code id} is held, parked or suspended: what its meters read is its last committed interval's. */
+    public boolean held(long id){owned();return heldFrom(id)!=Long.MAX_VALUE;}
     /** Why the island's last closed interval did not certify it, or null; diagnostics only, never a decision. */
     public String certificationRefusal(long id){owned();return require(id).refusal;}
     /** Whether the island holds a certificate now, read without materialising it. */
@@ -833,12 +842,13 @@ public final class IslandCoordinator {
      * Whether {@code id} has booked what it delivers through {@code tick} (batch 2026-10-28-column-operation, plan section 9):
      * committed through it, certified that far (materialised here, to that tick and not to the moment this runs, so the
      * replay a running column's wait books is dated by the cycle's tick however late its other ports' jobs complete: codebase
-     * review R-ST4), or held, parked or suspended (it delivers nothing past its committed tick until it solves again). An
-     * island that no longer exists has nothing to book.
+     * review R-ST4), or stopped for good ({@link #runPast}: it delivers nothing past its committed tick until something
+     * changes for it). A held island that is still retried is late, as one whose job runs long: a hold is the simulator's, and
+     * nothing of it happens in the plant, so what reads the island waits for it. An island that no longer exists has nothing to book.
      */
     public boolean through(long id,long tick) {
         owned();var island=islands.get(id);if(island==null||island.clock.committedTick()>=tick)return true;
-        if(island.held||island.phaseParked||island.suspended||suspension!=null)return true;
+        if(runPast(island))return true;
         if(island.certificate!=null){certificates.materialise(island,tick);return island.clock.committedTick()>=tick;}
         return false;
     }
@@ -851,7 +861,7 @@ public final class IslandCoordinator {
      */
     public boolean reached(long id,long tick) {
         owned();var island=islands.get(id);if(island==null||island.clock.committedTick()>=tick)return true;
-        if(island.held||island.phaseParked||island.suspended||suspension!=null)return true;
+        if(runPast(island))return true;
         var certificate=island.certificate;
         return certificate!=null&&coupling.replayThrough(id)>=tick&&shaftFence(island)>=tick
                 &&shafts.currentInput(id,island.graph,island.clock.committedTick())
@@ -1124,6 +1134,7 @@ public final class IslandCoordinator {
                 if(island.maximumSliceTicks!=Integer.MAX_VALUE) {
                     int cadence=island.clock.snapshot().cadenceTicks();
                     island.maximumSliceTicks=island.maximumSliceTicks>=cadence/2?Integer.MAX_VALUE:island.maximumSliceTicks*2;
+                    if(island.maximumSliceTicks==Integer.MAX_VALUE&&island.retained!=null)island.retained.startAnew();
                 }
             }
             var timed=outcome!=null?outcome:entry.late;
@@ -1160,8 +1171,8 @@ public final class IslandCoordinator {
      * flows, modes and factorizations from wherever inside the slice that attempt stopped, and a retry that warm-starts
      * from them starts the slice again from its first state with the flows of a later one (a rate solve starting from
      * 0.45 and -0.22 kg/s on tanks still at rest failed the same way at every retry). With a fresh solver a retry is the
-     * same computation as the first attempt, so every hold also changes the problem: a slice longer than one tick is
-     * halved (a shorter whole interval, never a partial commit; the first full acceptance doubles it back), and a hold
+     * same computation as the first attempt (but a job the limit cut off, whose retry starts at the smallest step that one had passed), so every hold also changes the problem: a slice longer than one tick is
+     * halved, or cut to what a job the limit cut off had passed ({@link #passedTicks}) (a shorter whole interval, never a partial commit; the first full acceptance doubles it back), and a hold
      * at one tick waits {@code cadence * 2^k} ticks for its retry, k the number of such holds in a row, at most
      * {@link #MAXIMUM_RETRY_DOUBLINGS}. Anything that changes the island's inputs (a fence, a released fence, a property
      * resume) clears the wait and the count. Online ticks only: no wall clock decides a delay.
@@ -1188,17 +1199,25 @@ public final class IslandCoordinator {
             }
         }
         int ticks=(int)(slice.endTick()-slice.startTick());
-        if(ticks>1)island.maximumSliceTicks=Math.max(1,ticks/2);
+        if(ticks>1)island.maximumSliceTicks=budgetHold(outcome)?passedTicks(island,ticks):ticks/2;
         else {
             int cadence=island.clock.snapshot().cadenceTicks();
             island.clock.deferRetry((long)cadence<<Math.min(island.holdStreak,MAXIMUM_RETRY_DOUBLINGS));
             island.holdStreak=Math.min(island.holdStreak+1,MAXIMUM_RETRY_DOUBLINGS);
             FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.retriesDeferred);
         }
-        if(island.certificate==null)island.retained=new RetainedSolver();
+        if(island.certificate==null)island.retained=budgetHold(outcome)?RetainedSolver.afterCutOff(island.retained):new RetainedSolver();
     }
-    /** A hold the job limit decided rather than the solve: no result within it, or the worker's wall deadline (a diagnostic
-     * count only; the policy treats every hold alike). */
+    /**
+     * The slice of the retry after a job the limit cut off, ticks: the whole ticks its accepted steps had passed, so the retry has only what is known to pass to solve
+     * again, and half the slice where none was accepted. The job's own steps are not committed: the ports' plans, the coupled heat sides' reads and the reactions are
+     * stated for its whole slice. Halving alone spent four jobs on U-400's 0.4 s event in a 20 s slice (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 19).
+     */
+    private static int passedTicks(Island island,int ticks) {
+        double passed=island.retained==null?0:island.retained.tally().elapsed();
+        return passed>0?Math.clamp((long)Math.floor(passed/island.model.time().seconds(1)),1,ticks-1):ticks/2;
+    }
+    /** A hold the job limit decided rather than the solve: no result within it, or the worker's wall deadline. */
     static boolean budgetHold(ProcessSolveJobs.FluidIslandSolveResult outcome) {
         return outcome==null||outcome.detail().startsWith(ProcessSolveJobs.WALL_DEADLINE);
     }

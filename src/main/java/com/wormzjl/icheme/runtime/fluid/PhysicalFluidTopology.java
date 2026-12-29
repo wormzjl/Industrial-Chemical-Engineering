@@ -185,10 +185,16 @@ public final class PhysicalFluidTopology {
                     throw new IllegalArgumentException("A shared rack tier takes one straight fluid pipe");
             }
             if(suspendedBy<0||onPortLane&&suspendedBy!=0)throw new IllegalArgumentException("Invalid column suspension");
-            if(held&&onPortLane)throw new IllegalArgumentException("A column's port has no block to hold");
+            // A column's gas space (batch 2026-12-25-amine-absorption, ABSORBER_GAS_SIDE_PLAN.md section 5): the closed vessel its trays' gas passes, on the port lane, its gas
+            // nozzle at its node and its top nozzle, each inside its boundary valve. It is held while its column is stopped.
+            boolean gasSpace=onPortLane&&kind==TopologyCompiler.Kind.RESERVOIR;
+            if(gasSpace&&(heat!=null||ports.size()!=2||!ports.getFirst().cell.equals(position)||ports.getFirst().port!=PassiveNetwork.PhasePort.BULK||ports.getLast().port!=PassiveNetwork.PhasePort.VAPOR
+                    ||ports.getLast().cell.lane()!=PORT_LANE||ports.getLast().cell.equals(position)||ports.stream().anyMatch(p->p.role!=ConnectionRole.VESSEL)))
+                throw new IllegalArgumentException("A column's gas space is a vessel with its gas nozzle at its own cell and its top nozzle at another");
+            if(held&&onPortLane&&!gasSpace)throw new IllegalArgumentException("A column's port has no block to hold");
             // A column's port (plan 4.2): a void or a generator meeting its valve through one face of its own cell.
-            if(onPortLane!=(TopologyCompiler.fixed(kind)&&!ports.isEmpty()&&!sink)
-                    ||onPortLane&&(ports.size()!=1||!ports.getFirst().cell.equals(position)||ports.getFirst().port!=PassiveNetwork.PhasePort.BULK||ports.getFirst().role!=ConnectionRole.VESSEL))
+            if((onPortLane&&!gasSpace)!=(TopologyCompiler.fixed(kind)&&!ports.isEmpty()&&!sink)
+                    ||onPortLane&&!gasSpace&&(ports.size()!=1||!ports.getFirst().cell.equals(position)||ports.getFirst().port!=PassiveNetwork.PhasePort.BULK||ports.getFirst().role!=ConnectionRole.VESSEL))
                 throw new IllegalArgumentException("A column port is a void or a generator with one port at its own cell, and only a port has ports of that kind");
             if(slots>0&&(joints==ALL_FACES||Integer.bitCount(joints)>2||cutoff!=Cutoff.NONE||inlineFilter||!(control instanceof FlowControl.Passive)))
                 throw new IllegalArgumentException("A rack lane is a plain laid pipe with at most two joints");
@@ -326,8 +332,10 @@ public final class PhysicalFluidTopology {
          * with what it holds, and joins nothing until the column stops; the column's ports take its place at the valves.
          */
         public boolean suspended(){return suspendedBy!=0;}
-        /** Whether this is a running column's port (plan 4.2). */
+        /** Whether this is a running column's port (plan 4.2), or a column's gas space ({@link #gasSpace}). */
         public boolean port(){return position.lane()==PORT_LANE;}
+        /** Whether this is a column's gas space: the vessel that stands for its gas nozzle's and its top nozzle's ports ({@link ColumnUnit#vessel}). */
+        public boolean gasSpace(){return port()&&kind==TopologyCompiler.Kind.RESERVOIR;}
         /** Whether a pipe may connect through {@code direction} at all, whatever its fitting or switch. */
         public boolean jointAt(Direction direction){return (joints>>direction.ordinal()&1)!=0;}
         /** A lane's point on face direction (see points). */
@@ -383,7 +391,7 @@ public final class PhysicalFluidTopology {
             // A held device has no block in the world (S11): it joins nothing, as built either.
             if(held||other.held)return false;
             // Across a rack face (see across) the other device stands on another lane of the next cell: it meets there.
-            var to=from.offset(direction);if(to.lane()!=other.position.lane())to=other.position;
+            var to=from.offset(direction).withLane(other.position.lane());
             var back=opposite(direction);
             return (built?mechanicallyMeets(from,direction)&&other.mechanicallyMeets(to,back):meets(from,direction)&&other.meets(to,back))
                     &&(kind==TopologyCompiler.Kind.PIPE||other.kind==TopologyCompiler.Kind.PIPE||kind==TopologyCompiler.Kind.DIVERTER_VALVE||other.kind==TopologyCompiler.Kind.DIVERTER_VALVE||port()||other.port())&&lanesMeet(other,direction);
@@ -527,8 +535,9 @@ public final class PhysicalFluidTopology {
         }
         // A running column's port stands in the cell inside its valve, beside the suspended device there (plan 4.2): it is
         // what that cell meets. Joins decide the rest (a port meets through its one face; a suspended device joins nothing).
+        // A stopped column's gas space is held there and leaves the cell to the device beside it.
         var port=at.apply(next.withLane(PORT_LANE));
-        if(port!=null)return port;
+        if(port!=null&&!device.apply(port).held())return port;
         var found=at.apply(next);
         if(found!=null)return found;
         if(from.kind!=TopologyCompiler.Kind.PIPE||!from.ports.isEmpty())return null;
@@ -729,7 +738,7 @@ public final class PhysicalFluidTopology {
     public static long burnerSinkIdentity(long physicalId){return Long.MIN_VALUE/64+physicalId;}
     private static long burnerPipeIdentity(long physicalId){return Long.MIN_VALUE/32+physicalId;}
     public static Compiled compile(Collection<Device> devices,Map<Long,PassiveNetwork.Reservoir> boundaryStates) {
-        return compile(devices,boundaryStates,Map.of(),boundaryStates.values().stream().findFirst().map(PassiveNetwork.Reservoir::state).orElse(null));
+        return compile(devices,boundaryStates,Map.of(),boundaryStates.entrySet().stream().min(Map.Entry.comparingByKey()).map(e->e.getValue().state()).orElse(null));
     }
     public static Compiled compile(Collection<Device> devices,Map<Long,PassiveNetwork.Reservoir> boundaryStates,Map<Long,InlineFilter> filterStock,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State idleSeed) {return compile(devices,boundaryStates,filterStock,idleSeed,Set.of());}
     public static Compiled compile(Collection<Device> devices,Map<Long,PassiveNetwork.Reservoir> boundaryStates,Map<Long,InlineFilter> filterStock,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State idleSeed,Set<Long> flowmeters) {return compile(devices,boundaryStates,filterStock,idleSeed,flowmeters,Map.of());}
@@ -785,7 +794,7 @@ public final class PhysicalFluidTopology {
             var direction=contact.direction();var next=contact.cell().offset(direction);
             var other=across(positions::get,x->x,d,contact.cell(),direction);
             if(other==null||other.id<=d.id||!d.joins(other,contact.cell(),direction))continue;
-            if(next.lane()!=other.position.lane())next=other.position;
+            next=next.withLane(other.position.lane());
             // A line at the desalter ends at its own port node. The cut vessel itself stays outside this island.
             var fromCut = cutConnection(d, contact.cell(), direction, reliefs, outlets);
             var toCut = cutConnection(other, next, opposite(direction), reliefs, outlets);
@@ -872,9 +881,11 @@ public final class PhysicalFluidTopology {
             // and never a fluid (D55), so each junction built on it, a virtual one too, is a placeholder, which takes what first
             // reaches it (junction, PassiveNetwork.placeholderJunction).
             // A cut desalter's port node stands at the ambient too (DesalterCut.boundaries; batch 2026-11-26-desalter-unit, step
-            // 5): its state is a pressure, never what its account gives, and it is its island's first boundary.
+            // 5): its state is a pressure, never what its account gives, and it is its island's first boundary. That pressure is the port's own and no other
+            // line's: what is built on either stands at 1 atm ({@code idleSeed}; batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 24: an empty
+            // water header stood at the 50 bar of a reactor's outlet, and opened its spillback at 5).
             var first=boundaryStates.get(boundaries.getFirst());boolean ambient=first.empty()||UnitPorts.owner(first.id())!=0;
-            var boundarySeed=first.state();
+            var boundarySeed=ambient&&idleSeed!=null?idleSeed:first.state();
             var seed=boundarySeed.solids().empty()?boundarySeed:boundarySeed.withSolids(com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY);
             var reservoirs=new ArrayList<PassiveNetwork.Reservoir>();var indices=new HashMap<Long,Integer>();
             var fuelReceivers=new LinkedHashMap<Integer,Device>();

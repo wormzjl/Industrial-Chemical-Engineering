@@ -215,16 +215,18 @@ public final class TowerCut extends UnitCut {
     }
     /**
      * After the cycle at {@code tick}, each port's island whose plan the cycle moved solves against it from the tick
-     * ({@link IslandCoordinator#portPlanned}); the others keep replaying. Every port island is re-weighed: its replay may now
+     * ({@link IslandCoordinator#portPlanned}); the others keep replaying. A tower that waited for a held basin runs its
+     * missed cycles at one tick, so the wakes act after each of them. Every port island is re-weighed: its replay may now
      * reach the next cycle.
      */
     private void moved(TowerUnit u,Run r,long tick) {
         double cycle=time.seconds(CYCLE_TICKS);
         for(long port:u.ports()) {
-            Long island=owner.apply(port);if(island==null)continue;
-            coordinator.portPlanned(island,port,false,tick,node->planned(island,node,u,r,cycle));
-            coordinator.reconsiderShaftInput(island);
+            Long island=owner.apply(port);if(island!=null)coordinator.portPlanned(island,port,false,tick,node->planned(island,node,u,r,cycle));
         }
+        // Before the next cycle's wait, which materialises a certified port island through its tick: on its old plan otherwise.
+        coordinator.flushPortWakes();
+        reconsider(u);
     }
     private void cycle(Run r,long tick) {
         var u=topology.tower(r.unit);var spec=topology.active().get(r.unit).spec();var tower=spec.tower();

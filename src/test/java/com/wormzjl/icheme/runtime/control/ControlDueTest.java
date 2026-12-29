@@ -129,6 +129,18 @@ class ControlDueTest {
         assertFalse(ControlDue.heartbeat(program(2, List.of(), FLOW, mass), INPUTS, "CONTROLLING", PLANT));
     }
 
+    /** A meter whose line has fallen out of every network (its supply shut) gives no commit: its box is due all the same, so what it protects goes to its fail action. */
+    @Test
+    void aBoxWhoseSensorStandsOnNoNetworkIsOnTheHeartbeat() {
+        var none = new ControlDue.Plant() {
+            public Long owner(long device) { return device == METER ? null : OWNERS.get(device); }
+            public boolean diverter(long host) { return false; }
+        };
+        var mass = ControlOutput.of(VALVE, ControlOutput.Kind.VALVE_MASS_FLOW);
+        assertTrue(ControlDue.heartbeat(program(2, List.of(), FLOW, mass), INPUTS, "CONTROLLING", none));
+        assertTrue(ControlDue.heartbeat(loop(1, FLOW, VALVE, true), INPUTS, "CONTROLLING", none));
+    }
+
     @Test
     void aProgramWithATimerARampOrATotalizerIsOnTheHeartbeat() {
         var mass = ControlOutput.of(VALVE, ControlOutput.Kind.VALVE_MASS_FLOW);

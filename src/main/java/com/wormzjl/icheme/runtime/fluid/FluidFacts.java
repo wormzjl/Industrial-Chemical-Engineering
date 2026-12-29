@@ -1186,7 +1186,7 @@ final class FluidFacts {
                 }
                 var totals=new ColumnUnit.Totals(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(axis.map(u.totals().taken().moles(),null),u.totals().taken().energy()),
                         new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(axis.map(u.totals().produced().moles(),null),u.totals().produced().energy()),u.totals().reboiler(),u.totals().condenser(),u.totals().pumparounds());
-                u=new ColumnUnit(u.id(),u.master(),u.running(),u.setpoints(),stations,totals,u.condensers(),null,u.leaving(),u.airSurface(),u.utilities(),u.members(),u.trayFouling(),u.wallLoss(),u.material());
+                u=new ColumnUnit(u.id(),u.master(),u.running(),u.setpoints(),stations,totals,u.condensers(),null,u.leaving(),u.airSurface(),u.utilities(),u.members(),u.trayFouling(),u.wallLoss(),u.material(),u.vessel());
             }
             columns.put(u.id(),settled(u,registrations));
         }
@@ -1298,7 +1298,7 @@ final class FluidFacts {
         var ports=new HashSet<Long>();
         // A tower's four hidden ports stay with it while it is a tower (WP7); a gone tower's ports leave with it.
         for(var u:towers.values())if(TowerCut.tower(registrations.get(u.id())))ports.addAll(u.ports());
-        for(var u:columns.values())for(var s:u.stations())if(s.device()!=0)ports.add(s.device());
+        for(var u:columns.values()){for(var s:u.stations())if(s.device()!=0)ports.add(s.device());if(u.vessel()!=0)ports.add(u.vessel());}
         // A fluid converter's ports stay with it (schema 24).
         var converters=new HashMap<Long,ConverterUnit>();for(var u:world.converters){converters.put(u.id(),u);if(u.drain()!=0)ports.add(u.drain());if(u.fill()!=0)ports.add(u.fill());}
         registrations.values().removeIf(r->r.device().port()&&!ports.contains(r.device().id()));
@@ -1460,9 +1460,15 @@ final class FluidFacts {
      * running unit misses a port. A running unit whose devices all stand keeps running.
      */
     private static ColumnUnit settled(ColumnUnit u,Map<Long,WorldTopologyLedger.Registration> registrations) {
-        boolean unplaced=u.running()&&u.stations().stream().anyMatch(s->s.device()!=0&&!registrations.containsKey(s.device()));
-        if(u.running()&&!unplaced&&!u.leaving())return u;
-        for(var r:List.copyOf(registrations.values()))if(r.device().suspendedBy()==u.id())
+        boolean unplaced=u.running()&&(u.stations().stream().anyMatch(s->s.device()!=0&&!registrations.containsKey(s.device()))||u.vessel()!=0&&!registrations.containsKey(u.vessel()));
+        boolean runs=u.running()&&!unplaced&&!u.leaving();
+        // Holding is no fact: the gas space of a stopped column is held, a running one's stands in its line. A vessel that never stood is none.
+        var space=u.vessel()==0?null:registrations.get(u.vessel());
+        if(space==null&&u.vessel()!=0)u=u.withVessel(0);
+        if(space!=null&&space.device().held()==runs)registrations.put(space.device().id(),new WorldTopologyLedger.Registration(space.device().withHeld(!runs),space.spec(),Math.addExact(space.revision(),1)));
+        if(runs)return u;
+        long unit=u.id();
+        for(var r:List.copyOf(registrations.values()))if(r.device().suspendedBy()==unit)
             registrations.put(r.device().id(),new WorldTopologyLedger.Registration(r.device().withSuspendedBy(0),r.spec(),Math.addExact(r.revision(),1)));
         for(var s:u.stations())if(s.device()!=0)registrations.remove(s.device());
         return u.withStations(false,u.stations().stream().map(s->s.withDevice(0)).toList());

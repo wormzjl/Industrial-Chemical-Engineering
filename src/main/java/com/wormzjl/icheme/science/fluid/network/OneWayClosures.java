@@ -197,8 +197,25 @@ final class OneWayClosures {
      * the gas of the pressure valve that opened into it nowhere to go: singular at every step size.
      */
     static boolean[] reopenLine(PassiveNetwork graph,int valve,boolean[] startClosed,boolean[] boundaryClosed,List<FlowControl.Mode> modes) {
-        boolean[] reopened=new boolean[startClosed.length],seen=new boolean[graph.reservoirs().size()];var open=new ArrayDeque<Integer>();int[][] nodeEdges=PassiveStepSolver.incidence(graph);
-        open.add(graph.pipes().get(valve).first());open.add(graph.pipes().get(valve).second());
+        return reopen(graph,List.of(graph.pipes().get(valve).first(),graph.pipes().get(valve).second()),startClosed,boundaryClosed,modes);
+    }
+    /**
+     * Takes back the closures {@code startClosed} beyond every regulating valve whose outlet they leave no way on ({@link PassiveStepSolver#sealedWithout}):
+     * its row states a flow or its inlet's pressure, so the fittings between the two would have no row for theirs, singular at every step
+     * size. Open, they stand at the line's far end where the valve gives nothing: a wash header's spillback, open on a header nothing entered,
+     * before a drum that held nothing yet (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 20).
+     */
+    static void openSealedOutlets(PassiveNetwork graph,boolean[] startClosed,boolean[] boundaryClosed,List<FlowControl.Mode> modes) {
+        int[][] nodeEdges=null;
+        for(int e=0;e<modes.size();e++) {
+            if(boundaryClosed[e]||modes.get(e)!=FlowControl.Mode.VALVE_REGULATING)continue;
+            if(nodeEdges==null){boolean any=false;for(boolean closed:startClosed)any|=closed;if(!any)return;nodeEdges=PassiveStepSolver.incidence(graph);}
+            int outlet=graph.pipes().get(e).second();
+            if(PassiveStepSolver.sealedWithout(graph,nodeEdges,modes,boundaryClosed,outlet,e,1))reopen(graph,List.of(outlet),startClosed,boundaryClosed,modes);
+        }
+    }
+    private static boolean[] reopen(PassiveNetwork graph,List<Integer> from,boolean[] startClosed,boolean[] boundaryClosed,List<FlowControl.Mode> modes) {
+        boolean[] reopened=new boolean[startClosed.length],seen=new boolean[graph.reservoirs().size()];var open=new ArrayDeque<>(from);int[][] nodeEdges=PassiveStepSolver.incidence(graph);
         while(!open.isEmpty()) {
             int at=open.poll();if(seen[at]||!graph.reservoirs().get(at).junction()||graph.reservoirs().get(at).fixed())continue;
             seen[at]=true;
