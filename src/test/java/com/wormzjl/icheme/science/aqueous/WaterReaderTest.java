@@ -78,6 +78,15 @@ final class WaterReaderTest {
         assertEquals(still, READER.pH(bubble, null, liquid, WaterReader.Ions.NONE, 55.5 * WATER_KG, 333.15, 2e5), .02);
     }
 
+    /** Acid past the most the law is asked of is read in one mass of water, its gases' places in it with it. */
+    @Test void aConcentratedAcidIsReadInOneWater() {
+        var n = moles("Water", 60, "HydrogenChloride", 24, "CarbonDioxide", 2, "Nitrogen", 40);
+        var aqueous = moles("Water", 55.5);
+        double two = READER.pH(n, null, aqueous, WaterReader.Ions.NONE, 2, 333.15, 2e5);
+        assertEquals(two, READER.pH(n, null, aqueous, WaterReader.Ions.NONE, 1, 333.15, 2e5), 0, "24 mol of acid in 1 kg are read as in 2 kg");
+        assertEquals(two, READER.pH(n, null, aqueous, WaterReader.Ions.NONE, .1, 333.15, 2e5), 0);
+    }
+
     @Test void hardnessIsAClosedBicarbonate() {
         double[] n = moles("Water", 1 / WATER_KG);
         double hardness = 110e-6 / .10009;

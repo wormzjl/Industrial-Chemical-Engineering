@@ -30,8 +30,8 @@ final class V3RatedTraysTest {
     }
 
     /**
-     * The reference stripper. Its ammonia meets the gas film, its hydrogen sulfide little more, since the ammonia in the water takes its proton at once: nine tenths
-     * of the way to equilibrium a tray. Carbon dioxide is held back in the liquid, for it reacts slowly, and holds ammonia with it.
+     * The reference stripper. Its ammonia meets the gas film. Its hydrogen sulfide passes its proton at once, but its ions must cross the liquid film, and the
+     * thin water carries few: four to six tenths of the way to equilibrium a tray. Carbon dioxide is held back in the liquid, for it reacts slowly. Both hold ammonia with them.
      */
     @Test
     void aStrippersGasesAreFilmLimited() {
@@ -52,9 +52,11 @@ final class V3RatedTraysTest {
             assertTrue(V3AbsorberEfficiencies.apart(trays, V3AbsorberEfficiencies.of(rated)) < V3AbsorberEfficiencies.SETTLED_EFFICIENCY);
             for (int tray = 2; tray <= 10; tray++) {
                 assertEquals(.95, trays.at(tray, trays.componentIds().indexOf("Ammonia")), .01);
-                assertEquals(.9, trays.at(tray, trays.componentIds().indexOf("HydrogenSulfide")), .05);
+                assertEquals(.52, trays.at(tray, trays.componentIds().indexOf("HydrogenSulfide")), .12);
                 assertTrue(trays.at(tray, trays.componentIds().indexOf("CarbonDioxide")) < .15);
             }
+            assertEquals(k == 0 ? .416 : .494, trays.at(2, trays.componentIds().indexOf("HydrogenSulfide")), .01);
+            assertEquals(k == 0 ? .550 : .618, trays.at(5, trays.componentIds().indexOf("HydrogenSulfide")), .01);
             // The next solve of a running column starts on what its last profile implies, and is one pass.
             var again = new ArrayList<V3ColumnInput>();
             solve(request, rated, (input, from) -> {
@@ -63,7 +65,7 @@ final class V3RatedTraysTest {
             });
             assertEquals(1, again.size());
         }
-        assertEquals(1.22, left[0][1] / left[0][0], .03);
+        assertEquals(1.52, left[0][1] / left[0][0], .03);
         assertEquals(2.3, left[1][1] / left[1][0], .15);
     }
 

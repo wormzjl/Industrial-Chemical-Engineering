@@ -20,14 +20,14 @@ import org.junit.jupiter.api.Test;
 /** The absorber on the rate law's own tray efficiencies (package A1.5 of batch 2026-12-25-amine-absorption), in a column of 2 m. */
 class V3AbsorberEfficienciesTest {
     /**
-     * The recycle gas on MDEA: plan D6 gives hydrogen sulfide 0.87 on a tray with a tenth of its amine loaded. Calculated: 0.90
-     * where the solvent is lean and 0.83 on the last tray, where the gas is richest. The gas leaves as at equilibrium stages.
+     * The recycle gas on MDEA: hydrogen sulfide passes its proton at once and meets the reversible limit. Calculated: 0.86 where the
+     * solvent is lean and 0.64 on the last tray, where the loaded solvent has the least room for it. The gas leaves as at equilibrium stages.
      */
     @Test
     void theRecycleGasOnItsOwnEfficiencies() {
         var solved = solve(V3AbsorberTestInputs.recycleGas(0));
-        assertEquals(0.897, solved.used().at(1, 0), 0.01);
-        assertEquals(0.826, solved.implied().at(10, 0), 0.01);
+        assertEquals(0.862, solved.used().at(1, 0), 0.01);
+        assertEquals(0.642, solved.implied().at(10, 0), 0.01);
         assertEquals(2.3e-6, treated(solved, H2S), 0.3e-6);
         assertAnotherPassMoves(solved, H2S, 0.05);
     }

@@ -211,17 +211,22 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
     compound (carbon dioxide's) settles before both, in a `SOLUTE` transfer. Ions that stand on another carrier than the free water are put on it, a move of its own.
   - A total below 0 (a debt larger than its compound) is not solved: it takes the molecule and the gas an amine has bound, and the tag keeps the rest. Without free water every
     ion goes back to its compound and bound gas stays.
-  - No answer (the law does not converge, more than 100 mol of ions of one sign per kg of water, `ions`; a flash or the closure fails): the vessel keeps its split until
-    the next start (`aqueousSkips`). An amine on a list that lacks its compound with a gas the vessel holds takes no part (`AqueousPlan.lacks`).
+  - A move whose flash or closure has no answer is a rejected trial: half of it is tried, down to 1/64 (`LEAST_SHARE`). No answer at all (no part closes, the law does not
+    converge, more than 100 mol of ions of one sign per kg of water, `ions`): the vessel keeps its split until the next start (`aqueousSkips`). One rule for every water, with
+    an amine or without: none holds an island. An amine on a list that lacks its compound with a gas the vessel holds takes no part (`AqueousPlan.lacks`).
     `speciations` counts the law's solves: one for a vessel at rest, no flash. The thread's `Water` holds all but an answer's arrays.
-  - `AqueousExchange.pending` first reads amounts: ions stand off the water, or a weak acid beside a base is all molecule or all ions. Only then it asks
-    the closure's own first solve whether a home moves past its floor (`Water.moves`), so nothing is due after a closure that books nothing.
+  - `AqueousExchange.pending` solves nothing. It reads amounts (ions stand off the water, a weak acid beside a base is all molecule or all ions, an acid that ionises alone is all
+    molecule) and what the interval's start left with the node (`WaterReadings.Reading.kept`: asked, and it kept its split): such a vessel is due again only where the next interval starts.
+    A certificate is issued only where nothing is due at its base, so a load needs no saved mark: what shows itself there was asked.
   - A sheet's drum, kettle and desalter take the same answer (`SheetTags.speciate`), at the stream's enthalpy where gas binds, and ask again until nothing moves: 2 to 10 answers,
     each taken ahead of the fugacities read by the secant over the last two (`AqueousExchange.Approach`), where plain repeats took up to 53 near a bubble point; a running
     column's receiver solves the same law on its sour water (`TopSplit`). An island and a sheet list a bound compound wherever its amine, gas and water can
     meet, and the parts wherever the compound can arrive (`AqueousRecords.close` on the finished list, `IslandSets.boundGas`); an island
     loaded on an older list asks once to grow (`Reactions.boundGases`, `Reactions.ions`).
-  - `FluidThermodynamics.dataRanges` gives an amine's notices: its temperature and strength ranges, past which the law extrapolates, and too little water.
+  - One range notice for any water: the law's own flag (`AqueousState.outsideRange`), kept with the node's pH where the water is solved (`WaterReadings.Reading.outside`), becomes
+    `DataRangeNotices.WATER_CHEMISTRY`. `FluidThermodynamics.dataRanges` adds the amine in too little water.
+  - Two liquids of one composition are one phase (`FluidTpEquilibrium.onePhase`): the flash joins them in its final products and `FluidThermodynamics.folded` in every accepted phase set,
+    since the share between them says nothing and the chemistry reads the aqueous slot's water.
   - Ammonia and hydrogen sulfide at 1 mol/kg each and 40 °C are 95 % ions. The pH is on activity.
 - **The one water chemistry** (`AqueousLaw`; mol per kg of water, Pa, K), for every vessel, sheet and column. A solve takes any set of records: an ion is
   masters (neutral compounds with a total), protons given off and waters taken up, with a constant that is a product of records.
@@ -232,7 +237,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   - At a hydrogen ion each part of the masters is solved by its structure: alone (linear), a pair (a quadratic), a star on one hub (one rising equation), else
     Newton on a convex function. The charge balance, counted from each total's main form so that a strong ion equal to a total cancels exactly, is solved in `ln h`
     inside a bracket; the passes repeat the activity coefficients (`converged`).
-  - A strong acid's anion and caustic's cation enter the charge balance and the ionic strength alone.
+  - A strong acid's anion and caustic's cation enter the charge balance, the ionic strength and water's activity, and no pair term.
   - Homes: a carbamate stands in its amine's bound compound; a gas's other anions are shared over the cations by charge, an amine's part to the bound compound and
     the rest to the gas's tag; anions beyond the cations count as the molecule.
   - A pair set states its model's temperature range, a species the molality its pair terms hold to: past them the answer extrapolates and says so (`outsideRange`).
@@ -248,13 +253,23 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   `(0.776 + 4.57 hw − 0.238 Fs + 104.8 QL/Wl)/√Sc` and `19700 √D (0.4 Fs + 0.17) tL`. The interface area is Zuiderweg's
   (1982), `40 φ^−0.3 X^0.37` in spray and `43 φ^−0.3 X^0.53` in froth. The two do not meet at the switch, `FP = 3 Wl hL/Ab`,
   so between half and twice it the logarithm of the area goes from one to the other by a smoothstep in `ln FP`. It enters
-  through carbon dioxide's Hatta number alone, `Ha = √(k2 [free amine] D)/kL`. Enhancement: Wellek (1978) with the film model's
-  instantaneous limit, at which hydrogen sulfide stands; the gas at the interface is the vapour's own equilibrium. Rate
+  through the Hatta number alone, `Ha = √(k2 [free amine] D)/kL`. The gas at the interface is the vapour's own equilibrium. What a gas does in the film is its record's
+  (`AqueousRecords.Absorption`), and no class names one:
+  - `at_a_rate` (carbon dioxide): Wellek (1978) with the film model's irreversible limit.
+  - `at_once` (hydrogen sulfide, the mercaptans): a proton passes at once and may come back, so E is the film model's for a reversible reaction (Olander 1960; van Swaaij and
+    Versteeg 1992, equation 41): `E = 1 + (what the gas's ions carry)/(D (Ai − A0))`, every base and the gas on their equilibria at both ends of the film. The tray's own ions
+    give the constants, one root per gas and tray (`TrayRateLaw.reversible`). Water's own anion is a base, so a caustic water takes a mercaptan. The ions diffuse as the bases on the mean, that
+    anion as the gas.
+  - Its ends: 1 without capacity (a mercaptan over MDEA: 1.0 to 1.8, 0.25 to 0.37 a tray), `1 + D_ion r/D` for a trace (`r` ions beside a molecule). The two-film sum is linear in the
+    driving force, with E taken at the vapour's pressure, its lowest; under a large driving force in a lean solvent E falls to the irreversible limit `1 + Σ D_B [B]/(D Ai)`,
+    which bounds it there: the free base is all there is to bring.
+  - no record (ammonia, sulfur dioxide, hydrogen chloride): the gas film alone.
+  Rate
   constants: Pinsent 1956 (ammonia, a base like the amines), Versteeg 1996 (MEA), Tomcej and Otto (MDEA), a zwitterion set at 25 °C with MEA's temperature factor (DEA).
-  Properties: carbon dioxide's diffusivity and Henry constant in water (Versteeg 1996), the diffusivity by the viscosity
-  ratio to the power −0.8, that ratio by Weiland 1998 on the sum of the two loadings; hydrogen sulfide diffuses as carbon
-  dioxide, with the water chemistry's Henry constant; the amines by Snijder 1993; the gas by Fuller (`transport/gas_diffusion_volumes.json`, `FluidData.diffusionVolumes`); water's surface tension (IAPWS).
-  Without a base both gases meet the two films alone (enhancement 1).
+  Properties: the diffusivity in water and, for carbon dioxide, the Henry constant its rates were fitted with (Versteeg 1996, in its record: not the plan's, which is 5 % above it at 45 °C and 25 % below at 120 °C), the diffusivity by the viscosity
+  ratio to the power −0.8, that ratio by Weiland 1998 on the sum of the loadings; the gases at once diffuse as carbon
+  dioxide, with the water chemistry's Henry constants; the amines by Snijder 1993; the gas by Fuller (`transport/gas_diffusion_volumes.json`, `FluidData.diffusionVolumes`); water's surface tension (IAPWS).
+  Without a base every gas with a record meets the two films alone (enhancement 1).
   No clear liquid, or a gas load far above flooding (NG at 0), gives an efficiency of 0; no gas flow the gas film alone.
   `tools/amine-absorption/tray-rate-law.mjs` is its reference.
 - **The pH that is read** (`WaterReader`; walls, contents, a column's parts). The one law on all the masters of the records, whatever the list

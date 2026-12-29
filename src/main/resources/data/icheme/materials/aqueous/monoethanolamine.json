@@ -7,7 +7,7 @@
   "compound": "Monoethanolamine",
   "pair_cap_mol_per_kg": 9,
   "rate": {
-    "source": "Rate constant: Versteeg, van Dijck and van Swaaij, Chem. Eng. Commun. 144 (1996) 113-158. Viscosity: Weiland, Dingman, Cronin and Browning, J. Chem. Eng. Data 43 (1998) 378-382, equation 5. Diffusivity: Snijder, te Riele, Versteeg and van Swaaij, J. Chem. Eng. Data 38 (1993) 475-480.",
+    "source": "Rate constant: Versteeg, van Dijck and van Swaaij, Chem. Eng. Commun. 144 (1996) 113-158, equation 33, which they advise up to 313 K (data from 278 K): a hot tray, a regenerator's near 390 K above all, extrapolates it. Viscosity: Weiland, Dingman, Cronin and Browning, J. Chem. Eng. Data 43 (1998) 378-382, equation 5. Diffusivity: Snijder, te Riele, Versteeg and van Swaaij, J. Chem. Eng. Data 38 (1993) 475-480.",
     "kilograms_per_mole": 0.06108,
     "constant_m3_per_mol_s": 440000000,
     "activation_kelvin": 5400,

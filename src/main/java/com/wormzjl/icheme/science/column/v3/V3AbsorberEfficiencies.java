@@ -38,7 +38,6 @@ import java.util.stream.IntStream;
  * ({@link MaterialCatalog.FluidData.DiffusionVolumes}).</p>
  */
 final class V3AbsorberEfficiencies {
-    private static final List<String> GASES = TrayRateLaw.GASES;
     private static final double GAS_CONSTANT = 8.314462618;
     /** A first solve ends when neither acid gas in the treated gas moves by this share between two passes, or after so many. */
     static final double SETTLED = 0.05;
@@ -233,11 +232,11 @@ final class V3AbsorberEfficiencies {
     /** The largest relative change of an acid gas in the treated gas between two profiles; one that appears or goes has moved by all of it. */
     private static double moved(V3NeuralSeed before, V3NeuralSeed after) {
         List<String> axis = after.input().componentBasis().componentIds();
+        AqueousPlan plan = MaterialRuntime.current().aqueousPlan(axis);
         double[] from = before.vapor()[0], to = after.vapor()[0];
         double moved = 0.0;
-        for (String gas : GASES) {
-            int c = axis.indexOf(gas);
-            if (c >= 0 && from[c] != to[c]) moved = Math.max(moved, from[c] > 0.0 ? Math.abs(to[c] / from[c] - 1.0) : 1.0);
+        for (int c = 0; c < axis.size(); c++) {
+            if (plan.masterOf(axis.get(c)) >= 0 && plan.absorption(plan.masterOf(axis.get(c))) != null && from[c] != to[c]) moved = Math.max(moved, from[c] > 0.0 ? Math.abs(to[c] / from[c] - 1.0) : 1.0);
         }
         return moved;
     }
@@ -258,15 +257,19 @@ final class V3AbsorberEfficiencies {
         V3TrayHydraulics hydraulics = profile.hydraulics();
         V3TrayHydraulics.Tray[] traffic = profile.traffic();
         double[] pressures = profile.pressures();
-        List<String> axis = problem.input().componentBasis().componentIds(), gases = new ArrayList<>(GASES);
-        gases.retainAll(axis);
-        int reacting = gases.size(), water = axis.indexOf("Water");
+        List<String> axis = problem.input().componentBasis().componentIds(), gases = new ArrayList<>();
+        int water = axis.indexOf("Water");
         int[] amines = rated(axis);
         AqueousPlan plan = MaterialRuntime.current().aqueousPlan(axis);
-        // Every other gas the water takes up as an ion: the gas film alone holds it back.
-        for (String id : axis) if (plan.masterOf(id) >= 0 && !plan.stays(plan.masterOf(id)) && !gases.contains(id)) gases.add(id);
-        int[] places = gases.stream().mapToInt(axis::indexOf).toArray();
-        int carbon = axis.indexOf(GASES.get(0)), sulfur = axis.indexOf(GASES.get(1));
+        // Every gas the water takes up: those that react at a rate, those that do at once, and those the gas film alone holds back.
+        for (int kind = 0; kind < 3; kind++) for (String id : axis) {
+            int m = plan.masterOf(id);
+            if (m < 0 || plan.stays(m)) continue;
+            var by = plan.absorption(m);
+            if (kind == (by == null ? 2 : by.atOnce() ? 1 : 0)) gases.add(id);
+        }
+        int count = gases.size();
+        int[] places = gases.stream().mapToInt(axis::indexOf).toArray(), masters = gases.stream().mapToInt(plan::masterOf).toArray();
         double[] amineMasses = Arrays.stream(amines).mapToDouble(model::componentMolecularWeightKgPerMol).toArray();
         double waterMass = model.componentMolecularWeightKgPerMol(water);
         Gas gas = new Gas(problem.input(), model);
@@ -276,6 +279,15 @@ final class V3AbsorberEfficiencies {
         tray.amines = Arrays.stream(amines).mapToObj(c -> plan.rate(plan.masterOf(axis.get(c)))).toArray(AqueousRecords.Rate[]::new);
         tray.massFraction = new double[amines.length];
         tray.free = new double[amines.length];
+        tray.protonated = new double[amines.length];
+        tray.gases = Arrays.stream(masters).mapToObj(plan::absorption).toArray(AqueousRecords.Absorption[]::new);
+        tray.kilogramsPerMole = Arrays.stream(places).mapToDouble(model::componentMolecularWeightKgPerMol).toArray();
+        tray.diffusionVolume = Arrays.stream(places).mapToDouble(c -> gas.volumes[c]).toArray();
+        tray.partialPressure = new double[count];
+        tray.henry = new double[count];
+        tray.loading = new double[count];
+        tray.molecule = new double[count];
+        tray.ionised = new double[count];
         tray.bubblingArea = hydraulics.bubblingArea();
         tray.weirLength = hydraulics.weirLengthMetres();
         tray.weirHeight = V3TrayHydraulics.WEIR_HEIGHT_METRES;
@@ -306,21 +318,26 @@ final class V3AbsorberEfficiencies {
                 moles += liquid[amines[a]];
             }
             kilograms += liquid[water] * waterMass;
-            double[] molecules = model.moleculeShares(tray.temperature, liquid, workspace);
+            var forms = model.forms(tray.temperature, liquid, workspace);
+            tray.hydroxide = forms.hydroxide() / tray.liquidFlow;
             for (int a = 0; a < amines.length; a++) {
                 tray.massFraction[a] = liquid[amines[a]] * amineMasses[a] / kilograms;
-                tray.free[a] = molecules[amines[a]] * liquid[amines[a]] / tray.liquidFlow;
+                tray.free[a] = forms.molecule()[amines[a]] * liquid[amines[a]] / tray.liquidFlow;
+                tray.protonated[a] = forms.protonated()[amines[a]] * liquid[amines[a]] / tray.liquidFlow;
             }
-            // What the bases hold: the gas that stands as its molecule is the water's.
-            tray.carbonDioxideLoading = carbon < 0 || moles == 0.0 ? 0.0 : liquid[carbon] * (1.0 - molecules[carbon]) / moles;
-            tray.hydrogenSulfideLoading = sulfur < 0 || moles == 0.0 ? 0.0 : liquid[sulfur] * (1.0 - molecules[sulfur]) / moles;
-            tray.carbonDioxidePressure = carbon < 0 ? 0.0 : vapor[carbon] / vaporMoles * tray.pressure;
-            tray.hydrogenSulfidePressure = sulfur < 0 ? 0.0 : vapor[sulfur] / vaporMoles * tray.pressure;
+            for (int g = 0; g < count; g++) {
+                int c = places[g];
+                tray.partialPressure[g] = vapor[c] / vaporMoles * tray.pressure;
+                if (tray.gases[g] == null) continue;
+                double molecule = forms.molecule()[c];
+                tray.henry[g] = plan.henry(masters[g], tray.temperature);
+                // What the bases hold: the gas that stands as its molecule is the water's.
+                tray.loading[g] = moles == 0.0 ? 0.0 : liquid[c] * (1.0 - molecule) / moles;
+                tray.molecule[g] = molecule * liquid[c] / tray.liquidFlow;
+                tray.ionised[g] = (1.0 - molecule) / molecule;
+            }
             TrayRateLaw.solve(tray, law);
-            for (int g = 0; g < gases.size(); g++) {
-                values[node - 1][g] = g < reacting ? (gases.get(g).equals(GASES.get(0)) ? law.carbonDioxide : law.hydrogenSulfide).efficiency
-                        : TrayRateLaw.gasFilm(tray, model.componentMolecularWeightKgPerMol(places[g]), gas.volumes[places[g]]);
-            }
+            for (int g = 0; g < count; g++) values[node - 1][g] = law.gas(g).efficiency;
         }
         return V3TrayEfficiencies.of(gases, values);
     }

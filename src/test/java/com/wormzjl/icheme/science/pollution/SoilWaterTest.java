@@ -50,6 +50,27 @@ class SoilWaterTest {
         assertFalse(SoilWater.isTag("Water"));
     }
 
+    /** Each ion counts by its charge and its strength in the records: what caustic took up holds it, an acid's water is acid, and a mercaptide leaves its caustic free. */
+    @Test void theIonsOfOtherAcidsCountByTheirRecords() {
+        assertEquals(10.12, ph("caustic", 1000), .01);
+        for (String taken : List.of("bicarbonate", "bisulfide")) {
+            assertEquals(8.32, ph("caustic", 1000, taken, 1000), .02, "caustic that has taken up its " + taken);
+            assertEquals(8.32, ph("ammonium", 1000, taken, 1000), .02, "ammonium's salt");
+        }
+        assertEquals(ph("acid_chloride", 2250), ph("bisulfite", 2250), 0, "sulfur dioxide's water is as acid as hydrochloric acid's");
+        assertEquals(ph("caustic", 1000), ph("caustic", 1000, "methyl_mercaptide", 1000), 0);
+        assertEquals(Channel.CORROSIVE, SoilWater.tag("bisulfite").channel());
+        assertEquals(1, SoilWater.index(SoilWater.tag("bisulfite"), SoilWater.ACID_REFERENCE * .032, .032), 1e-12);
+        assertEquals(0, SoilWater.index(SoilWater.tag("bicarbonate"), 1000, .012), "it only takes the caustic's charge");
+        assertNull(SoilWater.tag("methyl_mercaptide"));
+    }
+    private static double ph(Object... ions) {
+        long column = MapColumns.column(1, 1);
+        var held = new java.util.ArrayList<GroundField.Entry>();
+        for (int i = 0; i < ions.length; i += 2) held.add(new GroundField.Entry(column, SoilWater.entry((String) ions[i]), ((Number) ions[i + 1]).doubleValue()));
+        return SoilWater.ph(GroundField.of(new long[] {column}, new double[] {10}, held), column);
+    }
+
     @Test void aColumnWithoutAPhEntryReadsNone() {
         long column = MapColumns.column(1, 1);
         var field = GroundField.of(new long[] {column}, new double[] {10}, List.of(new GroundField.Entry(column, "tag:salt", 100),

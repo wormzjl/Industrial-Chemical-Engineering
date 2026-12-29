@@ -226,6 +226,23 @@ public final class V3AqueousProperties implements V3ColumnProperties {
         return shares;
     }
 
+    /**
+     * What a tray's rate law asks of a liquid: by component of the public axis, the molecule and the ion with one more proton, each per mole of all its
+     * forms (1 and 0 for one the law does not read); and the water's own anion, mol/s.
+     */
+    public record Forms(double[] molecule, double[] protonated, double hydroxide) {}
+
+    public Forms forms(double temperatureKelvin, double[] publicLiquidFlows, V3ThermoWorkspace workspace) {
+        double[] molecule = moleculeShares(temperatureKelvin, publicLiquidFlows, workspace), protonated = new double[molecule.length];
+        Scratch scratch = scratch(workspace);
+        for (int m = 0; m < scratch.totals.length; m++) {
+            int ion = plan.protonated(m);
+            if (ion >= 0) protonated[component[m]] = scratch.law.molality(ion) / scratch.totals[m];
+        }
+        int anion = plan.waterAnion();
+        return new Forms(molecule, protonated, anion < 0 ? 0.0 : scratch.law.molality(anion) * scratch.kilograms);
+    }
+
     /** Whether the component at {@code c} is an amine: a base that stands in the water alone. */
     public boolean amine(int c) { return amine[c]; }
 

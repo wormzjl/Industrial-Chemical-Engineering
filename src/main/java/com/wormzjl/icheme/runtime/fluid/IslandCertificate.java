@@ -430,7 +430,8 @@ public final class IslandCertificate {
      * Whether an interval starting from {@code graph}, a replay of this certificate, would make an exchange its interval does
      * not hold (WPX-1): a vessel's solid part pending ({@code SoluteExchange.pending}; a certified interval holds no solid
      * exchange, a vessel whose solids change is refused one), or its speciation part pending where the certified interval
-     * books no {@code SOLUTE} or {@code AQUEOUS} transfer without solids ({@link #speciationExchanged}).
+     * books no {@code SOLUTE} or {@code AQUEOUS} transfer without solids ({@link #speciationExchanged}). A vessel its interval asked, and that kept its
+     * split, is not pending: its nodes say so, and nothing here solves a water.
      */
     boolean exchangeDue(PassiveNetwork graph) {
         if(summary.model==null)return false;
@@ -628,7 +629,7 @@ public final class IslandCertificate {
             var inventory=node.inventory();var moles=inventory.moles();
             for(int c=0;c<moles.length;c++)moles[c]+=f*summary.moles[n][c];
             nodes.add(new PassiveNetwork.Reservoir(node.id(),node.elevation(),node.state(),node.kind(),
-                    inventory.with(moles,inventory.internalEnergy()+f*summary.energy[n],inventory.solids()),node.pH()));
+                    inventory.with(moles,inventory.internalEnergy()+f*summary.energy[n],inventory.solids()),node.water()));
         }
         return new PassiveNetwork(nodes,base.pipes(),base.scheduledTransfers());
     }

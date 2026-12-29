@@ -114,12 +114,14 @@ Not sources: the blanketing vent, a still pot and a still's outlet, a relief run
   - `acid_chloride` and `caustic`, CORROSIVE: index 0.3 at the moles that take the natural column to pH 5.0 and 9.0
     (7216 and 353 mol at index 1, solved at class load by bisection on the law below);
   - `ammonium`, TOXIC: index 1 at 3.5 mg N/kg (256 mol), so 0.1 at the EPA chronic criterion of 0.35;
+  - the ions of the other acids, by the water chemistry's records (`SoilWater.ion`), CORROSIVE: one that ionises alone (bisulfite) at the acid's reference; a weak one (bicarbonate,
+    bisulfide) at no index of its own; a mercaptide not at all;
   - `hardness`, `dissolved_salts`, `salt`, `hydrolysable_chloride`, TOXIC, as total dissolved solids (the chlorine of the
     last two as sodium chloride): index 1 at 10 000 mg/kg (10 238 kg per column).
 - The soil water: a column holds 1.024e6 kg of water (`GroundField.REFERENCE_WATER`) at 298.15 K, Kw 1e-14, with 110
-  mg/kg of natural hardness (1125 mol). Its pH is `Speciation.acidSidePh`'s closed bicarbonate law on `tag:acid_chloride`,
-  `tag:ammonium` (a base), `tag:caustic` and the natural hardness plus `tag:hardness` ([solutes-reactions.md](solutes-reactions.md)):
-  8.32 untouched. `SoilWater.ph` is NaN for a column with none of the four entries. The index stays the amount's.
+  mg/kg of natural hardness (1125 mol). Its pH is `Speciation.acidSidePh`'s closed bicarbonate law on the column's ions, each by its charge and
+  strength in the records (strong acids, weak acids, ammonium as a base, caustic), and the natural hardness plus `tag:hardness` ([solutes-reactions.md](solutes-reactions.md)):
+  8.32 untouched. A weak acid's ion takes a cation and buffers as bicarbonate, so spent caustic reads 8.3, not 10. `SoilWater.ph` is NaN for a column with no such entry. The index stays the amount's.
 - `GroundField.waterShares` (the intake's status line) leaves the `tag:` entries out.
 - `clear` books the cleared ground as capped.
 - Block changes (`pollution.groundBlocks`): each world pass a column at or above 0.3 gets random picks; a pick removes `icheme:pollution_kills` blocks with no drops and turns the first `icheme:pollution_spoils` block into polluted soil; polluted soil turns back to dirt on a random tick below 0.1. Nothing is taken from the ground.

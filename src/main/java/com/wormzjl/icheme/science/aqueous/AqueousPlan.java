@@ -23,7 +23,7 @@ public final class AqueousPlan {
     /** The compound the chemistry stands in. */
     public static final String WATER = "Water";
     /** A cap on the masters of one plan: a sub-plan stands under the bits of its masters. */
-    private static final int MOST_MASTERS = 16;
+    static final int MOST_MASTERS = 16;
     /** The constant of a master's first ion in pure water, mol/kg at 298.15 K, above which it ionises alone by a share that counts: at 1e-4, 1 % of 1 mol/kg. */
     static final double IONISES_ALONE = 1e-4;
     private static final int[] NONE = {};
@@ -121,7 +121,7 @@ public final class AqueousPlan {
         base = new boolean[n]; strong = new boolean[n]; ionises = new boolean[n];
         for (int m = 0; m < n; m++) {
             base[m] = records.base(masters.get(m)); strong[m] = !masters.get(m).dissolves();
-            ionises[m] = strong[m] || records.firstIon(masters.get(m)) > IONISES_ALONE;
+            ionises[m] = records.ionisesAlone(masters.get(m));
         }
         water = compounds.indexOf(WATER);
         bound = new int[n][n]; binding = new boolean[n][n]; binder = new boolean[n]; shares = new boolean[n];
@@ -186,6 +186,7 @@ public final class AqueousPlan {
         for (var k : constants) stated.add(k.id() + "@" + k.revision());
         for (var set : sets) stated.add(set.id() + "@" + set.revision());
         for (var s : ions) stated.add(s.id() + "@" + s.revision());
+        for (var m : alone) stated.add(m.id() + "@" + m.revision());
         revision = String.join(",", stated);
     }
 
@@ -266,6 +267,23 @@ public final class AqueousPlan {
     public boolean binder(int m) { return binder[m]; }
     /** How fast master {@code m} reacts with a gas on a tray, or null. */
     public AqueousRecords.Rate rate(int m) { return masters.get(m).rate(); }
+    /** How a tray's water takes up master {@code m}; null for one that meets the gas film alone. */
+    public AqueousRecords.Absorption absorption(int m) { return masters.get(m).absorption(); }
+    /** The Henry constant of master {@code m}, Pa kg/mol; NaN for one without. */
+    public double henry(int m, double kelvin) { return henry[m] < 0 ? Double.NaN : constants[henry[m]].at(kelvin); }
+    /** The place of the ion that master {@code m} alone makes by taking up one proton, or -1. */
+    public int protonated(int m) {
+        for (int s = 0; s < species.size(); s++) {
+            var ion = species.get(s);
+            if (ion.charge() == 1 && ion.protons() == -1 && ion.masters().equals(java.util.Map.of(master(m), 1))) return s;
+        }
+        return -1;
+    }
+    /** The place of water's own anion, or -1. */
+    public int waterAnion() {
+        for (int s = 0; s < species.size(); s++) if (species.get(s).masters().isEmpty() && species.get(s).charge() < 0) return s;
+        return -1;
+    }
     /** Whether master {@code m} stands in the water alone: it has a molecule there and no Henry constant. */
     public boolean stays(int m) { return !strong[m] && henry[m] < 0; }
     /** The total of master {@code m}, mol/kg, to which its pair terms were fitted; infinite for none. */

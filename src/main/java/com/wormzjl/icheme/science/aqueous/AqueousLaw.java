@@ -408,7 +408,7 @@ public final class AqueousLaw {
     /** The logarithms of the activity coefficients at the state's molalities into its {@code next}, and the ionic strength; returns the logarithm of water's activity. */
     private static double activities(AqueousPlan plan, AqueousPlan.Active active, double debyeA, double debyeB, double strongIons, AqueousState state) {
         double[] m = state.molality, next = state.next;
-        double ionic = .5 * strongIons, solutes = 0;
+        double ionic = .5 * strongIons, solutes = strongIons;
         int n = plan.size();
         for (int j : active.masters) { solutes += m[j]; next[j] = 0; }
         for (int i : active.species) { int z = plan.charge[n + i]; ionic += .5 * m[n + i] * (z * z); solutes += m[n + i]; }

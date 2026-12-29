@@ -11,5 +11,10 @@
     "Monoethanolamine": "MonoethanolamineHydrogenSulfide",
     "Diethanolamine": "DiethanolamineHydrogenSulfide",
     "Methyldiethanolamine": "MethyldiethanolamineHydrogenSulfide"
+  },
+  "absorption": {
+    "source": "Gives a base its proton, at once and in both directions. Its diffusivity in water is taken as carbon dioxide's (Versteeg et al. 1996).",
+    "reaction": "at_once",
+    "diffusivity_m2_per_s": [2.35e-6, -2119]
   }
 }

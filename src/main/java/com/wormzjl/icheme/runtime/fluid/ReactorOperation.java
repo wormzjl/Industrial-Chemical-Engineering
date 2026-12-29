@@ -569,7 +569,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         var inventory = new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Inventory(geometry.capacity(), moles, state.internalEnergy(), SolidInventory.EMPTY,
                 spec.levelHeight(), false, geometry, null, null, false);
         return new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir(unit, reg.device().position().y(), state,
-                com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind.RESERVOIR, inventory, p.pH);
+                com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind.RESERVOIR, inventory).withPH(p.pH);
     }
 
     /**

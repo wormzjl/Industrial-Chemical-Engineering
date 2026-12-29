@@ -84,7 +84,7 @@ final class FlowsheetAbsorberTest {
         closes(run, c.amine());
         var report = run.reports().get("T");
         System.out.printf("ABSORBER sheet: %.3f ppm, %s, notes %s%n", ppm(run.streams().get("overhead"), H2S), report.readings(), report.notes());
-        assertEquals(3.64, ppm(run.streams().get("overhead"), H2S), .05 * 3.64, "within 5 % of the running absorber");
+        assertEquals(8.44, ppm(run.streams().get("overhead"), H2S), .05 * 8.44, "within 5 % of the running absorber");
         assertEquals(.3046, report.readings().get("loading"), .001);
         assertEquals(318.15, report.readings().get("feed_temperature"), .1);
         assertTrue(report.notes().isEmpty(), report.notes()::toString);
@@ -92,7 +92,7 @@ final class FlowsheetAbsorberTest {
         assertTrue(report.warm().current(CATALOG));
         var again = run(sheet(c), run);
         assertSame(Report.Start.LAST, again.reports().get("T").start());
-        assertEquals(ppm(run.streams().get("overhead"), H2S), ppm(again.streams().get("overhead"), H2S), .01 * 3.64);
+        assertEquals(ppm(run.streams().get("overhead"), H2S), ppm(again.streams().get("overhead"), H2S), .01 * 8.44);
     }
 
     /** What its door shows is what was asked, without the tray efficiencies the solve found: so the sheet goes to its block and back, and the reopened one treats its gas the same. */

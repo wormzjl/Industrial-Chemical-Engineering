@@ -119,7 +119,7 @@ public final class IslandSets {
         // The tags move by the moles' own map (WP2 decision D-a).
         var inventory=new PassiveNetwork.Inventory(i.volume(),amounts(i.moles(),map,to.componentCount(),"amounts"),i.internalEnergy(),i.solids(),i.levelHeight(),i.open(),i.geometry(),onList(i.pool(),to),i.tower(),i.rigid()).withBlanket(i.blanket())
                 .withTags(i.tags()==null?null:i.tags().mapped(map,to.componentCount())).withPlaceholder(i.placeholder());
-        return new PassiveNetwork.Reservoir(n.id(),n.elevation(),state(n.state(),from,to),n.kind(),inventory,n.pH());
+        return new PassiveNetwork.Reservoir(n.id(),n.elevation(),state(n.state(),from,to),n.kind(),inventory,n.water());
     }
     /** A graph on {@code to}: every node ({@link #node}); its connections carry no amounts. */
     public static PassiveNetwork graph(PassiveNetwork g,FluidThermodynamics from,FluidThermodynamics to) {
@@ -191,7 +191,7 @@ public final class IslandSets {
         var i=n.inventory();
         return new PassiveNetwork.Reservoir(n.id(),n.elevation(),cut(n.state(),map,world.compounds().size()),n.kind(),
                 new PassiveNetwork.Inventory(i.volume(),amounts(i.moles(),map,world.componentCount(),"amounts"),i.internalEnergy(),i.solids(),i.levelHeight(),i.open(),i.geometry(),onList(i.pool(),world),i.tower(),i.rigid()).withBlanket(i.blanket())
-                        .withTags(i.tags()==null?null:i.tags().mapped(map,world.componentCount())).withPlaceholder(i.placeholder()),n.pH());
+                        .withTags(i.tags()==null?null:i.tags().mapped(map,world.componentCount())).withPlaceholder(i.placeholder()),n.water());
     }
     private static PassiveNetwork paddedGraph(PassiveNetwork g,int[] map,FluidThermodynamics world) {
         var nodes=new ArrayList<PassiveNetwork.Reservoir>(g.reservoirs().size());
@@ -223,7 +223,7 @@ public final class IslandSets {
             if(o==null){nodes.add(node(n,world,own));continue;}
             var moved=node(o.node(),o.model(),own);var held=moved.inventory();
             // The compiled node's tags are on the world list: the origin's, on this list, replace them (WP2b).
-            nodes.add(new PassiveNetwork.Reservoir(n.id(),n.elevation(),moved.state(),n.kind(),n.inventory().withTags(null).with(held.moles(),held.internalEnergy(),held.solids()).withTags(held.tags()),moved.pH()));
+            nodes.add(new PassiveNetwork.Reservoir(n.id(),n.elevation(),moved.state(),n.kind(),n.inventory().withTags(null).with(held.moles(),held.internalEnergy(),held.solids()).withTags(held.tags()),moved.water()));
         }
         return new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers());
     }

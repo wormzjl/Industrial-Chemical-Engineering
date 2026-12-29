@@ -360,10 +360,12 @@ export function solve(T, totals, options = {}) {
   const scale = system.caps.map(([j, cap]) => (options.cap !== false && total[j] > cap ? cap / total[j] : 1));
   let strongCharge = 0;
   let strongIonic = 0;
+  let strongSolutes = 0;
   for (const ion of records.strong) {
     const m = options.strong?.[ion.id] ?? 0;
     strongCharge += ion.charge * m;
     strongIonic += 0.5 * m * ion.charge ** 2;
+    strongSolutes += m;
   }
 
   const m = [...system.masters.map((b, j) => options.start?.[b] ?? total[j]), ...species.map(() => 0)];
@@ -374,7 +376,7 @@ export function solve(T, totals, options = {}) {
   let ionic = 0;
   const activity = () => {
     ionic = strongIonic;
-    let solutes = 0;
+    let solutes = strongSolutes;
     for (let s = 0; s < count; s++) {
       ionic += 0.5 * m[s] * charge[s] ** 2;
       solutes += m[s];
@@ -622,7 +624,7 @@ export function hardWired(T, bases, C, S, options = {}) {
       for (const [twice, j, scale] of pairs[s]) ln += twice * (scale * m[j]);
       return Math.exp(ln);
     });
-    let solutes = 0;
+    let solutes = anion + cation;
     for (let s = 0; s < count; s++) solutes += m[s];
     water = (1 / dm.WATER) / (1 / dm.WATER + solutes);
   };

@@ -53,6 +53,12 @@ class BoundGasExchangeTest {
     }
     private static PassiveNetwork.Reservoir only(PassiveNetwork graph) { return graph.reservoirs().getFirst(); }
 
+    /** {@code graph} after an interval's start asked its vessel, with what the water said. */
+    private static PassiveNetwork asked(PassiveNetwork graph, Runnable checkpoint) {
+        var readings = WaterReadings.none(graph);
+        return WaterReadings.on(SoluteExchange.exchange(graph, MODEL, checkpoint, readings).graph(), readings, MODEL);
+    }
+
     /** The starts a vessel took to rest, each checked for its balances; the last one moved nothing. */
     private record Rested(PassiveNetwork graph, PassiveNetwork first, int exchanges) {}
     private static Rested rest(PassiveNetwork start, String amine) {
@@ -60,7 +66,7 @@ class BoundGasExchangeTest {
         PassiveNetwork graph = start, first = null;
         for (int i = 0; i < 12; i++) {
             var r = SoluteExchange.exchange(graph, MODEL, NOOP);
-            assertTrue(r.converted() || SoluteExchange.pending(graph, MODEL).none(), "pending() is false where the start does nothing");
+            assertTrue(r.converted() || SoluteExchange.pending(asked(graph, NOOP), MODEL).none(), "nothing is due where the start does nothing");
             if (!r.converted()) { assertSame(graph, r.graph()); assertTrue(r.boundaries().isEmpty()); return new Rested(graph, first, i); }
             assertEquals(1, r.boundaries().size());
             var b = r.boundaries().getFirst(); double mass = 0;
@@ -253,15 +259,14 @@ class BoundGasExchangeTest {
             var rested = rest(graph, MEA);
             assertTrue(Math.abs(only(rested.graph()).inventory().moles()[at(MEA + CO2)] - before) > 1, "the gas moves");
         }
-        assertTrue(notice(strong).contains("Monoethanolamine acid gas absorption strength extrapolated above 9 mol/kg of water"), notice(strong));
-        assertTrue(notice(hot).contains("Monoethanolamine acid gas absorption extrapolated above 423.15 K"), notice(hot));
-        assertFalse(notice(vessel(solution(MEA, .3, .2, 0, 400, 0, 50), 313.15, 1.5e5)).contains("absorption"));
+        for (var graph : List.of(strong, hot)) assertTrue(only(asked(graph, NOOP)).water().outside());
+        assertFalse(only(asked(vessel(solution(MEA, .3, .2, 0, 400, 0, 50), 313.15, 1.5e5), NOOP)).water().outside());
         // 50 wt% MDEA stands at 8.392 mol/kg, under the 8.4 of the data: a little less water passes it, and nothing jumps.
         double[] bound = new double[2];
         for (int k = 0; k < 2; k++) {
             double[] n = solution(MDEA, .5, .1, 0, 300, 0, 100); n[WATER] *= k == 0 ? 1 : .995;
             var graph = vessel(n, 313.15, 5e5);
-            assertEquals(k == 1, notice(graph).contains("strength extrapolated"), notice(graph));
+            assertEquals(k == 1, only(asked(graph, NOOP)).water().outside());
             bound[k] = only(rest(graph, MDEA).graph()).inventory().moles()[at(MDEA + CO2)];
         }
         assertEquals(bound[0], bound[1], 2e-3 * bound[0]);
@@ -275,7 +280,7 @@ class BoundGasExchangeTest {
         for (double[] n : List.of(dry, drop)) {
             var graph = vessel(n, 313.15, 5e5);
             assertFalse(SoluteExchange.exchange(graph, MODEL, NOOP).converted());
-            assertTrue(SoluteExchange.pending(graph, MODEL).none(), "a certificate is not refused for what never moves");
+            assertTrue(SoluteExchange.pending(asked(graph, NOOP), MODEL).none(), "a certificate is not refused for what never moves");
         }
         assertEquals(DataRangeNotices.LITTLE_WATER, notice(vessel(dry, 313.15, 5e5)));
     }
@@ -286,20 +291,25 @@ class BoundGasExchangeTest {
         countFromHere();
         assertNull(AqueousExchange.vessel(only(graph), MODEL, MODEL.tagModel(), () -> { throw new IllegalArgumentException("no answer"); }));
         assertEquals(1, SolverDiagnostics.aqueousSkips.sum()); assertEquals(0, SolverDiagnostics.boundGasExchanges.sum());
+        // Loaded otherwise, the vessel shows itself off its balance; asked without an answer it is not due again before the next interval.
+        var fresh = vessel(solution(MEA, .3, 0, 0, 400, 0, 50), 313.15, 1.5e5);
+        assertFalse(SoluteExchange.pending(fresh, MODEL).none());
+        assertTrue(SoluteExchange.pending(asked(fresh, () -> { throw new IllegalArgumentException("no answer"); }), MODEL).none());
+        assertEquals(2, SolverDiagnostics.aqueousSkips.sum());
         assertThrows(java.util.concurrent.CancellationException.class,
                 () -> AqueousExchange.vessel(only(graph), MODEL, MODEL.tagModel(), () -> { throw new java.util.concurrent.CancellationException(); }));
-        assertEquals(1, SolverDiagnostics.aqueousSkips.sum());
+        assertEquals(2, SolverDiagnostics.aqueousSkips.sum());
     }
 
-    /** The certificate's question reads amounts: gas all molecular, or all bound, is off any balance, and one solve without a flash then asks whether it moves. */
-    @Test void pendingReadsAmountsAndAsksTheLawOnlyOfWhatTheyShow() {
+    /** The certificate's question reads amounts and what the last interval asked: gas all molecular, or all bound, is off any balance. It solves nothing. */
+    @Test void pendingReadsAmountsAndSolvesNothing() {
         var fresh = vessel(solution(MEA, .3, 0, 0, 400, 0, 50), 313.15, 1.5e5); var rich = vessel(solution(MEA, .3, .45, 0, 0, 0, 40), 373.15, 1.5e5);
         var both = vessel(solution(MEA, .3, .2, 0, 400, 0, 50), 313.15, 1.5e5);
         countFromHere();
         assertEquals(List.of(1L), SoluteExchange.pending(fresh, MODEL).speciation());
         assertEquals(List.of(1L), SoluteExchange.pending(rich, MODEL).speciation());
         assertTrue(SoluteExchange.pending(both, MODEL).none(), "with both, the interval's own exchange and drift tell");
-        assertEquals(2, SolverDiagnostics.speciations.sum()); assertEquals(0, SolverDiagnostics.flashCalls.sum());
+        assertEquals(0, SolverDiagnostics.speciations.sum()); assertEquals(0, SolverDiagnostics.flashCalls.sum());
         SolverDiagnostics.ENABLED = false;
         for (var graph : List.of(fresh, rich)) assertTrue(SoluteExchange.pending(rest(graph, MEA).graph(), MODEL).none(), "and a vessel that has exchanged is not due");
     }
