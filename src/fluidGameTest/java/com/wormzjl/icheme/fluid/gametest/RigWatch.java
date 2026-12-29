@@ -178,12 +178,17 @@ final class RigWatch {
                 var pipe = s.graph().pipes().get(k);
                 var a = nodes.get(pipe.first());
                 var b = nodes.get(pipe.second());
-                out.append(String.format(java.util.Locale.ROOT, "%n  %d %s %d %.2f %.0fK > %s %d %.2f %.0fK %s %.5f kg/s %s blocked=%d forbidden=%d", pipe.id(), a.junction() ? "junction" : "node", a.id(), a.state().pressure() / 1e5, a.state().temperature(), b.junction() ? "junction" : "node",
+                out.append(String.format(java.util.Locale.ROOT, "%n  %d %s %d %.3f %.0fK > %s %d %.3f %.0fK %s %.5f kg/s %s blocked=%d forbidden=%d", pipe.id(), end(a, pipe.firstPort()), a.id(), a.state().pressure() / 1e5, a.state().temperature(), end(b, pipe.secondPort()),
                         b.id(), b.state().pressure() / 1e5, b.state().temperature(), last == null || k >= last.endpointModes().size() ? "?" : last.endpointModes().get(k),
                         last == null || k >= last.endpointFlows().length ? Double.NaN : last.endpointFlows()[k], pipe.control(), pipe.blockedDirections(), pipe.forbiddenDirections()));
             }
             com.wormzjl.icheme.IChemE.LOGGER.info("unit_run {} network island={} status={}{}", run, s.id(), s.status(), out);
         }
+    }
+
+    /** What a connection's end is: its node's kind, the port it draws from, the height it stands at and the density of what the node holds, kg/m3. */
+    private static String end(com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir node, com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort port) {
+        return String.format(java.util.Locale.ROOT, "%s %s y%.1f %.1fkg/m3", node.kind(), port, node.elevation(), node.state().mass() / node.state().volume());
     }
 
     /** The supply {@code stream} of {@code rig} opened or shut. */
