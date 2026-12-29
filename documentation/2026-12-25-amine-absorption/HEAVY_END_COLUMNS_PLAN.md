@@ -191,10 +191,13 @@ The columns' flows, temperatures and duties are the same to 1e-7 of themselves i
 |---|---|---|
 | 4, dry | 66 | 6,612 |
 | 4, the preset without steam | 3,366 | 6,612 |
+| 15, dry: the first grid of a running column of 32 trays or more | 198 | 19,834 |
 | 30, dry | 378 | 37,864 |
 | 30, the preset without steam | 756 | 37,864 |
 | 40 | 84 | 84 |
 
-Where the sweeps go on, all 100 are taken. On 40 trays (from 38 on in the dry column) the first grid finds no positive traffic at all, before and after, and the seed stays the material-closed one. A chain is seeded on its first grid and carries that answer to the next, so a cold start pays the 4-tray figure *(read)*.
+The inside flow over the feed on 15 trays: 89 at 110 kPa and 150 at 250 kPa before, 0.95 and 1.0 now.
+
+Where the sweeps go on, all 100 are taken. On 40 trays (from 38 on in the dry column) the first grid finds no positive traffic at all, before and after, and the seed stays the material-closed one. A chain is seeded on its first grid and carries that answer to the next, so a cold start pays the 4-tray figure, a running column's the 15-tray one *(read)*.
 
 **Not cured by it**: `ColumnTurningFeedRunTest`, an oil column whose feed turns to sour water. The same six cold solves in a row fail on 4 trays while the feed is a mixture of the two, with other residuals; the column solves again on water at the same tick.
