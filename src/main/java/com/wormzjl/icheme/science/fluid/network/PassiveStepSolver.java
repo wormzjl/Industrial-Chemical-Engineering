@@ -2029,7 +2029,8 @@ public final class PassiveStepSolver {
         return Math.abs(read-own)>DONOR_KELVIN;
     }
     /** The largest change of a compound's mass share between two streams, by their moles. */
-    double shareMoved(double[] a,double[] b) {
+    double shareMoved(double[] a,double[] b){return shareMoved(model,a,b);}
+    static double shareMoved(FluidThermodynamics model,double[] a,double[] b) {
         double ma=0,mb=0,moved=0;for(int c=0;c<a.length;c++){double w=model.molecularWeight(c);ma+=a[c]*w;mb+=b[c]*w;}
         for(int c=0;c<a.length;c++){double w=model.molecularWeight(c);moved=Math.max(moved,Math.abs(a[c]*w/ma-b[c]*w/mb));}
         return moved;

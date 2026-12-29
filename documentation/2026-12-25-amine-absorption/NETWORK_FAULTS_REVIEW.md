@@ -1252,7 +1252,7 @@ The one failed pass left is the step in which the row has warmed past 9 kg/s: th
 
 **Proposed.** The layout keeps only its check of two ports and leaves what a line round a machine does to the solver; the walk of an empty line ends without an answer at a running mover that draws from it, whichever way it gets there. First the held spillback is traced: today that plant stands still with a message, and without the search it would be held.
 
-## 31. Gas that stays in a leg under a line of liquid (2026-12-29, traced and tried in a scratch copy, nothing built)
+## 31. Gas that stays in a leg under a line of liquid (2026-12-29, traced and tried in a scratch copy; built since, section 32)
 
 **Expected.** A leg of 0.2 m bore hangs 2 m under a tee that liquid runs through. It holds gas and leads to a pump. The gas rises into the line as long bubbles, U = 0.35 sqrt(g D (ρl − ρg)/ρl) = 0.49 m/s, liquid falls past it, and the pump has a liquid to lift.
 
@@ -1283,3 +1283,33 @@ So either the liquid is lighter than that and cannot be lifted, or at least 27 %
 at the pump's own flow the line runs faster than U: the vapour would come down with the oil in a real plant too. *Not known*: why T-501's outlet gives vapour.
 
 **Seen beside it, not traced.** The same plant with a header at 2 bar, where the pump runs on the gas itself, is held in the step in which the water arrives.
+
+## 32. Gas rises out of a line at rest: built (2026-12-29)
+
+Section 31's form, as ruled at 21:12: `RisingGas`, called by `PassiveIntervalSolver.run` after each accepted step, beside the trace flush.
+
+**The rule.** A plain line open both ways (no mover, check valve, shut or regulating valve, heat side or filter), its lower node with gas, its upper one with liquid: where the line runs slower than U = 0.35 sqrt(g D (ρl − ρg)/ρl), ρg A U dt of gas goes up and the same mass of liquid comes down, each with its own enthalpy.
+Level nodes stop at equal shares of gas by volume. A line that climbs over both its ends passes nothing, a leg over its line keeps its gas. What is under 1 % of a node's volume counts as none (*choice*: a pump's clean zone at 1 bar is 1.05 %).
+The two streams are the line's forward and reverse transfer, so sulfur, salts and ions go with their liquid and no meter reads them. An island where such an exchange is due is not at rest (`NetworkReduction.atRest`), nor is an interval that had one.
+
+**Simplifications.**
+- *Equal masses, not equal volumes.* A fitting's buffer has a fixed mass and its first fill is a mint, so the leg's real fill, some 60 kg for the leg of section 31, is not taken from the line.
+- *A vessel gives liquid and takes gas, never the other way round.* The ruling asked for both ends by one rule. *Measured* with equal masses: a line of 0.13 m³ full of water over the gas nozzle of a 20 m³ drum. Its fitting holds 157 kg, so it asks for 157 kg of nitrogen where the line has room for 0.4: the drum falls from 2.6 bar to 0.90 in 1,000 s and to 0.03 in 8,000.
+  So liquid that stands in a line over a gas nozzle stays there, as before. The liquid nozzle has S48's bounds (`StillLines.ROOM`), and gives nothing where the fitting's gas does not fit the space over its liquid.
+- A generator, a void, a tower, a vessel drawn as a bulk and a fitting with solids take no part.
+
+S48 (`StillLines`) stays. It trades a whole fitting at an interval's start, water under oil as well, but only under a vessel, and only where all the fitting's lines stand still.
+
+| *Measured* | Before | Now |
+|---|---|---|
+| Water, leg under the line / level with it | 0 / 0 kg/s through the pump | 32.7 / 32.5 |
+| Crude, leg under the line | 0 | 26.0 |
+| Water with 2 / 5 % of gas by volume | 0 / 0 | 32.4 / 30.0 |
+| Water with 37 % | 0 | 0: the leg holds water, the pump stays shut |
+| Leg over the line | keeps its gas | keeps its gas |
+
+**Counted.** `HydroLoopWorldTest`: 2 exchanges, each one flash of the fitting and one closure of the drum, beside 33,538 flashes; a drum's saturated outlet frees 1.1 % of gas as the drum's pressure falls. The held junction test: none.
+
+**Tests.** `RisingGasTest` (the rate against the law, the leg under, level and over, the books to the last bits, a fast line, one-way lines, a drum), `TagTransportTest.theOilThatComesDownForRisingGasBringsItsContents`, `RisingGasWorldTest` in placed blocks.
+Picks since 8c7ecb545: 3,755 tests in 557 classes, 3 failed, none by this rule: the Chinese screen text, `ReactorCutTest` with the numbers it had before, `HydroResidueUnitTest` on the oil yield of 97 % (96.8 %, known).
+One assertion moved: in `StillLinesTest.aPumpOnGasUnderItsDrumsLiquidLifts` the leg's density after the first interval, whose flows S48 does not know, was asserted under 5 kg/m³ and is asserted under 10, for its gas has begun to rise.

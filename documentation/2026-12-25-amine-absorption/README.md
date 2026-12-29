@@ -604,6 +604,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: a left-out junction test is held since `86ed2d3fc` (section 18.5): a standing fitting whose two statements send the gas opposite ways; cured the same day, nothing flows past it in such a step (`PhaseActiveSet.turned`), and the test is back in the lane
 - 2026-12-29: a trace of a cut too heavy to move no longer stops a gas's line (T3 of `ABSORBER_EQUIPMENT_REVIEW.md`): the gas leaves a vessel or a source alone and the liquid stays; a fitting keeps the old rule
 - 2026-12-29: three compressors in a row before a flow valve are no longer held: a mover on its law starts a pass at the rise its law gives, no longer at none ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 29)
+- 2026-12-29: gas rises out of a leg under or level with a line of liquid, and a pump on that leg starts ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 32); a vessel gives liquid to such a line, never its gas
 
 ## Open items
 
@@ -626,4 +627,4 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - Refusals older than this batch that name no remedy, not touched: `Refusal`'s, `ColumnDesign.misfit` ("has no free row"), `V3ColumnProblemResolver.STEAM_WITH_WATER_ON_AXIS` and `ColumnSolve`'s "no feed" and "the feed's / the steam's enthalpy has no temperature".
 - Table II of Weiland 1993 prints no ion size for a protonated amine; the script takes the carbamate's.
 - A mover with any line round it that passes no vessel is switched off by the layout, check valve, shut valve or machine in parallel alike ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 30: traced, a form proposed, nothing built).
-- Gas stays for good in a leg under or level with a line of liquid, and a pump on that leg never starts ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 31: an exchange tried in a scratch copy, nothing built). U-500's P-502 needs T-501's outlet free of vapour besides.
+- U-500's P-502 needs T-501's outlet free of vapour ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 31). Liquid in a line over a vessel's gas nozzle does not run down into it (section 32).
