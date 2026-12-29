@@ -193,6 +193,7 @@ public final class ReactionReviewWorld {
                 var held = units.getFirst().rig.tools.heldIslands();
                 if (!held.isEmpty()) wrong.add("held: " + held);
             }
+            if (watch != null) watch.costs().forEach(line -> IChemE.LOGGER.info("reaction_review cost {}", line));
             if (watch != null) watch.longest.forEach((id, job) -> IChemE.LOGGER.info("reaction_review jobs island={} nodes={} accepted={} longest={} s of the 45, {} of it, to t={} {}", id, job.nodes(), watch.accepted.get(id),
                     job.seconds(), job.seconds() / 45, job.tick(), job.counters()));
             for (var unit : units) {

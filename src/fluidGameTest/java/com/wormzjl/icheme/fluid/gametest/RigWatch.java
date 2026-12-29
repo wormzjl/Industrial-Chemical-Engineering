@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
 /** What the reviews of a unit of the reaction test world read and count on its rig, and the switch of an oil pump's box: nothing the game itself asks for. */
 final class RigWatch {
@@ -37,6 +38,9 @@ final class RigWatch {
     /** By network, its accepted jobs, and the longest of them. */
     final Map<Long, Integer> accepted = new TreeMap<>();
     final Map<Long, Job> longest = new TreeMap<>();
+    /** By network and by thousand ticks of the world, what its solves cost, refused ones with them: solves, passes, state calls. */
+    private final Map<Long, TreeMap<Long, long[]>> cost = new TreeMap<>();
+    private static final Pattern TALLY = Pattern.compile("^passes=(\\d+) .*?state_calls=(\\d+) ");
 
     RigWatch(HydroUnitRig rig) {
         this.rig = rig;
@@ -57,6 +61,13 @@ final class RigWatch {
                 continue;
             }
             n[0]++;
+            var tally = TALLY.matcher(String.valueOf(rig.plant.world.diagnosticTally(s.id())));
+            if (tally.find()) {
+                var spent = cost.computeIfAbsent(s.id(), id -> new TreeMap<>()).computeIfAbsent(rig.plant.world.onlineTick() / 1000, k -> new long[3]);
+                spent[0]++;
+                spent[1] += Long.parseLong(tally.group(1));
+                spent[2] += Long.parseLong(tally.group(2));
+            }
             int taken = -1, refused = -1;
             if (m.accepted() && s.lastResult().isPresent()) {
                 n[1] += taken = s.lastResult().get().acceptedSubsteps();
@@ -67,6 +78,17 @@ final class RigWatch {
             }
             if (m.workerNanos() >= SLOW) slow.add(new Slow(s.id(), s.graph().reservoirs().size(), m.endTick(), m.workerNanos() / 1e9, m.accepted(), taken, refused));
         }
+    }
+
+    /** A line a network: what its solves cost in each thousand ticks, as "from tick: solves/passes/state calls". */
+    List<String> costs() {
+        var out = new ArrayList<String>();
+        cost.forEach((id, spent) -> {
+            var line = new StringBuilder("island=" + id + " per_1000_ticks solves/passes/state_calls");
+            spent.forEach((k, n) -> line.append(' ').append(1000 * k).append(':').append(n[0]).append('/').append(n[1]).append('/').append(n[2]));
+            out.add(line.toString());
+        });
+        return out;
     }
 
     /** Whether the pipe {@code host} gives no reading: its network has not solved since it was built. A vessel always has one here. */
