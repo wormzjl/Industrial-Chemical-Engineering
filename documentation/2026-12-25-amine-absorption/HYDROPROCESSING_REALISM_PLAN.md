@@ -117,7 +117,7 @@ With a tenth U-400 at 325 C inlet has rises of 28, 14, 10, 8, 7 and 11 K, 78 K i
 
 ### 6.4 U-400: 390 m3 in two vessels of 4.5 m, six beds, 0.31 /h, 138 bar, 887 Nm3/m3, quench 47 % of the gas
 
-On the record as it is. Beds of 6, 3.5, 2 and 2.5, 3.5, 7 m. "Less metal": rings of 4 mm with 3 % MoO3, 0.6 % NiO; trilobes of 2.5 mm with 6 and 0.6 %; trilobes of 1.7 mm with 10 and 2 %.
+On the record as it is. Beds of 6, 3.5, 2 and 2.5, 3.5, 7 m (as ordered: the second 3 m, 382 m3). "Less metal": rings of 4 mm with 3 % MoO3, 0.6 % NiO; trilobes of 2.5 mm with 6 and 0.6 %; trilobes of 1.7 mm with 10 and 2 %.
 
 | | As ordered, fresh | 1,000 h | Less metal, fresh | 1,000 h |
 |---|---|---|---|---|
@@ -146,3 +146,74 @@ it solved in 6 of 6. It is the column solver's start on a feed with a heavy end,
 - R-501's upper two beds hold the 1994 catalyst, the lower two the modern one. With the 1994 one alone 60 ppm of nitrogen is left, and R-502 turns 3 % a pass.
 - **The recycle runs away on fixed side draws**: with too little turned a pass T-501's bottoms, and so R-502's feed, grew to 96 and 135 kg/s. Held on a set flow, with the bleed on T-501's level, every sheet closed.
 - R-502 on aged catalyst wants more than 398 C at its inlet and has 18 K to its alarm: more catalyst is to be sized.
+
+### 6.6 Proposal: saturation diffuses like every other reaction (for the owner; nothing changed)
+
+**What is wrong** *(read)*. The record `saturation` says `"size": "own"`, as the sulfur and nitrogen records do. Their rates go through the pellet's pores: `BedKinetics.constant` takes the molecule's size, the oil's viscosity and the pellet, and slows the rate by the
+share of the pellet it reaches. The march of `BedSolve` (lines 1099 to 1108) does not do it for saturation: every cut saturates at the full rate, whatever its size, the pellet's or the oil's viscosity. Its constant, a fit on one light-oil point, hides the diffusion of that oil.
+
+**The form.** No new law, no factor, no switch: saturation takes the same `BedKinetics.constant` as the sulfur and nitrogen classes, with the size its record states.
+1. *Own size* (the record as it stands): each cut diffuses as its own molecule.
+2. *And bound* (only if 1 does not meet the residue points): the share of a cut's aromatics that its resins and asphaltenes hold diffuses as a resin, 2.63 nm, with the holders `desulfurisation_bound` names. It needs a `bound` part in the saturation record.
+
+The constant is fitted again on the point it rests on: 13 % of the way at 345 C, 5 MPa and 1.67 /h on the reference catalyst.
+
+**What it should give** *(computed by hand from the code's formulas; the oils' viscosities are taken, 0.15 to 0.3 mPa s for the diesel and 0.8 to 1.5 for the residue; no run)*
+
+| | Diesel | Residue's cuts, own size | Held by resins |
+|---|---|---|---|
+| Reach of the pellet (effectiveness), diesel point | 0.19 to 0.38 | | |
+| Constant without diffusion, over today's | 2.7 to 5.2 | | |
+| Rate at 358 C, 143 bar over today's | 1 at its point | 0.19 to 0.39 | 0.13 to 0.18 |
+
+The scratch trial of 6.3 wanted between a half and a tenth. So the residue slows by itself, the diesel's point stays, and a larger pellet or a narrower pore slows saturation too, which today it does not.
+
+**Is saturation reversible?** Half *(read)*. It goes toward an equilibrium that falls with temperature, but only upward: `max(0, equilibrium - held)`. Oil that comes hotter than its equilibrium keeps its hydrogen; nothing gives it back. The equilibrium share, for hydrogen at 88 %:
+
+| | 345 C | 390 C | 420 C |
+|---|---|---|---|
+| 50 bar | 0.86 | 0.55 | 0.31 |
+| 138 bar | 0.98 | 0.90 | 0.78 |
+
+A reverse rate is the same expression without the `max`: the heat and the hydrogen change sign with it. It matters where an oil saturated in a cool bed enters a hot one at low pressure: a diesel unit over some 380 C at 50 bar. U-300's hottest well is 319 C, and at 138 bar no cut of U-400 or U-500 comes near
+the limit. The cycle's books (`BedCycle` 499 to 503), the table's target and the hydrogen's shortage rule are all written for a one-way step. *Proposed:* its own item, after this one.
+
+**What it moves.** Every reactor with the record: U-300, R-501, R-502, U-400 and any player's.
+
+| | Today, hydrogen used at rest *(computed on the sheets)* | Expected |
+|---|---|---|
+| U-400 as ordered | 290 mol/s, six rises 159 K in all | less by about a third to a half; with it the rises, so the inlet goes up |
+| R-501 | 181 to 187 mol/s | less; gas oil, so nearer the diesel |
+| R-502 | 107 mol/s | less on its tungsten catalyst; its cracking stands |
+| U-300 | in its stored case | by the pellet's and the oil's distance from the fit point only |
+
+Tests that hold a number of it: `CatalystLawFixtureTest` and `BedFixtureTest` with `tools/catalyst-law/law.mjs` and its fixture (the law check gets the same term), `BedSolveAnchorsTest`, `BedShiftTest`, `FixedPlugTest`, `CatalyticRecordTest`, `HydroReactorWorldTest`, `HydroLoopWorldTest`,
+the three units' tests, and the stored cases u300 to u700. No saved format changes: a table is solved again on the record's new revision.
+
+**Order when Gradle is back:** the form and the refit in a scratch copy; checks a and b of 6.2 and the gas oil unit of 6.1 on it; form 2 only if hydrogen stays over 1.0 or 1.67 wt%; then the four units' figures. Then the owner.
+
+**The metals.** In check a the ordered load removes 67 % and the lighter one 59 %, at the same temperature: the 97 % of vanadium in 6.4 came with a 30 K hotter inlet, not with the rings. U-400's first beds already hold demetallization grades: rings of 3 mm with 20 nm pores and a third of
+large pores, then 16 nm trilobes, 9 of 24 m. *Proposed:* keep them; look again once the heat allows the ruled inlet.
+
+### 6.7 The product columns that do not solve: the two smallest cases (for the column thread)
+
+Scratch class: `tmp/r-sizing/Col.java` (package `com.wormzjl.icheme.testworld`; `bash tmp/r-sizing/res.sh Col "makeup=345;frac=0" "<settings>"`). The column is the simulator's `column` unit, steam at 300 C under the last tray, condenser at 45 C, a tray's drop 7 mbar. The feed is both of U-400's oils, 31.5 kg/s:
+
+| mol/s | | mol/s | | mol/s | |
+|---|---|---|---|---|---|
+| Hydrogen | 1.048 | crude_pc01 | 0.614 | crude_pc08 | 17.06 |
+| Hydrogen sulfide | 0.325 | crude_pc02 | 0.925 | crude_pc09 | 12.82 |
+| Methane, ethane, propane | 0.094, 0.116, 0.177 | crude_pc03 | 0.867 | crude_pc10 | 6.434 |
+| N-butane, n-pentane | 0.204, 0.515 | crude_pc04 | 0.843 | crude_pc11 | 3.011 |
+| Ammonia, water | 0.061, 0.035 | crude_pc05 | 1.234 | crude_pc12 | 1.623 |
+| Carbon monoxide | 0.004 | crude_pc06, pc07 | 14.79, 19.13 | | |
+
+| | S: a stripper | F: a fractionator |
+|---|---|---|
+| Fails | feed 311 C at 3.3 bar; 8 trays, feed on 3, top 3 bar, reflux 1, steam 60 mol/s, no draw (`frac=0;sn=8;sf=3`) | feed 360 C at 3.3 bar; 24 trays, feed on 20, top 1.6 bar, **reflux 2**, steam 70 mol/s, no draw (`one=1;th=360;tcold=360;gasoil=0;fr=2`) |
+| Message | "The fresh V3 acceptance audit rejected the converged candidate" | "Stage continuation stalled at 4 stages after 4 Newton iterations; maximum scaled residual 3.43: a point that sank below its support floor left the Newton system singular" |
+| Where it ends | Newton converges (residuals under 1e-13) on a tray 2 whose liquid and vapour are one fluid, a trivial root; the flash finds 0.8 to 2.5 % vapour there. The condenser's check fails too | in the first step of the stage ladder, not on the 24 trays |
+| Solves beside it | none of the stripper's own. The nearest: 24 trays, feed on 20, top 1.6 bar, feed 360 C, reflux 2, steam 70 (`frac=0;sn=24;sf=20;sp=1.6;th=360;tcold=360;ss=70;sr=2`) | the same at **reflux 4** (`one=1;th=360;tcold=360;gasoil=0;fr=4`) |
+
+The first solving case of S has the settings F fails on. The two differ in the pressure the class gives the feed ahead of the tray (1.9 and 3.3 bar), and so in its flash: an answer that hangs on so little is a start's, not a column's. Without crude_pc10 to pc12 the fractionator solved in 6 of 6 neighbours, with them in 3 of 6.
+The cause is not established.
