@@ -654,12 +654,12 @@ public final class PhysicalRegistry {
         // The vessels placed with a charge: it is booked at them, a record of their island's first interval, and not as constructed.
         var charged=new HashSet<Long>();
         // The storage tanks placed with one: it is their unit's, and booked where the batch is committed.
-        var filled=new LinkedHashMap<Long,PassiveNetwork.Reservoir>();
+        var startingFills=new LinkedHashMap<Long,PassiveNetwork.Reservoir>();
         var ruptures=new ArrayList<Runnable>();
         for(var event:events)for(var edit:event.edits()) {
             var old=current(changed,active,edit.id());var replacement=edit.replacement();
             if(replacement==null) {
-                changed.put(edit.id(),Optional.empty());filled.remove(edit.id());var previous=stock.remove(edit.id());
+                changed.put(edit.id(),Optional.empty());startingFills.remove(edit.id());var previous=stock.remove(edit.id());
                 if(edit.rupture()&&old!=null)ruptures.add(host.prepareRupture(old,previous==null?null:IslandSets.paddedNode(previous,models.get(edit.id()),model)));
                 if(previous!=null&&previous.kind()==PassiveNetwork.NodeKind.RESERVOIR){destroyed.add(IslandSets.paddedNode(previous,models.get(edit.id()),model));if(additions.remove(edit.id())==null)removed.put(edit.id(),previous);
                     // Placed with its charge and gone again in one batch: no island books it.
@@ -668,7 +668,7 @@ public final class PhysicalRegistry {
                 changed.put(edit.id(),Optional.of(replacement));
                 // A desalter unit's vessel is no node: its contents are the unit's (DesalterUnit), whatever its edit.
                 if(Placement.cutUnit(replacement)||Placement.cutUnit(old)) {
-                    if(replacement.charge()!=null)filled.put(edit.id(),initialize(replacement));
+                    if(replacement.charge()!=null)startingFills.put(edit.id(),initialize(replacement));
                     continue;
                 }
                 boolean moved=old!=null&&!old.device().position().equals(replacement.device().position()),respecified=old==null||!old.spec().equals(replacement.spec());
@@ -811,7 +811,7 @@ public final class PhysicalRegistry {
         var samples=samples(affected,replacementMembers,coordinator);
         host.topology(batch.dimension(),eventIds,affected,replacements,batch.tick(),topology.onlineTick(),additions,removed.keySet(),recovered==null?Map.of():Map.of(PhysicalFluidTopology.filterIdentity(recoveredFilter),released),()->{
             topology.commit(prepared);
-            for(var entry:filled.entrySet()) {
+            for(var entry:startingFills.entrySet()) {
                 var unit=StorageUnit.placed(entry.getValue(),model.tagModel());topology.storage(unit);topology.minted(unit.contents());
             }
             for(long id:component.keySet()){diagnostics.remove(id);pipeViews.remove(id);tankContacts.remove(id);}
