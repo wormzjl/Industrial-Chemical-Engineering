@@ -151,10 +151,34 @@ S9, S10, S12, S15, S22, S23, S25 and S26 were then checked in the page's own tex
 
 ## 5. Not found
 
-- **Quench share of the gas as a general range**, and any for residue or diesel: only S10's plant. Best: Alvarez, Ancheyta, Chem. Eng. Sci. 2008, https://doi.org/10.1016/j.ces.2007.10.007 (paywalled).
+- **Quench share of the gas as a general range**, and any for residue or diesel: S10's plant and, since 2026-12-29, one vacuum gas oil unit (section 6). A general range and a residue or diesel unit are still not found.
 - **Residue desulfurization: the rise per bed, and the alarm and shutdown limits.** S11's guide is for hydrotreating in general. Best: Lababidi and others, Chem. Eng. Technol. 21 (1998) 193, an atmospheric residue unit with four reactors in series, https://doi.org/10.1002/(SICI)1521-4125(199802)21:2<193::AID-CEAT193>3.0.CO;2-T (paywalled); Alvarez, Ancheyta, Appl. Catal. A 2008, https://doi.org/10.1016/j.apcata.2008.09.010 (paywalled).
 - **A safety valve margin stated for a hydroprocessing loop**, and the purge on flow control. The relief standard itself (API 520 part 1) was not opened; it is sold.
 - **Shutdown limits for a diesel hydrotreater**; start and end of run temperatures of a diesel unit.
 - **Make-up compressors as pistons, in a source that is not a maker's.**
 - **Conversion per pass of each stage in a running two-stage unit.** Best: Scherzer, Gruia, Hydrocracking Science and Technology, 1996, https://doi.org/10.1201/9781482233889 (a book, sold); Bhutani and others, Ind. Eng. Chem. Res. 2006, https://doi.org/10.1021/ie050423f (paywalled).
 - Refused the automated reader, so not used; a person may be able to open them: Oil & Gas Journal, "Japanese refiner solves problems in resid desulfurization unit", https://www.ogj.com/home/article/17216412/ ; the same journal on an atmospheric residue unit of two trains, https://www.ogj.com/refining-processing/gas-processing/capacities/article/17213646/ .
+
+## 6. Read after the search: Alvarez and Ancheyta 2008 (supplied by the owner, 2026-12-29)
+
+S27. A. Alvarez, J. Ancheyta, "Simulation and analysis of different quenching alternatives for an industrial vacuum gasoil hydrotreater", Chem. Eng. Sci. 63 (2008) 662 to 673, https://doi.org/10.1016/j.ces.2007.10.007. Read whole, in its own text; the copy is in the main checkout, `research/2026-12-25-amine-absorption/papers/alvarez2008.pdf`. It is a model of one industrial unit, checked by its authors on pilot runs: its numbers are a model's, not a plant log's.
+
+**The unit** (its page 663, from a design data book): one bed, 3.048 m inside, bed 8.534 m (62.3 m3, *computed*); feed at 380 C, 5.3 MPa, 2.66 /h, 356 std m3 of hydrogen per m3 of oil; the feed gas 81.63 % hydrogen, 3.06 % hydrogen sulfide, 15.31 % light gases; the oil a vacuum gas oil of 0.9221 g/cm3, 2.009 wt% of sulfur, 1,284 ppm of nitrogen, 41.9 wt% of aromatics, boiling 267 to 588 C.
+
+| | Without quench | One hydrogen quench |
+|---|---|---|
+| Rise of the bed | nearly 20 K, to almost 400 C | 8 K allowed in the first part, then cooled back to 380 C; 8.1 K in the second |
+| Sulfur removed | about 89 % | about 82 % |
+| Quench gas | - | 7,714 std m3/h: 13 % of the feed gas (*computed*: 165.6 m3/h of oil, 58,970 std m3/h) |
+
+**Where the quench stands** (its table 6; quench gas at 70 C, cooling back to the inlet temperature): at 0.1, 0.3, 0.5 and 0.7 of the bed 1,622, 4,896, 8,198 and 11,585 std m3/h: 2.8, 8.3, 13.9 and 19.6 % of the feed gas (*computed*). Quench gas at 120 C needs 18 % more. A quench near the inlet leaves the second part a large rise and more sulfur removed; one near the outlet costs seven times the gas.
+
+**Heats of reaction it uses** (its table 3, from Tarhan 1983): desulfurization 251 kJ/mol, aromatics' saturation 255 kJ/mol, denitrogenation 64.85 kJ/mol. Activation energy of desulfurization 132 kJ/mol.
+
+**What it says of other quench fluids:** oil, diesel and water as quench need 0.05, 0.05 and 0.01 m3 per m3 of feed; hydrogen is the usual one, it makes up the hydrogen used and thins the hydrogen sulfide.
+
+**What it changes in section 3:** nothing. One quench of 13 % of the feed gas for 8 K stands far under the half of the gas a quench may take there. Two new checks follow from it:
+- *The model's catalyst against this unit.* At its conditions (380 C, 53 bar, 2.66 /h, 356 std m3/m3, an oil of 2 wt% of sulfur) the mod's reactor should remove sulfur in the order of 89 % and rise in the order of 20 K. U-400's first sizing wants 290 to 315 C at the inlet, where the basis has 360 C: the model's catalyst may be more active than a real one. One simulator run at this unit's conditions says by how much.
+- *The model's heat per mole of sulfur removed* against 251 kJ/mol.
+
+**Lababidi and others 1998** (section 5): the file supplied on 2026-12-29 holds one page, the paper's last (page 200, notation and references). Not used; the residue unit's bed rise and limits are still not found.
