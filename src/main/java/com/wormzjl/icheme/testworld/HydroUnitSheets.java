@@ -5,6 +5,8 @@ import com.wormzjl.icheme.science.catalyst.CatalystDesign;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
 import com.wormzjl.icheme.science.flowsheet.sizing.SizingFacts;
+import com.wormzjl.icheme.science.flowsheet.sizing.UnitSize;
+import com.wormzjl.icheme.science.flowsheet.sizing.UnitType;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
@@ -593,6 +595,11 @@ public final class HydroUnitSheets {
             units.add(!u.id().equals(unit) ? u : new Flowsheet.Unit(u.id(), u.type(), u.name(), u.x(), u.y(), new com.wormzjl.icheme.science.flowsheet.Params(change.apply(u.params().json().deepCopy())),
                     u.unknown()));
         return new Flowsheet(sheet.basis(), units, sheet.streams(), sheet.settings(), sheet.sizing(), sheet.unknown(), sheet.catalysts());
+    }
+
+    /** An item of size {@code size}, of {@code type} where its tile has more than one, which Size all keeps. */
+    static SizingFacts.UnitFacts kept(@Nullable UnitType type, UnitSize size) {
+        return new SizingFacts.UnitFacts(SizingFacts.Mode.FIXED, type, size, null, new JsonObject(), new JsonObject());
     }
 
     /** A sheet while it is drawn. A stream's id is its name. */

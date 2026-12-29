@@ -77,9 +77,9 @@ public final class HydroResidueUnit {
     /** The wash water ahead of the air cooler, which dissolves the ammonium salts; the water's and the make-up hydrogen's temperature. */
     public static final double WASH_FLOW = 100, SUPPLY_TEMPERATURE = 313.15;
     /** The absorber behind the cold separator. A column takes no gas from a line that stands under its own pressure, so the drums ahead of it can give their gas down to there. */
-    public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-401", "U-400", 2, 138e5);
+    public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-401", "U-400", 2, 138e5, 15);
     /** The cold high-pressure separator, which the absorber holds at the pressure it takes gas at; and the hot one before it. */
-    public static final double COLD_TEMPERATURE = 318.15, COLD_PRESSURE = LoopAbsorber.takesFrom(ABSORBER.pressure()), HOT_PRESSURE = 140.6e5;
+    public static final double COLD_TEMPERATURE = 318.15, COLD_PRESSURE = ABSORBER.takesFrom(), HOT_PRESSURE = 140.6e5;
     /** The gas loop: the compressor's discharge, what the plant's own takes its gas to, and its set flow; the make-up: what reacts and dissolves, and 1 % of the recycle for the purge; and on 500 h old catalyst, which takes less. */
     public static final double LOOP_PRESSURE = 152e5, RECYCLE_FLOW = 938, MAKEUP_FLOW = 311.9, COKED_MAKEUP_FLOW = 284;
     /** The make-up's compression from U-800's header, into the recycle compressor's discharge. */

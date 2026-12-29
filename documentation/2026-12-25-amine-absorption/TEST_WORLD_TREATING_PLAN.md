@@ -728,7 +728,7 @@ leaves 8 % of its 0.25 bar at a fifth over the flow. The wash water's lines insi
 
 **A lost signal: my report was wrong, and the ruling on it rests on that (2026-12-29).** I reported that an interlock whose signal is lost does not trip. *Read in the code*, it does: a meter without a reading gives a bad signal, and the permissives' run handles fail to 0, stop (`HydroControls.Sheet.handle`, `ProgramRun` 392). *Measured* was only this: with U-300's supply device switched off, P-302 still read 261 rpm RUNNING. Its line then had no source and fell out of the compiled network with the pump. **Why the pump ran on, found by reading** (`NETWORK_FAULTS_REVIEW.md` section 27): the box was never scanned again. So in that case nothing tripped, for a fault of the engine and not by the logic.
 
-## 11. Sizing on package R's chemistry (2026-12-29, simulator sheets; nothing built)
+## 11. Sizing on package R's chemistry (2026-12-29, simulator sheets)
 
 Ruling of 08:24: T-601's lean loading at 0.0033 or under by steam (over 145 kg/m³: trays), T-302 under 5 ppm by solvent or trays, T-701's ammonia at 55 mg/kg or under by steam (at most 0.20 kg/kg).
 All figures are computed by the sheets on this code (`tmp/r-sizing/`), at the units' built sizes.
@@ -766,3 +766,15 @@ The feed on tray 4 for 3 is worse (0.00330 for 0.00326 at 24 trays and 6.4 MW). 
 The trays limit it: with 25 or more the gas stands at the lean solvent's own equilibrium, 1.28 ppm. A lean solvent of 0.0001 on today's 15 trays still leaves 3.78 ppm.
 
 **T-701**, 12 trays: ammonia 69.2 mg/kg at 2.40 MW, 56.5 at 2.45, 52.2 at 2.47, **46.4 at 2.50**, 32.0 at 2.60. Steam per kg of feed 0.175 today, **0.182 at 2.50 MW**. At 2.60 MW the kettle's flux passes its 38 kW/m².
+
+**Built on these (ruled 08:29): T-601 24 trays at 6.60 MW, T-302 20 trays at 1.32 kg/s, T-701 2.50 MW.** The sheets' lean solvent stands at 0.00315. T-401 and T-502 keep 15 trays: the count is a field of each absorber.
+Each heat surface a new size loads more has a fifth to spare, and the tests hold it (`HydroChecks.spare`):
+
+| | Old to new | Share of its limit or need |
+|---|---|---|
+| T-601's kettle | 211 to 253 m² | flux 91 % at the old size, 75 % now |
+| T-701's kettle | 75 to 94 m² | flux 96 %, 77 % now |
+| A-601 | one bay of 4.5 by 9 m to one of 5 by 10 m | 85 %, under 83 % now |
+| E-601, both condensers, E-701, A-701 | as they were | 79, 50 and 18, 24, 76 % |
+
+T-601 at 24 trays stands at 38 % of flood on its 2.5 m, its downcomers at a third of their limit; T-701 at 57 % of flood.

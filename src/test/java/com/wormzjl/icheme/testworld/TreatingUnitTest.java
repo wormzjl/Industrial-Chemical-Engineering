@@ -6,7 +6,6 @@ import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
-import com.wormzjl.icheme.science.flowsheet.sizing.Limit;
 import com.wormzjl.icheme.science.plant.column.ColumnSolve;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
 import com.wormzjl.icheme.science.plant.column.Port;
@@ -15,7 +14,6 @@ import com.wormzjl.icheme.science.plant.column.WaterTrays;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 
@@ -62,7 +60,7 @@ final class TreatingUnitTest {
         assertEquals(Set.of(TreatingUnit.MAKEUP_MIXER + " mixer.pressures"), HydroChecks.warnings(run));
     }
 
-    /** What goes back to the absorbers: the flow each asks for, 45 wt% of amine, at the loading of TEST_WORLD_TREATING_PLAN.md's table for 300 kJ/kg and 16 trays. */
+    /** What goes back to the absorbers: the flow each asks for, 45 wt% of amine, at the loading of TEST_WORLD_TREATING_PLAN.md's table for 300 kJ/kg and 24 trays. */
     @Test
     void theAbsorbersGetTheirLeanSolvent() {
         for (var pump : TreatingUnit.LEAN_PUMPS) {
@@ -104,19 +102,19 @@ final class TreatingUnitTest {
         assertTrue(at.stream(TreatingUnit.SKIMMED_OIL).empty(), "no oil at the set points");
     }
 
-    /** The kettle's steam: what the valve on its condensate passes at most is over what the design's 8 MW take. */
+    /** The kettle's steam: what the valve on its condensate passes at most is over what the design's duty takes. */
     @Test
     void theSteamValvePassesTheDesignsDuty() {
         assertTrue(HydroUnit.DESIGN_MARGIN * at.stream(TreatingUnit.STEAM).mass() < TreatingUnit.STEAM_MOST, () -> at.stream(TreatingUnit.STEAM).mass() + " kg/s of steam");
     }
 
     /**
-     * Five are off the green, and stay so. The condenser is the smallest shell there is, as {@link HydroDieselUnitTest}'s. D-601's boot rows ask 5 minutes for a little water under oil: here the solvent itself leaves by the boot, and the drum's body gives it its
+     * Four are off the green, and stay so. D-601's boot rows ask 5 minutes for a little water under oil: here the solvent itself leaves by the boot, and the drum's body gives it its
      * time. The plunger pumps come in five models, and the reflux pump is the smallest there is: they run under 70 % of what they are rated for.
      */
     @Test
     void everySizeIsGreenAndBuilt() {
-        assertEquals(Set.of(TreatingUnit.FLASH_DRUM, "P-602", "P-603", TreatingUnit.CONDENSER, TreatingUnit.REFLUX_PUMP), at.offGreen().keySet(), () -> at.offGreen().toString());
+        assertEquals(Set.of(TreatingUnit.FLASH_DRUM, "P-602", "P-603", TreatingUnit.REFLUX_PUMP), at.offGreen().keySet(), () -> at.offGreen().toString());
         for (String tag : TreatingUnit.SIZED.units().keySet()) assertNotNull(TreatingUnit.SIZED.shape(tag), tag);
         for (var pump : TreatingUnit.LEAN_PUMPS) assertEquals(EquipmentShape.Kind.PLUNGER_PUMP, TreatingUnit.SIZED.shape(pump.tag()).kind(), pump.tag());
         assertEquals(EquipmentShape.Kind.KETTLE, TreatingUnit.SIZED.shape(TreatingUnit.KETTLE).kind());
@@ -149,15 +147,16 @@ final class TreatingUnitTest {
         HydroChecks.stored(TreatingUnit.CASE, at.sheet(), at.run());
     }
 
-    /** Size all on the unsized sheet gives the constants, but for E-601, whose need stands at the edge of its size: it holds 19.9 % to spare where Auto asks 20 % and takes the next shell. */
+    /** Size all on the unsized sheet gives the constants. */
     @Test
     void theUnitIsSizedAgain() {
         var again = HydroSizing.sizedAll(sheet());
-        var now = HydroSizing.on(() -> HydroSizing.sized(HydroSizing.Plant.TREATING, again, again));
-        var surface = at.sized().units().get(TreatingUnit.EXCHANGER).rating().readings().stream().filter(r -> r.limit() == Limit.EXCHANGER_SURFACE).findFirst().orElseThrow();
-        assertTrue(surface.value() > 1.19 * surface.low(), surface::toString);
-        var units = new LinkedHashMap<>(now.units());
-        units.put(TreatingUnit.EXCHANGER, TreatingUnit.SIZED.size(TreatingUnit.EXCHANGER));
-        HydroChecks.sizes(TreatingUnit.SIZED, new HydroUnit.Sized(units, now.pumps(), now.lines(), now.fires(), now.column(), now.fresh(), now.coked()));
+        HydroChecks.sizes(TreatingUnit.SIZED, HydroSizing.on(() -> HydroSizing.sized(HydroSizing.Plant.TREATING, again, again)));
+    }
+
+    /** What boils and what cools has the spare of every machine: the kettle under its flux, each exchanger and the air cooler over its need. */
+    @Test
+    void theHeatSurfacesHaveTheirSpare() {
+        HydroChecks.spare(at, TreatingUnit.KETTLE, TreatingUnit.CONDENSER, TreatingUnit.EXCHANGER, TreatingUnit.LEAN_COOLER);
     }
 }

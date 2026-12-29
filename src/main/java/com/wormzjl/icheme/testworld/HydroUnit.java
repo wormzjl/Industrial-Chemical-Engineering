@@ -87,7 +87,7 @@ public final class HydroUnit {
     /** The cold high-pressure separator, which the purge valve holds. */
     public static final double SEPARATOR_TEMPERATURE = 318.15, SEPARATOR_PRESSURE = 47e5;
     /** The absorber behind the separator, under it by its trays: it sets the pressure of the loop's gas in the plant, 46.5 bar. */
-    public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-302", "U-300", 1, 46.4e5);
+    public static final LoopAbsorber ABSORBER = new LoopAbsorber("T-302", "U-300", 1, 46.4e5, 20);
     /** The gas loop: the compressor's discharge and set flow, the make-up: what reacts and dissolves, and 1 % of the recycle for the purge; and on catalyst a year old, which takes less. */
     public static final double LOOP_PRESSURE = 54e5, RECYCLE_FLOW = 260, MAKEUP_FLOW = 26.04, COKED_MAKEUP_FLOW = 22.6;
     /** The make-up's compression from U-800's header, into the recycle compressor's discharge. */
