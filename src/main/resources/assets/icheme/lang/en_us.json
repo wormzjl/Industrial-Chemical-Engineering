@@ -1457,7 +1457,7 @@
   "gui.icheme.assembly.operation.condition.off_table": "Off table",
   "gui.icheme.assembly.operation.condition.solve_refused": "Solve refused",
   "gui.icheme.assembly.operation.condition.closure": "Upset",
-  "gui.icheme.assembly.operation.condition.passing": "Feed passing to bottoms",
+  "gui.icheme.assembly.operation.condition.passing": "Running as one stage",
   "gui.icheme.assembly.operation.condition.untreated": "Gas untreated",
   "gui.icheme.assembly.operation.condition.idle": "No gas",
   "gui.icheme.assembly.operation.condition.foaming": "Foaming",

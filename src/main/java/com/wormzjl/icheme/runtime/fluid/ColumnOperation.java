@@ -872,7 +872,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(fractions.isEmpty()&&(molarFlow!=0||massFlow!=0))return new OperationView.Composition(kind,station.index(),fractions);
         double temperature=Double.NaN,pressure=Double.NaN;
         if(table!=null&&actual!=null&&!fractions.isEmpty()) {
-            if(station.port()==Port.FEED||step!=null&&step.passing()) {
+            if(station.port()==Port.FEED||step!=null&&step.passing()&&station.port()==Port.BOTTOMS) {
                 temperature=table.reference().feedTemperature(actual.energy()/actual.total());
             } else if(station.port()==Port.SOLVENT) {
                 temperature=portTemperature(table,Port.SOLVENT,0,-1,actual);
@@ -1457,11 +1457,17 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private static boolean solved(Run r){return r.table!=null&&!r.table.unsolved();}
     /** Puts {@code table}, a column whose solvent does not boil ({@link SplitTable#unboiled}), in force from the cycle at {@code tick}: nothing of a solved one stands beside it. */
     private void unboiled(Run r,Pending p,SplitTable table,long tick) {
-        var prices=new double[1][axis.size()];Arrays.fill(prices[0],table.reference().feedEnthalpy());
+        var prices=new double[table.products().size()][axis.size()];for(var row:prices)Arrays.fill(row,table.reference().feedEnthalpy());
         r.settled=null;r.before=r.table;r.table=table;r.enthalpy=prices;r.curvesBefore=r.curves;r.curves=List.of();r.probes=null;r.rebuildProbes=false;
         r.tableTick=p.tick;r.applied=tick;r.solvedCondenser=0;r.solvedBy=p.trigger;r.warm=false;
         r.pumparoundCompositions=List.of();r.pumpDensities=new double[0];r.productDensities=new double[0];r.routed=null;r.advisories=List.of();
         r.refusedSetpoints=null;r.setpointRefusal=null;
+    }
+    /** The flashes of a passing cycle of {@code u} on {@code t}, {@code ions} what of its feed came as ions. A condenser its table gives no duty takes none here. */
+    private ColumnCycle.Flash flash(ColumnUnit u,SplitTable t,Setpoints set,@Nullable Account ions) {
+        var design=solves.design(u);int sump=t.product(Port.BOTTOMS,0);
+        if(thermo==null||design==null||sump<0)return ColumnCycle.Flash.LIQUID;
+        return new com.wormzjl.icheme.science.plant.column.StageFlash(thermo,design.topPressurePascal(),t.products().get(sump).pressure(),t.condenserPerFeed()<0?set.condenserTemperature():0,t.reference().feedTemperature(),ions);
     }
     /** A product of {@code table} the unit has no outlet for, as a refusal, or null. */
     private static String missingStation(ColumnUnit u,SplitTable table) {
@@ -1879,13 +1885,13 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // The ejector's motive steam: what its account gives of the steam the ejector draws over the cycle.
         var motiveStation=station(stations,Port.MOTIVE,0);double drawn=motiveRate(u)*cycleSeconds();
         var motive=drawn>0?motive(u,available.get(motiveStation.device()),drawn,condensed(t)):ColumnCycle.Motive.NONE;
-        double[] room=new double[t.products().size()],buffer=buffers(u,t);
+        double[] room=new double[t.products().size()],buffer=buffers(u,t),holds=new double[room.length];
         for(int k=0;k<room.length;k++) {
             var p=t.products().get(k);var s=station(stations,p.port(),p.index());if(s.device()==0)continue;
             // The account as of the fence: what the outlet gave after it is given back, a slice across it by time. Every slice
             // that started before it has booked (the cycle waited, portsThrough), so the room does not follow when jobs complete.
             double held=s.account().total()+givenSince(r,s.device(),tick-fence()),capacity=capacity(buffer[k],r.capacities.get(s.device()),held);
-            r.capacities.put(s.device(),capacity);
+            r.capacities.put(s.device(),capacity);holds[k]=held;
             room[k]=Math.max(0,capacity-held);
         }
         var energy=r.enthalpy;
@@ -1914,11 +1920,15 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var rooms=powered(r,u,t,tick,new ColumnCycle.Rooms(room(r,u,t,Utility.CONDENSER,tick),room(r,u,t,Utility.REBOILER,tick),pas,t.airFeed(u.airSurface())))
                 .withTrays(clean);
         ColumnCycle.ProductEnergy priced=(k,n)->{double e=0;var h=energy[k];for(int i=0;i<n.length;i++)e+=n[i]*h[i];return e;};
-        var b=ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,motive,priced,false);
+        double whole=u.setpoints().designFeedRate()*bufferSeconds();
+        var pass=new ColumnCycle.Pass(flash(u,t,set,freed==null?null:new Account(freed.moles(),freed.energy(solvent::arriving))),holds,whole);
+        var b=ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,motive,priced,pass,false);
         // Rule A stays while the steam is short and its shortage inside the bands of the refused state; then rule B tries once more. A
         // cycle that passes splits nothing a short steam could spoil.
         if(r.ruleA&&(b.passing()||Condition.find(b.conditions(),Condition.STEAM_SHORT)==null||r.refused==null||!same(r,r.refused.asked(),Beside.of(r),set,b,designDemand)))r.ruleA=false;
-        ran=kettleService(u,r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,motive,priced,true):b);
+        ran=kettleService(u,r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,motive,priced,pass,true):b);
+        // The buffers it passed into, as the next table finds them.
+        if(ran.passing()&&ran.feedMoles()>0)for(int k=0;k<room.length;k++){var s=station(stations,t.products().get(k).port(),t.products().get(k).index());if(s.device()!=0)r.capacities.merge(s.device(),whole*ran.products().get(k).total()/ran.feedMoles(),Math::max);}
         }
         if(trays!=null) {
             var took=t.absorber()?ran.solvent():ran.feed();
@@ -1930,8 +1940,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         r.lastSeconds=seconds;
         r.lastTrayCapacity=clean;
         // The fans at the feed the cycle took, and their power by the cube of their speed (HeatSides.fanPower). Banks without
-        // power (W5) hold what natural draught holds; the powered ones the rest. A passing cycle owes the condenser nothing.
-        double natural=Math.min(u.airSurface(),surface(u,r.unpoweredFans)),driven=u.airSurface()-natural,airTaken=step.passing()?0:step.feedMoles()/seconds;
+        // power (W5) hold what natural draught holds; the powered ones the rest. A passing cycle owes the condenser what its one stage gave it: counted as the feed whose overhead gives as much.
+        double natural=Math.min(u.airSurface(),surface(u,r.unpoweredFans)),driven=u.airSurface()-natural,airTaken=step.passing()?t.condenserPerFeed()<0?(step.condenser()-step.motiveDuty())/t.condenserPerFeed()/seconds:0:step.feedMoles()/seconds;
         // The motive steam's heat, as the feed whose overhead gives as much.
         if(step.motiveDuty()<0&&t.condenserPerFeed()<0)airTaken+=step.motiveDuty()/t.condenserPerFeed()/seconds;
         if(natural>0)airTaken=Math.max(0,airTaken-t.airFeed(0,natural));
@@ -2035,7 +2045,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                     if(t.products().get(k).port()==Port.OFF_GAS)continue;
                     var a=products.get(k);var n=a.moles();double[] ions;double left=0;
                     if(!step.passing())ions=solvent.ions(k,n);
-                    else {ions=new double[n.length];var all=brought.moles();if(freed!=null&&k==bottom)for(int c=0;c<n.length;c++)if(all[c]>0)ions[c]=n[c]*Math.min(1,freed.moles()[c]/all[c]);}
+                    else {ions=new double[n.length];if(freed!=null&&k==bottom)for(int c=0;c<n.length;c++)ions[c]=Math.min(n[c],freed.moles()[c]*Math.min(1,passed));}
                     for(int m:chemistry.tagged()) {
                         int c=chemistry.compound(m);double x=chemistry.strong(m)?0:ions[c];if(!(x>0))continue;
                         double kg=x*chemistry.molarMass(m);

@@ -188,3 +188,43 @@ start. No new number. Starting from Wilson's K alone does not do it: there is no
 - *Calls of the audit's own flash* (*counted*, before and after): medium crude preset 18 audits, 16 fugacities, no plain flash, both; the fractionator of the raw oils 17, 18, none, both; the fractionator of the stripped oil 66 audits and refused, now 10 audits, 20 fugacities, 10 plain flashes and accepted.
 
 **Tests.** `V3HeavyFeedStartTest.aFractionatorOfAStrippedOilGivesNoGas`: six settings, no gas, the oil out as liquid the 29.85 kg/s that came in. The picks (186 classes): no accepted column moves and no reference moves. `V3SteamFeedContractTest`'s stand-in property model had no flash and got one, one phase whatever the composition.
+
+## 9. A passing column is one stage (2026-12-29, U-500's fractionator)
+
+**Expected.** A column gets oil before its trays work. The feed flashes in the flash zone: hydrogen and steam go over the top, water settles in the boot, the oil runs down. A real start vents the gas and drains the water before the column makes products.
+
+**What the code did.** A cycle whose table does not split the feed sent all of it to the bottoms, gas and water too. T-501's store took up a start's hydrogen and water. At the outlet's pressure that content is part vapour, so P-503 drew a foam until the store had turned over.
+
+**The rule** (`ColumnCycle.pass`, `StageFlash`; ruled 21:54). One stage for every column, with no new mode and no number of its own:
+- The feed flashes with its own heat at the top's pressure. The liquid goes down. The vapour is cooled to the condenser's set temperature: gas to the gas outlet, water to the boot, condensed oil to the distillate.
+- No condenser: the vapour leaves as it is. No distillate outlet: the condensate goes down, and the bottoms stand at no more than their boiling point.
+- The reboiler heats every column's bottoms up to their boiling point. Live steam goes into a sump of water alone.
+- The condenser never heats, and its room limits the feed. Side draws and pumparounds give nothing.
+- An outlet's buffer, 24 cycles of its make, is of what the pass makes, where that is more than the table's (`ColumnCycle.Pass`). A table that splits nothing gives the gas outlet none, so its room was 0 and the column took no feed (*measured*,
+  `SourWaterColumnRunTest`). A table of another feed would have choked a pass as well.
+- The boiling point of a water sump is of all it was fed; what left by another outlet takes its own energy out of that limit.
+- `SplitTable.unboiled` names the gas outlet. No saved field and no format number moves: products are a list.
+
+| One stage, by feed temperature *(computed)* | 360 C | 260 C | 160 C |
+|---|---|---|---|
+| T-501's condenser (19.1 MW at rest) | 25.8 MW | 2.6 | 0.2 |
+| Distillate, share of the feed's moles | 48 % | 11 % | 1 % |
+| Density of the bottoms at the outlet | 699 kg/m3 | 764 | 819 |
+
+**The water columns do not start later** *(computed: the stored feed from 54 and 45 C, a share of the reboiler's duty, the bottoms warming the next cycle's feed through the exchanger)*
+
+| Share of the duty | T-601, all down | T-601, one stage | T-701, all down | T-701, one stage |
+|---|---|---|---|---|
+| 50 % | boils after 1 cycle, sump 96.6 C | 1, 96.6 C | 1, 90.9 C | 1, 90.9 C |
+| 30 % | 4, 120.6 C | 4, 120.9 C | 3, 106.0 C | 3, 106.0 C |
+| 20 % | never, 117.5 C | never, 118.1 C | never, 107.4 C | never, 108.0 C |
+
+**Open**
+- While a column passes, its distillate is off grade. A real plant sends it to slop; here it goes where the distillate line goes. The side draws give nothing.
+- A real cold oil column given stripping steam gets water in its bottom. The model does not take the steam then.
+- A table saved without the gas outlet sends its gas down until the next table.
+- A store that took up gas and water in a world saved before this is only diluted.
+- For the merge: the tutorial says what a column gives before it runs on its trays.
+
+**Tests.** `StageFlashTest`: a hot feed with water and hydrogen leaves a liquid at the outlet's pressure, its hydrogen in the gas and its water in the boot; a cold dry feed goes down whole; a column without a condenser; ions; the boiling point.
+`ColumnCycleTest`: each outlet's stream, no boot, no distillate, the condenser's water and air, a full outlet, the reboiler, each with moles and energy closed.

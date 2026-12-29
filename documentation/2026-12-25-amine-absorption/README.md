@@ -615,6 +615,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: R-502's gas valve is on U-500's sheet as V-502, 0.2 m, holding K-501's header at 138 bar for R-501 ([HYDROPROCESSING_DESIGN_BASIS.md](HYDROPROCESSING_DESIGN_BASIS.md), section 8)
 - 2026-12-29: U-400 has its two product columns, T-402 and T-403, sized, built and joined; from cold it misses its mark at 6,000 ticks for two named causes ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.15)
 - 2026-12-29: a thermowell stands in the catalyst: a bed that takes nothing goes on reading its last temperature, so U-400's oil stop keeps its signal through a missed cycle
+- 2026-12-29: a column whose table does not split its feed runs as one stage: gas to the gas outlet, water to the boot, condensed oil to the distillate, the liquid down ([COLUMN_FAULTS_REVIEW.md](COLUMN_FAULTS_REVIEW.md), section 9)
 
 ## Open items
 
