@@ -117,6 +117,19 @@ public final class PressureFillRig {
     public void run(boolean on) { running = on; w.coordinator.controlsMoved(List.of(w.registry.owner(compressor))); }
     private boolean running = true;
 
+    /** A check valve that is a unit boundary in the pipe behind the make-up valve: what it feeds is another network from there on. */
+    public PressureFillRig checked() {
+        if (!w.registry.installPipeValve(pipe, EAST, PhysicalFluidTopology.Cutoff.CHECK)) throw new IllegalStateException("No check valve");
+        w.unitBoundary(pipe, true);
+        cadence();
+        // The line behind a check valve commits a tick after the one before it: a loop reads both at one tick from here on.
+        w.runTo(w.ledger.onlineTick() + 1);
+        return this;
+    }
+
+    /** As {@code FluidWorldAuthority.controlPath}. */
+    public CheckPath path(long sensor, long output, long tick) { var reach = w.registry.reach(sensor, output); return reach == null ? null : w.checks.path(reach, tick); }
+
     /** Feeds the empty vessel that stands in the source's place where it was left out. */
     public void source() {
         pipe(0, z - 1);

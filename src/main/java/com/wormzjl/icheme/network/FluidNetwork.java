@@ -431,6 +431,15 @@ public final class FluidNetwork {
         };
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
+    /** Client to server: a check valve's unit boundary marked or its mark taken off on its page (batch 2026-12-25-amine-absorption). */
+    public record BoundaryPayload(int menuId,BlockPos position,long identity,long command,boolean boundary) implements CustomPacketPayload {
+        public static final Type<BoundaryPayload> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"fluid_unit_boundary"));
+        public static final StreamCodec<RegistryFriendlyByteBuf,BoundaryPayload> STREAM_CODEC=new StreamCodec<>() {
+            public BoundaryPayload decode(RegistryFriendlyByteBuf b){return new BoundaryPayload(b.readVarInt(),b.readBlockPos(),b.readLong(),b.readVarLong(),b.readBoolean());}
+            public void encode(RegistryFriendlyByteBuf b,BoundaryPayload p){b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);b.writeVarLong(p.command);b.writeBoolean(p.boundary);}
+        };
+        @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
+    }
     /** Client to server: a heat side's menu asks to open its partner side's (batch 2026-10-27-heat-exchanger-design). */
     /** Client to server: check the lines of the exchanger whose side the menu shows (W8). */
     public record LinesPayload(int menuId,BlockPos position,long identity,long command) implements CustomPacketPayload {
@@ -627,6 +636,7 @@ public final class FluidNetwork {
             if(context.player() instanceof ServerPlayer player)exchangerTrim(payload,player);
         });
         registrar.playToServer(RecoverPayload.TYPE,RecoverPayload.STREAM_CODEC,FluidNetwork::recover);
+        registrar.playToServer(BoundaryPayload.TYPE,BoundaryPayload.STREAM_CODEC,FluidNetwork::unitBoundary);
         registrar.playToServer(ConverterEditPayload.TYPE,ConverterEditPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)converterEdit(payload,player);});
         registrar.playToServer(PartnerPayload.TYPE,PartnerPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)openPartner(payload,player);});
         registrar.playToServer(LinesPayload.TYPE,LinesPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)checkLines(payload,player);});
@@ -774,6 +784,27 @@ public final class FluidNetwork {
 
     public static void recoverSolids(FluidDeviceMenu menu,long revision,long command){
         PacketDistributor.sendToServer(new RecoverPayload(menu.containerId,menu.position(),menu.identity(),revision,command));
+    }
+    public static void unitBoundary(FluidDeviceMenu menu,long command,boolean boundary){
+        PacketDistributor.sendToServer(new BoundaryPayload(menu.containerId,menu.position(),menu.identity(),command,boundary));
+    }
+    private static void unitBoundary(BoundaryPayload payload,IPayloadContext context){if(context.player() instanceof ServerPlayer player)unitBoundary(payload,player);}
+
+    /** Queues the mark on what is queued for the valve: the page asks for a state and not for a change, so no revision can make it stale. */
+    public static void unitBoundary(BoundaryPayload payload,ServerPlayer player) {
+        var menu=menu(player,payload.menuId,payload.position,payload.identity,payload.command);
+        if(menu==null)return;
+        FluidWorldAuthority.find(player.server).ifPresent(world->{
+            if(!allowed(world,player,menu,payload.command))return;
+            queue(world,menu,payload.command,done->{
+                var record=world.registrations().get(payload.identity);
+                if(record==null||record.device().cutoff()!=PhysicalFluidTopology.Cutoff.CHECK)throw new IllegalArgumentException("This pipe has no check valve");
+                var event=world.unitBoundary(payload.identity,payload.boundary);
+                if(event!=null)menu.changedRevision(record.revision(),Math.addExact(record.revision(),1));
+                world.input(menu,payload.command,event,null,null);
+                world.afterDeviceEvent(event,done);
+            });
+        });
     }
     private static void recover(RecoverPayload payload,IPayloadContext context){if(context.player() instanceof ServerPlayer player)recover(payload,player);}
 

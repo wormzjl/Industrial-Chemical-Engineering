@@ -151,7 +151,8 @@ class GuideCoverageTest {
         assertEquals("icheme:tutorial/adsorption/alarm", parent);
         assertEquals("icheme:tutorial/hydrotreating/regenerate", read(ADVANCEMENTS.resolve("gas_treating/why.json")).get("parent").getAsString(), "the gas treating chapter after the hydrotreating chapter");
         assertEquals("icheme:tutorial/gas_treating/waste", read(ADVANCEMENTS.resolve("adsorption/idea.json")).get("parent").getAsString(), "the adsorption chapter after the gas treating chapter");
-        assertEquals("icheme:tutorial/control/reserve", read(ADVANCEMENTS.resolve("hydrotreating/shop.json")).get("parent").getAsString(), "the hydrotreating chapter after the control chapter");
+        assertEquals("icheme:tutorial/boundary/equipment", read(ADVANCEMENTS.resolve("hydrotreating/shop.json")).get("parent").getAsString(), "the hydrotreating chapter after the chapter on splitting a plant");
+        assertEquals("icheme:tutorial/control/reserve", read(ADVANCEMENTS.resolve("boundary/network.json")).get("parent").getAsString(), "the chapter on splitting a plant after the control chapter");
         assertEquals("icheme:tutorial/steam/condensate", read(ADVANCEMENTS.resolve("control/loop.json")).get("parent").getAsString(), "the control chapter after the steam chapter");
         assertEquals("icheme:tutorial/start/end", read(ADVANCEMENTS.resolve("steam/water.json")).get("parent").getAsString(), "the steam chapter after the start-up chapter");
         assertEquals("icheme:tutorial/unit/next", read(ADVANCEMENTS.resolve("building/site.json")).get("parent").getAsString(), "chapter 6 after chapter 5");
@@ -354,6 +355,18 @@ class GuideCoverageTest {
         var adsorption = GuideFile.load().chapters().stream().filter(c -> c.id().equals("adsorption")).findFirst().orElseThrow();
         assertEquals(List.of("idea", "adsorbent", "test", "make", "simulate", "build", "load", "run", "cycle", "pace", "quality", "control", "alarm"), adsorption.steps().stream().map(Guide.Step::id).toList());
         assertEquals(new Guide.Page("equipment_adsorber"), adsorption.steps().get(5).media());
+    }
+
+    /** The chapter on splitting a plant (batch 2026-12-25-amine-absorption): the seconds its text names are the check valve's cycle, and it calls the switch what the valve's page does. */
+    @Test
+    void theBoundaryStepsNameTheValvesCycleAndItsSwitch() {
+        var boundary = GuideFile.load().chapter("boundary");
+        assertEquals(List.of("network", "split", "delay", "fault", "place", "inside", "control", "equipment"), boundary.steps().stream().map(Guide.Step::id).toList());
+        assertEquals(new Guide.Card("boundary"), boundary.steps().get(3).media());
+        var lang = TutorialText.english();
+        assertEquals(com.wormzjl.icheme.runtime.fluid.CheckCut.CYCLE_TICKS / (double) com.wormzjl.icheme.science.fluid.SimulationTime.TICKS_PER_SECOND,
+                number(lang.get("tutorial.icheme.guide.boundary.delay"), "seconds"), 0);
+        assertTrue(lang.get("tutorial.icheme.guide.boundary.split").contains(":" + lang.get("gui.icheme.fluid.unit_boundary") + "}"));
     }
 
     @Test

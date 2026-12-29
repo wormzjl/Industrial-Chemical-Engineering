@@ -139,10 +139,11 @@ public final class DesalterCut extends LoggedUnitCut<DesalterCut.Nozzle,Desalter
     // ---------------- the unit ----------------
 
     /**
-     * Only boilers, reactors, gas purifiers, storage tanks and desalters name their ports by slot ({@link UnitPorts}), so a slot port that is none of the
-     * first three's is a desalter's.
+     * Only boilers, reactors, gas purifiers, storage tanks, desalters and the check valves of pipes name their ports by slot ({@link UnitPorts}), so a slot port that is none of the
+     * others' is a desalter's. A check valve's flow was once booked a second time as a desalter's wash water, minted and destroyed.
      */
-    @Override boolean holds(long unit){return !BoilerCut.boiler(topology,unit)&&!ReactorCut.reactor(topology,unit)&&!PurifierCut.purifier(topology,unit)&&!StorageCut.storage(topology,unit);}
+    @Override boolean holds(long unit){return !BoilerCut.boiler(topology,unit)&&!ReactorCut.reactor(topology,unit)&&!PurifierCut.purifier(topology,unit)&&!StorageCut.storage(topology,unit)&&!pipe(unit);}
+    private boolean pipe(long unit){var r=topology.active().get(unit);return r!=null&&r.device().kind()==com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE;}
     @Override DesalterUnit empty(long unit){return DesalterUnit.empty(unit,axis.size());}
     @Override DesalterUnit.Entry entry(Nozzle nozzle,long start,long end,boolean arrival,Contents c) {
         return new DesalterUnit.Entry(nozzle,start,end,arrival,c.moles(),c.energy(),c.solids(),c.tags()==null?null:AccountTags.of(c.tags(),null,tags),mass(c.moles()));

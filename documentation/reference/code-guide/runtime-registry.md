@@ -121,7 +121,7 @@ The registrations, specs, joints, lanes, heat units, held identities and build f
 | A vessel placed holding a charge: its state, its record, a rebuild, the refusals | `StartingChargeTest` |
 | Joints, lanes, transition pipes, drawn joints | `PhysicalFluidTopologyTest` (incl. `twoLinesLaidSideBySideStayTwoLines`, `aLaneMeetsOnlyATransitionPipe`, `anInLineMachineDrawsAsAPumpAlongItsAxisOnly`), GameTests `PipeLayingGameTests`, `DrawnJointGameTests`, `ChunkLoadGameTests` |
 | A line resized as one event | `PipeLineResizeTest` |
-| Fittings, check valves, flowmeter taps | `PipelineFittingTest`, `FlowmeterObservationTest` |
+| Fittings, check valves, flowmeter taps | `PipelineFittingTest`, `CheckCutTest`, `PlainCheckValveTest`, `FlowmeterObservationTest` |
 | A pipe's safety valve: its outlet pipe's joint, its removal | GameTests `AccessoryPipePortGameTests` |
 | A cut desalter's relief outlet: its own guarded line, a refused set | `DesalterReliefConnectionTest` |
 | A constructed mover's ports | `PhysicalFluidTopologyTest.aConstructedMoversDischargeUsesItsNozzleContactInsteadOfItsRemoteSuctionDatum`, `VesselRebuildTest.aMovedMachineKeepsItsIdentityAndAVesselsChargeNeverChanges` |

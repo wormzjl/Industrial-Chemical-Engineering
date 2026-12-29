@@ -2145,7 +2145,17 @@ public abstract class HydroUnitRig {
         return unit == null ? List.of() : unit.stations().stream().map(s -> s.account().moles()).toList();
     }
 
-    /** What the drums {@code tags} and the column's accounts hold of {@code compound}, mol. */
+    /** What stands in each of the world's check valves, on its way from one network to the next. */
+    private List<double[]> checkAccounts() {
+        return plant.world.powerTopology().checks().values().stream().map(u -> u.stock().account().moles()).toList();
+    }
+
+    /** What the world's check valves hold, kg. */
+    public double checksHeld() {
+        return kilograms(checkAccounts());
+    }
+
+    /** What the drums {@code tags}, the column's accounts and the check valves hold of {@code compound}, mol. */
     public double heldMoles(Iterable<String> tags, String compound) {
         int at = model().components().indexOf(compound);
         double sum = 0;
@@ -2154,6 +2164,7 @@ public abstract class HydroUnitRig {
             if (state != null) for (var phase : state.phaseMoles()) sum += phase[at];
         }
         for (var moles : columnAccounts(plant.column)) sum += moles[at];
+        for (var moles : checkAccounts()) sum += moles[at];
         return sum;
     }
 

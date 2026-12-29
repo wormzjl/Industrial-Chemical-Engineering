@@ -137,27 +137,6 @@ public final class StorageCut extends LoggedUnitCut<StorageCut.Nozzle, StorageUn
         return give(island, node, p.unit(), left, null, () -> listed(island, left), seconds, new Outflow(Math.min(ReactorCut.MOST_INTAKE, OFFERED * kg / seconds), 0), true).at(pascal);
     }
 
-    /** Of {@code c}, the part whose compounds island {@code island} carries, at its share of the energy by mass; null for none: what an outlet gives until its island's list has grown. */
-    private @Nullable Contents listed(long island, Contents c) {
-        var list = coordinator.model(island).components();
-        var moles = c.moles().clone();
-        var off = new boolean[moles.length];
-        for (int i = 0; i < moles.length; i++)
-            if (moles[i] > 0 && !list.contains(axis.get(i))) {
-                off[i] = true;
-                moles[i] = 0;
-            }
-        double all = mass(c.moles()), left = mass(moles);
-        if (!(left > 0)) return null;
-        var tag = c.tags();
-        if (tag != null) {
-            var kg = tag.kg();
-            for (var row : kg) for (int i = 0; i < row.length; i++) if (off[i]) row[i] = 0;
-            tag = tags.adopt(kg);
-        }
-        return new Contents(moles, c.energy() * left / all, c.solids(), tag);
-    }
-
     @Override void given(UnitPorts.Port<Nozzle> p, Contents out) {
         var u = unit(p.unit());
         if (u.state() == null) return;

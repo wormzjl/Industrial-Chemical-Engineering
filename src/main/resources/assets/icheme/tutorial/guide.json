@@ -1,5 +1,7 @@
 {
   "terms": {
+    "network": "boundary/network",
+    "unit_boundary": "boundary/split",
     "catalyst": "hydrotreating/shop",
     "sulfiding": "hydrotreating/start",
     "presulfided": "hydrotreating/start",
@@ -226,6 +228,20 @@
         { "id": "setpoints", "media": "read" },
         { "id": "analyser", "media": "read" },
         { "id": "reserve", "media": "page:equipment_substation" }
+      ]
+    },
+    {
+      "id": "boundary",
+      "photos": ["unit"],
+      "steps": [
+        { "id": "network", "media": "read" },
+        { "id": "split", "media": "read" },
+        { "id": "delay", "media": "read" },
+        { "id": "fault", "media": "card:boundary" },
+        { "id": "place", "media": "read" },
+        { "id": "inside", "media": "read" },
+        { "id": "control", "media": "read" },
+        { "id": "equipment", "media": "read" }
       ]
     },
     {
