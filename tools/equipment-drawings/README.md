@@ -47,7 +47,7 @@ python tools/equipment-drawings/update.py --only PUMP,EXCHANGER --sprites
 
 `-Only` / `--only` accepts scene IDs (such as `PUMP_OH2`, `PUMP_BB2`, `EXCHANGER_STANDARD`, `EXCHANGER_CROSSFLOW`, `LENGTHWISE_BOOT`, `MOTOR_SMALL`) or native equipment-kind names. Omit it for all references. Crosswise drums use the same native geometry turned to another heading. Scene sizes and variants are defined in `EngineeringExport.java`; add relevant min/max sizes or other variants there when a model change needs them. These references are not an exhaustive constructor-size sweep.
 
-The PIPE_RACK_GRID_JUNCTION, PIPE_RACK_GRID_OPENING and PIPE_RACK_GRID_WIDE scenes use the same connected-bay girder layout as the placed rack. PIPE_RACK_GRID_RAISED draws a tier on legs, PIPE_RACK_GRID_STACKED two tiers one on the other over a tall line, and PIPE_RACK_GRID_PILED a piled rack with its lines and its X-braced bay (batch `2026-12-25-amine-absorption`, RACK_STEEL_PLAN).
+The PIPE_RACK_GRID_JUNCTION, PIPE_RACK_GRID_OPENING and PIPE_RACK_GRID_WIDE scenes use the same connected-bay girder layout as the placed rack. PIPE_RACK_GRID_RAISED draws a tier on legs, PIPE_RACK_GRID_STACKED two tiers one on the other over a tall line, and PIPE_RACK_GRID_PILED a piled rack with its lines and its X-braced bay; the ten PIPE_RACK_PLACE scenes draw the placements a player may build (one bay on the ground or on one leg, a portal, runs on low and tall legs, a wide rack, supports side by side, a corner, a branch) (batch `2026-12-25-amine-absorption`, RACK_STEEL_PLAN).
 
 ## Exchanger connection proposal
 
