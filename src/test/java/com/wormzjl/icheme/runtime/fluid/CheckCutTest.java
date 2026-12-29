@@ -425,6 +425,26 @@ class CheckCutTest {
         rig.closes("a header");
     }
 
+    /**
+     * A source of 21.5 bar, and behind the check valve an empty pipe and a flow valve into a vessel at 17 bar: the lean solvent's way to an absorber. The pipe shows the pressure it was built with until something
+     * passes, and the valve once offered half way between that and its source for good, under the vessel's: nothing ever passed.
+     */
+    @Test void anEmptyLineBeforeAVesselUnderPressureIsFilledAndPasses() {
+        var rig = new Rig();
+        rig.vessel(0, EAST, 2000, 2_150_000);
+        rig.pipes(1, 1, 0);
+        long valve = rig.check(2, 0);
+        rig.pipes(3, 4, 0);
+        rig.meter(5, 0, .3);
+        rig.pipes(6, 6, 0);
+        rig.vessel(7, WEST, 2000, 1_700_000);
+        rig.watch(valve);
+        rig.cycles(30);
+        assertEquals(.3, rig.w.checks.law(valve).swings().last(), .01, "the flow valve's set");
+        assertTrue(rig.w.checks.law(valve).offer().givePressure() <= 2_150_000 * 1.0001, "and no more pressure than the source has");
+        rig.closes("an empty line");
+    }
+
     /** The line behind the valve is held: the valve fills to its limit and shuts, the line before it is not held, and once the held one recovers the flow is back. */
     @Test void aHeldLineStopsWhatFeedsItAndNothingElse() {
         var rig = metered(2);

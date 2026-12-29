@@ -269,7 +269,21 @@ public final class HydrogenRig extends HydroUnitRig {
         }
         out.append(String.format(Locale.ROOT, "; header %.2f bar, import %.4f kg/s %.0f kg, %.0f C; kg/s", header() / 1e5, imports(), imported(), temperature(HydrogenUnit.HEADER) - 273.15));
         for (var stream : List.of(HydrogenUnit.RAW, HydrogenUnit.PURGES, HydrogenUnit.IMPORT, HydrogenUnit.TAIL, HydrogenUnit.HEADER)) out.append(String.format(Locale.ROOT, " %s %.3f", stream, crossing(stream)));
+        out.append(String.format(Locale.ROOT, "; H2S ppm purges %.1f tail %.1f", 1e6 * sulfide(HydrogenUnit.PURGES), 1e6 * sulfide(HydrogenUnit.TAIL)));
         return out.toString();
+    }
+
+    /** The share of hydrogen sulfide in what stands in the line {@code stream}, by moles; NaN before its first reading. */
+    private double sulfide(String stream) {
+        var view = plant.world.view(tools.id(lines.get(stream).get(1)));
+        if (view == null || view.state() == null) return Double.NaN;
+        double all = 0, sulfide = 0;
+        int at = model().components().indexOf("HydrogenSulfide");
+        for (var phase : view.state().phaseMoles()) for (int c = 0; c < phase.length; c++) {
+            all += phase[c];
+            if (c == at) sulfide += phase[c];
+        }
+        return all > 0 ? sulfide / all : Double.NaN;
     }
 
     /** What the unit took in less what it gave since its first tick, kg. */
