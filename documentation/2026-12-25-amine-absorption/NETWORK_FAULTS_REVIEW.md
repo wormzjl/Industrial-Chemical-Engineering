@@ -1433,3 +1433,17 @@ The make-up machines at rest, 4.75 bar at their suction with 50.2 ahead of the s
 No rule was added that ends such a cycle by force: a valve shut for the step would have left the exchanger full of gas for good.
 
 **Now** (*measured*): the held 20 s pass in 3 steps of 3, with the drives at their live power and at none; the valve regulates 8.80 kg/s. The holds of sections 36 and 37 pass as before. **Test:** `FlowValveLineTest.aValveOverGasReadsTheLiquidThatComesToIt`, in water and nitrogen, on both sides of the balance.
+
+## 40. The hydrogen header, held as its outlet asks for less: built (2026-12-30)
+
+The joined world was held at tick 3600 (island 16885, save `joined-3701-2`), for good: "Phase/device active-set cycle", or 986 steps for 3.8 s. The save alone does not hold: the outlet's plan is not in it, and the replay shuts the outlet. With a plan of 0.3 or 0.6 kg/s put in by hand it is held with the same reasons (*measured*); at 0.9 and over, and at 0, it passed.
+
+**Expected.** Three purges give 0.20 kg/s of light hydrogen into a header at 25 bar full of a gas three times as heavy; the raw hydrogen makes up what the outlet takes. The light gas pushes the old gas out: 0.73 kg/s for 4 s at 25 bar. An outlet that takes 0.60 leaves 0.13 kg/s too much.
+The raw hydrogen shuts, for its supply takes nothing back, and the header's pressure rises by some 3 % until its volume holds the rest.
+
+**What the code did** (*measured*). With the raw hydrogen shut, valves hold every flow of the header: 0.20 kg/s in, 0.60 out. `levelHasNoRoot` read that as a pressure that falls without end and opened the outlet. The open outlet passed 1.30 kg/s, over its set, and regulated again; the rule opened it again.
+
+**The rule** (`DeviceModes.levelHasNoRoot`). It holds only where the flows are all known. What a full fitting passes on is not: it is what its volume does not hold at the pressure it stands at, and that states the pressure. Such a set is solved. A set without a full fitting is read as before.
+
+**Now** (*measured*): the held interval passes at 11 plans from 0.1 to 1.0 kg/s, each over 20, 1 and 0.2 s, 33 of 33, without a refused step. **Test:** `FittingVolumeTest.aHeaderOfSetFlowsStandsAtThePressureItsGasIsHeldAt`.
+Left as it is: where the pressure rises to the purge's own, the pass can fail first, and the rule after a failed pass (`openForLevel`) still leaves the fitting out of its balance. In 12 of 336 cases of the small header that costs one to four refused steps; none is held.
