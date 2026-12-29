@@ -1418,3 +1418,18 @@ whose liquid has no root at its temperature, which was refused at every step siz
 | Fitting shows 343 to 350 K | 51 | 0 |
 
 **Test:** `RestingFittingTest`, the island with its tank at five pressures. The seed itself was not run again.
+
+## 39. The valve before U-500's exchanger, held as the first oil comes: built (2026-12-30)
+
+The joined world on `f7e89d4bd` was held at tick 2200 (island 16864, save `joined-2301`): "Phase/device active-set cycle" at every step size. The cures of sections 36 and 37 have no part in it: the interval takes the same passes, to the count, on the code before each.
+The make-up machines at rest, 4.75 bar at their suction with 50.2 ahead of the shut inlet, have none either: that inlet's plan gives 0 kg/s in this interval, so they drew their header down and shut. Why the plan gives 0 was *not traced*.
+
+**Expected.** R-501's oil, 32 kg/s, falls 5 m past the exchanger that heats the other reactor's feed. Beside that line a valve set to 8.80 kg/s leads through the exchanger. The oil at the valve weighs 132 kg/m³, the gas in the exchanger 18 and 10, and the gas stands 0.010 to 0.019 bar over the oil's pressure.
+2 m of the oil weigh 0.026 bar: it falls through the valve, fills the exchanger, and the valve goes on its set.
+
+**What the code did** (*measured*). The valve's line could stand full of either fluid, and `columnFromFirst` then takes the start's sign for the history of the pipe. The shut valve read the oil's column, +1,500 Pa, and opened. The open one read the gas's, -740 Pa, and 2 kg/s came back through it; a valve shuts on that. So it went CLOSED, VALVE_OPEN, CLOSED.
+
+**The rule** (`PassiveStepSolver.donates`). A valve that controls anything shuts on a flow from its far end, so nothing from there ever fills its line: it stands in what comes to the valve. That is the rule voids, supplies and check valves already have there, and the row, the start's estimate and the valve's own test all read it. A bare valve and a pipe pass both ways and keep the old reading.
+No rule was added that ends such a cycle by force: a valve shut for the step would have left the exchanger full of gas for good.
+
+**Now** (*measured*): the held 20 s pass in 3 steps of 3, with the drives at their live power and at none; the valve regulates 8.80 kg/s. The holds of sections 36 and 37 pass as before. **Test:** `FlowValveLineTest.aValveOverGasReadsTheLiquidThatComesToIt`, in water and nitrogen, on both sides of the balance.

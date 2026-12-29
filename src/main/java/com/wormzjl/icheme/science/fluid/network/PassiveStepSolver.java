@@ -1680,8 +1680,12 @@ public final class PassiveStepSolver {
      * the connection, so the connection stands in what the other end sends. The one statement of that fact for every
      * static column (the row's {@link StepEquations#columnEnds}, {@link #staticDrive} and the balance's {@link BalanceStart.BalanceNet#flow});
      * before, a void line whose junction stood below the ambient was given the void's air column and closed for good.
+     * Nor does the far end of a valve that controls anything: such a valve shuts on a flow from there ({@link DeviceModes#nextMode}), so its line stands
+     * in what comes to it. With heavy oil before it and light gas behind and under it the line could stand full of either: the shut valve read the oil,
+     * which falls through it, and opened, the open one read the gas, which rises, and shut, at every step size (batch 2026-12-25-amine-absorption).
      */
     static boolean donates(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node) {
+        if(node!=pipe.first()&&pipe.control() instanceof FlowControl.Valve valve&&!valve.bare())return false;
         return boundaryAllowed(graph,pipe,node==pipe.first()?1:-1);
     }
     /**
