@@ -554,6 +554,20 @@ public final class StorageOperation extends HoldupCycles<StorageTable.Job, Stora
         return StorageTable.surface(r.device().position().y(), r.spec().levelHeight()) + (nozzle == StorageCut.Nozzle.OVERFLOW ? 0 : unit(unit).head);
     }
 
+    /** What tank {@code unit} holds, on the world list: its gas and its liquid, mol; all of it liquid before its first table. */
+    double[][] held(long unit) {
+        var r = runs.get(unit);
+        double[] liquid = cut.unit(unit).contents().account().moles().clone(), gas = new double[liquid.length];
+        if (r != null && r.table != null) {
+            var split = r.table.prices.split(liquid);
+            for (int w = 0; w < gas.length; w++) {
+                gas[w] = liquid[w] * split[GAS][w];
+                liquid[w] -= gas[w];
+            }
+        }
+        return new double[][] {gas, liquid};
+    }
+
     /**
      * What a view shows of a tank: the tick of its last cycle; its contents as its table in force states them, in the view's rows (oil, aqueous, gas),
      * null without a table or contents; their tags on the world list (null untagged) and their water's pH; the head over the foot, Pa; what the last cycle

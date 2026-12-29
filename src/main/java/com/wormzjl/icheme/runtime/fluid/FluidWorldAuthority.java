@@ -1651,6 +1651,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private ReleasedStock contents(WorldTopologyLedger.Registration r,PassiveNetwork.Reservoir aligned) {
         if(closed||releases==null)return null;
         long id=r.device().id();
+        // A storage tank is no node: what its unit holds, as its last table splits it.
+        if(StorageCut.cut(r)){var held=storages.operation().held(id);return released(r,held[0],held[1],new double[model.componentCount()]);}
         Long owner=registry.owner(id);
         var snapshot=aligned!=null||owner==null?null:storedIsland(owner);
         if(aligned==null&&snapshot==null)return null;
@@ -1678,6 +1680,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 break;
             }
         }
+        return released(r,gas,liquid,dense);
+    }
+    /** What {@code r} lets go of {@code gas} and {@code liquid}, {@code dense} of it a dense fluid's, on the world list; null for nothing. */
+    private ReleasedStock released(WorldTopologyLedger.Registration r,double[] gas,double[] liquid,double[] dense) {
         // A dense fluid's liquid-like part reaches the air by its volatile share, as any spill's does; what reaches the air is
         // what the burst is heard as (dense carbon dioxide flashes whole: gas; a dense heavy cut stays on the ground: liquid).
         // Every other liquid is heard as before (DenseReadings.heard).
