@@ -1,6 +1,6 @@
 # The two columns that do not start on U-400's oils: cause and proposal
 
-2026-12-29. First stage, by reading, by the plant thread's stored runs and by a hand model. Nothing built, no fix. The cases are S and F of `HYDROPROCESSING_REALISM_PLAN.md`, section 6.7 (on the plant's branch).
+2026-12-29. By reading, by the plant thread's stored runs and by a hand model. Option A is approved and written (section 7), not compiled and not run; sections 2 and 3 describe the code before it (`8f2e92f22`). The cases are S and F of `HYDROPROCESSING_REALISM_PLAN.md`, section 6.7 (on the plant's branch).
 
 **In short**
 - **Both columns exist. What fails is their cold start, and in both for one reason:** the first seed gives every tray the feed's own composition, and this feed has no vapour root at the seed's temperatures. "Vapour" then returns the liquid, every K is 1, and the seed separates nothing.
@@ -100,7 +100,7 @@ Both are expected to fail today, with path, events and refused checks in the mes
 
 ## 6. Baseline runs for the next Gradle turn
 
-Nothing with a rule off. One class at a time, `columnGates --tests`, after `testClasses`.
+Nothing with a rule off. One class at a time, `columnGates --tests`, after `testClasses`. On the tree before A, once: `git checkout --detach 8f2e92f22`, then back to the branch.
 
 | | Run | What it settles |
 |---|---|---|
@@ -110,3 +110,15 @@ Nothing with a rule off. One class at a time, `columnGates --tests`, after `test
 Run 2 answers: that S's first iterate has x − y = 0 on every node, F's on four; whether F's singular attempts still hold a tray of one fluid; how many refreshes it spends; that the anchor at 0.2 MPa is S's second chain; whether the running column's closure fails too, which no stored run says.
 
 After A, and only then: the two tests, `V3StripperStartTest`, `V3VacuumStartupTest`, `V3ColdStartTest`, and what `select` picks.
+
+## 7. Option A as written, not compiled and not run
+
+- **Where:** `V3ColumnInitializer.phaseRatios` itself. Its callers are the first seed of a grid without steam (once, and twice in each of its sweeps) and the material projection, which serves the recovery and the step to the next grid. A node the topology gives one phase keeps its 1.0.
+- **What:** a node whose liquid and vapour are one fluid takes Wilson's K, bounded as the others (`boundedRatio`).
+- **"One fluid" is the audit's question**, by the audit's own two functions and constant (`V3AcceptanceAuditor.apart`, `oneRoot`, `ONE_FLUID` 1e-7, taken out of `interiorPhaseIdentity` with its result unchanged). The exact case, every ln K at 0, would miss the seed: its two compositions are normalised from different amounts and differ by 2e-16 *(computed)*.
+- Two differences from the audit. The flash is not asked: a seed's node has to start as two phases whatever its feed does. The water in the vapour is not counted: the ratio is the oil's own, and over steam an oil on one root has none either.
+- **Wilson's K** comes from the function the feed flash calls, through `V3ThermoModel.wilsonRatios`. A model without one answers null and keeps its own ratios: the water trays', whose liquid and gas are never one fluid.
+- **Not touched:** the learned start's features (their anchor is the material-closed seed, which asks for no ratio), the residual, the audit's verdicts, the rise in pressure, the hotter dry start.
+- A third test, `theFirstSeedOfAHeavyOilGivesNoNodeOneFluid`: every node of both first seeds has two compositions.
+
+**Open, not in this step:** where the rise in pressure ends without an answer, the caller returns the first chain's failure, so the message does not say that the rise was tried.

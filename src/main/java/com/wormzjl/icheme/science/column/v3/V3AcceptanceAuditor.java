@@ -20,6 +20,8 @@ final class V3AcceptanceAuditor {
     private static final double EQUILIBRIUM_LIMIT = 1.0e-8;
     /** Absolute phase-flow fraction tolerance; this verifies a solved split and never waives an appearing phase. */
     private static final double CONDENSER_PHASE_SPLIT_LIMIT = 1.0e-8;
+    /** Two phases are one fluid where no mole fraction, compressibility or enthalpy tells them apart by more than this share ({@link #apart}, {@link #oneRoot}). */
+    static final double ONE_FLUID = 1.0e-7;
     private static final double TRUNCATION_DEFECT_BUDGET = 8.0;
 
     private final V3ColumnProblem problem;
@@ -271,7 +273,7 @@ final class V3AcceptanceAuditor {
     V3AcceptanceAudit.Check interiorPhaseIdentity(
             V3DryMeshState state, V3ThermoWorkspace workspace, V3SolveControl control, boolean refuseSplittingFluid) {
         // One fluid at the solve's own closure: at a loose one its phases differ by as much as its equations are left open.
-        double alike = refuseSplittingFluid ? Math.max(1.0e-7, closureLimit()) : 1.0e-7;
+        double alike = refuseSplittingFluid ? Math.max(ONE_FLUID, closureLimit()) : ONE_FLUID;
         for (int node = 1; node < state.nodeCount(); node++) {
             control.checkpoint();
             double liquidTotal = 0.0, vaporTotal = 0.0;
@@ -282,23 +284,20 @@ final class V3AcceptanceAuditor {
             if (!(liquidTotal > 0.0 && vaporTotal > 0.0)) continue;
             double water = problem.waterVaporFlow(state, node);
             double hydrocarbonShare = vaporTotal / (vaporTotal + water);
-            double distance = 1.0 - hydrocarbonShare;
             double[] x = new double[problem.input().componentBasis().componentCount()];
             double[] y = new double[x.length];
             for (int c = 0; c < state.componentCount(); c++) {
                 int index = problem.activeComponentBasis().publicIndex(c);
                 x[index] = state.liquidFlow(node, c) / liquidTotal;
                 y[index] = state.vaporFlow(node, c) / vaporTotal;
-                distance = Math.max(distance, Math.abs(x[index] - hydrocarbonShare * y[index]));
             }
-            if (distance > Math.max(1.0e-7, closureLimit())) continue;
+            double distance = apart(x, y, hydrocarbonShare);
+            if (distance > Math.max(ONE_FLUID, closureLimit())) continue;
             double t = state.temperatureKelvin(node), p = problem.nodePressurePascal(node);
             V3FugacityResult liquid = thermo.fugacity(t, p, x, Root.LIQUID, workspace);
             V3FugacityResult vapor = thermo.fugacity(t, p, y, Root.VAPOR, workspace);
             double separation = Math.abs(liquid.compressibilityFactor() - vapor.compressibilityFactor());
-            if (separation <= alike * Math.max(liquid.compressibilityFactor(), vapor.compressibilityFactor())) {
-                double enthalpyScale = Math.max(1.0, Math.max(Math.abs(liquid.molarEnthalpyJoulesPerMol()), Math.abs(vapor.molarEnthalpyJoulesPerMol())));
-                if (Math.abs(liquid.molarEnthalpyJoulesPerMol() - vapor.molarEnthalpyJoulesPerMol()) > alike * enthalpyScale) continue;
+            if (oneRoot(liquid, vapor, alike)) {
                 double[] overall = new double[x.length];
                 for (int c = 0; c < x.length; c++) overall[c] = (liquidTotal * x[c] + vaporTotal * y[c]) / (liquidTotal + vaporTotal);
                 V3FlashResult flash = thermo.flashTP(t, p, overall, workspace);
@@ -314,6 +313,21 @@ final class V3AcceptanceAuditor {
         }
         return V3AcceptanceAudit.Check.pass(V3AuditFamily.INTERIOR_PHASE_IDENTITY, 0.0, 0.0,
                 "no interior liquid/vapor pair collapses to the same composition and EOS root");
+    }
+
+    /** The largest difference between a liquid's mole fraction and its vapour's, the oil in that vapour being {@code hydrocarbonShare} of it, or the water's share where that is larger. */
+    static double apart(double[] liquid, double[] vapor, double hydrocarbonShare) {
+        double distance = 1.0 - hydrocarbonShare;
+        for (int c = 0; c < liquid.length; c++) distance = Math.max(distance, Math.abs(liquid[c] - hydrocarbonShare * vapor[c]));
+        return distance;
+    }
+
+    /** Whether a liquid and a vapour of one composition stand on one root of the equation of state, to {@code alike}. */
+    static boolean oneRoot(V3FugacityResult liquid, V3FugacityResult vapor, double alike) {
+        if (!(Math.abs(liquid.compressibilityFactor() - vapor.compressibilityFactor())
+                <= alike * Math.max(liquid.compressibilityFactor(), vapor.compressibilityFactor()))) return false;
+        double enthalpyScale = Math.max(1.0, Math.max(Math.abs(liquid.molarEnthalpyJoulesPerMol()), Math.abs(vapor.molarEnthalpyJoulesPerMol())));
+        return !(Math.abs(liquid.molarEnthalpyJoulesPerMol() - vapor.molarEnthalpyJoulesPerMol()) > alike * enthalpyScale);
     }
 
     /**

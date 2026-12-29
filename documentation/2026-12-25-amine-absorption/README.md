@@ -563,6 +563,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: three additions, written, not compiled and not run ([CHECK_VALVE_CUT_PLAN.md](CHECK_VALVE_CUT_PLAN.md), sections 15 and 16): between two lines that hold their flow the pressure at a marked check valve stands; a drive on its discharge pressure takes half its correction across two unit boundaries and is refused across more; the Field Guide has the chapter "Splitting a plant" with a card.
 - 2026-12-29: the marked check valve built and run ([CHECK_VALVE_CUT_PLAN.md](CHECK_VALVE_CUT_PLAN.md), section 17): seven faults found and cured, one of them older (a meter next to a unit's inlet read nothing); a steady line rests, a level loop's full correction does not; the pressure before the valve reads a tenth low where the line behind holds the flow. Open: a plain check valve that points back at a running pump holds its network where a flow valve stands behind.
 - 2026-12-29: why two columns do not start on the residue unit's oils, by reading and a hand model, nothing built ([HEAVY_END_COLUMNS_PLAN.md](HEAVY_END_COLUMNS_PLAN.md)): the cold seed gives a tray the whole feed's composition, which has no vapour root there, so it starts separating nothing; four options, two tests and the baseline runs
+- 2026-12-29: the first of them written, not compiled and not run ([HEAVY_END_COLUMNS_PLAN.md](HEAVY_END_COLUMNS_PLAN.md), section 7): a node of the cold seed whose liquid and vapour are one fluid starts from Wilson's K, as the feed flash does
 
 ## Open items
 

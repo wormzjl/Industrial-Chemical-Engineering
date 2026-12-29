@@ -217,6 +217,7 @@ class V3ColumnPropertiesTest {
         @Override public V3FlashResult flashTP(double t, double p, double[] z, TraceTruncationPolicy policy, V3ThermoWorkspace w, Runnable checkpoint) {
             return inner.flashTP(t, p, z, policy, w, checkpoint);
         }
+        @Override public double[] wilsonRatios(double t, double p, V3ThermoWorkspace w) { return inner.wilsonRatios(t, p, w); }
         @Override public String datasetRevision() { return inner.datasetRevision(); }
         @Override public List<String> advisoryEvidence() { return inner.advisoryEvidence(); }
         @Override public boolean outsideDataRange(double t, double p) { return inner.outsideDataRange(t, p); }

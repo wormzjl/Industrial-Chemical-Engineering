@@ -926,6 +926,16 @@ final class V3ColumnInitializer {
         return total;
     }
 
+    /**
+     * Each node's K = y / x from the fugacities of its own two compositions; 1 where the topology gives it one phase.
+     *
+     * <p>A node whose two phases are one fluid has no ratio from the equation of state: with one composition on one root every
+     * K is 1, the seed separates nothing, and its sums close exactly. So it starts from Wilson's K, as the feed flash does. The cold seed
+     * gives every node the feed's composition, and a heavy oil has no vapour root of its own there: 31.5 kg/s of hydrotreated residue only to
+     * 0.13 MPa at 507 K (batch 2026-12-25-amine-absorption, HEAVY_END_COLUMNS_PLAN.md). Whether it is one fluid is the audit's own question
+     * ({@link V3AcceptanceAuditor#ONE_FLUID}), so no seed offers what the audit refuses. The question to the bit would miss it: the two
+     * compositions are normalised from different amounts and differ by rounding.</p>
+     */
     static double[][] phaseRatios(
             V3ColumnProblem problem,
             V3ThermoModel thermo,
@@ -952,9 +962,12 @@ final class V3ColumnInitializer {
             V3FugacityResult vaporResult = thermo.fugacity(
                     temperatures[node], problem.nodePressurePascal(node), vaporComposition,
                     Root.VAPOR, workspace);
+            double[] start = V3AcceptanceAuditor.apart(liquidComposition, vaporComposition, 1.0) <= V3AcceptanceAuditor.ONE_FLUID
+                    && V3AcceptanceAuditor.oneRoot(liquidResult, vaporResult, V3AcceptanceAuditor.ONE_FLUID)
+                    ? thermo.wilsonRatios(temperatures[node], problem.nodePressurePascal(node), workspace) : null;
             for (int component = 0; component < active.componentCount(); component++) {
                 int publicComponent = active.publicIndex(component);
-                ratios[node][component] = boundedRatio(DeterministicMath.exp(
+                ratios[node][component] = boundedRatio(start != null ? start[publicComponent] : DeterministicMath.exp(
                         liquidResult.logFugacityCoefficient(publicComponent)
                                 - vaporResult.logFugacityCoefficient(publicComponent)));
             }

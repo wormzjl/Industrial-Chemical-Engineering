@@ -59,6 +59,25 @@ class V3HeavyFeedStartTest {
         });
     }
 
+    /**
+     * The first seed of each column's chain, 4 trays without steam: every node with a liquid and a vapour of their own, where the feed itself has a vapour root on
+     * none of the stripper's six nodes and on two of the fractionator's.
+     */
+    @Test
+    void theFirstSeedOfAHeavyOilGivesNoNodeOneFluid() {
+        column(584.1, 8, 3, 3e5, 1, 60, V3HeavyFeedStartTest::assertSeedSeparates);
+        column(633.0, 24, 20, 1.6e5, 2, 70, V3HeavyFeedStartTest::assertSeedSeparates);
+    }
+
+    private static void assertSeedSeparates(V3ColumnInput input) {
+        var thermo = V3PengRobinsonThermo.fromRegisteredPackage(NETWORK);
+        var first = V3ContinuationLadder.withStageGeometry(V3ContinuationLadder.withoutSteamWithSurrogateDuty(input), 4);
+        var seed = V3ColumnInitializer.initialize(V3ColumnProblemResolver.resolve(first, V3CondenserPhaseBranch.TWO_PHASE), thermo, thermo.newWorkspace(),
+                V3ColumnInitializer.Mode.SEQUENTIAL_MATERIAL_VLE).state();
+        double[][] liquid = V3ColumnInitializer.flows(seed, true), vapor = V3ColumnInitializer.flows(seed, false);
+        for (int n = 0; n < seed.nodeCount(); n++) assertTrue(separation(liquid[n], vapor[n]) > 1e-3, "node " + n + " of the seed on " + input.stageCount() + " trays separates");
+    }
+
     /** The accepted answer of {@code input}, every tray of it with a liquid and a vapour of its own and no residue overhead; a refusal says its path and events. */
     private static V3ColumnResult solved(V3ColumnInput input) {
         var outcome = V3TestInputs.calculate(input);

@@ -123,6 +123,7 @@ One rung, inside `V3AttemptLoop.solveSingleProblem` ([column-v3.md](column-v3.md
   stage interpolation and `V3NeuralSeed.stateFor` keep absent phases, and a newly appearing liquid is seeded from local
   vapour and downstream draw demand (numerical guesses, never published floors). The projection guard refuses a
   collapsed-phase seed and, for dry layouts, needs a better frozen-scale residual merit without worse energy closure.
+- **The seed's ratios** (`V3ColumnInitializer.phaseRatios`: the first seed of a grid without steam and the material projection). K comes from the fugacities of the node's own two compositions. Where the two are one fluid (one composition on one root, the audit's own question: `V3AcceptanceAuditor.apart`, `oneRoot`, `ONE_FLUID`) every K would be 1 and the seed would separate nothing, so that node starts from Wilson's K (`V3ThermoModel.wilsonRatios`, the feed flash's start). A cold seed gives each node the feed's composition, and a heavy oil has no vapour root of its own at such a node. A property model that forwards to another forwards `wilsonRatios` too; null, the default, keeps the fugacities' ratios.
 - **Support.** An always-on floor `TRACE_FLOOR_FRACTION` of the component flow scale removes negligible points even at
   cutoff 0. Support is fixed inside one Newton solve and refreshed between solves (reinsertion hysteresis ×10, at most 3
   refreshes, at most 1 after a stall with a 16-iteration polish budget). A sinking point is held at its floor only when
