@@ -698,3 +698,13 @@ sheet has 39 %. *Candidate*: the fresh catalyst.
 
 U-400's charge held 32.1 kg/s from tick 8,464 to the end. T-402 took 87 to 104 % of its feed and stood off its table at each reading, T-403 87 to 90 %.
 
+### 6.26 One rule for the marks (2026-12-30)
+
+A recycle is R = F (1 - x) / x, with F the fresh oil and x what a pass turns. At the sheet's x = 39 % a point more takes 4 % off R, and the 41 % of the tenth run gives the 90 % of the sheet it measured. So a
+mark at 90 or 95 % of the sheet tests the sheet, and passes by chance.
+
+- **A flow that is set** (a charge, a wash, a valve's set) counts as on at 95 % of its set, as before.
+- **A flow the plant makes** (a column's feed, the oil of a reactor on a recycle) counts as on at three quarters of its sheet's figure. The two 90 % of before are gone.
+- **A reactor on a recycle** also needs its recycle's set held: "OIL TO R-502" passes 95 % of what the program sets it to, 98 % of the outlet meter's reading and at most the sheet's flow.
+
+Each review line states each column's and each reactor's share of the sheet, and the recycle's share of its set. The three quarters is open to the owner's veto.

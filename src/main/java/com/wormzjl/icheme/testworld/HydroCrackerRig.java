@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.ToDoubleBiFunction;
 
 import static com.wormzjl.icheme.testworld.HydroCrackerUnit.*;
@@ -449,11 +448,6 @@ public final class HydroCrackerRig extends HydroUnitRig {
         out.put(TREATER, mass(FEED));
         out.put(CRACKER, mass(RECYCLE_OIL));
         return out;
-    }
-
-    @Override
-    protected Set<String> onRecycle() {
-        return Set.of(CRACKER);
     }
 
     @Override

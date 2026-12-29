@@ -637,6 +637,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-30: The ninth joined run, on `cf4ac69c8`, holds no network and is red by two marks of U-500, "oil on R-502" and "the column on its table" ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.23).
 - 2026-12-30: A flow valve behind P-502 lets 98 % of what T-501's outlet gives through to R-502, and a reactor on a recycle counts as on at 90 % of its sheet's oil ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.24).
 - 2026-12-30: The tenth joined run, on `acd69aeb1`, holds no network and is red by 0.17 kg/s of R-502's oil, which levels off at its mark ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.25).
+- 2026-12-30: A flow the plant makes (a column's feed, the oil of a reactor on a recycle) counts as on at three quarters of its sheet's figure, and a recycle's valve must pass 95 % of its set ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.26).
 
 ## Open items
 
