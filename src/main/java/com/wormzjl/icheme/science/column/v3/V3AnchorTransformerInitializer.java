@@ -412,6 +412,7 @@ final class V3AnchorTransformerInitializer implements V3NeuralInitializer {
                 var result = delegate.flashTP(t, p, x, TraceTruncationPolicy.of(0), w, control::checkpoint);
                 control.checkpoint(); return result;
             }
+            @Override public double[] wilsonRatios(double t, double p, V3ThermoWorkspace w) { return delegate.wilsonRatios(t, p, w); }
         }
     }
 }

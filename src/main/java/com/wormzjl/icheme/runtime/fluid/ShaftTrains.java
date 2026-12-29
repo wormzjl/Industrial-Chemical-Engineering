@@ -159,6 +159,8 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         private final double speed, valveDrop;
         private double flowSpeed, pressureSpeed;
         private boolean flowSolved, pressureSolved;
+        /** What the machine gives before a check valve that its own line stands shut against, Pa ({@code PipeObservation.onItsMover}); NaN on any other line. */
+        double own = Double.NaN;
         /** The driver held the frame below its displacement in the booked slice ({@link FlowControl.Compressor#stalls}). */
         boolean stalled;
 
@@ -209,7 +211,10 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         }
 
         double flow() { return flow; }
-        double pressure() { return pressure; }
+        /** The discharge pressure the drive measures: behind the machine's line, or its own where a check valve parts the two. */
+        double pressure() { return Double.isNaN(own) ? pressure : own; }
+        /** The discharge pressure a loop on the drive reads beside its sensor's ({@code HoldLaws.drivePressure}): the two stand on one side of a shut check valve. */
+        double discharge() { return Double.isNaN(own) ? suction + head : own; }
         double setFlow() { return setFlow; }
         double setPressure() { return setPressure; }
 
@@ -1139,8 +1144,10 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
                     double kappa = com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.suctionKappa(model, m, suction);
                     double wet = com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.wetShare(model, solved, e, result.advancedSeconds());
                     run.power(unit, com.wormzjl.icheme.science.fluid.network.InlineMovers.shaftPower(m, average[e], heads[e], density, suction.pressure(), kappa, wet));
-                    run.duty(unit,Duty.machine(q,solved.reservoirs().get(pipe.second()).state().pressure(),m.setFlow(),m.setPressure(),m.law(),heads[e],density,suction.pressure(),kappa,
-                            m.speed(),m.setFlow()>0&&q<=m.setFlow()?seriesValveDrop(result,e):Double.NaN));
+                    var duty=Duty.machine(q,solved.reservoirs().get(pipe.second()).state().pressure(),m.setFlow(),m.setPressure(),m.law(),heads[e],density,suction.pressure(),kappa,
+                            m.speed(),m.setFlow()>0&&q<=m.setFlow()?seriesValveDrop(result,e):Double.NaN);
+                    duty.own=ownDischarge(result,pipe.id());
+                    run.duty(unit,duty);
                 }
                 case FlowControl.Compressor c -> {
                     double kappa=com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.suctionKappa(model,c,suction);
@@ -1150,6 +1157,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
                         double q=Math.max(0,flows[e])/density,pressure=solved.reservoirs().get(pipe.second()).state().pressure();
                         var law=new com.wormzjl.icheme.science.machine.PositiveDisplacement(design.requestedVolumeFlow(),design.riseLimit(density,suction.pressure(),density,kappa));
                         var duty=Duty.frame(q,pressure,design.setFlow(),design.setPressure(),law,heads[e],suction.pressure());
+                        duty.own=ownDischarge(result,pipe.id());
                         duty.stalled=c.stalls(pressure-suction.pressure(),suction.pressure(),kappa);
                         run.duty(unit,duty);
                     }
@@ -1561,6 +1569,12 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         return candidates.size()==1?new Regulated(candidates.getFirst(),null):new Regulated(null,candidates.isEmpty()?"NO DATA LINK":"MULTIPLE DUTIES");
     }
 
+    /** What the mover on connection {@code pipe} gives before a check valve its line stands shut against, Pa; NaN where nothing parts them. */
+    private static double ownDischarge(com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result result, long pipe) {
+        for (var row : result.observations()) if (row.pipe() == pipe) return row.shutEnd() == 1 ? row.firstPressure() : Double.NaN;
+        return Double.NaN;
+    }
+
     /**
      * The machine a motor's or creative motor's controller regulates (brief 8; read only): its casing's unit and fluid device,
      * and at its last booking (the duty sample its own regulation measures; NaN with none) its flow, m3/s, discharge
@@ -1568,7 +1582,8 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
      * The discharge pressure is the casing's own outlet, its suction plus the booked rise, as its curve gives it: a controller's
      * order is turned to a speed on that curve ({@code Duty.pressureSpeed}). The far node of the casing's line (a header, a
      * void) sits the line's friction lower, and a fixed one never answers the speed: an order based on it held no integral
-     * action and walked the pump down to its dead head.
+     * action and walked the pump down to its dead head. Before a shut check valve it is the casing's own at no flow, not the
+     * pressure behind the valve: a sensor between the two reads the same.
      */
     public record Machine(long casing, long fluid, double flow, double pressure, double density, String word) {}
 
@@ -1582,7 +1597,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         if (regulated.word() != null) return new Machine(0, 0, Double.NaN, Double.NaN, Double.NaN, regulated.word());
         var sample = run.duty(regulated.casing().id());
         return new Machine(regulated.casing().id(), regulated.casing().fluid(), sample == null ? Double.NaN : sample.flow(),
-                sample == null ? Double.NaN : sample.suction + sample.head, sample == null ? Double.NaN : sample.density, null);
+                sample == null ? Double.NaN : sample.discharge(), sample == null ? Double.NaN : sample.density, null);
     }
 
     /** Whether shaft unit {@code unit} and the casing of fluid device {@code device} turn on one train (brief 8). */
