@@ -525,4 +525,6 @@ R-402's drop on the first cold oil stops the feed pump for some 900 ticks (secti
 
 **T-502 takes 7.17 kg/s of lean solvent for a set of 6.64.** Its gas strips the nitrogen dissolved in the solvent. `ColumnOperation.caught` takes a share of the whole liquid account for it, so solvent leaves the inlet's account beside the set flow. *Measured*: 0.2326 mol of nitrogen to the gas and 0.0196 with the rich solvent in 20 s; the lean brings 0.2522 at 7.17 kg/s, 0.2336 at its set. *Read, not traced*: that `caught` is the path. Cure, in the column code: the compound leaves alone.
 
+**The same fault makes liquid from nothing.** *Measured* in the fifth run's log: 1,382 lines `OVERDRAWN` at the bottoms of T-302 and T-502, some 700 and 1,870 kg given that the accounts did not hold; none at T-401. *Read*: the share is up to the whole bottoms account, taken after the outlet's plan was made on it. It covers T-302's rich solvent, 0.6 to 1.1 kg/s over its lean from tick 9,669 on. *Candidate* for its lost treating (78.8 ppm at the end): the liquid put back counts against a full sump's room, and the cycle's own solvent is cut.
+
 X-801's tail gas showed no hydrogen sulfide reading: the rig read a line's block as a vessel. It reads the pipe's contents now; not yet seen in a run.
