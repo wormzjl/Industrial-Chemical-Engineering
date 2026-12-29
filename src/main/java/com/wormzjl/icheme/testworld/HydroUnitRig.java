@@ -150,7 +150,7 @@ public abstract class HydroUnitRig {
      * ahead of it, whose level its flow holds at {@code percent}, m³/s at most {@code most} (null: its flow is its page's own; {@code most} 0: the level stops the pump and its flow does not hold it);
      * {@code boot}: that level is the water's in the drum's boot, percent of the boot's depth.
      */
-    private record Permit(String pump, @Nullable BlockPos meter, double high, double low, @Nullable String drum, @Nullable String reactor, @Nullable String holds, boolean boot, double percent, double most, BlockPos box) {
+    private record Permit(String pump, @Nullable BlockPos meter, double high, double low, @Nullable String drum, @Nullable String reactor, @Nullable String holds, boolean boot, double percent, double most, @Nullable Bottoms takes, BlockPos box) {
         String reading() {
             return pump + " hydrogen";
         }
@@ -166,7 +166,7 @@ public abstract class HydroUnitRig {
         }
 
         String title() {
-            return pump + (meter == null ? regulates() ? " low level and flow" : " low level" : holds == null ? " permissive" : " permissive and flow");
+            return pump + (meter == null ? regulates() ? " low level and flow" : " low level" : holds == null && takes == null ? " permissive" : " permissive and flow");
         }
     }
 
@@ -950,27 +950,39 @@ public abstract class HydroUnitRig {
      * near the line's start; the reactor's data socket; a controller box at the offset ({@code x}, 0, {@code z}). The flow it holds is its page's own ({@link #holds}).
      */
     public void permissive(String pump, String line, double high, double low, String drum, String reactor, int x, int z) {
-        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, null, false, 0, 0, box(x, z)));
+        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, null, false, 0, 0, null, box(x, z)));
     }
 
     /** The same, its flow holding the level of the drum {@code ahead} at {@code percent} of its height, at most {@code most} m³/s. */
     public void permissive(String pump, String line, double high, double low, String drum, String reactor, String ahead, double percent, double most, int x, int z) {
-        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, ahead, false, percent, most, box(x, z)));
+        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, ahead, false, percent, most, null, box(x, z)));
+    }
+
+    /**
+     * What a pump takes of the unit's column's bottoms, whose flow the column reads itself: {@code share} of them at most and never over {@code most}, kg/s, at {@code density}, kg/m³; it runs once they
+     * pass {@code high}, kg/s, and stands under {@code low}.
+     */
+    record Bottoms(double share, double most, double density, double high, double low) {
+    }
+
+    /** The permissive of a pump that takes the column's bottoms at a set flow, what they leave going another way: {@link HydroControls.Takes}. */
+    void permissive(String pump, String line, double high, double low, String drum, String reactor, Bottoms takes, int x, int z) {
+        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, null, false, 0, 0, takes, box(x, z)));
     }
 
     /** Pump {@code pump} runs while the drum {@code drum} ahead of it holds liquid, its flow, at most {@code most} m³/s, holding that drum's level at {@code percent}: {@link HydroControls#lowLevel}. */
     public void lowLevel(String pump, String drum, double percent, double most, int x, int z) {
-        permits.add(new Permit(pump, null, 0, 0, null, null, drum, false, percent, most, box(x, z)));
+        permits.add(new Permit(pump, null, 0, 0, null, null, drum, false, percent, most, null, box(x, z)));
     }
 
     /** Pump {@code pump} runs while the drum {@code drum} ahead of it holds liquid; what its drive holds is its own ({@link #holds}). A controller box at the offset ({@code x}, 0, {@code z}). */
     public void lowLevel(String pump, String drum, int x, int z) {
-        permits.add(new Permit(pump, null, 0, 0, null, null, drum, false, 0, 0, box(x, z)));
+        permits.add(new Permit(pump, null, 0, 0, null, null, drum, false, 0, 0, null, box(x, z)));
     }
 
     /** {@link #lowLevel(String, String, double, double, int, int)} on the water in drum {@code drum}'s boot, {@code percent} of the boot's depth. */
     public void lowBoot(String pump, String drum, double percent, double most, int x, int z) {
-        permits.add(new Permit(pump, null, 0, 0, null, null, drum, true, percent, most, box(x, z)));
+        permits.add(new Permit(pump, null, 0, 0, null, null, drum, true, percent, most, null, box(x, z)));
     }
 
     /**
@@ -1066,7 +1078,7 @@ public abstract class HydroUnitRig {
             long driver = plant.world.shafts().driverOf(tools.fluidId(unit(k.pump()))).id();
             var holds = !k.regulates() ? null : new HydroControls.Holds(readings.get(k.ahead()), k.percent(), k.most());
             program(k.box(), k.meter() == null ? HydroControls.lowLevel(k.pump(), driver, new HydroControls.Drum(k.holds(), readings.get(k.ahead())), holds) : HydroControls.permissive(k.pump(), driver,
-                    new HydroControls.Hydrogen(readings.get(k.reading()), k.high(), k.low()), drum(k.drum()), bed(k), holds), k.title());
+                    new HydroControls.Hydrogen(readings.get(k.reading()), k.high(), k.low()), drum(k.drum()), bed(k), holds, takes(k)), k.title());
         }
         for (var w : washes) {
             long driver = plant.world.shafts().driverOf(tools.fluidId(unit(w.pump()))).id();
@@ -1101,6 +1113,14 @@ public abstract class HydroUnitRig {
     /** What the casing of {@code machine} reads by itself on {@code channel}. */
     private UUID casing(String machine, String channel) {
         return com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(vessel(machine), channel);
+    }
+
+    /** What {@code k}'s pump takes of the column's bottoms, null where it takes none: the flow the column reads at its own outlet. */
+    private HydroControls.@Nullable Takes takes(Permit k) {
+        var b = k.takes();
+        if (b == null) return null;
+        long column = Objects.requireNonNull(socket(plant.column.origin())).host();
+        return new HydroControls.Takes(com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(column, "bottoms_flow_rate"), b.share(), b.most(), b.density(), b.high(), b.low(), "BOTTOMS");
     }
 
     private HydroControls.Drum drum(String tag) {
@@ -1261,6 +1281,7 @@ public abstract class HydroUnitRig {
             var hosts = new ArrayList<>(List.of(k.box()));
             if (k.meter() != null) hosts.add(k.meter());
             for (var tag : new String[]{k.reactor(), k.drum(), k.holds()}) if (tag != null) hosts.add(unit(tag).controller());
+            if (k.takes() != null) hosts.add(plant.column.origin());
             if (!wired(k.title(), driver == null ? null : tools.drivePort(driver.id()), k.pump() + "'s drive", hosts.toArray(BlockPos[]::new))) return false;
         }
         for (var w : washes) {
@@ -1628,7 +1649,7 @@ public abstract class HydroUnitRig {
         return new FluidDeviceSpec(1, stream.temperature(), stream.pressure(), java.util.Arrays.stream(moles).map(n -> n / total).toArray()).withContents(contents);
     }
 
-    private static FluidThermodynamics model() {
+    static FluidThermodynamics model() {
         var catalog = MaterialRuntime.active();
         return FluidThermodynamics.forNetwork(catalog, FluidMaterialCatalog.networkPackage(catalog));
     }

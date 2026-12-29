@@ -550,10 +550,12 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - - 2026-12-29: U-300 alone passes on the new sizes with its three outages (`MAKEUP_PRESSURE_REVIEW.md` 8); first sizes of U-400 and U-500 and the model's checks: the residue uses twice a real unit's hydrogen, by saturation (`HYDROPROCESSING_REALISM_PLAN.md` 6)
 - - 2026-12-29: the low-low level switch of a drum is written for U-500's new rig (`HydroControls.lowLow`, `HydroUnitRig.lowLow`): one switch shuts the column's feed and its heater's fuel; no rig uses it yet, no Gradle run
 - - 2026-12-29: the saturation proposal is withdrawn: with the pellet's pores in the law tool a diesel's cuts reach 0.998 of the pellet and a residue's 0.89 to 0.94, so the form cures nothing; the hand calculation behind it was wrong. No code changed.
+- - 2026-12-29: U-500's sheet and rig on one hydrogen loop are written, compiled and not run; P-502 takes T-501's bottoms at a set flow, never more than the column makes; D-504's low-low level shuts the column's feed and its heater's fuel. Nothing uses them yet ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.8).
 
 ## Open items
 
 - The plan's section 7 holds the open items.
+- Saturation has no reverse rate, and counts volume where the other rates count kilograms: [HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), section 6.9.
 - Strong ammonia water: past 1 mol/kg of molecular ammonia the network's fugacity stands above Edwards' (17 % at 3 mol/kg and 40 °C, 25 % at 5; 11 % at 5 and 110 °C; S46). Known remedy: a local-composition cell for the pair, which needs a source checked at 0 °C and in the hot vapour. No unit of the test world stands there.
 - An open amine tank nears its rest by about 0.78 of its last move per start, some 50 starts: at a fixed pressure the held fugacity moves with the amount of the gas phase (finding 6 of `UNIFIED_AQUEOUS_A2_REVIEW.md`). A sheet's drum goes ahead by the secant over its last two answers (`AqueousExchange.Approach`); a vessel would have to remember two starts.
 - Near boiling the heat capacity of a vessel that binds gas holds the water's latent heat, so its first move overshoots, 1.5 times at 100 °C (finding 11 there; the size in a hot sump drum not computed).

@@ -1390,6 +1390,10 @@ public final class CrudeUnitPlant {
         public BlockPos feedLine;
         /** The kettle's product line's last pipe where the caller's units take it ({@link #layout(boolean, boolean, boolean)}), else null. */
         public @Nullable BlockPos kettleLine;
+        /** Whether the bottoms of a column without a kettle leave by a pipe ({@link #bottomsLine}) for the caller to pipe on, not to a void: set before the layout. */
+        public boolean openBottoms;
+        /** That line's last pipe, else null. */
+        public @Nullable BlockPos bottomsLine;
         /** The least skirt the column stands on, m, where its caller's lines ask for more than its own outlet's: set before the layout. */
         public int skirt;
         /** What the column and its overhead (condenser, trim, receiver, reflux pump) are made of, set before the layout; null, as the plant's other vessels. */
@@ -1600,6 +1604,7 @@ public final class CrudeUnitPlant {
             if (wired && preheat == null && vacuum == null) for (var m : motors) cabled(m);
             if (vacuum == null) for (int j = 0; j < input.sideDraws().size(); j++) sinks.add(line(column, Role.DRAW, j, true, sink, "draw" + (j + 1)));
             if (openKettle) kettleLine = line(java.util.Objects.requireNonNull(kettle, "the design has no kettle"), Role.LIQUID_OUTLET, 0, true, null, BOTTOMS);
+            else if (openBottoms) this.bottomsLine = line(column, Role.BOTTOMS, 0, true, null, BOTTOMS);
             else if (preheat == null && vacuum == null) sinks.add(kettle == null ? line(column, Role.BOTTOMS, 0, true, sink, "bottoms") : line(kettle, Role.LIQUID_OUTLET, 0, true, sink, "bottoms"));
             if (vacuum == null) {
                 sinks.add(line(drum, Role.VAPOUR_OUTLET, 0, true, sink, "offgas"));
@@ -1954,6 +1959,10 @@ public final class CrudeUnitPlant {
                 if (kettleLine != null && line.getKey().equals(BOTTOMS)) {
                     for (int k : options.shutoffs() ? new int[]{0, 2, 4} : new int[]{0, 2})
                         resizeLine(front(kettle, Role.LIQUID_OUTLET, 0).relative(out(kettle, Role.LIQUID_OUTLET, 0), k), line.getValue());
+                    continue;
+                }
+                if (openBottoms && line.getKey().equals(BOTTOMS)) {
+                    for (int k : options.shutoffs() ? new int[]{0, 2, 4} : new int[]{0, 2}) resizeLine(front(column, Role.BOTTOMS, 0).relative(out(column, Role.BOTTOMS, 0), k), line.getValue());
                     continue;
                 }
                 var at = ends.get(line.getKey());

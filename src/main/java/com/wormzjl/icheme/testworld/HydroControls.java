@@ -95,6 +95,16 @@ public final class HydroControls {
     record Holds(UUID level, double percent, double most) {
     }
 
+    /**
+     * What a pump takes of a column's bottoms: the flow {@code made} of them, kg/s, of which it takes {@code share} at most and never over {@code most}, kg/s, at {@code density}, kg/m³; it runs once they
+     * pass {@code high} and stands under {@code low}; {@code what} its alarm calls them.
+     */
+    record Takes(UUID made, double share, double most, double density, double high, double low, String what) {
+        Takes {
+            if (!(share > 0 && share <= 1 && low > 0 && low < high && high <= most)) throw new IllegalArgumentException("Share " + share + ", marks " + high + ", " + low + ", most " + most);
+        }
+    }
+
     /** A water that goes in ratio to an oil: {@code share} kg for each kg through the meters {@code oils}, at most {@code most} kg/s; the water's density, kg/m³, for a drive that holds a volume. */
     record Follows(List<UUID> oils, double share, double most, double density) {
         Follows {
@@ -114,6 +124,15 @@ public final class HydroControls {
      * A thermowell reads nothing while nothing flows: it counts as cool until the hydrogen stands.
      */
     static ProgramDraft permissive(String pump, long driver, Hydrogen hydrogen, Drum drum, @Nullable Bed bed, @Nullable Holds holds) {
+        return permissive(pump, driver, hydrogen, drum, bed, holds, null);
+    }
+
+    /**
+     * The same for a pump that takes a column's bottoms, {@code takes}: its flow is its set, but never more than its share of what the column makes, and it runs while the column makes
+     * enough. A column has no level to read: its outlet gives what it makes by the level it holds, and a pump that asked for more would draw its suction line dry.
+     */
+    static ProgramDraft permissive(String pump, long driver, Hydrogen hydrogen, Drum drum, @Nullable Bed bed, @Nullable Holds holds, @Nullable Takes takes) {
+        if (holds != null && takes != null) throw new IllegalArgumentException(pump + "'s flow has two masters");
         var s = new Sheet();
         s.size("flow", hydrogen.meter(), 0, 0);
         s.add(new Block.Constant("high", Dimension.MASS_FLOW, hydrogen.high()), 200, 40).add(new Block.Constant("scarce", Dimension.MASS_FLOW, SCARCE * hydrogen.high()), 200, 80)
@@ -141,6 +160,16 @@ public final class HydroControls {
             s.add(new Block.Constant("low_level", Dimension.LEVEL_SHARE, (HOLDS_OIL + RUNS_DRY) / 2), 0, 710).add(new Compare("holds_oil", Compare.Mode.ABOVE, (HOLDS_OIL - RUNS_DRY) / 2, false), 200, 700, "held_level", "low_level")
                     .add(new Block.And("fed"), 1100, 160, run, "holds_oil").lost("dry", "holds_oil", pump + " OFF: LOW LEVEL", 440, 720);
             run = "fed";
+        }
+        if (takes != null) {
+            s.size("made", takes.made(), 0, 620);
+            s.add(new Block.Entry("share", Dimension.NUMBER, takes.share()), 200, 665).add(new Block.Ratio("ratio"), 320, 620, "made", "share").add(new Block.Limit("range", 0, takes.most()), 440, 620, "ratio")
+                    .add(new Block.Linear("volume", 1 / takes.density(), 0, Dimension.VOLUME_FLOW), 560, 620, "range")
+                    .handle("pump_flow", ControlOutput.of(driver, ControlOutput.Kind.DRIVE_FLOW), 680, 620, "volume");
+            s.add(new Block.Constant("least_made", Dimension.MASS_FLOW, (takes.high() + takes.low()) / 2), 200, 755)
+                    .add(new Compare("makes", Compare.Mode.ABOVE, (takes.high() - takes.low()) / 2, false), 320, 740, "made", "least_made")
+                    .add(new Block.And("supplied"), 1100, 160, run, "makes").lost("no_feed", "makes", pump + " OFF: NO " + takes.what(), 560, 740);
+            run = "supplied";
         }
         s.handle("pump", ControlOutput.of(driver, ControlOutput.Kind.DRIVE_RUN), 1160, 100, run);
         // The start is no fault: the hydrogen's alarm waits until it has stood once.

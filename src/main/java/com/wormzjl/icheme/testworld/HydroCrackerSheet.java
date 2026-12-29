@@ -47,6 +47,13 @@ final class HydroCrackerSheet {
             new HydroUnitSheets.Bed(2, HydroCatalysts.NIMO), new HydroUnitSheets.Bed(6, HydroCatalysts.NIMO));
     static final List<Double> TREATER_QUENCH_FLOWS = List.of(.3, .35, .65);
 
+    /**
+     * The tops of the beds under each quench valve and the bottoms of the beds over them, K, on fresh catalyst, as the scratch run of realism plan 6.5 has them; R-502's on the smaller beds of that
+     * run. To be read again from the thermowells of the sized unit.
+     */
+    static final List<Double> TREATER_INLETS = List.of(595.15, 597.15, 617.15), TREATER_OUTLETS = List.of(605.15, 608.15, 629.15), CRACKER_INLETS = List.of(656.15, 654.15, 656.15),
+            CRACKER_OUTLETS = List.of(662.15, 661.15, 660.15);
+
     /** T-501's bottoms round R-502, mol/s: one and a half times the feed by mass. */
     static final double RECYCLE_OIL_FLOW = 120;
     /** The recycle oil out of H-502, K, on fresh catalyst and at 1,000 h; R-502's gas out of E-502. Together they come to the bed at some 386 and 396 °C. */

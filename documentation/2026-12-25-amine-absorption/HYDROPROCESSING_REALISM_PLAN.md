@@ -237,3 +237,21 @@ Scratch class: `tmp/r-sizing/Col.java` (package `com.wormzjl.icheme.testworld`; 
 
 The first solving case of S has the settings F fails on. The two differ in the pressure the class gives the feed ahead of the tray (1.9 and 3.3 bar), and so in its flash: an answer that hangs on so little is a start's, not a column's. Without crude_pc10 to pc12 the fractionator solved in 6 of 6 neighbours, with them in 3 of 6.
 The cause is not established.
+
+### 6.8 U-500's sheet and rig on one loop: written, not run
+
+`HydroCrackerSheet` and `HydroCrackerLoopRig` compile; nothing uses them, so the game and every test of U-500 are as before. The old rig's readings and reports move over with the swap.
+
+- **The bleed and T-501's level.** A column publishes no level: its bottoms outlet gives what it makes by the level it holds *(read, `ColumnOperation.giveRate`)*. So the bleed's valve holds the pressure of P-502's suction line and passes what P-502 leaves, and the outlet itself keeps the level.
+- **P-502** takes its set flow, 1.5 times the feed, but at most 98 % of what T-501 makes (`HydroControls.Takes`). It starts at 30 % of its set and stops at 15 %. Without this it would empty its suction line while the column still makes little, as at every start.
+- **The gas:** K-501's discharge goes whole toward R-502; R-501's gas is behind a flow valve and both quenches come off it.
+- **D-504's low-low level** shuts XV-504 on its oil and XV-503 on H-503's fuel.
+- **T-501 stands on a skirt of 10 m:** P-502 asks some 6 m *(computed from the old pump's 3.8 m at half the flow)*.
+
+To do once the simulator may run, in this order: the sheet settled fresh and at 1,000 h; R-502's catalyst (350 m3 is a hand estimate; bleed 2.5 to 3 % at 398 C at most); Size all; the thermowells' temperatures for the quench loops; E-501's bypass share; the rig laid (its places are for the old sizes: A-501
+and R-502 grow); then `HydroCrackerUnit`, the hydrogen, sour water and treating lines, the reviews and the stored case go over to it.
+
+### 6.9 Open: saturation goes one way only
+
+Oil hotter than its equilibrium keeps its hydrogen. The reverse rate is not built in this batch (ruled 2026-12-29). It matters where an oil saturated in a cool bed enters a hot one at low pressure, a diesel unit over some 380 C at 50 bar: the equilibrium share there is 0.55 at 390 C and 0.31 at 420 C, against 0.86 at 345 C. At 138 bar it is 0.98, 0.90 and 0.78.
+A second point *(read)*: the rate is taken per volume of bed and shared over the catalyst by the pellet's own bulk density, so a light, wide-pored grade saturates as much per cubic metre as a dense one at equal sites. The sulfur and nitrogen rates count kilograms.
