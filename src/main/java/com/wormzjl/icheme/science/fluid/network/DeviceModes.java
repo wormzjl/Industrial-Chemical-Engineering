@@ -129,7 +129,7 @@ final class DeviceModes {
                     if(head<-.01||target>equations.capLimit(i,0,equations.cachedTransport[pipe.first()])*(1+1e-8))return FlowControl.Mode.VALVE_OPEN;
                 } else if(mode==FlowControl.Mode.VALVE_OPEN) {
                     if(flow<-band)return FlowControl.Mode.CLOSED;
-                    return flowValve(stands,flow,target);
+                    return flowValve(stands&&!overItsSet(graph,modes,equations.boundaryClosed,i,flow,target),flow,target);
                 } else if(mode==FlowControl.Mode.CLOSED&&head>.01) {
                     // Batch 2026-11-23-drum-island-hold (K1): a closed valve with a target reopens regulating where its line, open
                     // on this closed point's pressures, would pass more than the target, and open where it would pass less. Open
@@ -159,6 +159,44 @@ final class DeviceModes {
         return !stands&&open>target+Math.max(1e-10,1e-8*Math.abs(target))?FlowControl.Mode.VALVE_REGULATING:FlowControl.Mode.VALVE_OPEN;
     }
     /**
+     * Whether valve {@code edge}, which stands open behind the others' sets ({@link ControlConstraints#standing}) and passes {@code flow}, does so over
+     * its set {@code target}, kg/s (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 44). The choice of who stands reads the graph alone, as if every
+     * other valve passed its set. What a shut one leaves out, and what an open one passes short of its set, is asked of the valve that stands: one purge of a hydrogen main gave a
+     * plant all it asked for, 1.27 times the purge's set, while the main's three other supplies stood shut. Read on the pass's own {@code modes}: a shut line carries
+     * nothing and a regulating valve its set. Where these fix the valve's flow at its set or under it, it is not over it but by the solve's rounding.
+     */
+    private static boolean overItsSet(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] closed,int edge,double flow,double target) {
+        if(!(flow>target+Math.max(1e-10,1e-8*Math.abs(target))))return false;
+        double fixed=ControlConstraints.fixedFlow(graph,edge,setFlows(graph,modes,closed));
+        return Double.isNaN(fixed)||fixed>target*(1+LEVEL_BALANCE)+1e-10;
+    }
+    /** What the {@code modes} set of each connection's flow, kg/s: nothing through a shut one, its set through a valve that regulates a mass flow; NaN for the others. */
+    private static double[] setFlows(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] closed) {
+        double[] set=new double[modes.size()];
+        for(int e=0;e<set.length;e++)set[e]=PassiveStepSolver.closedEdge(modes.get(e),closed[e])?0
+                :modes.get(e)==FlowControl.Mode.VALVE_REGULATING&&graph.pipes().get(e).control() instanceof FlowControl.Valve valve&&!valve.bare()&&valve.massControl()?valve.targetMassFlow(1):Double.NaN;
+        return set;
+    }
+    /** The regulating flow valve other than {@code but} that the flows the {@code modes} set leave less than its set; -1 for none. */
+    private static int shortOfItsSet(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] closed,int but) {
+        double[] set=setFlows(graph,modes,closed);
+        for(int e=0;e<set.length;e++)if(e!=but&&modes.get(e)==FlowControl.Mode.VALVE_REGULATING&&set[e]>0&&ControlConstraints.fixedFlow(graph,e,set)<set[e]*(1-LEVEL_BALANCE))return e;
+        return -1;
+    }
+    /**
+     * Whether the flow valves that regulate in the {@code accepted} modes of the step before go on doing so, though the choice of who stands names one of them: each
+     * valve they leave open still gets no more than its set. Laid open again at every step, the one that was found over its set was found so again.
+     */
+    boolean setsHold(PassiveNetwork graph,List<FlowControl.Mode> accepted,boolean[] closed) {
+        double[] set=setFlows(graph,accepted,closed);boolean open=false;
+        for(int e=0;e<set.length;e++)if(accepted.get(e)==FlowControl.Mode.VALVE_OPEN&&graph.pipes().get(e).control() instanceof FlowControl.Valve valve&&!valve.bare()&&valve.massControl()) {
+            double target=valve.targetMassFlow(1),fixed=ControlConstraints.fixedFlow(graph,e,set);
+            if(!(fixed<=target*(1+LEVEL_BALANCE)+1e-10))return false;
+            open=true;
+        }
+        return open;
+    }
+    /**
      * Moves each open or regulating flow valve of {@code modes} to what it does on the mint's balance {@code start}
      * ({@link #flowValve}): an open one on the flow the balance gives it, a regulating one on what its line would pass wide open
      * between the balanced ends. Whether any moved. {@code stands} is {@link ControlConstraints#standing}. A regulating valve
@@ -173,6 +211,12 @@ final class DeviceModes {
             double target=solver.lines.target(e,(FlowControl.Valve)pipe.control(),PortStreams.endDensity(model,graph.reservoirs().get(pipe.first()).state(),PortEnd.first(graph,pipe)));
             double open=mode==FlowControl.Mode.VALVE_OPEN?start.transported()[e]:solver.initialMassFlow(graph,pipe);
             var next=flowValve(stands.get(e),open,target);
+            // A valve that stands and is over its set changes places with one the balance then leaves short of its own: a balance opens none by itself.
+            if(next==mode&&mode==FlowControl.Mode.VALVE_OPEN&&overItsSet(graph,modes,closed,e,open,target)) {
+                modes.set(e,FlowControl.Mode.VALVE_REGULATING);int other=shortOfItsSet(graph,modes,closed,e);
+                if(other>=0){modes.set(other,FlowControl.Mode.VALVE_OPEN);moved=true;}else modes.set(e,mode);
+                continue;
+            }
             if(next!=mode){modes.set(e,next);moved=true;}
         }
         return moved;

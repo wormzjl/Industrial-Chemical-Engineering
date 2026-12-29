@@ -35,6 +35,9 @@ public final class ControlConstraints {
      *
      * <p>An inlet port that asks for more than its line brings, beside another that would have to give the rest, stands open
      * with it ({@link #undersupplied}).</p>
+     *
+     * <p>The choice reads the graph alone, as if every other valve passed its set. Where a shut one or one short of its set does not, a valve named here may pass more than
+     * its own: it then regulates ({@link DeviceModes#overItsSet}).</p>
      */
     public static BitSet standing(PassiveNetwork graph){
         int edges=graph.pipes().size();var result=new BitSet(edges);var valves=flowValves(graph);
@@ -43,6 +46,15 @@ public final class ControlConstraints {
         var order=order(graph,basis,lines(graph,valves,basis),result);result.or(undersupplied(graph,basis,order));
         for(int e:order)if(!insert(basis,unit(edges,e)))result.set(e);
         return result;
+    }
+    /**
+     * The flow the junction balances fix for connection {@code edge} where others carry the flows {@code set}, kg/s (NaN for one that
+     * is not set; its own is not read): NaN where they leave it free.
+     */
+    static double fixedFlow(PassiveNetwork graph,int edge,double[] set){
+        int edges=graph.pipes().size();var basis=junctionBasis(graph);double[] fixed=new double[edges];
+        for(int e=0;e<edges;e++)if(e!=edge&&!Double.isNaN(set[e]))fixed(basis,fixed,unit(edges,e),set[e]);
+        return fixed(basis,fixed,unit(edges,edge),0);
     }
     /** The regulator of each of {@code lines} on the balances {@code basis}, in the order their rows go in; the other valves of each line stand ({@code stands}, set here). */
     private static List<Integer> order(PassiveNetwork graph,double[][] basis,List<Line> lines,BitSet stands){

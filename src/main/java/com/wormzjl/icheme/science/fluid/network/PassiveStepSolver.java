@@ -634,7 +634,7 @@ public final class PassiveStepSolver {
         if(acceptedEndpointModes==null&&carryModes&&!needsBalance(graph))acceptedEndpointModes=carry.modes();
         if(acceptedEndpointModes!=null) {
             if(acceptedEndpointModes.size()!=graph.pipes().size())throw new IllegalArgumentException("Accepted endpoint mode count differs from graph");
-            double[] bound=null;
+            double[] bound=null;Boolean setsHold=null;
             for(int edge=0;edge<modes.size();edge++)if(graph.pipes().get(edge).control() instanceof FlowControl.Valve valve&&!valve.bare()) {
                 var accepted=acceptedEndpointModes.get(edge);
                 if(accepted!=FlowControl.Mode.CLOSED&&accepted!=FlowControl.Mode.VALVE_OPEN&&accepted!=FlowControl.Mode.VALVE_REGULATING&&accepted!=FlowControl.Mode.VALVE_CONFLICT)
@@ -646,7 +646,10 @@ public final class PassiveStepSolver {
                 // whose pressure the hydraulics decide, and a placeholder holds only the pressure of its mint. Island 1597 (batch
                 // 2026-12-01-fouling-step-cold-restart) kept its feed valve shut because the column's void stood above such a
                 // placeholder, and the crude valve regulated into the dead end at every attempt.
-                if(constants.standing.get(edge)||accepted==FlowControl.Mode.VALVE_CONFLICT&&Double.isNaN(heldOpenings[edge])){
+                // One of them that regulated goes on where the valves left open still get no more than their sets ({@link DeviceModes#setsHold}).
+                boolean stands=constants.standing.get(edge);
+                if(stands&&accepted==FlowControl.Mode.VALVE_REGULATING){if(setsHold==null)setsHold=devices.setsHold(graph,acceptedEndpointModes,new boolean[modes.size()]);stands=!setsHold;}
+                if(stands||accepted==FlowControl.Mode.VALVE_CONFLICT&&Double.isNaN(heldOpenings[edge])){
                     boolean kept=accepted==FlowControl.Mode.CLOSED&&!(constants.standing.get(edge)&&Double.isNaN(heldOpenings[edge])&&!constants.shutLines.get(edge));
                     modes.set(edge,kept?accepted:FlowControl.Mode.VALVE_OPEN);continue;
                 }

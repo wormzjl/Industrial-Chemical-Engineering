@@ -1490,4 +1490,36 @@ Its fractions then sum to what came over what went on, and must sum to 1 within 
 
 Flows whose balance closes within 1e-8, all that were accepted before, are booked as they were, but for those under 1e-10 kg/s.
 
-**Now** (*measured*): 72 of 72 cases are booked, each component of the ring unchanged to 2e-15 mol. **Test:** `RestingFittingTest.aRingOfFittingsIsBookedWhateverItsFlowsLeaveOver`. The seed was not run on this rule: its one run was used for section 42.
+**Now** (*measured*): 72 of 72 cases are booked, each component of the ring unchanged to 2e-15 mol. **Test:** `RestingFittingTest.aRingOfFittingsIsBookedWhateverItsFlowsLeaveOver`. The seed was run on this rule once, by the main thread at `bea70900f`: `end=25485 holds=0`.
+
+## 44. A valve that stands open and passes more than its set: built (2026-12-30)
+
+**Expected.** A flow valve passes at most its set. On a main where every valve has a set, the supplies over the main's pressure give their sets. The main stands at its user, whose valve is
+open, where they bring less than it asks for; else at the weakest supply still needed, whose valve is open and passes the rest.
+
+**What the code did** (*measured by the plant thread* on the seventh joined run). The purges of U-300, U-400 and U-500 and the raw hydrogen meet before X-801. At ticks 3,900 and 4,700 the main stood at
+79 and 143 bar with three supplies shut, and the one purge left gave all X-801 asked: 1.265 and 1.142 times what its check valve held, 19 OVERDRAWN lines.
+
+**Cause** (*read, then measured on a main alone*). One valve of such a main must stand open, and `ControlConstraints.standing` names it from the graph, as if every other valve passed its set. `DeviceModes.nextMode`
+then never asked that valve about its own set. Four supplies at 150, 80, 40 and 25 bar into a user at 22 bar, 400 cases of random sets: 110 had a valve over its set, one with 4.17 kg/s on a set of 1.99.
+
+**The rule** (`DeviceModes.overItsSet`). A valve that stands and passes more than its set regulates, unless the others' flows fix it at its set or under it: a shut line carries nothing, a regulating valve its
+set, and an open valve says nothing. Two valves of one set in series are the case that is fixed: one stands on, whatever the last digit of its flow.
+- *Who stands then* is not chosen again from the graph. All sets are now stated and do not balance, and the rule for that opens a valve by pressure: the user where too little comes, the weakest supply where too much does (`levelHasNoRoot`, section 40).
+- *Where the pass's choice lives*: in the pass's modes. `SolveConstants.standing` stays the graph's, a first guess.
+- *From step to step* (`setsHold`): a named valve that regulated goes on, where each valve left open still gets no more than its set. Else it is laid open, as before.
+- *A first fill's balance* (`heldToTheirSets`) opens no valve by itself, so there the valve over its set changes places with one left short. Without that, 15 fills of 60 cases took turns to the limit of their rounds.
+- `suppliesOfOpening`, `opensValves`, `initialModes` and `shut` ask before a solve has any shut valve of its own, and keep the graph's choice.
+- The device's status no longer says "standing open" of a valve that regulates.
+
+**Now** (*measured*, the same 400 cases): none over its set, none held, the same modes in every later step.
+
+| Passes | Before | Now |
+|---|---|---|
+| First step, mean | 4.16 | 3.92 |
+| First step, most | 19 | 11 |
+| Later steps | 1 | 1 |
+
+**Tests:** `StandingValveTest`, four.
+
+**Left.** A fitting that fills passes on what it displaces, so for that step a valve behind it in a series may be over its set: the balance still counts the fitting as passing on what it gets (*read*, not seen).
