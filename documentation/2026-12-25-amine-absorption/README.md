@@ -547,6 +547,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: the fixes of that review are built and proved (4,787 tests, both game reviews with no job cut off): equal liquid slots are one; one rule for every water whose move does not close; one range notice; a tray's gases read from their records, those that pass a proton at once on the reversible limit (ruled). T-302 (6.9 ppm on 5), T-601's lean loading and T-701's ammonia now miss their sheets' limits: the plants' sizing ([WATER_CHEMISTRY_FIXES_REVIEW.md](WATER_CHEMISTRY_FIXES_REVIEW.md)).
 - - 2026-12-29: package R merged; the cures of 07:43 and 07:54 pass their picks; a reactor of the plant is built with its quench valves shut, for U-400's took all of its gas (`NETWORK_FAULTS_REVIEW.md` 28)
 - - 2026-12-29: T-601, T-302 and T-701 are sized on package R's chemistry, their kettles and A-601 with a fifth to spare; the five cases are made again (`TEST_WORLD_TREATING_PLAN.md` 11)
+- - 2026-12-29: U-300 alone passes on the new sizes with its three outages (`MAKEUP_PRESSURE_REVIEW.md` 8); first sizes of U-400 and U-500 and the model's checks: the residue uses twice a real unit's hydrogen, by saturation (`HYDROPROCESSING_REALISM_PLAN.md` 6)
 
 ## Open items
 

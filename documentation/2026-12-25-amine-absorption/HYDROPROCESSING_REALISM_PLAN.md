@@ -68,3 +68,81 @@ engine or control fault and is cured there.
 No start-up sequence: every unit is built with its running sets and controls on and comes up by itself within 6,000 ticks. Equipment only
 simulates what is set up. It works however a player builds it: no layout tuned round an engine fault. No maker or grade name. Sources are open and
 redistributable, never NIST. One build thread at a time.
+
+## 6. First sizes and the checks of the model (2026-12-29, simulator only; no rig, no catalyst, no record changed)
+
+All *computed* by the process simulator's own units. Scratch: `tmp/r-sizing` (`Chk`, `Iso`, `R400`, `R500`, `Col`).
+
+### 6.1 The gas oil unit of the design basis' section 6 (380 C, 53 bar, 2.66 /h, 2.0 wt% of sulfur)
+
+| | Paper | 1994 catalyst, fresh | at 1,000 h | R-501's catalyst, fresh |
+|---|---|---|---|---|
+| Sulfur removed | 89 % | 97.4 % | 93.5 % | 99.9 % |
+| Heat per mole of sulfur removed | 251 kJ | 259 | 249 | 312 |
+| Rise | 20 K | 45 K | 42 K | 55 K |
+
+60 kJ per mole of hydrogen, 4 to 5 moles of hydrogen per mole of sulfur. The rise does not agree, but the paper's 20 K does not carry its own heat: 23.6 mol/s of sulfur at 251 kJ is 5.9 MW, some 40 K on its oil and gas.
+
+### 6.2 The two residue checks of section 7
+
+Eight slices with a cooler between, so near one temperature (the first slice still rises 25 to 60 K). Oil: the test world's residue, its sulfur raised to the source's, 91 to 100 ppm of metals.
+
+| | Source | U-400's catalysts as ordered |
+|---|---|---|
+| a. 358 C, 143 bar, 0.53 /h, fresh: sulfur removed | 75 to 78 % | 90 % (82 % at 1,000 h) |
+| metals removed | 86 % | 67 % |
+| hydrogen used, wt% of the feed | 0.75 to 1.0 | **1.77** |
+| b. 390 C, 0.17 /h, at 1,000 h: sulfur removed | 93 % | 100 % |
+| metals removed | over 90 % | 99.9 % |
+| hydrogen used | 1.67 | **2.53** |
+
+58 to 61 kJ per mole of hydrogen in both.
+
+### 6.3 Where it comes from *(read)*
+
+- U-400's desulfurization catalyst is an ordinary one: 15 wt% MoO3, 3.5 wt% NiO, impregnated, trilobes of 1.3 mm, 12 nm pores. The guard and the active grade hold 6 and 10 wt% of molybdenum oxide. None is the shop's most active kind (chelated).
+- What sets a design's activity: the metals' share up to one layer (1.6 chelated), the promoter's ratio (best 0.3), the preparation, the surface (pore volume over pore diameter), then pellet size and pores through diffusion.
+- A heavier cut reacts slower only in part: the sulfur that resins and asphaltenes hold (`desulfurisation_bound`, fitted on twelve residue points) and the metals' carriers have a size of their own.
+- **`saturation` has none**, and its constant is a fit on one light-oil point (13 % of the way at 345 C, 5 MPa, 1.67 /h). The hydrogen of saturation is the excess: 224 of the 280 mol/s in check a go into the oil, desulfurization's own part included.
+
+**Tried in a scratch copy**, saturation's constant alone:
+
+| | As it is | Half | A tenth | Source |
+|---|---|---|---|---|
+| a. hydrogen, wt% | 1.77 | 1.50 | 1.12 | 0.75 to 1.0 |
+| b. hydrogen, wt% | 2.53 | 2.34 | 1.78 | 1.67 |
+| Gas oil check at 1,000 h: sulfur, heat | 93.5 %, 249 kJ | - | 93.3 %, 234 kJ | 89 %, 251 kJ |
+
+With a tenth U-400 at 325 C inlet has rises of 28, 14, 10, 8, 7 and 11 K, 78 K in all, and removes 94 % of the sulfur. A diesel's or a cracker feed's saturation was not looked at under it.
+
+### 6.4 U-400: 390 m3 in two vessels of 4.5 m, six beds, 0.31 /h, 138 bar, 887 Nm3/m3, quench 47 % of the gas
+
+On the record as it is. Beds of 6, 3.5, 2 and 2.5, 3.5, 7 m. "Less metal": rings of 4 mm with 3 % MoO3, 0.6 % NiO; trilobes of 2.5 mm with 6 and 0.6 %; trilobes of 1.7 mm with 10 and 2 %.
+
+| | As ordered, fresh | 1,000 h | Less metal, fresh | 1,000 h |
+|---|---|---|---|---|
+| Inlet | 290 C | 316 C | 320 C | 350 C |
+| Largest rise, sum of six | 30, 159 K | 30, 147 K | 30, 148 K | 29, 124 K |
+| Hottest outlet | 401 C | 407 C | 417 C | 413 C |
+| Sulfur, vanadium, nickel removed | 99.5, 87, 79 % | 98.7, 83, 71 % | 99.9, 97, 95 % | 96.9, 76, 59 % |
+| The three heaviest cuts (from 595 C) turned over | 11 % | 13 % | 23 % | 17 % |
+
+No catalyst meets the ruled 70 to 110 K in all: the heat has to come down first. A lighter catalyst still (2 to 4 % MoO3) runs at 350 C fresh, but at 1,000 h removes 65 % of the sulfur: with few sites the hydrogen no longer clears its coke.
+
+**Product section.** The stripper did not solve in any of some 30 settings: the column model ends on a tray whose liquid and vapour are one fluid. One fractionator with a fired heater ahead of it solves at about 40 % of neighbouring settings, in no pattern. Without the three heaviest cuts
+it solved in 6 of 6. It is the column solver's start on a feed with a heavy end, not the design. Where it solves (360 C, 24 trays, reflux 4, 70 mol/s of steam): naphtha 1.6, gas oil 2.4, fuel oil 27.5 kg/s.
+
+### 6.5 U-500 on one loop
+
+26.4 kg/s of gas oil. One compressor of 3,020 mol/s from 130.4 to 142 bar (960 kW), one cold separator, one absorber, one purge.
+
+| | Fresh | 1,000 h |
+|---|---|---|
+| R-501, 3.5 m, beds 1.8, 2, 2, 6 m: inlet, largest rise, nitrogen left | 318 C, 37 K, 11 ppm | 335 C, 34 K, 10 ppm |
+| R-502, 3.5 m, beds 3, 3, 3.5, 4 m: oil inlet, largest rise, turned a pass | 388 C, 8 K, 36 % | 398 C, 4 K, 19 % |
+| Oil round R-502, over the feed | 1.51 | 1.46 |
+| Bleed, over the feed | 3.0 % | 6.7 % (not closed in on 2.5) |
+
+- R-501's upper two beds hold the 1994 catalyst, the lower two the modern one. With the 1994 one alone 60 ppm of nitrogen is left, and R-502 turns 3 % a pass.
+- **The recycle runs away on fixed side draws**: with too little turned a pass T-501's bottoms, and so R-502's feed, grew to 96 and 135 kg/s. Held on a set flow, with the bleed on T-501's level, every sheet closed.
+- R-502 on aged catalyst wants more than 398 C at its inlet and has 18 K to its alarm: more catalyst is to be sized.
