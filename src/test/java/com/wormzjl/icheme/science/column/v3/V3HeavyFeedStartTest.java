@@ -31,8 +31,8 @@ class V3HeavyFeedStartTest {
      * The stripper at 0.3 MPa: 8 trays, the feed on tray 3 at 584.1 K (3 % vapour without steam, 18 % over it), reflux 1, 60 mol/s of steam. At rest its two
      * top trays are 60 to 70 % vapour at 520 and 554 K, and 72 of the 82 mol/s leave at the bottom (a hand model's flash cascade).
      *
-     * <p>Its run proves that the cold chain comes to that column and to no tray of one fluid. Until the cold start is cured it fails: the first grid of the
-     * chain, 4 trays without steam, ends on trays that hold the unseparated feed as liquid and vapour, and the audit refuses it.</p>
+     * <p>Its run proves that the cold chain comes to that column and to no tray of one fluid. A start whose ratios
+     * all stand at 1 ends its first grid, 4 trays without steam, on trays that hold the unseparated feed as liquid and vapour, and the audit refuses it.</p>
      */
     @Test
     void aStripperOfAHeavyOilStartsCold() {
@@ -44,11 +44,10 @@ class V3HeavyFeedStartTest {
     }
 
     /**
-     * The fractionator at 0.16 MPa: 24 trays, the feed on tray 20 at 633.0 K (11 % vapour without steam, 46 % over it), reflux 2, 70 mol/s of steam. The same
-     * column with a feed 2.6 K hotter solved on 2026-12-29: 16 mol/s of naphtha and 64 mol/s of bottoms at 584 K.
+     * The fractionator at 0.16 MPa: 24 trays, the feed on tray 20 at 633.0 K (11 % vapour without steam, 46 % over it), reflux 2, 70 mol/s of steam. It gives
+     * 16 mol/s of naphtha and 64 mol/s of bottoms at 584 K.
      *
-     * <p>Its run proves that a column between ones that solve solves too, and that no residue goes up it. Until the cold start is cured it fails in the
-     * chain's first grid, where the heavy cuts sink from the feed's share of the upper trays' vapour to under their floor.</p>
+     * <p>Its run proves that it solves at a low reflux, and that no residue goes up it.</p>
      */
     @Test
     void aFractionatorOfAHeavyOilStartsColdAtALowReflux() {
