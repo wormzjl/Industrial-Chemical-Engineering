@@ -587,6 +587,17 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: U-400 and U-500 written beside their racks and with their sheets' arrangements, unbuilt; motors have no tile, so the sheets lose their cells for them. Plan section 15.
 - 2026-12-29: The pipe rack's steel drawn as a real rack, by the main thread ([RACK_STEEL_PLAN.md](RACK_STEEL_PLAN.md)): the frame hangs under the bay's floor and no line cuts a girder, a leg is one plain column a side, raised lines lie on shoes on the girders, one bay in four of a line of legs is X-braced. Rendered and looked at; no saved fact changes.
 - 2026-12-29: The rack's steel made sturdy (owner: "I mean the thickness of the beams", "why different thickness"): girders 8 by 6, one column section of 7 from the ground to the top tier that runs through the frames, heavier braces; a hung frame keeps clear of the lines of the bay under it ([RACK_STEEL_PLAN.md](RACK_STEEL_PLAN.md), points 8 to 10).
+- 2026-12-29: why two columns do not start on the residue unit's oils, by reading and a hand model, nothing built ([HEAVY_END_COLUMNS_PLAN.md](HEAVY_END_COLUMNS_PLAN.md)): the cold seed gives a tray the whole feed's composition, which has no vapour root there, so it starts separating nothing; four options, two tests and the baseline runs
+- 2026-12-29: the first of them written, not compiled and not run ([HEAVY_END_COLUMNS_PLAN.md](HEAVY_END_COLUMNS_PLAN.md), section 7): a node of the cold seed whose liquid and vapour are one fluid starts from Wilson's K, as the feed flash does
+- 2026-12-29: run ([HEAVY_END_COLUMNS_PLAN.md](HEAVY_END_COLUMNS_PLAN.md), section 8): both columns solve; three pinned column tests fail, one of them because the seed's inside flow runs away on 30 trays; ruling asked
+- 2026-12-29: why that flow runs away (section 9): the seed's sweeps stop at the first one and leave a straight line of temperatures; a cure without a bound proposed
+- 2026-12-29: that cure written and run (section 10): the sweeps go on with constant overflow, both columns solve, the three pins hold, two of them restated
+- 2026-12-29: why a plain check valve that points back at a running pump holds its network, by reading, nothing built ([CHECK_VALVE_CUT_PLAN.md](CHECK_VALVE_CUT_PLAN.md), section 18): two rules close and open the pump in turn, and the check valve's turn never comes; four options and an unbuilt test
+- 2026-12-29: its cure written, not compiled and not run (section 18): the solver asks whether a pump's side is sealed again only where a flow valve closes
+- 2026-12-29: the pipes beside a shut check valve read their own side's pressure, and a loop with them; written, not compiled and not run (section 18.1)
+- 2026-12-29: the pipe between a pump and its shut check valve reads the pump's own side, and the drive's figure with it; no loop of the test worlds reads such a pipe; written, not compiled and not run (section 18.2)
+- 2026-12-29: the reversed check valve's cure and both readings run ([CHECK_VALVE_CUT_PLAN.md](CHECK_VALVE_CUT_PLAN.md), section 18.3): no case that passed fails, the readings are right, three cases stay held by a second fault, whose cure is proposed
+- 2026-12-29: the second fault cured and run (section 18.4): of two lines with one forbidden flow at a junction the plain one is shut; no network of the four cases is held
 
 ## Open items
 

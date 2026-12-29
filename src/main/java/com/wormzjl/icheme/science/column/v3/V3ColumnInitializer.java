@@ -376,22 +376,8 @@ final class V3ColumnInitializer {
         double[][] kValues = phaseRatios(problem, thermo, workspace, flows(materialClosed, true), flows(materialClosed, false),
                 temperatures);
         ColdTrafficCandidate best = V3Reflux.of(problem.input()).total()
-                ? totalRefluxTrafficGrid(problem, kValues, feedFlow, feedVaporFraction) : null;
-        for (int liquidProductStep = 1; !V3Reflux.of(problem.input()).total()
-                && liquidProductStep < COLD_TRAFFIC_GRID_DIVISIONS; liquidProductStep++) {
-            for (int vaporProductStep = topology.hasVaporPhase(0) ? 1 : 0;
-                 liquidProductStep + vaporProductStep < COLD_TRAFFIC_GRID_DIVISIONS
-                         && (topology.hasVaporPhase(0) || vaporProductStep == 0);
-                 vaporProductStep++) {
-                ColdTrafficCandidate candidate = coldTrafficCandidate(
-                        problem, kValues, feedFlow, feedVaporFraction,
-                        liquidProductStep / (double) COLD_TRAFFIC_GRID_DIVISIONS,
-                        vaporProductStep / (double) COLD_TRAFFIC_GRID_DIVISIONS);
-                if (candidate != null && (best == null || candidate.sumRatesMismatch() < best.sumRatesMismatch())) {
-                    best = candidate;
-                }
-            }
-        }
+                ? totalRefluxTrafficGrid(problem, kValues, feedFlow, feedVaporFraction)
+                : constantOverflowGrid(problem, kValues, feedFlow, feedVaporFraction);
         if (best == null) {
             throw new IllegalArgumentException("V3 sequential modular initializer found no positive cold traffic candidate");
         }
@@ -400,6 +386,21 @@ final class V3ColumnInitializer {
                 best, temperatures);
         return new V3DryMeshState(topology, materialClosed.componentCount(), refreshed.liquidFlows(), refreshed.vaporFlows(),
                 temperatures);
+    }
+
+    /** The cold traffic of a column with a liquid product at constant molar overflow: the product shares of the grid whose tray balances sum best; null where none is positive. */
+    private static ColdTrafficCandidate constantOverflowGrid(
+            V3ColumnProblem problem, double[][] kValues, double feedFlow, double feedVaporFraction) {
+        boolean vaporProduct = problem.topology().hasVaporPhase(0);
+        ColdTrafficCandidate best = null;
+        for (int liquidStep = 1; liquidStep < COLD_TRAFFIC_GRID_DIVISIONS; liquidStep++) {
+            for (int vaporStep = vaporProduct ? 1 : 0;
+                 liquidStep + vaporStep < COLD_TRAFFIC_GRID_DIVISIONS && (vaporProduct || vaporStep == 0); vaporStep++) {
+                best = better(best, coldTrafficCandidate(problem, kValues, feedFlow, feedVaporFraction,
+                        liquidStep / (double) COLD_TRAFFIC_GRID_DIVISIONS, vaporStep / (double) COLD_TRAFFIC_GRID_DIVISIONS));
+            }
+        }
+        return best;
     }
 
     /**
@@ -512,6 +513,9 @@ final class V3ColumnInitializer {
      * Sequential condenser traffic tear. The liquid node is split into reflux and liquid distillate;
      * a partial condenser also has an independently solved vapor product. At total reflux there is no liquid distillate,
      * and the vapor product is the torn one.
+     *
+     * <p>The energy balance of the first compositions may give no traffic. The sweep then takes the constant-overflow grid at its present ratios and goes on, for the trays still stand on
+     * the first guess's temperatures, not at their bubble points: on many trays a component between the ends' volatilities would keep circulating there at any multiple of the feed.</p>
      */
     private static ColdTrafficCandidate refinePartialCondenserTraffic(
             V3ColumnProblem problem,
@@ -540,6 +544,9 @@ final class V3ColumnInitializer {
                     : selectPartialCondenserEnergyCandidate(
                     problem, kValues, feedFlow, feedVaporFraction, productFraction, enthalpies,
                     feedMolarEnthalpyJoulesPerMol);
+            if (energyRefreshed == null && !totalReflux) {
+                energyRefreshed = constantOverflowGrid(problem, kValues, feedFlow, feedVaporFraction);
+            }
             if (energyRefreshed == null) break;
             double actualProductFraction = totalReflux
                     ? sum(energyRefreshed.vaporFlows()[problem.topology().condenserNode()]) / feedFlow
@@ -926,6 +933,16 @@ final class V3ColumnInitializer {
         return total;
     }
 
+    /**
+     * Each node's K = y / x from the fugacities of its own two compositions; 1 where the topology gives it one phase.
+     *
+     * <p>A node whose two phases are one fluid has no ratio from the equation of state: with one composition on one root every
+     * K is 1, the seed separates nothing, and its sums close exactly. So it starts from Wilson's K, as the feed flash does. The cold seed
+     * gives every node the feed's composition, and a heavy oil has no vapour root of its own there: 31.5 kg/s of hydrotreated residue only to
+     * 0.13 MPa at 507 K (batch 2026-12-25-amine-absorption, HEAVY_END_COLUMNS_PLAN.md). Whether it is one fluid is the audit's own question
+     * ({@link V3AcceptanceAuditor#ONE_FLUID}), so no seed offers what the audit refuses. The question to the bit would miss it: the two
+     * compositions are normalised from different amounts and differ by rounding.</p>
+     */
     static double[][] phaseRatios(
             V3ColumnProblem problem,
             V3ThermoModel thermo,
@@ -952,9 +969,12 @@ final class V3ColumnInitializer {
             V3FugacityResult vaporResult = thermo.fugacity(
                     temperatures[node], problem.nodePressurePascal(node), vaporComposition,
                     Root.VAPOR, workspace);
+            double[] start = V3AcceptanceAuditor.apart(liquidComposition, vaporComposition, 1.0) <= V3AcceptanceAuditor.ONE_FLUID
+                    && V3AcceptanceAuditor.oneRoot(liquidResult, vaporResult, V3AcceptanceAuditor.ONE_FLUID)
+                    ? thermo.wilsonRatios(temperatures[node], problem.nodePressurePascal(node), workspace) : null;
             for (int component = 0; component < active.componentCount(); component++) {
                 int publicComponent = active.publicIndex(component);
-                ratios[node][component] = boundedRatio(DeterministicMath.exp(
+                ratios[node][component] = boundedRatio(start != null ? start[publicComponent] : DeterministicMath.exp(
                         liquidResult.logFugacityCoefficient(publicComponent)
                                 - vaporResult.logFugacityCoefficient(publicComponent)));
             }

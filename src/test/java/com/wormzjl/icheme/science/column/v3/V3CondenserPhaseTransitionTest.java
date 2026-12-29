@@ -176,11 +176,24 @@ class V3CondenserPhaseTransitionTest {
         }
     }
 
-    // Merged from V3CondenserPhaseContinuationTest: Exact client operating point: the smaller grids are
-    // liquid-only, but the 30-stage condenser needs vapor.
+    /**
+     * Its run proves that a chain whose first grids hold a liquid-only condenser turns to a two-phase one where the overhead has vapour, and says so: the medium crude's column of 40 trays,
+     * whose overhead flashes to 5 % vapour.
+     */
+    @Test
+    void theMediumCrudesCondenserTurnsTwoPhaseOnTheWay() {
+        V3ColumnOutcome outcome = V3TestInputs.calculate(V3TestInputs.mediumCrudeInput());
+        V3ColumnOutcome.Success success = assertInstanceOf(V3ColumnOutcome.Success.class, outcome, outcome::toString);
+        assertEquals(V3CondenserPhaseBranch.TWO_PHASE, success.result().problem().topology().condenserPhaseBranch());
+        assertTrue(success.result().acceptanceAudit().accepted());
+        assertTrue(success.diagnostics().events().stream().anyMatch(event -> event.startsWith("condenser phase transition: LIQUID_ONLY -> TWO_PHASE")));
+    }
+
+    // Merged from V3CondenserPhaseContinuationTest: exact client operating point, solved on a two-phase condenser. Every
+    // grid of its chain starts two-phase, so it takes no transition.
     @ParameterizedTest
     @ValueSource(doubles = {0.0, 1.0e-6})
-    void coldHighThroughputOnePointOneBarTransitionsAtTheRequestedGrid(double cutoff) {
+    void coldHighThroughputOnePointOneBarSolvesOnATwoPhaseCondenser(double cutoff) {
         V3PengRobinsonThermo thermo = V3TestInputs.mediumCrudeThermo();
         V3CrudeFeed crude = thermo.crudeFeed(V3TestInputs.MEDIUM_CRUDE_ASSAY);
         double[] flows = crude.moleFractions();
@@ -203,10 +216,6 @@ class V3CondenserPhaseTransitionTest {
         assertTrue(success.result().convergenceEvidence().satisfiesGates());
         assertTrue(success.result().acceptanceAudit().checks().stream()
                 .anyMatch(check -> check.family().equals("CONDENSER_PHASE") && check.passed()));
-        // The medium crude's methane and ethane: with the trace cutoff the first rung already starts on the two-phase
-        // condenser and no transition is needed; untruncated, the smaller grids start liquid-only and transition.
-        if (cutoff == 0.0)
-            assertTrue(success.diagnostics().events().stream().anyMatch(event -> event.startsWith("condenser phase transition:")));
         assertFalse(success.diagnostics().solvePath().contains("material-closed-fallback"));
         assertFalse(success.diagnostics().solvePath().contains("coarse-fd-recovery"));
         assertFalse(success.diagnostics().solvePath().endsWith("liquid-only-condenser"));

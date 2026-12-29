@@ -343,7 +343,8 @@ class V3BlockJacobianAssemblerTest {
         List<V3SteamFeedSpec> steam = switch (feature) {
             case "steam" -> List.of(new V3SteamFeedSpec(31, 20.0, 533.15));
             case "wet", "wet-below", "everything" -> List.of(new V3SteamFeedSpec(31, 60.0, 533.15));
-            case "capped-condenser" -> List.of(new V3SteamFeedSpec(31, 2.0, 533.15));
+            // Under the 1.86 mol/s of water that the seed's 36 mol/s of condenser vapour can carry.
+            case "capped-condenser" -> List.of(new V3SteamFeedSpec(31, 1.0, 533.15));
             default -> List.of();
         };
         List<V3PumparoundSpec> pumparounds = feature.equals("heat") || feature.equals("everything")

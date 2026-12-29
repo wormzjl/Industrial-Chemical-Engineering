@@ -1014,6 +1014,7 @@ public final class PassiveStepSolver {
             // mode, so the reversible correction comes first.
             // A flow valve that gets less than its set draws the rest out of a one-way end: it opens, and the end is shut with it ({@link
             // DeviceModes#starvedBehind}). It goes before any other change, for the flows that end lends say nothing of the devices behind it.
+            if(illegalDirection>=0)illegalDirection=plainBeside(graph,flows,boundaryClosed,illegalDirection);
             int starved=illegalDirection<0?-1:DeviceModes.starvedBehind(graph,modes,boundaryClosed,illegalDirection,flows);
             if(starved>=0) {
                 deviceChange=-1;deviceNext=null;modes.set(starved,FlowControl.Mode.VALVE_OPEN);
@@ -1030,8 +1031,10 @@ public final class PassiveStepSolver {
                 if(deviceNext==FlowControl.Mode.VALVE_REGULATING){var dp=graph.pipes().get(deviceChange);int law=DeviceModes.lawBelowSuctionLimit(graph,modes,deviceChange,deviceNext,flows,equations.drawn(deviceChange,0,equations.cachedTransport[dp.first()],flows[deviceChange]).density());if(law>=0)modes.set(law,FlowControl.Mode.MOVER_LAW);}
                 // A flow valve that opens takes the pumps its shut line held closed back onto their law.
                 if(deviceBefore==FlowControl.Mode.CLOSED&&flowValve(graph.pipes().get(deviceChange)))devices.lawBehindOpening(graph,modes,boundaryClosed,deviceChange);
-                // A flow valve that closes can seal a mover's side (owner decision D58).
-                if(flowValve(graph.pipes().get(deviceChange)))relieveSealedPockets(graph,modes,boundaryClosed);
+                // A flow valve that closes can seal a mover's side (owner decision D58). One that regulates or opens seals none: asked after its change too, the rule closed a pump
+                // before a check valve that points back at it each time the valve behind regulated, the next pass opened the pump, and the search came back to its first pass
+                // (batch 2026-12-25-amine-absorption, CHECK_VALVE_CUT_PLAN.md section 18).
+                if(deviceNext==FlowControl.Mode.CLOSED&&flowValve(graph.pipes().get(deviceChange)))relieveSealedPockets(graph,modes,boundaryClosed);
             }
             // A passive connection showing a direction its own boundary forbids, next to a device that has just decided it
             // cannot run in its current mode, is that device's symptom: a pump held above its shutoff head pushes its whole
@@ -2868,7 +2871,7 @@ public final class PassiveStepSolver {
      * law it would stand at its rise at no flow, which places a sealed discharge at the mover's shutoff pressure and a
      * sealed suction that far below its discharge, outside the package's range for a compressor or a strong pump. Repeated
      * until no running mover has a sealed side, since one closing can seal another; an island without one keeps its modes
-     * exactly. Decided at the start of the solve and when a flow valve changes. A mover on its law prescribes no flow, so
+     * exactly. Decided at the start of the solve and when a flow valve closes. A mover on its law prescribes no flow, so
      * every pocket's level keeps a row (hold F8 was a mover at its target flow into a sealed pocket).
      */
     private static void relieveSealedPockets(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed) {
@@ -3087,11 +3090,60 @@ public final class PassiveStepSolver {
     static boolean forwardForbidden(PassiveNetwork graph,PassiveNetwork.Pipe pipe) {
         return graph.reservoirs().get(pipe.second()).kind()==PassiveNetwork.NodeKind.GENERATOR||graph.reservoirs().get(pipe.first()).kind()==PassiveNetwork.NodeKind.VOID;
     }
+    /**
+     * The line to shut for the forbidden flow of connection {@code edge}: of two at one junction that carry the same forbidden flow, the plain one, and the device's own stays open; {@code edge}
+     * where it is plain or has no such neighbour. Either closure stops the flow, but a device whose own line is shut counts as switched off: a pump would stand at no head, and the next step
+     * would start it again into a line that takes nothing. The two flows differ by rounding alone, so the larger says nothing.
+     */
+    static int plainBeside(PassiveNetwork graph,double[] flows,boolean[] boundaryClosed,int edge) {
+        var own=graph.pipes().get(edge);if(own.control() instanceof FlowControl.Passive)return edge;
+        for(int e=0;e<flows.length;e++) {
+            var pipe=graph.pipes().get(e);if(e==edge||boundaryClosed[e]||!(pipe.control() instanceof FlowControl.Passive))continue;
+            if(!meetsAtJunction(graph,pipe,own.first())&&!meetsAtJunction(graph,pipe,own.second()))continue;
+            if(!boundaryAllowed(graph,pipe,flows[e])&&Math.abs(Math.abs(flows[e])-Math.abs(flows[edge]))<=1e-6*Math.abs(flows[edge]))return e;
+        }
+        return edge;
+    }
+    private static boolean meetsAtJunction(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node){return graph.reservoirs().get(node).junction()&&(pipe.first()==node||pipe.second()==node);}
     static boolean boundaryAllowed(PassiveNetwork graph,PassiveNetwork.Pipe pipe,double flow) {
         var a=graph.reservoirs().get(pipe.first()).kind();var b=graph.reservoirs().get(pipe.second()).kind();
         return !pipe.blocked(flow)&&!(flow<0&&(a==PassiveNetwork.NodeKind.GENERATOR||b==PassiveNetwork.NodeKind.VOID)
                 ||flow>0&&(b==PassiveNetwork.NodeKind.GENERATOR||a==PassiveNetwork.NodeKind.VOID))
                 &&!outOfDryEnd(graph,pipe,flow)&&!againstTower(graph,pipe,flow);
+    }
+    /**
+     * The end of passive connection {@code edge}, 0 its first and 1 its second, whose own rule refuses a flow of the sign of {@code drive}; -1 where none does, or where the connection
+     * itself is what is blocked (a settled bed). There the whole pressure difference of a shut line stands ({@link PipeObservation#partedAt}): at a void or an empty vessel that gives nothing,
+     * at a generator that takes nothing, at a check valve's node. Where both ends refuse it, the first.
+     */
+    static int shutEnd(PassiveNetwork graph,int edge,double drive) {
+        var pipe=graph.pipes().get(edge);if(drive==0||boundaryAllowed(graph,pipe,drive))return -1;
+        int donor=drive>0?0:1;var from=graph.reservoirs().get(drive>0?pipe.first():pipe.second());var to=graph.reservoirs().get(drive>0?pipe.second():pipe.first());
+        if(from.kind()==PassiveNetwork.NodeKind.VOID||outOfDryEnd(graph,pipe,drive)||PortStreams.spray(from,drive>0?pipe.firstPort():pipe.secondPort()))return donor;
+        if(to.kind()==PassiveNetwork.NodeKind.GENERATOR||againstTower(graph,pipe,drive))return 1-donor;
+        return checkValveRefuses(graph,edge,pipe.first(),drive<0)?0:checkValveRefuses(graph,edge,pipe.second(),drive>0)?1:-1;
+    }
+    /**
+     * Whether junction {@code node} is a plain check valve's that refuses the flow of connection {@code edge} into it ({@code into}) or out of it: it keeps a node of its own, its rule on the
+     * line at each side ({@code PhysicalFluidTopology.checkRestrictions}), so both its connections forbid that way through. A device's node, whose own connection starts there, is none.
+     */
+    private static boolean checkValveRefuses(PassiveNetwork graph,int edge,int node,boolean into) {
+        if(!graph.reservoirs().get(node).junction())return false;
+        int lines=0;
+        for(int i=0;i<graph.pipes().size();i++) {
+            var pipe=graph.pipes().get(i);boolean second=pipe.second()==node;if(!second&&pipe.first()!=node)continue;
+            if(++lines>2||!second&&!(pipe.control() instanceof FlowControl.Passive))return false;
+            boolean inward=(i==edge)==into;
+            if((pipe.forbiddenDirections()&(second==inward?1:2))==0)return false;
+        }
+        return lines==2;
+    }
+    /** The line on the far side of the plain check valve that mover connection {@code edge} ends at; -1 where it ends at none. */
+    static int behindCheckValve(PassiveNetwork graph,int edge) {
+        int node=graph.pipes().get(edge).second();
+        if(!checkValveRefuses(graph,edge,node,true)&&!checkValveRefuses(graph,edge,node,false))return -1;
+        for(int i=0;i<graph.pipes().size();i++)if(i!=edge&&(graph.pipes().get(i).first()==node||graph.pipes().get(i).second()==node))return i;
+        return -1;
     }
     /** A tower's ends are air breaks: water falls in through its spray inlet alone, and never leaves by it. */
     private static boolean againstTower(PassiveNetwork graph,PassiveNetwork.Pipe pipe,double flow) {
@@ -3312,7 +3364,9 @@ public final class PassiveStepSolver {
     public record PipeObservation(long pipe,double firstPressure,double secondPressure,double firstElevation,double secondElevation,
                                   double columnDensity,double temperature,boolean flowing,List<Double> lengths,List<Double> losses,double massFlow,double density,List<FlowSample> flowSamples,
                                   double npshRatio,boolean dry,double gasRatio,double npshRequired,double vapourShare,double valveDrop,Cavitation cavitation,
-                                  double condensedShare,ValveWear valveWear) {
+                                  double condensedShare,ValveWear valveWear,int shutEnd) {
+        /** Of a line that no end shuts. */
+        public PipeObservation(long pipe,double firstPressure,double secondPressure,double firstElevation,double secondElevation,double columnDensity,double temperature,boolean flowing,List<Double> lengths,List<Double> losses,double massFlow,double density,List<FlowSample> flowSamples,double npshRatio,boolean dry,double gasRatio,double npshRequired,double vapourShare,double valveDrop,Cavitation cavitation,double condensedShare,ValveWear valveWear){this(pipe,firstPressure,secondPressure,firstElevation,secondElevation,columnDensity,temperature,flowing,lengths,losses,massFlow,density,flowSamples,npshRatio,dry,gasRatio,npshRequired,vapourShare,valveDrop,cavitation,condensedShare,valveWear,-1);}
         /** A flowing liquid valve's state for its noise (owner 2026-11-10, option A; {@link StepObservations#cavitation}): NONE
          * on every other row and where the thermodynamics cannot say. */
         public enum Cavitation { NONE, PLAIN, CAVITATING, FLASHING }
@@ -3342,36 +3396,71 @@ public final class PassiveStepSolver {
         public PipeObservation(long pipe,double firstPressure,double secondPressure,double firstElevation,double secondElevation,double columnDensity,double temperature,boolean flowing,List<Double> lengths,List<Double> losses,double massFlow,double density){this(pipe,firstPressure,secondPressure,firstElevation,secondElevation,columnDensity,temperature,flowing,lengths,losses,massFlow,density,List.of());}
         public PipeObservation(long pipe,double firstPressure,double secondPressure,double firstElevation,double secondElevation,double columnDensity,double temperature,boolean flowing,List<Double> lengths,List<Double> losses){this(pipe,firstPressure,secondPressure,firstElevation,secondElevation,columnDensity,temperature,flowing,lengths,losses,0,0);}
         public PipeObservation{flowSamples=List.copyOf(flowSamples);lengths=List.copyOf(lengths);losses=List.copyOf(losses);if(lengths.isEmpty()||lengths.size()!=losses.size())throw new IllegalArgumentException("Missing observed sections");}
-        public PipeObservation withFlowSamples(List<FlowSample> samples){return new PipeObservation(pipe,firstPressure,secondPressure,firstElevation,secondElevation,columnDensity,temperature,flowing,lengths,losses,massFlow,density,samples,npshRatio,dry,gasRatio,npshRequired,vapourShare,valveDrop,cavitation,condensedShare,valveWear);}
+        public PipeObservation withFlowSamples(List<FlowSample> samples){return new PipeObservation(pipe,firstPressure,secondPressure,firstElevation,secondElevation,columnDensity,temperature,flowing,lengths,losses,massFlow,density,samples,npshRatio,dry,gasRatio,npshRequired,vapourShare,valveDrop,cavitation,condensedShare,valveWear,shutEnd);}
         /** This row with a liquid pump's suction read (W10b, W10c, W10d): its NPSHA over NPSH3 (NaN: none), whether it runs dry,
          * its suction's vapour share in Turpin onsets, {@code r = α/α_T} (NaN: none), its NPSH3 at the accepted flow (m; NaN:
          * none) and its suction's vapour volume share α (NaN: none). The pump page reads the last two. A liquid pump's ratio is of
          * bubbles: NaN for one dense fluid, which holds none (S5); its α is the head share's, which follows the density. */
-        public PipeObservation withSuction(double ratio,boolean value,double gas,double required,double share){return new PipeObservation(pipe,firstPressure,secondPressure,firstElevation,secondElevation,columnDensity,temperature,flowing,lengths,losses,massFlow,density,flowSamples,ratio,value,gas,required,share,valveDrop,cavitation,condensedShare,valveWear);}
+        public PipeObservation withSuction(double ratio,boolean value,double gas,double required,double share){return new PipeObservation(pipe,firstPressure,secondPressure,firstElevation,secondElevation,columnDensity,temperature,flowing,lengths,losses,massFlow,density,flowSamples,ratio,value,gas,required,share,valveDrop,cavitation,condensedShare,valveWear,shutEnd);}
         /** This row with a valve's read: its own pressure drop (Pa) and, for a flowing liquid, its cavitation. */
-        public PipeObservation withValve(double drop,Cavitation c){return new PipeObservation(pipe,firstPressure,secondPressure,firstElevation,secondElevation,columnDensity,temperature,flowing,lengths,losses,massFlow,density,flowSamples,npshRatio,dry,gasRatio,npshRequired,vapourShare,drop,c,condensedShare,valveWear);}
+        public PipeObservation withValve(double drop,Cavitation c){return new PipeObservation(pipe,firstPressure,secondPressure,firstElevation,secondElevation,columnDensity,temperature,flowing,lengths,losses,massFlow,density,flowSamples,npshRatio,dry,gasRatio,npshRequired,vapourShare,drop,c,condensedShare,valveWear,shutEnd);}
         /** This row with a valve's read and what wears its trim ({@link ValveWear}). */
-        public PipeObservation withValve(double drop,Cavitation c,ValveWear wear){return new PipeObservation(pipe,firstPressure,secondPressure,firstElevation,secondElevation,columnDensity,temperature,flowing,lengths,losses,massFlow,density,flowSamples,npshRatio,dry,gasRatio,npshRequired,vapourShare,drop,c,condensedShare,Objects.requireNonNull(wear));}
+        public PipeObservation withValve(double drop,Cavitation c,ValveWear wear){return new PipeObservation(pipe,firstPressure,secondPressure,firstElevation,secondElevation,columnDensity,temperature,flowing,lengths,losses,massFlow,density,flowSamples,npshRatio,dry,gasRatio,npshRequired,vapourShare,drop,c,condensedShare,Objects.requireNonNull(wear),shutEnd);}
         /** This row with a wet read (code base review N2, N4): for a running centrifugal compressor the condensed mass share
          * of the supply its suction line delivers, the number its wet efficiency reads ({@link PassiveStepSolver#readSuctions});
          * for a steam turbine passing steam the condensed mass share of its own exhaust ({@link StepObservations#exhaustMoisture}). */
-        public PipeObservation withCondensed(double share){return new PipeObservation(pipe,firstPressure,secondPressure,firstElevation,secondElevation,columnDensity,temperature,flowing,lengths,losses,massFlow,density,flowSamples,npshRatio,dry,gasRatio,npshRequired,vapourShare,valveDrop,cavitation,share,valveWear);}
+        public PipeObservation withCondensed(double share){return new PipeObservation(pipe,firstPressure,secondPressure,firstElevation,secondElevation,columnDensity,temperature,flowing,lengths,losses,massFlow,density,flowSamples,npshRatio,dry,gasRatio,npshRequired,vapourShare,valveDrop,cavitation,share,valveWear,shutEnd);}
+        /**
+         * This row of a line shut at its end {@code end} (0 first, 1 second; {@link #shutEnd}): each place on it reads the pressure of its other end, in that end's column of {@code density}.
+         * The loss law shares the difference out along the line, at no flow by length: pipes behind a shut check valve, on a line open to 95 kPa, read 491 (batch 2026-12-25-amine-absorption).
+         */
+        PipeObservation partedAt(int end,double density){return new PipeObservation(pipe,firstPressure,secondPressure,firstElevation,secondElevation,density,temperature,flowing,lengths,losses,massFlow,this.density,flowSamples,npshRatio,dry,gasRatio,npshRequired,vapourShare,valveDrop,cavitation,condensedShare,valveWear,end);}
+        /**
+         * This row of a mover's line that ends at a plain check valve and carries nothing, on the mover's own side: from its discharge at {@code own}, Pa, its rise at no flow over its suction. Its head at no flow is whatever
+         * stands behind it, so before a shut check valve the pipes read the pressure behind the valve. {@code behindShut}: the line behind its check valve is shut too, and the valve's node
+         * between the two says nothing. This row where the valve lets the difference through.
+         */
+        PipeObservation onItsMover(PassiveNetwork graph,int edge,double own,boolean behindShut){
+            var row=new PipeObservation(pipe,own,secondPressure,firstElevation,secondElevation,columnDensity,temperature,flowing,lengths,losses,massFlow,density,flowSamples,npshRatio,dry,gasRatio,npshRequired,vapourShare,valveDrop,cavitation,condensedShare,valveWear,shutEnd);
+            double drive=row.drive();
+            // The valve's own rule alone: a generator at the mover's suction refuses the same flow and says nothing of the discharge.
+            return behindShut||drive!=0&&checkValveRefuses(graph,edge,graph.pipes().get(edge).second(),drive>0)?row.partedAt(1,columnDensity):this;
+        }
+        /** What drives the line, Pa: its ends' difference less its own column. */
+        double drive(){return firstPressure-secondPressure-columnDensity*GRAVITY*(secondElevation-firstElevation);}
         public static List<PipeObservation> atRest(PassiveNetwork graph,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model){
             var result=new ArrayList<PipeObservation>();
-            for(var pipe:graph.pipes()){
-                var a=graph.reservoirs().get(pipe.first());var b=graph.reservoirs().get(pipe.second());
-                double density=PortStreams.columnDensity(model,a.state(),PortEnd.first(graph,pipe));
-                double pa=a.state().pressure()+PortStreams.portHead(model,a,pipe.firstPort(),a.state()),pb=b.state().pressure()+PortStreams.portHead(model,b,pipe.secondPort(),b.state());
-                if(!(pipe.control() instanceof FlowControl.Passive))pa=pb+density*PassiveStepSolver.GRAVITY*(b.elevation()-a.elevation());
-                var row=new PipeObservation(pipe.id(),pa,pb,a.elevation(),b.elevation(),density,a.state().temperature(),false,pipe.sections().stream().map(PipeResistance.Geometry::length).toList(),pipe.sections().stream().map(g->0d).toList());
+            for(int edge=0;edge<graph.pipes().size();edge++){
+                var row=atRest(graph,model,edge);var pipe=graph.pipes().get(edge);
+                // Every mover of a network at rest stands or is refused (NetworkReduction.closedMovers): it adds nothing to its suction.
+                int behind=pipe.control() instanceof FlowControl.Mover?behindCheckValve(graph,edge):-1;
+                if(behind>=0) {
+                    var a=graph.reservoirs().get(pipe.first());
+                    row=row.onItsMover(graph,edge,a.state().pressure()+PortStreams.portHead(model,a,pipe.firstPort(),a.state()),atRest(graph,model,behind).shutEnd()>=0);
+                }
                 var points=new ArrayList<FlowSample>();for(var point:pipe.observationPoints())points.add(new FlowSample(point.host(),row.pressure(point.fraction(),point.elevation(),point.reversed()),0,0.0));
                 result.add(row.withFlowSamples(points));
             }
             return List.copyOf(result);
         }
+        /** Connection {@code edge} at rest, a mover's as if it held what stands behind it. */
+        private static PipeObservation atRest(PassiveNetwork graph,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model,int edge){
+                var pipe=graph.pipes().get(edge);
+                var a=graph.reservoirs().get(pipe.first());var b=graph.reservoirs().get(pipe.second());
+                double density=PortStreams.columnDensity(model,a.state(),PortEnd.first(graph,pipe));
+                double pa=a.state().pressure()+PortStreams.portHead(model,a,pipe.firstPort(),a.state()),pb=b.state().pressure()+PortStreams.portHead(model,b,pipe.secondPort(),b.state());
+                if(!(pipe.control() instanceof FlowControl.Passive))pa=pb+density*PassiveStepSolver.GRAVITY*(b.elevation()-a.elevation());
+                var row=new PipeObservation(pipe.id(),pa,pb,a.elevation(),b.elevation(),density,a.state().temperature(),false,pipe.sections().stream().map(PipeResistance.Geometry::length).toList(),pipe.sections().stream().map(g->0d).toList());
+                int shut=pipe.control() instanceof FlowControl.Passive?PassiveStepSolver.shutEnd(graph,edge,row.drive()):-1;
+                if(shut>=0)row=row.partedAt(shut,shut==0?PortStreams.columnDensity(model,b.state(),PortEnd.second(graph,pipe)):density);
+                return row;
+        }
 
-        /** Pressure at a tap's hydraulic datum, including the accepted control/port heads and section loss law. */
+        /** Pressure at a tap's hydraulic datum, including the accepted control/port heads and section loss law; on a line shut at one end, its other end's side ({@link #partedAt}). */
         public double pressure(double fraction,double elevation){return pressure(fraction,elevation,false);}
-        public double pressure(double fraction,double elevation,boolean reversed){double total=lengths.stream().mapToDouble(Double::doubleValue).sum();double distance=Math.clamp(fraction,0,1)*total,passed=0,loss=0,totalLoss=0;for(int i=0;i<lengths.size();i++){int section=reversed?lengths.size()-1-i:i;double length=lengths.get(section),drop=Math.abs(losses.get(section));loss+=drop*Math.clamp((distance-passed)/length,0,1);totalLoss+=drop;passed+=length;}double share=totalLoss>0?loss/totalLoss:Math.clamp(fraction,0,1);double driving=firstPressure-secondPressure-columnDensity*9.80665*(secondElevation-firstElevation);return firstPressure-columnDensity*9.80665*(elevation-firstElevation)-share*driving;}
+        public double pressure(double fraction,double elevation,boolean reversed){
+            if(shutEnd==0)return secondPressure-columnDensity*GRAVITY*(elevation-secondElevation);
+            if(shutEnd==1)return firstPressure-columnDensity*GRAVITY*(elevation-firstElevation);
+            double total=lengths.stream().mapToDouble(Double::doubleValue).sum();double distance=Math.clamp(fraction,0,1)*total,passed=0,loss=0,totalLoss=0;for(int i=0;i<lengths.size();i++){int section=reversed?lengths.size()-1-i:i;double length=lengths.get(section),drop=Math.abs(losses.get(section));loss+=drop*Math.clamp((distance-passed)/length,0,1);totalLoss+=drop;passed+=length;}double share=totalLoss>0?loss/totalLoss:Math.clamp(fraction,0,1);double driving=firstPressure-secondPressure-columnDensity*9.80665*(secondElevation-firstElevation);return firstPressure-columnDensity*9.80665*(elevation-firstElevation)-share*driving;}
     }
 }

@@ -200,6 +200,38 @@ class DriveOrderTest {
         assertEquals(2950, p.trains.view(p.motor).speed(), 1e-9, "the order gone, its own set speed acts again");
     }
 
+    /**
+     * Its run proves that a loop on a sensor between a pump and its check valve settles while the header behind stands over what the pump gives: its order is the machine's discharge pressure and what its
+     * sensor lacks of the set ({@code HoldLaws.drivePressure}), and the two read one side of the valve. With the header's pressure for the machine's the order would swing about the set and never settle.
+     */
+    @Test
+    void aPressureLoopOnAPumpBeforeItsShutCheckValveSettles() {
+        var rig = new Rig();
+        var p = pumpTrain(rig, new WorldTopologyLedger(WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG)), ShaftUnit.Settings.DEFAULT, device -> device == 1 ? 1L : null);
+        double set = 101325 + 3e5, header = 101325 + 1.2e6;
+        // The check valve's node: neither line beside it may flow back.
+        var bulk = PassiveNetwork.PhasePort.BULK;
+        var line = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1, 0, water(101325), PassiveNetwork.NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(2, 0, water(101325), PassiveNetwork.NodeKind.JUNCTION), new PassiveNetwork.Reservoir(3, 0, water(header), PassiveNetwork.NodeKind.GENERATOR)),
+                List.of(new PassiveNetwork.Pipe(10, 0, 1, List.of(FAT), new FlowControl.Machine(PUMP, 0, true, 0, 0), 0, null, bulk, bulk, 2),
+                        new PassiveNetwork.Pipe(11, 1, 2, List.of(FAT), new FlowControl.Passive(), 0, null, bulk, bulk, 2)));
+        rig.coordinator.register(new IslandCoordinator.Snapshot(1, 0, line, new IslandClock.Snapshot(0, 0, 0, 100), Optional.empty(), "READY"), model);
+        rig.run(30);
+        double read = Double.NaN;
+        for (int i = 0; i < 12; i++) {
+            read = between(p);
+            order(p, new DriveOrder(null, ShaftTrain.Mode.REGULATE_PRESSURE, Math.max(1, p.trains.machine(p.motor).pressure() + set - read)));
+            rig.run(15);
+            if (i > 8) assertEquals(set, between(p), .01 * set, "the pump at the set, cadence " + i);
+        }
+        assertEquals(p.trains.machine(p.motor).pressure(), between(p), 1, "the machine and the sensor on one side of the valve");
+    }
+
+    /** What a sensor halfway along the pump's line reads, Pa. */
+    private static double between(Pump p) {
+        return p.rig.coordinator.lastResult(1).orElseThrow().observations().stream().filter(row -> row.pipe() == 10).findFirst().orElseThrow().pressure(.5, 0);
+    }
+
     @Test
     void runZeroStopsAMotorAndTheSetRunActsAgainWhenItGoes() {
         var p = pump(ShaftUnit.Settings.DEFAULT, 0);
