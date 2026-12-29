@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -404,6 +405,13 @@ final class ReactionLayoutTest {
         }
     }
 
+    /** {@code rack} with no place kept for the lines of its plan. */
+    private static PipeRack unplanned(PipeRack rack) {
+        var bare = rack.mark();
+        rack.back(new PipeRack.Mark(bare.lanes(), bare.turns(), bare.ends(), Map.of()));
+        return rack;
+    }
+
     /** Whether a bay stands under {@code at}, or under the row of cables a cable there lies on. */
     private static boolean rests(BlockPos at, HashSet<BlockPos> bays) {
         return bays.contains(at.below()) || bays.contains(at.below(2));
@@ -415,8 +423,8 @@ final class ReactionLayoutTest {
         for (var a : plot.places()) for (var b : plot.places()) {
             if (a == b) continue;
             for (int k = 0; k < Math.min(plot.mainRack().tiers().size(), Math.min(a.rack().tiers().size(), b.rack().tiers().size())); k++) {
-                var main = plot.mainRack();
-                PipeRack from = a.rack(), to = b.rack();
+                var main = unplanned(plot.mainRack());
+                PipeRack from = unplanned(a.rack()), to = unplanned(b.rack());
                 var off = from.ride(from.tiers().get(k), .15, a.at(3, 6), main.nearest(a.at(3, 6)));
                 assertTrue(main.first <= main.station(off.after()) && main.station(off.after()) <= main.last);
                 assertEquals(a.lot.side() == Side.WEST ? -1 : main.width, main.column(off.after()), "it ends in the gap beside the main rack");

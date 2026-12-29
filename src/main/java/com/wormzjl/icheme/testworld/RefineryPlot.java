@@ -195,7 +195,7 @@ final class RefineryPlot {
 
     /** The main rack: past the centre line of the unit farthest north and of the one farthest south. */
     PipeRack mainRack() {
-        return mainRack(RackTiers.count(Objects.requireNonNull(tiers, "the lines between the units find no room on the main rack"))).carrying(tiers);
+        return mainRack(RackTiers.count(Objects.requireNonNull(tiers, "the lines between the units find no room on the main rack"))).carrying(tiers, 0, 1);
     }
 
     /** The height of the main rack's highest tier over the ground. */

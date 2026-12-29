@@ -266,7 +266,7 @@ final class UnitPlan {
 
     /** The unit's rack from its bay {@code from} out, in the world, {@code limit} the block at the limit on the centre line; {@code roads} pass under it. */
     PipeRack rack(RefineryPlot.Side side, BlockPos limit, int from, List<PipeRack.Span> roads) {
-        return rack(side, limit, from, roads, RackTiers.count(tiers)).carrying(tiers);
+        return rack(side, limit, from, roads, RackTiers.count(tiers)).carrying(tiers, limit.getX(), side == RefineryPlot.Side.EAST ? 1 : -1);
     }
 
     private PipeRack rack(RefineryPlot.Side side, BlockPos limit, int from, List<PipeRack.Span> roads, int count) {

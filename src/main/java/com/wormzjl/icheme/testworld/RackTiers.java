@@ -13,7 +13,7 @@ import java.util.Map;
 /**
  * Which tier of a narrow rack each of its lines takes (batch 2026-12-25-amine-absorption, {@code TEST_WORLD_LAYOUT_PLAN.md}, section 13): the lines pile up tier on tier. From the bottom: liquids, the largest bores
  * lowest, then gases, each line on the lowest tier of its kind that has a lane for it and keeps {@link #SPARE} of its positions free. Where a kind needs more than one tier its lines spread over them as evenly as
- * that order lets them. Each line keeps the lane it was given here, so a tier has room for its lines in whatever order they are laid.
+ * that order lets them. Each line's place here is kept for it ({@link PipeRack#carrying}), so a tier has room for its lines in whatever order they are laid.
  */
 final class RackTiers {
     private RackTiers() {}
@@ -32,8 +32,8 @@ final class RackTiers {
     record Load(String line, int kind, double bore, List<Leg> legs) {
     }
 
-    /** A lane's place across a tier, and the station at the middle of its length on the rack the tiers were worked out on: which of a line's lanes it is, where it has several. */
-    record Slot(int column, int position, int middle) {
+    /** A lane's place across a tier and between two stations of the rack the tiers were worked out on; {@code low} and {@code high}: it passes the rack's end there. */
+    record Slot(int column, int position, int width, int from, int to, boolean low, boolean high) {
     }
 
     /** A line's tier, the lowest 0, and its lanes there, one for each of its ways. */
@@ -94,8 +94,7 @@ final class RackTiers {
         try {
             var slots = new ArrayList<Slot>();
             for (var leg : load.legs()) {
-                var lane = rack.ride(height, load.bore(), leg.from(), leg.to()).lane();
-                slots.add(new Slot(lane.column(), lane.position(), (lane.from() + lane.to()) / 2));
+                slots.add(rack.slot(rack.ride(height, load.bore(), leg.from(), leg.to())));
             }
             if (rack.taken(height) <= most) return new Seat(tier, List.copyOf(slots));
         } catch (IllegalStateException full) {

@@ -164,7 +164,7 @@ class PipeRackTest {
     /** What was laid since a mark is gone after going back to it, and a rack knows the tier it was told for each line. */
     @Test
     void aRackGoesBackToItsMark() {
-        var rack = rack(true).carrying(Map.of("low", new RackTiers.Seat(0, List.of(new RackTiers.Slot(3, 2, 40))), "high", new RackTiers.Seat(1, List.of())));
+        var rack = rack(true).carrying(Map.of("low", new RackTiers.Seat(0, List.of(new RackTiers.Slot(3, 2, 1, 30, 50, false, false))), "high", new RackTiers.Seat(1, List.of())), 0, 1);
         rack.ride(5, .1, new BlockPos(20, 0, 6), new BlockPos(64, 0, 0));
         var mark = rack.mark();
         var second = rack.ride(5, .1, new BlockPos(24, 0, 6), new BlockPos(64, 0, 0));
@@ -173,11 +173,21 @@ class PipeRackTest {
         assertEquals(second, rack.ride(5, .1, new BlockPos(24, 0, 6), new BlockPos(64, 0, 0)));
         assertEquals(List.of(5, 7), List.of(rack.tier("low"), rack.tier("high")));
         assertThrows(IllegalArgumentException.class, () -> rack.tier("another"));
-        // In its own lane while that is free, then in another.
-        var own = rack.ride("low", .1, new BlockPos(28, 0, 6), new BlockPos(50, 0, 6)).lane();
-        assertEquals(List.of(3, 2), List.of(own.column(), own.position()));
-        var other = rack.ride("low", .1, new BlockPos(32, 0, 6), new BlockPos(46, 0, 6)).lane();
-        assertFalse(own.meets(other));
+    }
+
+    /** No line takes the place kept for another: that one finds it when the tier is full, whatever was laid before it, and has it again after it was given back. */
+    @Test
+    void aPlaceIsKeptForItsLine() {
+        for (int way : new int[]{1, -1}) {
+            var rack = new PipeRack(true, 0, 60, 0, 1, 0, List.of(), 5).carrying(Map.of("kept", new RackTiers.Seat(0, List.of(new RackTiers.Slot(0, 1, 1, 20, 40, false, false)))), way > 0 ? 0 : 60, way);
+            for (int i = 0; i < 3; i++) assertNotEquals(1, rack.ride(5, .05, new BlockPos(1 + 2 * i, 2, -5), new BlockPos(59 - 2 * i, 2, -5)).lane().position());
+            assertThrows(IllegalStateException.class, () -> rack.ride(5, .05, new BlockPos(7, 2, -5), new BlockPos(53, 2, -5)));
+            var run = rack.ride("kept", .05, new BlockPos(22, 2, -5), new BlockPos(39, 2, -5));
+            assertEquals(1, run.lane().position());
+            rack.release(run);
+            assertThrows(IllegalStateException.class, () -> rack.ride(5, .05, new BlockPos(7, 2, -5), new BlockPos(53, 2, -5)));
+            assertEquals(run, rack.ride("kept", .05, new BlockPos(22, 2, -5), new BlockPos(39, 2, -5)));
+        }
     }
 
     /** A full tier refuses a line; the other tier has its own lanes. */

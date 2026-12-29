@@ -42,6 +42,12 @@ final class PipeRack {
     private final Map<Integer, List<Lane>> lanes = new LinkedHashMap<>();
     /** By tier, the stations where a line comes on or off. */
     private final Map<Integer, Set<Integer>> turns = new LinkedHashMap<>();
+    /** A place kept for a line: its lane, and whether it passes the rack's ends at the lane's lower and its higher station. */
+    record Held(Lane lane, boolean low, boolean high) {
+    }
+
+    /** The places kept for the lines that are not laid yet: no other line takes one. */
+    private final Map<String, List<Held>> held = new LinkedHashMap<>();
     /** The bays whose end face a line passes: such a face takes one lane from a pipe. */
     private final Set<BlockPos> ends = new HashSet<>();
     /** Each line's tier and lanes by the line's name ({@link RackTiers}). */
@@ -66,8 +72,9 @@ final class PipeRack {
 
     /**
      * A line's run on the rack in its stream's order: the bays, the lane option each holds, the pipe cell before the first bay and the one after the last.
+     * {@code line} and {@code held}: whose line it is and the place that was kept for it, where the rack knows it.
      */
-    record Run(Lane lane, List<BlockPos> cells, List<Integer> options, BlockPos before, BlockPos after) {
+    record Run(Lane lane, List<BlockPos> cells, List<Integer> options, BlockPos before, BlockPos after, @Nullable String line, @Nullable Held held) {
         Run {
             cells = List.copyOf(cells);
             options = List.copyOf(options);
@@ -100,25 +107,46 @@ final class PipeRack {
         return java.util.stream.IntStream.range(0, count).map(k -> first + PITCH * k).toArray();
     }
 
-    /** This rack, with {@code lines} on the tiers and lanes they were given ({@link RackTiers#pile}). */
-    PipeRack carrying(Map<String, RackTiers.Seat> lines) {
+    /**
+     * This rack, with {@code lines} on the tiers they were given and their places kept for them ({@link RackTiers#pile}). The station {@code s} of the rack those were worked out on is here
+     * {@code origin + way * s}, {@code way} 1 or -1; a place that does not lie on this rack is not kept.
+     */
+    PipeRack carrying(Map<String, RackTiers.Seat> lines, int origin, int way) {
         this.lines = Map.copyOf(lines);
+        lines.forEach((line, seat) -> {
+            var places = new ArrayList<Held>();
+            for (var slot : seat.slots()) {
+                int a = origin + way * slot.from(), b = origin + way * slot.to();
+                if (Math.min(a, b) < first || Math.max(a, b) > last) continue;
+                places.add(new Held(new Lane(tiers.get(seat.tier()), slot.column(), slot.position(), slot.width(), Math.min(a, b), Math.max(a, b)), way > 0 ? slot.low() : slot.high(), way > 0 ? slot.high() : slot.low()));
+            }
+            held.put(line, List.copyOf(places));
+        });
         return this;
+    }
+
+    /** The place that {@code run}, laid on this rack, takes. */
+    RackTiers.Slot slot(Run run) {
+        var lane = run.lane();
+        return new RackTiers.Slot(lane.column(), lane.position(), lane.width(), lane.from(), lane.to(), ends.contains(at(lane.from(), lane.column(), lane.tier())), ends.contains(at(lane.to(), lane.column(), lane.tier())));
+    }
+
+    /** The lanes of {@code tier} that no line may take: those laid and those kept. */
+    private List<Lane> closed(int tier) {
+        var out = new ArrayList<>(lanes.get(tier));
+        for (var places : held.values()) for (var place : places) if (place.lane().tier() == tier) out.add(place.lane());
+        return out;
     }
 
     /** The height of the tier that {@code line} takes. */
     int tier(String line) {
-        return tiers.get(seat(line).tier());
-    }
-
-    private RackTiers.Seat seat(String line) {
         var seat = lines.get(line);
         if (seat == null) throw new IllegalArgumentException(line + " rides the rack and is not among the lines its tiers were worked out from: " + lines.keySet());
-        return seat;
+        return tiers.get(seat.tier());
     }
 
     /** What lies on the rack, to come {@link #back} to. */
-    record Mark(Map<Integer, List<Lane>> lanes, Map<Integer, Set<Integer>> turns, Set<BlockPos> ends) {
+    record Mark(Map<Integer, List<Lane>> lanes, Map<Integer, Set<Integer>> turns, Set<BlockPos> ends, Map<String, List<Held>> held) {
     }
 
     Mark mark() {
@@ -128,7 +156,7 @@ final class PipeRack {
             l.put(tier, List.copyOf(lanes.get(tier)));
             t.put(tier, Set.copyOf(turns.get(tier)));
         }
-        return new Mark(l, t, Set.copyOf(ends));
+        return new Mark(l, t, Set.copyOf(ends), new LinkedHashMap<>(held));
     }
 
     void back(Mark mark) {
@@ -138,6 +166,8 @@ final class PipeRack {
         }
         ends.clear();
         ends.addAll(mark.ends());
+        held.clear();
+        held.putAll(mark.held());
     }
 
     /** The clear room under the rack: every cell between its legs from the ground to two under the first tier. On the level between a line comes onto that tier or crosses the rack. */
@@ -214,15 +244,30 @@ final class PipeRack {
      * @throws IllegalStateException where the tier has no free lane or no free station
      */
     Run ride(int tier, double bore, BlockPos a, BlockPos b) {
-        return ride(tier, List.of(), bore, a, b);
+        return ride(tier, null, null, positions(bore), a, b);
     }
 
-    /** The same for the line {@code line} on its own tier, in the lane it was given, or in another free one where something lies there: its ends stand a few blocks off where they were worked out. */
+    /**
+     * The same for the line {@code line} on its own tier: as near to its ends as the places kept for the other lines let it, in its own lane where that is free there; where they leave it none, in its own place, which
+     * no other has taken.
+     */
     Run ride(String line, double bore, BlockPos a, BlockPos b) {
-        return ride(tier(line), seat(line).slots(), bore, a, b);
+        int tier = tier(line), wide = positions(bore), middle = Math.clamp((station(a) + station(b)) / 2, first, last);
+        var places = held.getOrDefault(line, List.of());
+        var own = places.stream().min(java.util.Comparator.comparingInt(place -> Math.abs((place.lane().from() + place.lane().to()) / 2 - middle))).orElse(null);
+        if (own == null) return ride(tier, line, null, wide, a, b);
+        held.put(line, places.stream().filter(place -> place != own).toList());
+        try {
+            return ride(tier, line, own, wide, a, b);
+        } catch (IllegalStateException none) {
+            boolean up = Math.abs(own.lane().from() - station(a)) + Math.abs(own.lane().to() - station(b)) <= Math.abs(own.lane().to() - station(a)) + Math.abs(own.lane().from() - station(b));
+            var low = new Gate(own.lane().from(), own.low(), 2 * column(up ? a : b) >= width);
+            var high = new Gate(own.lane().to(), own.high(), 2 * column(up ? b : a) >= width);
+            return up ? lay(own.lane(), low, high, line, own) : lay(own.lane(), high, low, line, own);
+        }
     }
 
-    private Run ride(int tier, List<RackTiers.Slot> slots, double bore, BlockPos a, BlockPos b) {
+    private Run ride(int tier, @Nullable String line, @Nullable Held own, int wide, BlockPos a, BlockPos b) {
         if (!tiers.contains(tier)) throw new IllegalArgumentException("No tier at " + tier + ": " + tiers);
         Gate in = Gate.of(this, a), out = Gate.of(this, b);
         IllegalStateException none = null;
@@ -231,7 +276,7 @@ final class PipeRack {
             boolean besideOut = (k & 1) != 0, besideIn = (k & 2) != 0;
             if (besideOut && !out.end() || besideIn && !in.end()) continue;
             try {
-                return ride(tier, slots, positions(bore), besideIn ? in.beside() : in, besideOut ? out.beside() : out, a, b);
+                return ride(tier, line, own, wide, besideIn ? in.beside() : in, besideOut ? out.beside() : out, a, b);
             } catch (IllegalStateException refused) {
                 if (none == null) none = refused;
             }
@@ -239,25 +284,23 @@ final class PipeRack {
         throw none;
     }
 
-    private Run ride(int tier, List<RackTiers.Slot> slots, int wide, Gate in, Gate out, BlockPos a, BlockPos b) {
+    private Run ride(int tier, @Nullable String line, @Nullable Held own, int wide, Gate in, Gate out, BlockPos a, BlockPos b) {
         int on = in.end() ? in.station() : station(tier, in.station(), out.end() ? out.station() : null), off = out.end() ? out.station() : station(tier, out.station(), on);
         if (Math.abs(on - off) < APART) throw new IllegalStateException("No run on the rack between " + a.toShortString() + " and " + b.toShortString());
         var tried = new ArrayList<Lane>();
-        slots.stream().sorted(java.util.Comparator.comparingInt(slot -> Math.abs(slot.middle() - (on + off) / 2)))
-                .forEach(slot -> tried.add(new Lane(tier, slot.column(), slot.position(), wide, Math.min(on, off), Math.max(on, off))));
+        if (own != null) tried.add(new Lane(tier, own.lane().column(), own.lane().position(), wide, Math.min(on, off), Math.max(on, off)));
         for (int c = 0; c < width; c++) for (int p = 0; p + wide <= RackGeometry.POSITIONS; p++) tried.add(new Lane(tier, c, p, wide, Math.min(on, off), Math.max(on, off)));
-        Lane lane = null;
-        for (var next : tried) if (lanes.get(tier).stream().noneMatch(next::meets) && !(in.end() && crowded(on, next.column(), tier)) && !(out.end() && crowded(off, next.column(), tier))) {
-            lane = next;
-            break;
-        }
-        if (lane == null) throw new IllegalStateException("The tier at " + tier + " is full between " + on + " and " + off);
-        lanes.get(tier).add(lane);
-        if (in.end()) ends.add(at(on, lane.column(), tier));
-        else turns.get(tier).add(on);
-        if (out.end()) ends.add(at(off, lane.column(), tier));
-        else turns.get(tier).add(off);
-        return run(lane, on, off, in, out);
+        var closed = closed(tier);
+        for (var lane : tried) if (closed.stream().noneMatch(lane::meets) && !(in.end() && crowded(on, lane.column(), tier)) && !(out.end() && crowded(off, lane.column(), tier)))
+            return lay(lane, new Gate(on, in.end(), in.high()), new Gate(off, out.end(), out.high()), line, own);
+        throw new IllegalStateException("The tier at " + tier + " is full between " + on + " and " + off);
+    }
+
+    private Run lay(Lane lane, Gate in, Gate out, @Nullable String line, @Nullable Held own) {
+        lanes.get(lane.tier()).add(lane);
+        for (var gate : List.of(in, out)) if (gate.end()) ends.add(at(gate.station(), lane.column(), lane.tier()));
+        else turns.get(lane.tier()).add(gate.station());
+        return run(lane, in.station(), out.station(), in, out, line, own);
     }
 
     /** Gives the lane of {@code run} back, for a line that found no way beside the rack. */
@@ -268,19 +311,27 @@ final class PipeRack {
             turns.get(lane.tier()).remove((Integer) s);
             ends.remove(at(s, lane.column(), lane.tier()));
         }
+        if (run.line() == null || run.held() == null) return;
+        var places = new ArrayList<>(held.get(run.line()));
+        places.add(run.held());
+        held.put(run.line(), List.copyOf(places));
     }
 
     /** Whether a line passes the rack's end at {@code station} by the bay in {@code column} or by one beside it: the pipes past the end keep a block between them. */
     private boolean crowded(int station, int column, int tier) {
         for (int c = column - 1; c <= column + 1; c++) if (ends.contains(at(station, c, tier))) return true;
+        for (var places : held.values()) for (var place : places) {
+            var lane = place.lane();
+            if (lane.tier() == tier && Math.abs(lane.column() - column) <= 1 && (place.low() && lane.from() == station || place.high() && lane.to() == station)) return true;
+        }
         return false;
     }
 
-    /** Where a line meets the rack: through its end, or at the station nearest to it; {@code high}: on the side of the last column. */
+    /** Where a line meets the rack: through its end, where it comes from past it or from beside its last bay, or at the station nearest to it; {@code high}: on the side of the last column. */
     private record Gate(int station, boolean end, boolean high) {
         static Gate of(PipeRack rack, BlockPos at) {
             int s = rack.station(at);
-            return new Gate(Math.clamp(s, rack.first, rack.last), s < rack.first || s > rack.last, 2 * rack.column(at) >= rack.width);
+            return new Gate(Math.clamp(s, rack.first, rack.last), s <= rack.first || s >= rack.last, 2 * rack.column(at) >= rack.width);
         }
 
         /** The same place, met from beside the rack. */
@@ -291,15 +342,20 @@ final class PipeRack {
 
     /** The free station of {@code tier} nearest to {@code wanted}: no leg, no road under it nor between the two, {@link #APART} from the others and from {@code other}. */
     private int station(int tier, int wanted, @Nullable Integer other) {
+        var closed = new HashSet<>(turns.get(tier));
+        for (var places : held.values()) for (var place : places) if (place.lane().tier() == tier) {
+            if (!place.low()) closed.add(place.lane().from());
+            if (!place.high()) closed.add(place.lane().to());
+        }
         for (int k = 0; k <= last - first; k++) for (int s : new int[]{wanted + k, wanted - k}) {
             if (s <= first || s >= last || leg(s) || roads.stream().anyMatch(road -> road.holds(s) || !road.holds(wanted) && road.from() <= Math.max(s, wanted) && road.to() >= Math.min(s, wanted)) || other != null && Math.abs(s - other) < APART) continue;
             int at = s;
-            if (turns.get(tier).stream().noneMatch(t -> Math.abs(t - at) < APART)) return s;
+            if (closed.stream().noneMatch(t -> Math.abs(t - at) < APART)) return s;
         }
         throw new IllegalStateException("No free station on the tier at " + tier + " near " + wanted);
     }
 
-    private Run run(Lane lane, int on, int off, Gate in, Gate out) {
+    private Run run(Lane lane, int on, int off, Gate in, Gate out, @Nullable String line, @Nullable Held own) {
         var cells = new ArrayList<BlockPos>();
         int way = Integer.signum(off - on);
         var before = in.end() ? at(on - way, lane.column(), lane.tier()) : gate(lane, on, in.high(), cells);
@@ -310,7 +366,7 @@ final class PipeRack {
         // The option names the lane's place across the rack; in the bays it crosses, where its riser comes up to it.
         int option = (alongX ? RackGeometry.POSITIONS : 0) + lane.position();
         if (new HashSet<>(cells).size() != cells.size()) throw new IllegalStateException("The lane " + lane + " crosses itself");
-        return new Run(lane, cells, java.util.Collections.nCopies(cells.size(), option), before, after);
+        return new Run(lane, cells, java.util.Collections.nCopies(cells.size(), option), before, after, line, own);
     }
 
     /** The bays at {@code station} between the outside and {@code lane}'s own, from outside, into {@code cells}; the pipe cell ahead of them. */
