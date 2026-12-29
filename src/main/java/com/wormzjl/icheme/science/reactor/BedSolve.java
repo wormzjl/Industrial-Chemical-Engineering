@@ -415,7 +415,7 @@ public final class BedSolve {
                 double[] wellKelvin = new double[wellCount];
                 java.util.Arrays.fill(wellKelvin, t);
                 zoneRows.add(new BedTable.Zone(BedTable.Entries.none(in.records().size(), mass.length), t, t, t, t, 0, wellKelvin, 0, 1,
-                        zoneEnthalpy, zoneHydrogen, hydrogenEnthalpy, slope > 0 ? perFeed / slope : 0));
+                        zoneEnthalpy, zoneHydrogen, hydrogenEnthalpy, slope > 0 ? perFeed / slope : 0, null));
                 continue;
             }
             var solvedZone = zone(in, laws, thermo, checkpoint, probes, z, pellet.get(), stream, phases, slope, notices);
@@ -429,7 +429,7 @@ public final class BedSolve {
             zoneActivity[z] = done.activity;
             zoneDrop[z] = done.drop;
             zoneRows.add(new BedTable.Zone(done.entries, phases.kelvin(), done.halfKelvin, done.outletKelvin, done.meanKelvin, feedMass > 0 ? done.heat / feedMass : 0,
-                    done.wellKelvin, done.drop, done.wetting, zoneEnthalpy, zoneHydrogen, hydrogenEnthalpy, done.slope > 0 ? perFeed / done.slope : 0));
+                    done.wellKelvin, done.drop, done.wetting, zoneEnthalpy, zoneHydrogen, hydrogenEnthalpy, done.slope > 0 ? perFeed / done.slope : 0, done.friction));
             if (done.pellet.limitKelvin() < done.hottest) notices.add(BedTable.Notice.EXCURSION);
             stream = done.outlet;
         }
@@ -493,6 +493,7 @@ public final class BedSolve {
         Wear.Conditions condition;
         List<Wear.MetalClass> classes = List.of();
         double activity, halfKelvin, outletKelvin, meanKelvin, heat, drop, wetting, slope, hottest, filled;
+        BedTable.Friction friction;
         double[] wellKelvin = new double[0];
         BedStream outlet;
     }
@@ -582,8 +583,9 @@ public final class BedSolve {
             gasMass += phases.gasMoles()[i] * mass[i];
             if (axis.cut(i)) cutMass += phases.liquidMoles()[i] * mass[i];
         }
-        var flow = BedHydraulics.of(liquidMass / area, gasMass / area, phases.liquidDensity(), phases.liquidViscosity(), phases.gasDensity(), phases.gasViscosity(),
-                BedHydraulics.SURFACE_TENSION, BedHydraulics.equivalentDiameter(pellet.length()), pellet.bedVoid());
+        done.friction = new BedTable.Friction(liquidMass / area, gasMass / area, phases.liquidDensity(), phases.liquidViscosity(), phases.gasDensity(), phases.gasViscosity(),
+                BedHydraulics.equivalentDiameter(pellet.length()), pellet.bedVoid(), done.filled, area);
+        var flow = done.friction.solved();
         done.drop = flow.pressureGradient() * done.filled;
         done.wetting = flow.wetting();
         double standard = thermo.standardDensity(phases.liquidMoles());

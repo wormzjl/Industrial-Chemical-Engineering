@@ -174,11 +174,9 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
     /** The table in force: its job, the layout it was solved on, the table, and each of its components' index on the world list. */
     record InForce(ReactorUnit.Job job, FluidDeviceSpec.Reactor layout, BedTable table, int[] world, FluidThermodynamics model,
                    @org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir wall, Wearing wearing) {
-        /** The feed, the hydrogen and the quench it was solved on, kg/s. */
-        double intake() {
-            double kg = mass(job.feed()) + mass(job.hydrogen());
-            for (var q : job.quench()) kg += mass(q);
-            return kg;
+        /** What it was solved on. */
+        BedTable.Intake intake() {
+            return new BedTable.Intake(mass(job.feed()), mass(job.hydrogen()), job.quench().stream().mapToDouble(this::mass).toArray());
         }
 
         private double mass(ReactorUnit.Flow flow) {
@@ -623,35 +621,20 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
      * for the feed and the hydrogen, for the {@code quench} what lies below the first distributor that injects (0 for none).
      * NaN with no table, or before the first cycle of a loaded one.
      *
-     * <p>It follows what the last cycle took, against what the table was solved on ({@link #loading}): friction, so a bed that takes
-     * nothing has none. Nor has one on gas alone: Ergun's drop of the recycle gas over the hydroprocessing units' beds is 0.1 bar at the
-     * most, under the {@link ReactorCut#STEP} the inlets move by. A bed stopped on the drop of an oil surge kept its inlet above the reactor before it, and since only oil asks a
-     * table, nothing ever flowed again (batch 2026-12-25-amine-absorption).
+     * <p>It is the bed's own law at what the last cycle took ({@link BedTable#dropBelow(int, BedTable.Intake, BedTable.Intake)}), not the
+     * table's own number: a bed that takes nothing has none. A bed stopped on the drop of an oil surge kept its inlet above the reactor
+     * before it, and since only oil asks a table, nothing ever flowed again (batch 2026-12-25-amine-absorption).
      */
     double drop(long reactor, boolean quench, FluidDeviceSpec.Reactor x) {
         var r = runs.get(reactor);
-        if (r == null || r.table == null) return Double.NaN;
-        if (r.shown == null) return Double.NaN;
+        if (r == null || r.table == null || r.shown == null) return Double.NaN;
         int first = -1;
         if (quench) {
             first = 0;
             while (first < x.zones() - 1 && !x.injects(first)) first++;
             if (first >= x.zones() - 1) return 0;
         }
-        return loading(r) * r.table.table().dropBelow(first);
-    }
-
-    /**
-     * What the last cycle took over what the table in force was solved on, by mass, at most 1, and 0 with no oil on the table: a trickle bed's drop rises about in step
-     * with its flows taken together (Larachi's friction factor, {@link com.wormzjl.icheme.science.reactor.BedHydraulics#trickle}). More
-     * than the table's flow asks a new table and is not extrapolated.
-     */
-    private static double loading(Run r) {
-        var s = r.shown;
-        if (!s.converting()) return 0;
-        double taken = s.feedKilogramsPerSecond() + s.hydrogenKilogramsPerSecond();
-        for (double v : s.quenchKilogramsPerSecond()) taken += v;
-        return Math.min(1, taken / r.table.intake());
+        return r.table.table().dropBelow(first, r.table.intake(), new BedTable.Intake(r.shown.feedKilogramsPerSecond(), r.shown.hydrogenKilogramsPerSecond(), r.shown.quenchKilogramsPerSecond()));
     }
 
     // ---------------- the cycle ----------------

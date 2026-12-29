@@ -43,6 +43,30 @@ class ReactorCutTest {
         throw new AssertionError("no node for " + n);
     }
 
+    /**
+     * A bed on oil, then on nothing, then on oil again (batch 2026-12-25-amine-absorption): at rest its inlets come down to the outlet's pressure, for nothing flows that
+     * could lose any, so a supply at half the drop it ran on starts the line again by itself. While the inlets kept the drop, that supply stood under them for good.
+     */
+    @Test
+    void aBedThatTakesNothingHasNoDropAndItsLineStartsAgain() {
+        var rig = stepped(12);
+        var w = rig.w();
+        double ran = step(w, rig.id(), ReactorCut.Nozzle.FEED);
+        assertTrue(ran > 2 * ReactorCut.STEP, "the inlets stand on the bed's drop: " + ran);
+        ReactorWorldClosureTest.shut(rig, -2);
+        ReactorWorldClosureTest.shut(rig, 2);
+        w.runTo(w.ledger.onlineTick() + 6L * ReactorOperation.CYCLE_TICKS);
+        for (var n : List.of(ReactorCut.Nozzle.FEED, ReactorCut.Nozzle.HYDROGEN)) assertEquals(0, step(w, rig.id(), n), 1e-6, n + " of the bed at rest");
+        double outlet = w.registry.registrations().get(rig.id()).spec().reactor().outletSet();
+        var source = w.registry.registrations().get(rig.feedSource());
+        var low = new FluidDeviceSpec(1, source.spec().temperature(), outlet + ran / 2, source.spec().composition()).withContents(source.spec().contents());
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(rig.feedSource(), new WorldTopologyLedger.Registration(source.device(), low, source.revision() + 1))), w.ledger.nextIdentity(), null);
+        feed(rig, 5);
+        w.runTo(w.ledger.onlineTick() + 8L * ReactorOperation.CYCLE_TICKS);
+        assertTrue(rig.cuts().operation().shown(rig.id()).feedKilogramsPerSecond() > .5, "oil again: " + rig.cuts().operation().shown(rig.id()).feedKilogramsPerSecond());
+        assertTrue(w.held.isEmpty(), "no held island: " + w.held);
+    }
+
     /** A log's bookings with their arrays' values. */
     private static List<String> text(List<ReactorUnit.Entry> log) {
         return log.stream().map(e -> e.nozzle() + " " + e.start() + " " + e.end() + " " + e.arrival() + " " + e.mass() + " " + java.util.Arrays.toString(e.moles()) + " " + e.energy() + " " + e.solids()

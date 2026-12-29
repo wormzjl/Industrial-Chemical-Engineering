@@ -176,6 +176,11 @@ final class HydroReactorWorldTest {
     }
 
     private static BedSolve.Solved solve(Bench bench, List<CatalystState> states, double hours) {
+        return solve(bench, states, hours, 1);
+    }
+
+    /** The bed's table on {@code flow} times every stream it takes. */
+    private static BedSolve.Solved solve(Bench bench, List<CatalystState> states, double hours, double flow) {
         var catalog = EventPathWorld.CATALOG;
         var thermo = new EngineBedThermo(MODEL);
         var axis = thermo.axis(MODEL.tagModel().tags());
@@ -183,9 +188,9 @@ final class HydroReactorWorldTest {
         var quench = bed(bench.quench().stream());
         double held = quench.mass(axis.molarMass());
         var takes = new ArrayList<BedStream>();
-        for (double set : design.sets().quenchKilogramsPerSecond()) takes.add(quench.times(set / held));
+        for (double set : design.sets().quenchKilogramsPerSecond()) takes.add(quench.times(flow * set / held));
         return assertInstanceOf(BedSolve.Solved.class, BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.bedReactions(), axis,
-                BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), states, bed(bench.feed().stream()), bed(bench.hydrogen().stream()), takes, hours), thermo, () -> {
+                BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), states, bed(bench.feed().stream()).times(flow), bed(bench.hydrogen().stream()).times(flow), takes, hours), thermo, () -> {
         }));
     }
 
@@ -217,6 +222,40 @@ final class HydroReactorWorldTest {
             return new BedLife.Solved(solved.passes(), solved.conditions(), solved.classes(), solved.readings());
         });
     }
+
+    /** What the bed takes on {@code oil} times its feed and {@code gas} times its hydrogen and quench, kg/s. */
+    private static BedTable.Intake intake(Bench bench, double oil, double gas) {
+        double[] quench = bench.filled().sets().quenchKilogramsPerSecond().clone();
+        for (int k = 0; k < quench.length; k++) quench[k] *= gas;
+        return new BedTable.Intake(oil * bench.feed().stream().mass(), gas * bench.hydrogen().stream().mass(), quench);
+    }
+
+    /**
+     * Its run proves that a table gives its bed's pressure drop at other flows by the bed's own law ({@link BedTable#dropBelow(int, BedTable.Intake, BedTable.Intake)}):
+     * its own number at its own flows, a fresh table's within {@link #DROP_BAND} at half and at double them, under it on gas alone, and none with nothing taken.
+     */
+    @Test
+    void aBedsDropFollowsItsFlowsAsAFreshTableSays() throws Exception {
+        for (var bench : List.of(residue(), treater())) {
+            var states = fresh(bench);
+            var table = solve(bench, states, BedLife.AGE_STEP_HOURS).table();
+            var solved = intake(bench, 1, 1);
+            double own = table.dropBelow(-1);
+            assertEquals(own, table.dropBelow(-1, solved, solved), 1e-9 * own, bench.name() + ": its own flows");
+            for (double flow : new double[] {.5, 2}) {
+                double law = table.dropBelow(-1, solved, intake(bench, flow, flow)), fresh = solve(bench, states, BedLife.AGE_STEP_HOURS, flow).table().dropBelow(-1);
+                System.out.println("BED_DROP " + bench.name() + " flow=" + flow + " law=" + law + " fresh=" + fresh + " own=" + own);
+                assertEquals(fresh, law, DROP_BAND * fresh, bench.name() + " at " + flow + " times its flows");
+            }
+            double gas = table.dropBelow(-1, solved, intake(bench, 0, 1));
+            System.out.println("BED_DROP " + bench.name() + " gas alone=" + gas);
+            assertTrue(gas > 0 && gas < own, bench.name() + " on gas alone: " + gas);
+            assertEquals(0, table.dropBelow(-1, solved, intake(bench, 0, 0)), bench.name() + ": nothing taken");
+        }
+    }
+
+    /** What a fresh table differs by: at another flow the bed converts another share, so its lower zones are not as warm. */
+    private static final double DROP_BAND = .05;
 
     // ---- The rig ----
 

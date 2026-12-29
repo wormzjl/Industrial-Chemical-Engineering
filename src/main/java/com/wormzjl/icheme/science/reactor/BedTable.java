@@ -54,6 +54,54 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
         return drop;
     }
 
+    /** What a bed takes, kg/s: its feed, its hydrogen, and the quench by distributor from the top (short or empty: none). */
+    public record Intake(double feed, double hydrogen, double[] quench) {
+        /** The gas fed to the zones down to zone {@code zone}, kg/s: the hydrogen and the quench of the distributors over it. */
+        double gas(int zone) {
+            double kg = hydrogen;
+            for (int k = 0; k < Math.min(zone, quench.length); k++) kg += quench[k];
+            return kg;
+        }
+    }
+
+    /**
+     * {@link #dropBelow(int)} of the bed as it takes {@code now}, the table having been solved on {@code solved}: each zone's own law
+     * at the present flows ({@link Friction}), Pa. The table's own on {@code solved}, and 0 for a bed that takes nothing.
+     */
+    public double dropBelow(int zone, Intake solved, Intake now) {
+        double drop = 0, oil = solved.feed() > 0 ? now.feed() / solved.feed() : 0;
+        for (int z = zone + 1; z < zones.size(); z++) {
+            var friction = zones.get(z).friction();
+            if (friction != null) drop += friction.drop(oil, solved.gas(z), now.gas(z));
+        }
+        return drop;
+    }
+
+    /**
+     * What a zone's pressure drop is computed from ({@link BedHydraulics#of}): its liquid and gas flux at its inlet as solved, kg/(m² s), and
+     * what does not follow the flow: the two phases' densities (kg/m³) and viscosities (Pa s), the pellet's equivalent diameter (m) and bed
+     * void, the filled height (m) and the bed's area (m²).
+     */
+    public record Friction(double liquid, double gas, double liquidDensity, double liquidViscosity, double gasDensity, double gasViscosity,
+                           double equivalentDiameter, double bedVoid, double metres, double area) {
+        /** The zone's flow as solved. */
+        BedHydraulics.Flow solved() {
+            return at(liquid, gas);
+        }
+
+        /**
+         * The drop, Pa, with {@code oil} times the oil it was solved on and {@code now} kg/s of gas fed to it for {@code was}: the oil parts
+         * into liquid and vapour as it did, and the vapour goes with the gas.
+         */
+        double drop(double oil, double was, double now) {
+            return at(oil * liquid, Math.max(0, oil * (gas - was / area) + now / area)).pressureGradient() * metres;
+        }
+
+        private BedHydraulics.Flow at(double liquid, double gas) {
+            return BedHydraulics.of(liquid, gas, liquidDensity, liquidViscosity, gasDensity, gasViscosity, BedHydraulics.SURFACE_TENSION, equivalentDiameter, bedVoid);
+        }
+    }
+
     /** The four metal classes a deposit is kept by: free vanadium, free nickel, vanadium in asphaltenes, nickel in asphaltenes (the law check's order). */
     public static final int METAL_CLASSES = 4;
 
@@ -286,12 +334,12 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
      * the bed's oil ({@link BedCycle#oil}): the stream reaching it (the zone above's outlet with the distributor's quench) by its enthalpy (J/kg) and
      * its hydrogen (mol/kg), pure hydrogen's molar enthalpy at the zone's inlet temperature and the bed's pressure (J/mol; NaN
      * where the thermo refused it), and its heat capacity (J/(K kg): the zone's own rise over its heat; 0 where unknown, and the
-     * cycle then shifts the zone by none). A zone's catalyst is one bulk with one state. The
+     * cycle then shifts the zone by none); and what its pressure drop follows the flows by (null without catalyst). A zone's catalyst is one bulk with one state. The
      * metals a zone lays are the cycle's ({@link BedCycle.CycleResult#deposits}), so a zone keeps no deposit.
      */
     public record Zone(Entries entries, double inletKelvin, double halfKelvin, double outletKelvin,
                        double meanKelvin, double heatPerKilogram, double[] wellKelvin, double pressureDrop, double wetting,
-                       double inletEnthalpyPerFeed, double inletHydrogenPerFeed, double hydrogenMolarEnthalpy, double inletCapacityPerFeed) {
+                       double inletEnthalpyPerFeed, double inletHydrogenPerFeed, double hydrogenMolarEnthalpy, double inletCapacityPerFeed, @org.jetbrains.annotations.Nullable Friction friction) {
         public Zone {
             Objects.requireNonNull(entries);
         }
