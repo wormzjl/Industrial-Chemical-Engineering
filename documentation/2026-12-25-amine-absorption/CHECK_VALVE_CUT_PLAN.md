@@ -278,3 +278,29 @@ The owner keeps the tank ("Keep the new tank code", ruling of 10:15): it is prov
 5. Four or more pumps side by side on a stiff line: build the joint answer now, or state the limit: **state it**; none of our plants has one.
 6. Check valves on the three purges, which part the loops from each other: **yes**, with the four on the sour waters.
 7. The valve's page: how much it holds and whether it passes: **both**, two lines.
+
+## 13. Ruled, and stage 1 as written (2026-12-29, unbuilt)
+
+**Ruled**: form A, every check valve. Run past a held network both ways; the stock as given; a removed valve's stock destroyed and booked; four pumps side by side a stated limit that the valve's page names; check valves on the three purges and the four sour waters; two lines on the page. Stage 1 is steps 2 and 1. Stage 2, the parting, waits for its proof.
+
+**Written**: `CheckLaw` with `CheckLawTest` (`3ce6cc543`); `PortAnswer`, asked through `PortPlan.asking()`, with `PortSlopeTest` (`8586f8719`). Neither compiled nor run. The figures below are from the hand model with the law restated line by line (`tmp/check-valve/law.mjs`).
+
+**Where the law differs from 3.3**
+| Change | Why *(computed)* |
+|---|---|
+| A drop r q² under a thousandth of the pressure does not raise a known r | A pump that passes a trickle just under its shutoff pressure shows a slope that says nothing of its flow. Four throttled pumps and the 12 bar pump behind a line blocked and opened again then stood at no flow **for good**. The result is the same for a share of a hundredth or a ten-thousandth in every placement but the four throttled pumps, which swing anyway |
+| Of two sides that both hold a flow, the smaller is the line's, and the other side is told it | A level valve of 1.82 kg/s into a flow valve of 1.0 swung between 0 and its set. Now 1.0 from the first cycle, and the pressure rises to the level valve's own source |
+| A side the valve itself shut keeps the flow it held | Else a blocked line that opens again is offered nothing |
+| An answer is damped only after a cycle in which both sides flowed | Nearer from the start: the 12 bar pump gives 5.34, then 6.67 |
+
+**The two limits, by the law as written**
+- Four pumps their line throttles to 2.15 of 5 kg/s each: they swing between 0.8 and 2.7 for ever, 2.0 in the mean. The valve reads "not settled" for about two thirds of the time. Two settle on every line tried, four on the two wider ones.
+- Two gas volumes of 2 and 1 bar, right is 1.50 in both: 0.97 and 1.00 with 1.16 kg left in the valve (1 m³ each); 1.32 and 1.37 with 3.5 kg (10 m³); 1.49 and 1.49 with 1.8 kg after 60 cycles (100 m³).
+
+**How exact the slope must be** *(computed)*: off by up to a half, at random each cycle, every placement still rests at the right flow to 0.02 % from cycle 30; what it costs is some cycles at a start. Off by a tenth it costs nothing. The flow a line rests at does not hang on the slope. This matters because Newton may end on factors whose slopes are up to half off.
+
+**What the slope leaves out**: that the gas a port gives thins as its pressure falls. That is a share of the line's loss over its pressure.
+
+**When a Jacobian more is built**: the last factors are gone, were built by another timestep, or no longer describe the line by the chord test. `SolverDiagnostics.portAnswers` and `portAnswerJacobians` count both.
+
+**For stage 2**: an interval at rest solves no step, so it tells nothing of its ports. The valve then keeps each side's last law, and reads the pressure a standing line shows from its graph. `IslandCertificate` and `IslandSets` build results anew and drop the answers.
