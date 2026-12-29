@@ -1,0 +1,112 @@
+# The two columns that do not start on U-400's oils: cause and proposal
+
+2026-12-29. First stage, by reading, by the plant thread's stored runs and by a hand model. Nothing built, no fix. The cases are S and F of `HYDROPROCESSING_REALISM_PLAN.md`, section 6.7 (on the plant's branch).
+
+**In short**
+- **Both columns exist. What fails is their cold start, and in both for one reason:** the first seed gives every tray the feed's own composition, and this feed has no vapour root at the seed's temperatures. "Vapour" then returns the liquid, every K is 1, and the seed separates nothing.
+- **S** ends there: the first grid (4 trays, no steam) is a column of one fluid from the condenser to the sump. The 8 trays are never tried. The rise in pressure does run, and its anchor at 0.2 MPa ends on the same root.
+- **F** starts with four of its six nodes so and two separated. Newton has to take the residue out of the upper trays through some 20 e-folds, and stops on the way. A feed 2.6 K hotter solves.
+- **Proposal: a K for the seed that does not need a vapour root** (option A), in the seed's own stage. It makes the rise in pressure and the hotter dry start candidates for removal.
+
+**Marks.** *Measured*: in a stored run. *Read*: in the code. *Computed*: by the hand model (`tmp/heavy-end/`, Peng-Robinson on the package's constants, not the mod's solver). *Candidate*: not established.
+Classes are under `science/column/v3/`. Stored runs: the plant thread's `tmp/r-sizing/aud.txt`, `col2.txt`, `col3.txt`. They hold S on 12 trays with its feed on 4, not on 8 trays.
+
+## 1. The physics
+
+**What the feed is.** 82 mol/s, 31.5 kg/s; an eighth of its moles is crude_pc10 to pc12 (boiling at 595, 692 and 822 °C).
+
+| At the feed tray *(computed)* | S, 0.301 MPa, 311 °C | F, 0.173 MPa, 360 °C |
+|---|---|---|
+| Vapour without steam | 3.0 %, 2.5 mol/s | 10.9 %, 8.9 mol/s |
+| Vapour over the steam | 18 %, 14.8 mol/s | 46 %, 38 mol/s |
+| pc12 in that vapour, share of its feed | 4e-10 | 7e-8 |
+
+**S at rest** *(computed, flash cascade, closed to 0.001 mol/s)*: off gas 1.7, distillate 8.2, bottoms 72.0 mol/s.
+
+| Tray | °C | Liquid, mol/s | Oil vapour, mol/s | Vapour, % of the tray's oil |
+|---|---|---|---|---|
+| 1 | 247 | 10.6 | 18.1 | 63 |
+| 2 | 281 | 8.5 | 20.5 | 71 |
+| 3, feed | 308 | 84.6 | 18.4 | 18 |
+| 8 | 305 | 79.6 | 9.7 | 11 |
+| sump | 300 | 72.0 | 7.6 | 10 |
+
+Tray 2 is two phases, and so is every other. The 0.8 to 2.5 % of vapour in the audit's text is another fluid's: the unseparated feed's at the seed's temperature.
+"Tray 2" in the audit's text is the *first* tray under the condenser: it counts the condenser as 1 *(read, `trivialRootText`)*.
+
+**F at rest.** At reflux 4 it is measured: off gas 2, naphtha 10, bottoms 70 mol/s at 304 °C. At reflux 2 the same column with a feed at 1.9 bar instead of 3.3 is measured too: 2, 16 and 64 mol/s at 311 °C. Its feed is 2.6 K hotter at the tray, 362.5 against 359.9 °C *(computed)*. The hand model has not settled on the 24 trays; nothing is taken from it here.
+
+**The 4-tray columns without steam, which the ladder asks first, exist too** *(computed, closed)*: tray 1 of S at 239 °C with 90 % vapour, of F at 251 °C with 65 %.
+
+**Where the whole feed has a vapour root** *(computed: the vapour side's limit of the isotherm)*
+
+| °C | 45 | 98 | 151 | 205 | 234 | 258 | 297 | 311 | 360 |
+|---|---|---|---|---|---|---|---|---|---|
+| Highest pressure, bar | 0.35 | 0.53 | 0.78 | 1.10 | 1.32 | 1.53 | 1.92 | 2.08 | 2.74 |
+| Without pc10 to pc12 | 0.51 | 0.78 | 1.13 | 1.61 | 1.93 | 2.23 | 2.81 | 3.05 | 4.04 |
+
+The code's note names a diesel that loses its root from 3.6 bar up at 150 to 170 °C. Here it is 0.8 bar there.
+
+## 2. S through the solver
+
+1. **The seed** *(read, `V3ColumnInitializer`)*: temperatures in a straight line from the condenser's to the feed's over the nodes; the feed's composition everywhere; K = φ(liquid) / φ(vapour) of it (`phaseRatios`). With one root both are the same number. Replayed *(computed)*: **K = 1 for every component on all six nodes**.
+2. **Nothing in the seed notices.** The traffic grid takes the candidate with the smallest sum-rate mismatch, and a column that separates nothing has none: 2e-16. The bubble-point step finds a slope of zero and leaves the temperatures *(read)*.
+3. **Newton stays there** *(measured)*: 6 and 7 iterations to residuals under 1e-12. In a neighbour the solved condenser vapour at 45 °C holds 0.61 mol/s of pc12, and the first residual at 0.2 MPa is already 4e-14: the seed *is* the root.
+4. **The grid's own rescue is skipped.** One fluid also fails the condenser's check, so the pass counts as a phase mismatch: no correction, no recovery, and the all-liquid condenser is not tried *(read, `stages`, `correctCondenserPhase`, `allowsColdRecovery`; the event "phase transition unavailable" is measured)*. The recovery would not help: it projects the failed state with the same `phaseRatios` *(read)*.
+5. **The hotter dry start runs and ends at 4 trays too** *(read: the feed is under its 4 % of vapour)*. Its feed is at 462 °C, and four of six nodes still start on one fluid *(computed)*.
+6. **The rise in pressure runs.** `allowsPressureRise` is false only after a heat bound. The anchor's pressure is **typed, 200 kPa**. Its own cold chain ends on the same root in its first grid *(measured: a second refused audit follows the first, and the condenser flash in it moves with the pressure in the 5 bar case, 0.0083 to 0.0129)*. The rise then gives null and **the caller returns the first chain's failure**, so the message never says that it ran.
+7. **A lower anchor does not cure it**: the seed's coldest tray asks for 0.5 bar, its condenser for 0.35 *(computed)*.
+
+So the text "rejected the converged candidate" is right to refuse, and is about the 4-tray column without steam.
+
+## 3. F through the solver
+
+1. **The same seed, half of it** *(computed)*: nodes 0 to 3 at K = 1, nodes 4 and 5 separated. pc12 in the vapour is 0.36 of its feed on node 3 and 6e-11 on node 4 under it. Without pc10 to pc12 the feed tray has its root (1.93 bar against 1.61) and starts separated: this fits the plant thread's 6 of 6 *(candidate: the link itself is not run)*.
+2. **What has to sink** *(computed, the 4-tray column's answer)*, as shares of the feed: tray 1 holds 1.6e-7 of pc10, 3e-11 of pc11, 3e-18 of pc12; tray 2 holds 3e-9 of pc12. The support's floor is 1e-10. So **pc11 and pc12 on tray 1, and the residue in the condenser**, have to pass under it, from 0.1 to 0.4 at the start.
+3. **The refresh** *(read)*: a rung of the ladder does go through it. `STALLED_SUPPORT_FLOOR` counts as a release: full budget, not counted as a stall, but at most 3 refreshes (1 at the running column's closure), and it ends at once where the refreshed support is the same. The recovery then does it once more. So up to 8 Newton attempts stand behind the one message. `INTERMEDIATE_RUNG_BUDGET` has no part: it serves only the steam ramp's inner rungs.
+4. **The singular system, a candidate:** a tray of one fluid is singular by itself. Its equilibrium rows, weighted by its composition, add up to zero, and its split between "liquid" and "vapour" is free. `sank()` asks only whether *any* point has sunk, so the attempt blames the floor. The baseline's lines decide it.
+5. **Why reflux 4 passes, a candidate: chance.** The two seeds are alike: the same four nodes at K = 1, pc12 at 0.46 against 0.36 *(computed)*. Measured over the feed's temperature:
+
+| Feed, °C | 350 | 360 | 360 at 1.9 bar | 370 |
+|---|---|---|---|---|
+| Reflux 2 | fails, 128 iterations | fails, 4 | **solves** | fails, 1 |
+| Reflux 4 | fails, 18 | **solves** | | **solves** |
+
+## 4. Cures
+
+**A. The seed's K where a node's two phases are one fluid. Recommended.** In `phaseRatios`, the one place that makes the seed's K: where a node's K are all 1 to rounding, take Wilson's K at that node's temperature and pressure instead, as the feed's flash starts (`V3FeedFlash`) and as the still's column does. The next sweep has two compositions, and the vapour's has a root: 6 bar and more on every node of S and F *(computed)*.
+- No threshold and no word of heavy oil: one fluid is what the audit already refuses.
+- The recovery's projection uses the same function, so it then leaves the root instead of keeping it.
+- It changes the start of every column whose seed has such a node; crudes near 2 bar are likely among them *(candidate)*. Their answers may move within the closure, and iteration counts will. To be stated with old and new values.
+- *A2, another source:* the feed flash's own two phases at the node's temperature. No new call in the seed, but it needs a feed that splits, and it gives the residue 10 to 1e5 times less volatility on the cold nodes *(computed)*. Second choice.
+
+**B. A trial step onto one fluid is a rejected step.** In the line search: a candidate with a tray whose phases have become one fluid is shortened, if its last state had two. A numerical guard, never a hold. It costs one comparison per tray and trial. It keeps a good start from falling back; it does not make one. **Only if A's runs show such a fall.**
+
+**C. The rise's anchor from the fluid's own limit, not typed.** Not recommended: S would need an anchor under 0.5 bar, a vacuum column to start a stripper.
+
+**D. For F alone, more refreshes or a finer `sank()`.** Not proposed: a number fitted to one case, on a system that A takes away. If F still stops after A, its baseline lines say where.
+
+**What A may remove**, each as its own step with the tests that brought it:
+- the rise in pressure: `solvePressureRise`, its anchor, five constants, three entry points of `V3ColumnCalculator` and the second road in `ColumnSolve` (`V3StripperStartTest`; its case for the rise asked alone would go);
+- the hotter dry start, `dryStartKelvin` (U-500's T-501). It may stay needed: it also answers a feed with hardly any vapour.
+
+## 5. The tests, written and not built
+
+`V3HeavyFeedStartTest`, the feed table as stored input:
+- `aStripperOfAHeavyOilStartsCold`: S, bottoms 72 ± 3 mol/s, every tray separated, no residue in the distillate;
+- `aFractionatorOfAHeavyOilStartsColdAtALowReflux`: F, bottoms 64 ± 3 mol/s, the same.
+
+Both are expected to fail today, with path, events and refused checks in the message. Their feed is at its tray's temperature, as the simulator's column block gives it. They take the simulator's backup chain.
+
+## 6. Baseline runs for the next Gradle turn
+
+Nothing with a rule off. One class at a time, `columnGates --tests`, after `testClasses`.
+
+| | Run | What it settles |
+|---|---|---|
+| 1 | `V3HeavyFeedStartTest` | both fail as section 6.7 says, from the stored table alone |
+| 2 | `V3HeavyFeedBaseline` (`tmp/heavy-end/`, copied beside the test for the run, then taken out): S, F, F at reflux 4, F 2.6 K hotter, each at the simulator's and at the running column's closure | one line for each attempt: support refreshes, points kept, iterations, residual; before and after it each node's temperature, largest x − y and sunk points |
+
+Run 2 answers: that S's first iterate has x − y = 0 on every node, F's on four; whether F's singular attempts still hold a tray of one fluid; how many refreshes it spends; that the anchor at 0.2 MPa is S's second chain; whether the running column's closure fails too, which no stored run says.
+
+After A, and only then: the two tests, `V3StripperStartTest`, `V3VacuumStartupTest`, `V3ColdStartTest`, and what `select` picks.
