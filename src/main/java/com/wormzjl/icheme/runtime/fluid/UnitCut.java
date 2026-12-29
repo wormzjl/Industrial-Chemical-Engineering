@@ -281,11 +281,14 @@ abstract class UnitCut implements IslandCoordinator.Ports {
 
     /** Of {@code c}, the part whose compounds island {@code island} carries, at its share of the energy by mass; null for none: what an outlet gives until its island's list has grown. */
     final @Nullable Contents listed(long island, Contents c) {
-        var list = coordinator.model(island).components();
+        var model = coordinator.model(island);
+        var list = model.components();
+        // Water that a dry island's list names is not one it takes (PortAccounts.onIsland).
+        int dry = model.wet() ? -1 : axis.indexOf(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);
         var moles = c.moles().clone();
         var off = new boolean[moles.length];
         for (int i = 0; i < moles.length; i++)
-            if (moles[i] > 0 && !list.contains(axis.get(i))) {
+            if (moles[i] > 0 && (i == dry || !list.contains(axis.get(i)))) {
                 off[i] = true;
                 moles[i] = 0;
             }
