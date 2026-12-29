@@ -226,27 +226,40 @@ class CheckLoopLawTest {
     // ---------------- pressure ----------------
 
     /** A drive holds the pressure behind its pump's check valve at 6 bar: into an open line whose resistance moves, and onto a flow valve whose set moves. */
-    @Test void aDriveComesToRestOnItsDischargePressureBehindItsCheckValve() {
+    @Test void aDriveComesToRestOnItsDischargePressureBehindItsCheckValve() { drive(1, 40, .01 * BAR); }
+
+    /** Across two in a row at half its correction. */
+    @Test void aDriveComesToRestAcrossTwoUnitBoundaries() { drive(2, 100, .05 * BAR); }
+
+    /** Across three it is refused, whatever the sensor reads. */
+    @Test void aDriveIsRefusedAcrossMoreThanTwoUnitBoundaries() {
+        var refused = HoldLaws.drivePressure(ControlSettings.Action.INLET, 6 * BAR, new CheckPath(3, false, 0, 0, 0), 5 * BAR, 6 * BAR);
+        assertTrue(refused.refused());
+        assertEquals(ProgramRun.TOO_MANY_BOUNDARIES, refused.status());
+        assertEquals("TOO MANY UNIT BOUNDARIES", refused.status(), "the loop's page looks for it");
+    }
+
+    private static void drive(int valves, int cycles, double off) {
         double[] resistance = {.4, .6, .3}, taken = {3, 4, 2};
         var lines = new LinkedHashMap<String, DoubleBinaryOperator>();
         lines.put("an open line", (load, p) -> root((p - 2 * BAR) / (resistance[(int) load] * BAR)));
         lines.put("flow valves", (load, p) -> Math.min(taken[(int) load], root((p - 2 * BAR) / (.05 * BAR))));
         for (var each : lines.entrySet()) {
             double own = .004 * BAR, set = 6 * BAR, speed = speed(set, 0);
-            var line = new Valves(1);
+            var line = new Valves(valves);
             var loop = new Loop(line, false);
-            var reads = new double[120];
-            for (int n = 0; n < 120; n++) {
-                int load = n / 40;
+            var reads = new double[3 * cycles];
+            for (int n = 0; n < 3 * cycles; n++) {
+                int load = n / cycles;
                 line.cycle(pump(speed, own), p -> each.getValue().applyAsDouble(load, p));
                 loop.tick += TICKS;
                 loop.passes = line.before();
                 loop.stands = discharge(speed, loop.passes);
-                reads[n] = shows(line.down[0]) - own * line.behind() * line.behind();
+                reads[n] = shows(line.down[valves - 1]) - own * line.behind() * line.behind();
                 double wanted = loop.decide(Sensor.Kind.PRESSURE, Sensor.Unit.ABSOLUTE_PASCAL, reads[n], 0, 0, set, 9, ControlOutput.Kind.DRIVE_PRESSURE);
                 speed = speed(wanted, loop.passes);
             }
-            rests("a drive into " + each.getKey(), reads, 40, load -> set, .01 * BAR);
+            rests("a drive across " + valves + " into " + each.getKey(), reads, cycles, load -> set, off);
         }
     }
 

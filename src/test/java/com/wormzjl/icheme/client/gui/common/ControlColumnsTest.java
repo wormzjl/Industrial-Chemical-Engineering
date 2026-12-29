@@ -40,6 +40,8 @@ class ControlColumnsTest {
         var measure = Measure.fixed(6);
         for (int width : new int[] {210, 214, 222, 226}) {
             var plain = Column.place(ControlColumns.loop(level(false, false), text::get), 10, 30, width, measure, Column.Metrics.COMPACT);
+            var refused = Column.place(ControlColumns.loop(new ControlColumns.View(true, "bar", "", false, "PT-0012 / PRESSURE", "5.0", "P-0021", "TOO MANY UNIT BOUNDARIES · LAST SETPOINT", true, ControlColumns.Variable.PRESSURE, true, false), text::get), 10, 30, width, measure, Column.Metrics.COMPACT);
+            assertTrue(String.join(" ", refused.rows().getLast().texts()).contains("more than two unit boundaries"), "the refusal in full words");
             for (boolean lacking : new boolean[] {false, true}) {
                 var column = Column.place(ControlColumns.loop(level(!lacking, lacking), text::get), 10, 30, width, measure, Column.Metrics.COMPACT);
                 assertEquals(plain.slots(), column.slots());

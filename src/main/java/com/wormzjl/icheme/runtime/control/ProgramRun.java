@@ -56,6 +56,8 @@ final class ProgramRun {
 
     static final String CONTROLLING = "CONTROLLING", MISSING_DEVICE = "MISSING DEVICE", OUTPUT_RESERVED = "OUTPUT RESERVED",
             NO_DATA_LINK = "NO DATA LINK", NO_SUCH_HANDLE = "NO SUCH HANDLE", NOT_SAME_PROCESS = "NOT SAME PROCESS",
+            // A drive on a pressure more than two unit boundaries from it (CHECK_VALVE_CUT_PLAN.md section 15); ControlColumns names it too.
+            TOO_MANY_BOUNDARIES = "TOO MANY UNIT BOUNDARIES",
             UNIT_UNAVAILABLE = "UNIT UNAVAILABLE",
             SELECT_FLOW_OR_LEVEL = "SELECT FLOW OR LEVEL", INVALID_SETTINGS = "INVALID SETTINGS", NO_SIGNAL = "NO SIGNAL",
             // A native answer behind a select that needs the valve pipe's density to reach the hold's unit, with none there.

@@ -338,7 +338,9 @@ public final class ControlColumns {
                                                             : v.outlet() ? "pressure_outlet" : "pressure_inlet"),
                                             Palette.TEXT))));
         var status = new ArrayList<Column.Row>(List.of(new Column.Paragraph(v.status(), Palette.TEXT)));
-        if (v.across()) status.add(new Column.Paragraph(t.apply("across_check_valve"), Palette.TEXT));
+        // The engine's word for it (ProgramRun.TOO_MANY_BOUNDARIES), said in full.
+        if (v.status().contains("TOO MANY UNIT BOUNDARIES")) status.add(new Column.Paragraph(t.apply("too_many_boundaries"), Palette.TEXT));
+        else if (v.across()) status.add(new Column.Paragraph(t.apply("across_check_valve"), Palette.TEXT));
         if (v.lacking()) status.add(new Column.Paragraph(t.apply("passes_less"), Palette.TEXT));
         rows.add(new Column.Group(t.apply("status"), null, status));
         return List.copyOf(rows);

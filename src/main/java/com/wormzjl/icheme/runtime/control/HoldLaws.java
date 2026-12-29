@@ -281,6 +281,8 @@ final class HoldLaws implements Scan.Regulator {
      * same part of its error, and one across two or more {@link #ROUND_SHARE}: with all of it the loop swings for good (CHECK_VALVE_CUT_PLAN.md section 15).
      */
     static final double SHARE = .25;
+    /** The part of its correction a drive on its discharge pressure takes in a cadence across two check valves in a row (CHECK_VALVE_CUT_PLAN.md section 15). */
+    static final double TWO_PART = .5;
     /**
      * The same for a valve whose gas goes round before it is read ({@link GasPocket#round}: a make-up behind the recycle compressor, that a reactor takes first), and the part of its estimate of what
      * the pocket takes that one cadence renews. Such gas comes some cadences late, so a balance over one would answer the loop's own moves for good: U-300's swung by 0.2 bar, nine cadences
@@ -315,8 +317,7 @@ final class HoldLaws implements Scan.Regulator {
         var path = path(machine.fluid());
         return switch (sensor.kind()) {
             case FLOW -> driveFlow(reading.value(), measured, goal, s.unit(), machine.flow(), machine.density(), path);
-            // The line's loss is the casing's to the check valves and theirs to the sensor, each as its own network shows it.
-            case PRESSURE -> drivePressure(side, path == null ? machine.pressure() : machine.pressure() - path.step(), measured, goal);
+            case PRESSURE -> drivePressure(side, machine.pressure(), path, measured, goal);
             // The valve's balance with the casing as the actuator: the pump fills (INLET) or empties (OUTLET) the vessel, as the
             // topology gives it, else as the settings say.
             case LEVEL -> level(goal, machine.fluid(), machine.flow(), (side != null ? side : s.action()) == ControlSettings.Action.OUTLET);
@@ -376,6 +377,16 @@ final class HoldLaws implements Scan.Regulator {
         if (side == ControlSettings.Action.OUTLET) return Scan.Regulated.refusal("CHECK FLOW DIRECTION", Dimension.PRESSURE);
         if (!Double.isFinite(discharge)) return Scan.Regulated.refusal(ProgramRun.NO_SIGNAL, Dimension.PRESSURE);
         return Scan.Regulated.of(Signal.of(Math.max(1, discharge + goal - measured), Dimension.PRESSURE));
+    }
+
+    /**
+     * The same across check valves ({@code path} not null). The line's loss is the casing's to the first of them and the last one's to the sensor, each as its own network shows it. Across
+     * two in a row the drive takes half the way there in a cadence ({@link #TWO_PART}); across more it comes to rest with no part tried, so it is refused.
+     */
+    static Scan.Regulated drivePressure(ControlSettings.Action side, double discharge, CheckPath path, double measured, double goal) {
+        if (path != null && path.row() > 2) return Scan.Regulated.refusal(ProgramRun.TOO_MANY_BOUNDARIES, Dimension.PRESSURE);
+        double part = path == null || path.row() == 1 ? 1 : TWO_PART, there = path == null ? goal : goal - path.step();
+        return drivePressure(side, discharge, measured, part == 1 ? there : measured + part * (there - measured));
     }
 
     /**
