@@ -454,7 +454,7 @@ U-500'S RACK at its fullest place, 10 blocks out from the battery limit; 3 bays
  8
  7   [JRLW|S...|....]        liquids   J jet   R rich   L lean   W wash water   S sour water
  6
- 5   [EEUU|DD..|....]        liquids   E feed   U unconverted oil   D diesel (two positions)
+ 5   [EEUU|D...|....]        liquids   E feed   U unconverted oil (two each)   D diesel
  4    |            |
  3    |            |
  2    |   clear    |
