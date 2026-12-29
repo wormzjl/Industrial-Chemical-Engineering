@@ -70,10 +70,9 @@ final class UnitPlans {
         };
     }
 
-    /** A loop absorber's: its shell and a block round it, about its middle. */
+    /** A loop absorber's from its origin, which is its box's corner, its nozzles to the south: written down like the columns' above, and asked in the same test. */
     static Foot tower(LoopAbsorber absorber) {
-        int n = (int) Math.ceil(absorber.diameter()) + 2;
-        return new Foot(-(n - 1) / 2, n / 2, -(n - 1) / 2, n / 2);
+        return absorber.diameter() > 1.5 ? new Foot(0, 5, 0, 6) : new Foot(0, 4, 0, 4);
     }
 
     static UnitPlan diesel(Feet feet, int main) {

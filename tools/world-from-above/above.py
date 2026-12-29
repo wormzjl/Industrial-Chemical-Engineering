@@ -3,10 +3,11 @@
 python above.py <world folder> <out.png> [--pixels 8] [--cut z=<z>|x=<x>]...
 """
 import argparse
+import re
 import collections
 import pathlib
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 from region import chunks, section
 
@@ -49,7 +50,7 @@ def lanes(entity):
         yield arms, place, width, colour(lane['Paint']) if 'Paint' in lane and not hasattr(lane['Paint'], '__len__') else '#1f6fb5'
 
 
-def above(blocks, pixels):
+def above(blocks, pixels, pieces=()):
     xs, zs = [a[0] for a in blocks], [a[2] for a in blocks]
     x0, z0, wide, deep = min(xs) - 1, min(zs) - 1, max(xs) - min(xs) + 3, max(zs) - min(zs) + 3
     low = collections.Counter(a[1] for a, b in blocks.items() if b[0] == 'fluid_pipe').most_common(1)
@@ -80,6 +81,8 @@ def above(blocks, pixels):
             draw.rectangle((a + p * .35, b + p * .35, a + p * .65, b + p * .65), fill=FLAT[name])
         else:
             draw.rectangle((a, b, a + p - 1, b + p - 1), fill=shade(FLAT.get(name, '#c4a24a'), 1 if name in FLAT else light))
+    font = ImageFont.load_default(max(12, round(2.5 * p)))
+    for tag, x, z in pieces: draw.text(((x - x0 + .5) * p, (z - z0 + .5) * p), tag, fill='black', font=font, anchor='mm', stroke_width=max(1, p // 4), stroke_fill='white')
     for x in range(-(-x0 // 10) * 10, x0 + wide, 10): draw.line(((x - x0) * p, 0, (x - x0) * p, 5), fill='black')
     for z in range(-(-z0 // 10) * 10, z0 + deep, 10): draw.line((0, (z - z0) * p, 5, (z - z0) * p), fill='black')
     return image
@@ -116,6 +119,7 @@ if __name__ == '__main__':
     args.add_argument('world')
     args.add_argument('out')
     args.add_argument('--pixels', type=int, default=8)
+    args.add_argument('--log', help='the run\'s log, whose world_piece lines give the tags')
     args.add_argument('--cut', action='append', default=[])
     args = args.parse_args()
     out = pathlib.Path(args.out)
@@ -123,7 +127,8 @@ if __name__ == '__main__':
     blocks = read(args.world)
     print(len(blocks), 'blocks', collections.Counter(b[0] for b in blocks.values()).most_common(12))
     print('x', min(a[0] for a in blocks), max(a[0] for a in blocks), 'z', min(a[2] for a in blocks), max(a[2] for a in blocks))
-    above(blocks, args.pixels).save(out)
+    log = pathlib.Path(args.log).read_text(encoding='utf-8', errors='replace') if args.log else ''
+    above(blocks, args.pixels, [(t, int(x), int(z)) for t, x, z in re.findall(r'world_piece (\S+) (-?\d+) (-?\d+)', log)]).save(out)
     for place in args.cut:
         axis, at = place.split('=')
         cut(blocks, axis, int(at), 24).save(out.with_name(f'{out.stem}-{axis}{at}.png'))

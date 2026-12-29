@@ -158,9 +158,9 @@ enum Service {
             case LoopAbsorber.LEAN, LoopAbsorber.RICH -> SOLVENT;
             case HydroCrackerUnit.MAKEUP, "make-up 1", "make-up 2", "make-up 3", "make-up 4", "make-up 5", "make-up 6", HydroUnitRig.SPILLBACK, LoopAbsorber.GAS, LoopAbsorber.PURGE, HydroCrackerUnit.RECYCLE, HydroCrackerUnit.TREAT_GAS,
                     "hydrogen 1", HydroCrackerUnit.TREATER_HYDROGEN, HydroCrackerUnit.TREATER_QUENCH, HydroCrackerUnit.CRACKER_HYDROGEN, HydroCrackerUnit.CRACKER_QUENCH -> HYDROGEN;
-            case HydroCrackerRig.FUEL, HydroCrackerRig.OIL_FUEL, HydroCrackerRig.COLUMN_FUEL, HydroUnitRig.RELIEF, HydroCrackerUnit.FLASH_GAS -> FUEL_GAS;
+            case HydroCrackerRig.FUEL, HydroCrackerRig.OIL_FUEL, HydroCrackerRig.COLUMN_FUEL, HydroUnitRig.RELIEF, HydroCrackerUnit.FLASH_GAS, HydroCrackerUnit.OFF_GAS -> FUEL_GAS;
             case "flashing oil 1", "product oil 1", "product oil 2", "crossover 3", HydroCrackerUnit.COLUMN_FEED, "feed", CrudeUnitPlant.BOTTOMS, HydroCrackerUnit.BOTTOMS, "recycle oil 2", "crossover 2",
-                    HydroCrackerUnit.RECYCLE_CHARGE -> OIL;
+                    HydroCrackerUnit.RECYCLE_CHARGE, HydroCrackerUnit.JET, HydroCrackerUnit.DIESEL, HydroCrackerUnit.UNCONVERTED -> OIL;
             case HydroCrackerUnit.WASH_WATER, HydroCrackerUnit.WASHED -> WATER;
             case HydroCrackerUnit.SOUR_WATER -> WASTE_WATER;
             default -> column(name);

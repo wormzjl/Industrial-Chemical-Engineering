@@ -100,6 +100,7 @@ public final class RackReviewWorld {
             else world[0].unjoined().forEach((where, what) -> wrong.add(where + ": " + what));
             if (world[0] != null) {
                 for (var unit : world[0].units) {
+                    UnitRun.pieces(unit.rig);
                     IChemE.LOGGER.info("refinery_review unit={} ticks={} sockets={} unbound={}", unit.unit.name(), ticks[0], unit.sockets(), unit.unbound());
                     unit.rig.plant.release();
                 }
@@ -132,7 +133,7 @@ public final class RackReviewWorld {
     }
 
     /** The unit on clear ground north of the test's own structure block, as {@link HydroReviewWorld} finds it: a rig places nothing until it is built. */
-    private static <R extends HydroUnitRig> R clear(GameTestHelper helper, BiFunction<ServerLevel, BlockPos, R> unit) {
+    static <R extends HydroUnitRig> R clear(GameTestHelper helper, BiFunction<ServerLevel, BlockPos, R> unit) {
         var level = helper.getLevel();
         var from = helper.absolutePos(new BlockPos(48, 0, -80));
         for (int k = 0; k <= 16; k++) {

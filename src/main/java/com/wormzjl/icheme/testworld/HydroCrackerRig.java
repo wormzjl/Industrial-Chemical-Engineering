@@ -367,7 +367,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
 
         Fired(String tag) {
             in = lead(tag, Role.CONVECTION_INLET);
-            convection = lead(tag, Role.CONVECTION_OUTLET, DOWN);
+            convection = lead(tag, Role.CONVECTION_OUTLET);
             radiant = lead(tag, Role.RADIANT_INLET);
             out = lead(tag, Role.RADIANT_OUTLET);
             fuel = lead(tag, Role.FUEL);

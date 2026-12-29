@@ -237,17 +237,8 @@ public final class HydroResidueReviewWorld {
         return new BedStream(moles, kg, enthalpy);
     }
 
-    /** The unit on clear ground north of the test's own structure block, as {@link HydroReviewWorld#rig(GameTestHelper, boolean)} finds it. */
+    /** The unit beside its rack on clear ground. */
     static HydroResidueRig rig(GameTestHelper helper, List<CatalystState> aged) {
-        var level = helper.getLevel();
-        BlockPos below = HydroResidueRig.BELOW, above = HydroResidueRig.ABOVE;
-        var corner = helper.absolutePos(new BlockPos(-below.getX() + 48, 0, -above.getZ() - 22));
-        for (int k = 0; k <= 16; k++) {
-            var at = corner.north(k * (above.getZ() - below.getZ() + 9));
-            level.getChunk(at.getX() >> 4, at.getZ() >> 4);
-            int ground = level.getHeight(Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ());
-            if (CrudeUnitPlant.clear(level, at.offset(below), at.offset(above), ground)) return HydroResidueRig.of(level, new BlockPos(at.getX(), ground, at.getZ()), aged);
-        }
-        throw new IllegalStateException("No clear ground for the unit north of " + corner.toShortString());
+        return RackReviewWorld.clear(helper, (level, limit) -> HydroResidueRig.racked(level, limit, aged));
     }
 }

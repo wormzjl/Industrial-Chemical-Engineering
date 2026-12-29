@@ -1,7 +1,10 @@
 package com.wormzjl.icheme.testworld;
 
+import com.wormzjl.icheme.network.SimulatorResults;
 import com.wormzjl.icheme.science.control.WallShapes;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
+import com.wormzjl.icheme.science.flowsheet.SheetBody;
 import com.wormzjl.icheme.testworld.ControlYard.Box;
 import com.wormzjl.icheme.testworld.RefineryPlot.Lot;
 import com.wormzjl.icheme.testworld.RefineryPlot.Side;
@@ -144,6 +147,18 @@ final class ReactionLayoutTest {
         holds(UnitPlans.CRACKER_COLUMN, HydroCrackerUnit.options(catalog, HydroCrackerUnit.SIZED));
         holds(UnitPlans.REGENERATOR, TreatingUnit.options(catalog, TreatingUnit.SIZED));
         holds(UnitPlans.WATER_STRIPPER, SourWaterUnit.options(catalog, SourWaterUnit.SIZED));
+    }
+
+    /** The ground written down for a loop absorber is its own, as it is designed on its unit's settled streams. */
+    @Test
+    void anAbsorbersGroundIsItsOwn() throws Exception {
+        for (var unit : Map.of(HydroUnit.ABSORBER, HydroUnit.simulatorCase(), HydroResidueUnit.ABSORBER, HydroResidueUnit.simulatorCase(), HydroCrackerUnit.ABSORBER, HydroCrackerUnit.simulatorCase()).entrySet()) {
+            var absorber = unit.getKey();
+            var body = SheetBody.unpack(unit.getValue());
+            var streams = SimulatorResults.read(body.results(), FlowsheetFile.read(body.sheet()), HydroSizing.MODEL).run().streams();
+            var shape = HydroSizing.on(() -> absorber.shape(absorber.design(HydroSizing.CATALOG, streams, absorber.pressure()), Heading.SOUTH));
+            assertEquals(Foot.of(shape), UnitPlans.tower(absorber), absorber.tag());
+        }
     }
 
     private static void holds(Foot foot, CrudeUnitPlant.Options options) {

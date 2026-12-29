@@ -599,6 +599,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: the pipe between a pump and its shut check valve reads the pump's own side, and the drive's figure with it; no loop of the test worlds reads such a pipe; written, not compiled and not run (section 18.2)
 - 2026-12-29: the reversed check valve's cure and both readings run ([CHECK_VALVE_CUT_PLAN.md](CHECK_VALVE_CUT_PLAN.md), section 18.3): no case that passed fails, the readings are right, three cases stay held by a second fault, whose cure is proposed
 - 2026-12-29: the second fault cured and run (section 18.4): of two lines with one forbidden flow at a junction the plain one is shut; no network of the four cases is held
+- 2026-12-29: U-400 and U-500 stand and join beside their racks; a line that goes onto a rack behind its boundary valve has left the assembly (T-401 was never complete); an absorber's ground written down from its corner, U-300's too.
 
 ## Open items
 
