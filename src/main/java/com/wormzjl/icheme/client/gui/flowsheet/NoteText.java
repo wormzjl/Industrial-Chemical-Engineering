@@ -39,7 +39,7 @@ public final class NoteText {
                 out.set(0, temperature(raw.get(0), units));
                 out.set(1, temperature(raw.get(1), units));
             }
-            case "still.hot_charge", "chimney.hot_stack" -> {
+            case "still.hot_charge", "chimney.hot_stack", "column.salt", "column.salt_treated" -> {
                 out.set(0, temperature(raw.get(0), units));
                 out.set(1, temperature(raw.get(1), units));
             }

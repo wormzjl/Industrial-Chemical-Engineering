@@ -55,6 +55,7 @@ import com.wormzjl.icheme.science.fluid.network.PipeResistance;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.machine.ShaftTrain;
+import com.wormzjl.icheme.science.integrity.Metallurgy;
 import com.wormzjl.icheme.science.material.MaterialAxis;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
@@ -202,6 +203,7 @@ public final class CrudeUnitPlant {
 
     /** The design at {@code scale} of its feed, its draws, steam, pumparound duties and reboiler duty, its column area in step. */
     public static V3ColumnInput scaled(V3ColumnInput in, double scale) {
+        if (scale == 1) return in;
         double[] feed = in.feedComponentMolarFlowsMolPerSecond().clone();
         for (int c = 0; c < feed.length; c++) feed[c] *= scale;
         var draws = in.sideDraws().stream().map(d -> new V3SideDrawSpec(d.trayNumber(), d.molarFlowMolPerSecond() * scale)).toList();
@@ -250,9 +252,7 @@ public final class CrudeUnitPlant {
 
     /** {@code in} at a column diameter of {@code diameter}, m. */
     public static V3ColumnInput withDiameter(V3ColumnInput in, double diameter) {
-        return new V3ColumnInput(in.schemaVersion(), in.packageId(), in.assayId(), in.componentBasis(), in.feedComponentMolarFlowsMolPerSecond(), in.feedTemperatureKelvin(),
-                in.stageCount(), in.feedStageNumber(), in.topPressurePascal(), in.stagePressureDropPascal(), in.specifications(), in.sideDraws(), in.steamFeeds(), in.pumparounds(),
-                diameter);
+        return in.withColumnDiameter(diameter);
     }
 
     /**
@@ -286,8 +286,13 @@ public final class CrudeUnitPlant {
 
     /** The rig's receiver: a lying drum heading north on saddles {@code support} high, with its boot. */
     public static EquipmentShape receiver(double diameter, double length, int support) {
+        return receiver(diameter, length, support, true);
+    }
+
+    /** The same, without a {@code boot} where the column gives no water. */
+    static EquipmentShape receiver(double diameter, double length, int support, boolean boot) {
         return EquipmentShape.drum(diameter, length, EquipmentShape.Orientation.HORIZONTAL, EquipmentShape.Heading.NORTH, support,
-                EquipmentShape.defaultConnections(diameter, length, EquipmentShape.Orientation.HORIZONTAL, support, true), true);
+                EquipmentShape.defaultConnections(diameter, length, EquipmentShape.Orientation.HORIZONTAL, support, boot), boot);
     }
 
     /** The height above the ground of the foot of the boundary line out of {@code shape}'s {@code role} nozzle ({@link Rig#line}: three pipes, then its end). */
@@ -1383,8 +1388,38 @@ public final class CrudeUnitPlant {
         public Vessel kettle;
         /** The feed line's last pipe where the feed comes from upstream units the caller builds ({@link #layout(boolean)}). */
         public BlockPos feedLine;
+        /** The kettle's product line's last pipe where the caller's units take it ({@link #layout(boolean, boolean, boolean)}), else null. */
+        public @Nullable BlockPos kettleLine;
+        /** Whether the receiver's gas leaves by a pipe ({@link #offgasLine}) for the caller to pipe on, not to a void over the receiver: set before the layout, of a column at pressure. */
+        public boolean openOffgas;
+        /** That pipe, the line's last; null without one. */
+        public @Nullable BlockPos offgasLine;
+        /** Whether the receiver's water leaves by a pipe ({@link #waterLine}) for the caller to pipe on, not to a void: set before the layout. */
+        public boolean openWater;
+        /** That pipe, the line's last; null without one. */
+        public @Nullable BlockPos waterLine;
+        /** Whether the bottoms of a column without a kettle leave by a pipe ({@link #bottomsLine}) for the caller to pipe on, not to a void: set before the layout. */
+        public boolean openBottoms;
+        /** That line's last pipe, else null. */
+        public @Nullable BlockPos bottomsLine;
+        /** Whether the side draws leave by pipes ({@link #drawLines}) for the caller to pipe on, not to voids beside the column: set before the layout. */
+        public boolean openDraws;
+        /** Those lines' last pipes, in the draws' order. */
+        public final List<BlockPos> drawLines = new ArrayList<>();
+        /** The least skirt the column stands on, m, where its caller's lines ask for more than its own outlet's: set before the layout. */
+        public int skirt;
+        /** What the column and its overhead (condenser, trim, receiver, reflux pump) are made of, set before the layout; null, as the plant's other vessels. */
+        public @Nullable Metallurgy overhead;
         public V3ColumnInput input;
         public ColumnDesign design;
+
+        /** The origins of the pieces the column's assembly takes in: on a Control station's sheet they are on the column's tile. */
+        List<BlockPos> members() {
+            var out = new ArrayList<BlockPos>();
+            for (var vessels : List.of(condensers, trims, pumps, coolers)) for (var vessel : vessels) out.add(vessel.origin());
+            for (var vessel : new Vessel[]{plant.drum, kettle}) if (vessel != null) out.add(vessel.origin());
+            return out;
+        }
 
         public Rig(PlantBuilder plant) {
             this(plant, Options.REVIEW);
@@ -1419,6 +1454,14 @@ public final class CrudeUnitPlant {
          * caller wires them.
          */
         public void layout(boolean openFeed, boolean wired) {
+            layout(openFeed, wired, false);
+        }
+
+        /**
+         * {@link #layout(boolean, boolean)}; {@code openKettle}: what the kettle gives leaves by a pipe ({@link #kettleLine}) for the caller to pipe on, and the caller heats its
+         * tubes; else it goes to a void, and water from a generator heats it.
+         */
+        public void layout(boolean openFeed, boolean wired, boolean openKettle) {
             plant.hold();
             plant.bendCost = options.bendCost();
             MaterialCatalog catalog = MaterialRuntime.active();
@@ -1434,21 +1477,27 @@ public final class CrudeUnitPlant {
                     new ColumnComponents.Units(layout.condenser().size(), 1, java.util.Collections.nCopies(pumparounds, 1), Math.max(1, layout.trim().size())),
                     new ColumnComponents.Exchangers(type(options.condenserUnit()), options.trimUnit() == null ? com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD : type(options.trimUnit()), coolerTypes));
             var vacuum = options.vacuum();
+            choices = choices.withCondensate(com.wormzjl.icheme.science.equipment.Condensate.of(input));
             if (vacuum != null) choices = choices.withVacuum(vacuum.kind());
             var placedDesign = ColumnDesign.of(input, choices);
             design = new ColumnDesign(placedDesign.trays().withDesignSpecs(options.designSpecs()), placedDesign.diameter());
             var shape = EquipmentShape.column(design.diameter(), design.trays(), EquipmentShape.Heading.NORTH,
-                    options.vacuum() == null ? EquipmentShape.minimumSkirt(design.diameter()) : options.vacuum().skirt());
+                    options.vacuum() == null ? Math.max(skirt, EquipmentShape.minimumSkirt(design.diameter())) : options.vacuum().skirt());
+            // A column that returns all of its condensate has neither a distillate nor a water outlet.
+            boolean parts = design.components().overhead().parts();
             ColumnDesign.misfit(shape).ifPresent(reason -> {
                 throw new IllegalStateException(reason);
             });
+            var others = plant.material;
+            if (overhead != null) plant.material = overhead;
             var column = plant.column = plant.place(shape, 0, 0, 0);
             for (var at : layout.condenser()) condensers.add(plant.place(options.condenserUnit(), at.getX(), at.getY(), at.getZ()));
             for (var at : layout.trim()) trims.add(plant.place(java.util.Objects.requireNonNull(options.trimUnit()), at.getX(), at.getY(), at.getZ()));
             double dd = layout.drumDiameter(), dl = layout.drumLength();
-            var drum = plant.drum = plant.place(receiver(dd, dl, layout.drumSupport()), layout.drum().getX(), layout.drum().getY(), layout.drum().getZ());
+            var drum = plant.drum = plant.place(receiver(dd, dl, layout.drumSupport(), parts), layout.drum().getX(), layout.drum().getY(), layout.drum().getZ());
             var refluxPump = plant.place(options.refluxPumpUnit() != null ? options.refluxPumpUnit() : PlantBuilder.unit(Kind.PUMP),
                     layout.refluxPump().getX(), layout.refluxPump().getY(), layout.refluxPump().getZ());
+            plant.material = others;
             pumps.add(refluxPump);
             var paPumps = new ArrayList<Vessel>();
             for (int j = 0; j < pumparounds; j++) {
@@ -1573,11 +1622,18 @@ public final class CrudeUnitPlant {
                 power(tower);
             }
             if (wired && preheat == null && vacuum == null) for (var m : motors) cabled(m);
-            if (vacuum == null) for (int j = 0; j < input.sideDraws().size(); j++) sinks.add(line(column, Role.DRAW, j, true, sink, "draw" + (j + 1)));
-            if (preheat == null && vacuum == null) sinks.add(kettle == null ? line(column, Role.BOTTOMS, 0, true, sink, "bottoms") : line(kettle, Role.LIQUID_OUTLET, 0, true, sink, "bottoms"));
+            if (vacuum == null) for (int j = 0; j < input.sideDraws().size(); j++) {
+                if (openDraws) drawLines.add(line(column, Role.DRAW, j, true, null, "draw" + (j + 1)));
+                else sinks.add(line(column, Role.DRAW, j, true, sink, "draw" + (j + 1)));
+            }
+            if (openKettle) kettleLine = line(java.util.Objects.requireNonNull(kettle, "the design has no kettle"), Role.LIQUID_OUTLET, 0, true, null, BOTTOMS);
+            else if (openBottoms) this.bottomsLine = line(column, Role.BOTTOMS, 0, true, null, BOTTOMS);
+            else if (preheat == null && vacuum == null) sinks.add(kettle == null ? line(column, Role.BOTTOMS, 0, true, sink, "bottoms") : line(kettle, Role.LIQUID_OUTLET, 0, true, sink, "bottoms"));
             if (vacuum == null) {
-                sinks.add(line(drum, Role.VAPOUR_OUTLET, 0, true, sink, "offgas"));
-                sinks.add(line(drum, Role.BOOT_DRAIN, 0, true, sink, "water"));
+                if (openOffgas) offgasLine = line(drum, Role.VAPOUR_OUTLET, 0, true, null, "offgas");
+                else sinks.add(line(drum, Role.VAPOUR_OUTLET, 0, true, sink, "offgas"));
+                if (openWater) waterLine = line(drum, Role.BOOT_DRAIN, 0, true, null, "water");
+                else if (parts) sinks.add(line(drum, Role.BOOT_DRAIN, 0, true, sink, "water"));
             }
             // The condenser's water: a generator into its tubes, out into a void (the trim's, with air then water).
             // With the plant's own tower, its loop runs through the tubes instead (laid with the units' lines, layLoop).
@@ -1587,7 +1643,7 @@ public final class CrudeUnitPlant {
             // Each pumparound cooler's water the same way (W4: the column owes it the pumparound's duty; without it the column
             // reads LIMITED: pumparound).
             if (preheat == null) for (int j = 0; j < coolers.size(); j++) coolingWater.add(water(coolers.get(j), generator, sink, "pa" + (j + 1), "pa" + (j + 1) + " water"));
-            if (kettle != null) heating = water(kettle, generator, sink, "heating", "heating");
+            if (kettle != null && !openKettle) heating = water(kettle, generator, sink, "heating", "heating");
 
             // The overhead: column, condenser (an air cooler's process side, then the trim's shell, or an exchanger's shell),
             // receiver, reflux pump, the distillate's tee, the reflux back.
@@ -1615,7 +1671,8 @@ public final class CrudeUnitPlant {
             laid("receiver out", plant.route(PlantBuilder.front(drum, Role.LIQUID_OUTLET), PlantBuilder.front(refluxPump, Role.SUCTION)));
             var reflux = laid("reflux", plant.route(PlantBuilder.front(refluxPump, Role.DISCHARGE), front(column, Role.REFLUX, 0)));
             var before = new HashSet<>(plant.devices);
-            plant.tee(reflux);
+            if (parts) plant.tee(reflux);
+            else plant.refluxValve(reflux);
             plant.paint("distillate", plant.devices.stream().filter(at -> !before.contains(at)).toList());
             // The tee's branch ends at a tank: the distillate leaves to a void instead.
             for (var at : new ArrayList<>(plant.devices))
@@ -1801,6 +1858,12 @@ public final class CrudeUnitPlant {
             throw new IllegalStateException("No free cell near " + near.toShortString());
         }
 
+        /** The cells the motors' power cables will end in ({@link #motorsWired}), which no data cable may take; null until every socket is bound. */
+        java.util.@org.jetbrains.annotations.Nullable List<BlockPos> powerEnds() {
+            var ends = YardKit.powerEnds(plant, cabled);
+            return ends.contains(null) ? null : ends;
+        }
+
         /** {@code vessel}'s own power source nearby, a power cable to its socket laid once both are bound ({@link #motorsWired}). */
         void cabled(Vessel vessel) {
             cabled.add(vessel);
@@ -1924,6 +1987,28 @@ public final class CrudeUnitPlant {
             }
             if (options.productBore() > 0) for (var at : sinks) resize(at, options.productBore());
             for (var line : options.productBores().entrySet()) {
+                if (kettleLine != null && line.getKey().equals(BOTTOMS)) {
+                    for (int k : options.shutoffs() ? new int[]{0, 2, 4} : new int[]{0, 2})
+                        resizeLine(front(kettle, Role.LIQUID_OUTLET, 0).relative(out(kettle, Role.LIQUID_OUTLET, 0), k), line.getValue());
+                    continue;
+                }
+                if (offgasLine != null && line.getKey().equals("offgas")) {
+                    for (int k : options.shutoffs() ? new int[]{0, 2, 4} : new int[]{0, 2}) resizeLine(front(plant.drum, Role.VAPOUR_OUTLET, 0).relative(out(plant.drum, Role.VAPOUR_OUTLET, 0), k), line.getValue());
+                    continue;
+                }
+                if (waterLine != null && line.getKey().equals("water")) {
+                    for (int k : options.shutoffs() ? new int[]{0, 2, 4} : new int[]{0, 2}) resizeLine(front(plant.drum, Role.BOOT_DRAIN, 0).relative(out(plant.drum, Role.BOOT_DRAIN, 0), k), line.getValue());
+                    continue;
+                }
+                if (openBottoms && line.getKey().equals(BOTTOMS)) {
+                    for (int k : options.shutoffs() ? new int[]{0, 2, 4} : new int[]{0, 2}) resizeLine(front(column, Role.BOTTOMS, 0).relative(out(column, Role.BOTTOMS, 0), k), line.getValue());
+                    continue;
+                }
+                if (openDraws && line.getKey().startsWith("draw")) {
+                    int j = Integer.parseInt(line.getKey().substring("draw".length())) - 1;
+                    for (int k : options.shutoffs() ? new int[]{0, 2, 4} : new int[]{0, 2}) resizeLine(front(column, Role.DRAW, j).relative(out(column, Role.DRAW, j), k), line.getValue());
+                    continue;
+                }
                 var at = ends.get(line.getKey());
                 if (at == null) throw new IllegalStateException("No product line " + line.getKey() + " to size: " + ends.keySet());
                 resize(at, line.getValue());
@@ -2876,11 +2961,13 @@ public final class CrudeUnitPlant {
         /**
          * Holds the tick until no solve runs on a worker: a GameTest server ticks flat out and would run far ahead of the solves
          * a cycle waits for. A ready job waits for this thread to dispatch it, and a finished one to drain it, so neither counts.
+         * A finished one is drained here while another runs: left till that one ends, it would count as answered past its limit, and its network be held for another's solve.
          * Always true.
          */
         public boolean paced() {
             var server = plant.level.getServer();
             while (running(ProcessSolveServices.diagnostics(server)) > 0) try {
+                if (ProcessSolveServices.diagnostics(server).pendingCompletions() > 0) com.wormzjl.icheme.runtime.ProcessSolveCoordinator.drainCompletedCalculations(server);
                 Thread.sleep(1);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

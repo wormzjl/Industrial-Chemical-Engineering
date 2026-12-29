@@ -24,7 +24,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -36,15 +35,13 @@ import java.util.function.Supplier;
  * The world type "IChemE reaction test" (batch 2026-12-23-test-world-hydroprocessing, P7; owner, 2026-12-23: the hydroprocessing
  * units in one world of their own, apart from the column test world): a superflat creative world ({@code
  * data/icheme/worldgen/world_preset/reaction_test.json}) in which the units of {@link #UNITS} are built on the world's first load
- * with their settings and every control on, and come up by themselves side by side (owner, 2026-12-24). A further unit is one more entry of that list.
+ * with their settings and every control on, and come up by themselves side by side (owner, 2026-12-24). A further unit is one more entry of that list
+ * and its place on the plot.
  *
- * <p>Plan view, north up: the spawn, a process simulator for each unit beside it with the unit's sheet; then each unit's Control
- * station ({@link UnitStation}); then the units' boxes in a row, their north edges in line:
- * <pre>
- *                         S s s s
- *         C                  C                  C
- *   +-- U-300 --+     +-- U-400 --+     +-- U-500 --+
- * </pre>
+ * <p>The units stand on a refinery's plot ({@link RefineryWorld}, {@link RefineryPlot}): each beside its own pipe rack, the main rack between them with the lines from unit to unit
+ * ({@link RackLines}), and at the south edge, before the spawn, the control room with their Control stations, the big screens and a process simulator for each. U-600 regenerates the amine solution
+ * the three hydroprocessing units treat their gas with, U-700 strips their sour waters and sends the water back to wash their effluents, U-800 makes the hydrogen their loops take and takes back
+ * what they purge.
  *
  * <p>Its ground has one layer of dirt more than the column test world's: a world is recognised by its layers alone
  * ({@link ColumnTestWorld#isPreset(net.minecraft.server.MinecraftServer, net.minecraft.world.level.chunk.ChunkGenerator,
@@ -60,8 +57,6 @@ public final class ReactionTestWorld {
     public static final String DATA = "icheme_reaction_test_world";
     /** The flag's format ({@code format} in its tag): fields {@code built}, {@code chunks}. */
     public static final int FORMAT = 1;
-    /** Blocks between two units' boxes, and between the spawn and their north edges: the stations stand between. */
-    static final int UNIT_GAP = 8, SPAWN_GAP = 8;
     /** Ticks a unit may wait for the engine to bind what was built (5 minutes of play). */
     static final int PATIENCE = 6000;
     /** The messages' keys, and the units' titles', begin so. */
@@ -70,37 +65,37 @@ public final class ReactionTestWorld {
     /**
      * A unit of the world.
      *
-     * @param name          its number, as the flag and the log name it
+     * @param name          its number, as the flag, the plot and the log name it
      * @param title         the key of its title, as players read it
-     * @param below         its box's low corner from its base
-     * @param above         its box's high corner from its base
-     * @param rig           its rig at a base; nothing is placed yet
+     * @param rig           its rig beside its pipe rack, at the block of its battery limit on the rack's centre line; nothing is placed yet
      * @param build         builds the rig: its units, its lines and its valves' bodies
      * @param status        its readings in one line, for the log
-     * @param simulatorCase its sheet, for the process simulator at spawn
+     * @param simulatorCase its sheet, for the process simulator in the control room
      * @param trends        the rig's readings its Control station plots
      */
-    public record Unit<R extends HydroUnitRig>(String name, String title, BlockPos below, BlockPos above, BiFunction<ServerLevel, BlockPos, R> rig, Consumer<R> build,
-                                               Function<R, String> status, Supplier<byte[]> simulatorCase, List<String> trends) {
+    public record Unit<R extends HydroUnitRig>(String name, String title, BiFunction<ServerLevel, BlockPos, R> rig, Consumer<R> build, Function<R, String> status, Supplier<byte[]> simulatorCase, List<String> trends) {
         public Unit {
             trends = List.copyOf(trends);
         }
     }
 
-    /** The world's units, west to east. */
+    /** The world's units. */
     public static final List<Unit<?>> UNITS = List.of(
-            new Unit<HydroDieselRig>("U-300", MESSAGES + "u300", HydroDieselRig.BELOW, HydroDieselRig.ABOVE, (level, base) -> HydroDieselRig.of(level, base, true), HydroDieselRig::build,
-                    HydroDieselRig::status, HydroUnit::simulatorCase,
-                    List.of(HydroUnit.HP_SEPARATOR + " pressure", HydroUnit.COMPRESSOR + " flow", HydroUnit.MAKEUP, HydroUnit.WASH_WATER, HydroUnit.HP_SEPARATOR + " level",
+            new Unit<HydroDieselRig>("U-300", MESSAGES + "u300", HydroDieselRig::racked, HydroDieselRig::build, HydroDieselRig::status, HydroUnit::simulatorCase,
+                    List.of(HydroUnit.HP_SEPARATOR + " pressure", HydroUnit.CHARGE_PUMP + " hydrogen", HydroUnit.MAKEUP, HydroUnit.WASH_WATER, HydroUnit.HP_SEPARATOR + " level",
                             HydroUnit.HP_SEPARATOR + " boot", HydroUnit.LP_SEPARATOR + " level")),
-            new Unit<HydroResidueRig>("U-400", MESSAGES + "u400", HydroResidueRig.BELOW, HydroResidueRig.ABOVE, (level, base) -> HydroResidueRig.of(level, base, List.of()), HydroResidueRig::build,
-                    HydroResidueRig::status, HydroResidueUnit::simulatorCase,
-                    List.of(HydroResidueUnit.PURGE, HydroResidueUnit.MAKEUP, HydroResidueUnit.BYPASS + " temperature", HydroResidueUnit.STEAM, HydroResidueUnit.HOT_SEPARATOR + " level",
-                            HydroResidueUnit.COLD_SEPARATOR + " level", HydroResidueUnit.STEAM_FLASH + " level", HydroResidueUnit.OVERHEAD_DRUM + " level")),
-            new Unit<HydroCrackerRig>("U-500", MESSAGES + "u500", HydroCrackerRig.BELOW, HydroCrackerRig.ABOVE, (level, base) -> HydroCrackerRig.of(level, base, true, List.of(), List.of()), HydroCrackerRig::build,
-                    HydroCrackerRig::status, HydroCrackerUnit::simulatorCase,
-                    List.of(HydroCrackerUnit.TREATER_SEPARATOR + " pressure", HydroCrackerUnit.BLEED_VALVE, HydroCrackerUnit.TREATER_COMPRESSOR + " flow", HydroCrackerUnit.MAKEUP,
-                            HydroCrackerUnit.TREATER_SEPARATOR + " level", HydroCrackerUnit.GAS_DRUM + " level", HydroCrackerUnit.CRACKER_SEPARATOR + " level", HydroCrackerUnit.FLASH_DRUM + " level")));
+            new Unit<HydroResidueRig>("U-400", MESSAGES + "u400", (level, limit) -> HydroResidueRig.racked(level, limit, List.of()), HydroResidueRig::build, HydroResidueRig::status, HydroResidueUnit::simulatorCase,
+                    List.of(LoopAbsorber.PURGE, HydroResidueUnit.MAKEUP, HydroResidueUnit.BYPASS + " temperature", HydroResidueUnit.HOT_SEPARATOR + " level",
+                            HydroResidueUnit.COLD_SEPARATOR + " level", HydroResidueUnit.SURGE_DRUM + " level")),
+            new Unit<HydroCrackerRig>("U-500", MESSAGES + "u500", (level, limit) -> HydroCrackerRig.racked(level, limit, List.of(), List.of()), HydroCrackerRig::build, HydroCrackerRig::status, HydroCrackerUnit::simulatorCase,
+                    List.of(HydroCrackerUnit.TREATER_SEPARATOR + " pressure", HydroCrackerUnit.CHARGE_PUMP + " hydrogen", HydroCrackerUnit.OIL_PUMP + " hydrogen", HydroCrackerUnit.MAKEUP,
+                            HydroCrackerUnit.TREATER_SEPARATOR + " level", HydroCrackerUnit.FLASH_DRUM + " level")),
+            new Unit<SourWaterRig>("U-700", MESSAGES + "u700", SourWaterRig::racked, SourWaterRig::build, SourWaterRig::status, SourWaterUnit::simulatorCase,
+                    List.of(SourWaterUnit.DRUM + " level", SourWaterUnit.STORED, SourWaterUnit.CONDENSATE, SourWaterUnit.WASH_DRUM + " level", SourWaterUnit.SOFT_WATER, SourWaterUnit.WASH, SourWaterUnit.STRIPPED)),
+            new Unit<HydrogenRig>("U-800", MESSAGES + "u800", HydrogenRig::racked, HydrogenRig::build, HydrogenRig::status, HydrogenUnit::simulatorCase, List.of(HydrogenUnit.RAW, HydrogenUnit.HEADER)),
+            new Unit<TreatingRig>("U-600", MESSAGES + "u600", TreatingRig::racked, TreatingRig::build, TreatingRig::status, TreatingUnit::simulatorCase,
+                    List.of(TreatingUnit.FLASH_DRUM + " level", TreatingUnit.FLASH_DRUM + " boot", TreatingUnit.SURGE_DRUM + " level", TreatingUnit.WATER_MAKEUP + " strength", TreatingUnit.SOLUTION_MAKEUP,
+                            TreatingUnit.LEAN_PUMPS.get(0).lean(), TreatingUnit.LEAN_PUMPS.get(1).lean(), TreatingUnit.LEAN_PUMPS.get(2).lean())));
 
     /** A unit that stands, with its Control station (null: its place failed, logged). */
     public static final class Built<R extends HydroUnitRig> {
@@ -108,7 +103,7 @@ public final class ReactionTestWorld {
         public final R rig;
         private final @Nullable UnitStation station;
 
-        private Built(Unit<R> unit, R rig, @Nullable UnitStation station) {
+        Built(Unit<R> unit, R rig, @Nullable UnitStation station) {
             this.unit = unit;
             this.rig = rig;
             this.station = station;
@@ -116,7 +111,7 @@ public final class ReactionTestWorld {
 
         /** The unit's readings in one line. */
         public String status() {
-            return unit.status().apply(rig);
+            return unit.status().apply(rig) + rig.shares();
         }
 
         /** Whether its Control station is cabled and shows the unit. */
@@ -135,7 +130,7 @@ public final class ReactionTestWorld {
 
         /** The chunks held for it until its settings are in. */
         public List<ChunkPos> chunks() {
-            return station == null ? rig.plant.chunks() : station.site.chunks();
+            return station == null ? rig.plant.chunks() : station.chunks();
         }
     }
 
@@ -151,41 +146,6 @@ public final class ReactionTestWorld {
         bus.addListener(ReactionTestWorld::tick);
         bus.addListener(ReactionTestWorld::login);
         bus.addListener(ReactionTestWorld::stopping);
-    }
-
-    // ---- where things stand ----------------------------------------------------------------------------------------------
-
-    /** The bases of {@code units} in a row from west to east, {@link #UNIT_GAP} blocks between their boxes, the boxes' north edges in line {@link #SPAWN_GAP} south of {@code spawn}, the row centred on its x. */
-    static List<BlockPos> bases(List<Unit<?>> units, BlockPos spawn) {
-        int width = (units.size() - 1) * UNIT_GAP;
-        for (var u : units) width += u.above().getX() - u.below().getX() + 1;
-        int west = spawn.getX() - width / 2;
-        var out = new ArrayList<BlockPos>();
-        for (var u : units) {
-            out.add(new BlockPos(west - u.below().getX(), spawn.getY() - u.below().getY(), spawn.getZ() + SPAWN_GAP - u.below().getZ()));
-            west += u.above().getX() - u.below().getX() + 1 + UNIT_GAP;
-        }
-        return out;
-    }
-
-    /** The simulator of the unit {@code index}, in a row beside the spawn. */
-    static BlockPos simulator(BlockPos spawn, int index) {
-        return spawn.offset(2 * (index + 1), 0, 2);
-    }
-
-    /** The ground {@code units} take with their spawn at {@code spawn}: the spawn, the simulators, the stations and the boxes. */
-    public static ControlYard.Box ground(List<Unit<?>> units, BlockPos spawn) {
-        var bases = bases(units, spawn);
-        int x0 = spawn.getX(), x1 = simulator(spawn, units.size() - 1).getX(), y1 = spawn.getY(), z1 = spawn.getZ();
-        for (int i = 0; i < units.size(); i++) {
-            var low = bases.get(i).offset(units.get(i).below());
-            var high = bases.get(i).offset(units.get(i).above());
-            x0 = Math.min(x0, low.getX());
-            x1 = Math.max(x1, high.getX());
-            y1 = Math.max(y1, high.getY());
-            z1 = Math.max(z1, high.getZ());
-        }
-        return new ControlYard.Box(x0, spawn.getY(), spawn.getZ(), x1, y1, z1);
     }
 
     // ---- the world's first load --------------------------------------------------------------------------------------------
@@ -219,63 +179,30 @@ public final class ReactionTestWorld {
         var at = level.getSharedSpawnPos();
         level.getChunk(at.getX() >> 4, at.getZ() >> 4);
         var spawn = new BlockPos(at.getX(), level.getHeight(Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ()), at.getZ());
-        level.setDefaultSpawnPos(spawn, 0);
-        IChemE.LOGGER.info("reaction_test_world spawn={} facing=south", spawn.toShortString());
-        var units = build(level, spawn, UNITS);
-        flag.chunks = chunks(units);
-        flag.setDirty();
-        var left = new ArrayList<>(units);
-        set(units, false, (unit, in) -> {
-            left.remove(unit);
-            flag.chunks = chunks(left);
+        IChemE.LOGGER.info("reaction_test_world spawn={} facing=north", spawn.toShortString());
+        begin(level, spawn, false, chunks -> {
+            flag.chunks = chunks.stream().mapToLong(ChunkPos::toLong).toArray();
             flag.setDirty();
-        });
-    }
-
-    private static long[] chunks(Collection<Built<?>> units) {
-        var out = new LinkedHashSet<ChunkPos>();
-        for (var u : units) out.addAll(u.chunks());
-        return out.stream().mapToLong(ChunkPos::toLong).toArray();
+        }, (unit, in) -> { });
     }
 
     /**
-     * {@code units} built beside {@code spawn}, a clear cell on the ground, each with its Control station, and a process simulator
-     * with each one's sheet. Each is tried by itself: a fault is logged and leaves the others. Those that stand, their chunks
-     * held until their settings are in or their plant is released.
+     * The world as its first load makes it: the plot built with the spawn at {@code spawn}, the control room and the units before the player, then every unit's settings ({@link #set}, which has {@code paced} and
+     * {@code ended}). {@code held} is told the chunks held for it, after the build and as each unit's settings are in; none after the last.
      */
-    public static List<Built<?>> build(ServerLevel level, BlockPos spawn, List<Unit<?>> units) {
-        var bases = bases(units, spawn);
-        var out = new ArrayList<Built<?>>();
-        for (int i = 0; i < units.size(); i++) try {
-            out.add(build(level, bases.get(i), units.get(i)));
-        } catch (RuntimeException e) {
-            IChemE.LOGGER.error("reaction_test_world unit={} build failed", units.get(i).name(), e);
-        }
-        for (int i = 0; i < units.size(); i++) try {
-            ColumnTestWorld.placeSimulator(level, simulator(spawn, i), units.get(i).simulatorCase().get());
-        } catch (RuntimeException e) {
-            IChemE.LOGGER.error("reaction_test_world unit={} simulator failed", units.get(i).name(), e);
-        }
-        return out;
-    }
-
-    private static <R extends HydroUnitRig> Built<R> build(ServerLevel level, BlockPos base, Unit<R> unit) {
-        var rig = unit.rig().apply(level, base);
-        try {
-            unit.build().accept(rig);
-        } catch (RuntimeException failure) {
-            rig.plant.release();
-            throw failure;
-        }
-        UnitStation station = null;
-        try {
-            station = UnitStation.build(unit.name(), rig, unit.trends());
-        } catch (RuntimeException e) {
-            IChemE.LOGGER.error("reaction_test_world unit={} station failed; the unit stands", unit.name(), e);
-        }
-        IChemE.LOGGER.info("reaction_test_world unit={} built base={} devices={} structures={} box={}..{}", unit.name(), base.toShortString(), rig.plant.devices.size(), rig.plant.structures.size(),
-                rig.plant.low.toShortString(), rig.plant.high.toShortString());
-        return new Built<>(unit, rig, station);
+    public static RefineryWorld begin(ServerLevel level, BlockPos spawn, boolean paced, Consumer<Collection<ChunkPos>> held, BiConsumer<Built<?>, Boolean> ended) {
+        level.setDefaultSpawnPos(spawn, 180);
+        var world = RefineryWorld.build(level, spawn, UNITS);
+        var left = new ArrayList<>(world.units);
+        if (left.isEmpty()) world.release();
+        held.accept(world.chunks(left));
+        set(world.units, paced, (unit, in) -> {
+            left.remove(unit);
+            if (left.isEmpty()) world.release();
+            held.accept(world.chunks(left));
+            ended.accept(unit, in);
+        });
+        return world;
     }
 
     // ---- the settings ------------------------------------------------------------------------------------------------------

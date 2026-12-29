@@ -86,6 +86,19 @@ final class V3OperatingDomainValidator {
                 }
             }
 
+            /** {@link #detail()} of a column on water trays, whose limits are those of its water's model. */
+            String waterDetail() {
+                boolean over = maximumNodePressurePascal > packageMaximumPressurePascal;
+                double pressure = over ? maximumNodePressurePascal : minimumNodePressurePascal, limit = over ? packageMaximumPressurePascal : packageMinimumPressurePascal;
+                int digits = 4;
+                while (bar(pressure, digits).equals(bar(limit, digits))) digits++;
+                return "The column's " + bar(pressure, digits) + " bar is " + (over ? "over" : "under") + " its water model's " + bar(limit, digits) + " bar";
+            }
+
+            private static String bar(double pascal, int digits) {
+                return new java.math.BigDecimal(pascal / 1.0e5).round(new java.math.MathContext(digits)).stripTrailingZeros().toPlainString();
+            }
+
             String detail() {
                 return switch (reason) {
                     case BELOW_PACKAGE_PRESSURE -> "VDU_REQUIRED: resolved minimum pressure "

@@ -73,14 +73,15 @@ public final class YardKit {
             case TEMPERATURE -> ModItems.TEMPERATURE_PROBE.get();
             case FLOW -> ModItems.FLOWMETER.get();
             case LEVEL -> ModItems.DIGITAL_LEVEL_METER.get();
+            case COMPOSITION -> ModItems.COMPOSITION_SENSOR.get();
             default -> throw new IllegalArgumentException("The yard fits no " + kind + " sensor");
         };
     }
 
     /**
      * A sensor of {@code kind} fitted on {@code host} (a pipe or a vessel's cell) as a player fits one: a creative fake player
-     * looks at each of the kind's mounts in turn from 1.6 m in front of it and asks for the sensor (the GameTests' way). Its
-     * instance, or null with a log line where no mount takes it.
+     * looks at each of the kind's mounts in turn from 1.6 m in front of it and asks for the sensor (the GameTests' way). On a level pipe, whose four mounts stand at one
+     * place, it looks down at the pipe, whose side to the eye is the mount taken; those whose data socket has a free cell come first. Its instance, or null with a log line where no mount takes it.
      */
     static @Nullable UUID fit(PlantBuilder plant, BlockPos host, Sensor.Kind kind, String what) {
         return fit(plant, host, kind, null, what);
@@ -97,25 +98,76 @@ public final class YardKit {
         }
         for (var s : plant.world.instruments().allSensors())
             if (s.key().host() == h.identity() && s.kind() == kind && (mount == null || s.key().mount().equals(mount))) return s.instance();
-        var fitter = FakePlayerFactory.get(level, new GameProfile(new UUID(0x6963686d79617264L, 21), "ControlYardFitter"));
+        var fitter = FakePlayerFactory.get(level, FITTER);
         fitter.setGameMode(GameType.CREATIVE);
         fitter.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item(kind)));
         var tried = new ArrayList<String>();
-        for (var m : Sensor.mounts(h, kind)) {
+        var mounts = new ArrayList<>(Sensor.mounts(h, kind));
+        if (h.pipe()) mounts.sort(Comparator.comparing(m -> !level.getBlockState(socketCell(m)).canBeReplaced()));
+        for (var m : mounts) {
             if (mount != null && !m.id().equals(mount)) continue;
-            var eye = m.centre().add(m.normal().scale(1.6));
-            fitter.moveTo(eye.x, eye.y - fitter.getEyeHeight(), eye.z);
-            fitter.lookAt(EntityAnchorArgument.Anchor.EYES, m.centre());
-            plant.world.instruments().requestSensor(fitter, InteractionHand.MAIN_HAND, kind);
-            for (var s : plant.world.instruments().allSensors())
-                if (s.key().host() == h.identity() && s.kind() == kind && (mount == null || s.key().mount().equals(mount))) {
-                    IChemE.LOGGER.info("control_yard sensor={} kind={} at={} mount={} instance={}", what, kind, host.toShortString(), s.key().mount(), s.instance());
-                    return s.instance();
-                }
-            tried.add(m.id());
+            for (var eye : h.pipe() && level(m, host) ? DOWN : FRONT) {
+                look(fitter, m, eye);
+                plant.world.instruments().requestSensor(fitter, InteractionHand.MAIN_HAND, kind);
+                for (var s : plant.world.instruments().allSensors())
+                    if (s.key().host() == h.identity() && s.kind() == kind && (mount == null || s.key().mount().equals(mount))) {
+                        IChemE.LOGGER.info("control_yard sensor={} kind={} at={} mount={} instance={}", what, kind, host.toShortString(), s.key().mount(), s.instance());
+                        return s.instance();
+                    }
+            }
+            var seen = level.clip(new net.minecraft.world.level.ClipContext(fitter.getEyePosition(), m.centre(), net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, fitter));
+            tried.add(m.id() + " at " + m.centre() + " to " + m.normal() + ", in sight " + level.getBlockState(seen.getBlockPos()).getBlock() + " at " + seen.getBlockPos().toShortString());
         }
         IChemE.LOGGER.warn("control_yard sensor={} kind={} at={}: no mount took it; mounts {}", what, kind, host.toShortString(), tried);
         return null;
+    }
+
+    /**
+     * A composition sensor fitted on {@code host} as {@link #fit(PlantBuilder, BlockPos, Sensor.Kind, String)} fits one, reading the one channel {@code channel}, chosen on its page by the same
+     * player from the same place. The channel's tag, which a program reads, or null with a log line where no mount takes it or the channel is refused.
+     */
+    static @Nullable UUID analysed(PlantBuilder plant, BlockPos host, Sensor.Channel channel, String what) {
+        var instance = fit(plant, host, Sensor.Kind.COMPOSITION, what);
+        var h = instance == null ? null : InstrumentHosts.at(plant.level, host);
+        if (h == null) return null;
+        var sensor = plant.world.instruments().sensors(h.identity()).stream().filter(s -> s.instance().equals(instance)).findFirst().orElseThrow();
+        var fitter = FakePlayerFactory.get(plant.level, FITTER);
+        for (var m : Sensor.mounts(h, Sensor.Kind.COMPOSITION)) if (m.id().equals(sensor.key().mount())) look(fitter, m);
+        var refused = plant.world.instruments().channelsAnswer(fitter, sensor.key(), instance, h.metadata().revision(), List.of(channel));
+        if (refused != null) {
+            IChemE.LOGGER.warn("control_yard sensor={} at={}: channel {} refused: {}", what, host.toShortString(), channel.words(), refused);
+            return null;
+        }
+        return channel.tag(instance);
+    }
+
+    /** Who fits the sensors. */
+    private static final GameProfile FITTER = new GameProfile(new UUID(0x6963686d79617264L, 21), "ControlYardFitter");
+
+    /** Where the fitter's eye tries, m: before the mount and over it. */
+    private static final double[][] FRONT = {{1.6, 0}}, DOWN = {{1, .9}, {.5, .9}, {.3, 1.2}, {1.6, 0}};
+
+    /** Whether {@code mount} stands over the middle of the pipe {@code host}: a level one's. */
+    private static boolean level(com.wormzjl.icheme.runtime.instrument.Instrument.Mount mount, BlockPos host) {
+        var off = mount.centre().subtract(host.getCenter());
+        return Math.abs(off.x) + Math.abs(off.z) < 1e-6;
+    }
+
+    /** The cell the data socket of a sensor on a pipe's {@code mount} looks into: it stands on the mount's right ({@code DataPorts}). */
+    private static BlockPos socketCell(com.wormzjl.icheme.runtime.instrument.Instrument.Mount mount) {
+        var right = mount.right();
+        return com.wormzjl.icheme.runtime.control.DataPorts.leadCell(mount.point(.14, 0, 0), Direction.getNearest(right.x, right.y, right.z));
+    }
+
+    /** {@code fitter} 1.6 m in front of {@code mount}, looking at it. */
+    private static void look(net.minecraft.server.level.ServerPlayer fitter, com.wormzjl.icheme.runtime.instrument.Instrument.Mount mount) {
+        look(fitter, mount, FRONT[0]);
+    }
+
+    private static void look(net.minecraft.server.level.ServerPlayer fitter, com.wormzjl.icheme.runtime.instrument.Instrument.Mount mount, double[] from) {
+        var eye = mount.centre().add(mount.normal().scale(from[0])).add(0, from[1], 0);
+        fitter.moveTo(eye.x, eye.y - fitter.getEyeHeight(), eye.z);
+        fitter.lookAt(EntityAnchorArgument.Anchor.EYES, mount.centre());
     }
 
     /**
@@ -189,6 +241,29 @@ public final class YardKit {
      * player laid before. Returns the number of sockets joined (0 where fewer than two are).
      */
     static int cable(PlantBuilder plant, List<DataPort> ports, String what) {
+        return cable(plant, ports, null, what);
+    }
+
+    /** A data cable along {@code cells}, each beside the one before it, with no socket on it yet: what brings a unit's signals to a station far from it. The cables of both its ends join it. */
+    static void trunk(PlantBuilder plant, List<BlockPos> cells) {
+        var links = new LinkedHashMap<BlockPos, Set<Direction>>();
+        for (var at : cells) {
+            if (!plant.level.getBlockState(at).isAir()) throw new IllegalStateException("No room for a signal cable at " + at.toShortString());
+            links.put(at, EnumSet.noneOf(Direction.class));
+        }
+        for (int i = 1; i < cells.size(); i++) {
+            var way = PlantBuilder.toward(cells.get(i - 1), cells.get(i));
+            links.get(cells.get(i - 1)).add(way);
+            links.get(cells.get(i)).add(way.getOpposite());
+        }
+        lay(plant, List.of(), links);
+    }
+
+    /**
+     * The same, begun at {@code trunk}, an end of a cable that lies already ({@link #trunk(PlantBuilder, List)}) and the cell before it on that cable; null: at the first socket. Only this box is searched, however
+     * far the trunk goes.
+     */
+    static int cable(PlantBuilder plant, List<DataPort> ports, CableTree.@Nullable Socket trunk, String what) {
         var level = plant.level;
         var free = new ArrayList<DataPort>();
         for (var p : ports) {
@@ -196,19 +271,23 @@ public final class YardKit {
             if (state.isAir() || state.is(ModBlocks.DATA_CABLE.get())) free.add(p);
             else IChemE.LOGGER.warn("control_yard cable={} leaves out the socket at {}: its cell holds {}", what, p.cell().toShortString(), state.getBlock());
         }
-        if (free.size() < 2) return 0;
+        int far = trunk == null ? 0 : 1;
+        if (free.size() + far < 2) return 0;
         var sockets = new ArrayList<CableTree.Socket>();
+        if (trunk != null) sockets.add(trunk);
         for (var p : free) sockets.add(new CableTree.Socket(p.cell(), p.cell().relative(p.face())));
         var plan = CableTree.plan(sockets, c -> plant.inside(c) && c.getY() >= plant.base.getY() && !plant.reserved.contains(c) && level.getBlockState(c).isAir(), c -> laid(level, c));
         var joined = new HashSet<>(plan.joined());
         for (int i = 0; i < free.size(); i++)
-            if (!joined.contains(i))
+            if (!joined.contains(i + far))
                 IChemE.LOGGER.warn("control_yard cable={} leaves out the socket at {}: no free cable path", what, free.get(i).cell().toShortString());
         var order = new ArrayList<DataPort>();
-        for (int i : plan.joined()) order.add(free.get(i));
-        if (order.size() < 2) return 0;
+        for (int i : plan.joined()) if (i >= far) order.add(free.get(i - far));
+        if (order.size() + far < 2) return 0;
         var cells = lay(plant, order, plan.links());
         IChemE.LOGGER.info("control_yard cable={} sockets={} cells={}", what, order.size(), cells.size());
+        plant.cables.put(what, new Cabling(List.copyOf(order), List.copyOf(cells)));
+        severed(plant, "after " + what);
         return order.size();
     }
 
@@ -257,6 +336,11 @@ public final class YardKit {
      * ticks; the others logged by their {@code names} under {@code station}. Clear of the {@code powerEnds} bound.
      */
     static Cabled cableBound(PlantBuilder site, String station, List<@Nullable DataPort> ports, List<String> names, List<@Nullable BlockPos> powerEnds, int waited, String what) {
+        return cableBound(site, station, ports, null, names, powerEnds, waited, what);
+    }
+
+    /** The same from {@code trunk}, an end of the cable that brings the signals there ({@link #cable(PlantBuilder, List, CableTree.Socket, String)}); null: from the first socket. */
+    static Cabled cableBound(PlantBuilder site, String station, List<@Nullable DataPort> ports, CableTree.@Nullable Socket trunk, List<String> names, List<@Nullable BlockPos> powerEnds, int waited, String what) {
         for (var end : powerEnds) if (end != null) site.reserved.add(end);
         var bound = present(ports);
         var unbound = new ArrayList<String>();
@@ -265,7 +349,38 @@ public final class YardKit {
             IChemE.LOGGER.warn("control_yard {}: {} of {} sockets bound after {} ticks; cabling those; unbound: {}", station, bound.size(), ports.size(), waited,
                     String.join(", ", unbound));
         }
-        return new Cabled(cable(site, bound, what), List.copyOf(unbound));
+        return new Cabled(cable(site, bound, trunk, what), List.copyOf(unbound));
+    }
+
+    /** A data cable as laid: the sockets it joined and its cells. */
+    record Cabling(List<DataPort> sockets, List<BlockPos> cells) {
+    }
+
+    /**
+     * Refuses a plant one of whose data cables no longer joins every socket it was laid through: what was built or laid since has cut it. Read off the cable blocks by the law the controllers' own bus goes by.
+     */
+    static void severed(PlantBuilder plant, String when) {
+        var cables = new HashMap<BlockPos, DataBus.Cable>();
+        var ports = new HashMap<UUID, DataPort>();
+        for (var c : plant.cables.values()) {
+            for (var p : c.sockets()) ports.put(p.id(), p);
+            // With the cable it was joined to, a trunk laid by another ({@link #trunk}).
+            var next = new java.util.ArrayDeque<>(c.cells());
+            while (!next.isEmpty()) {
+                var at = next.poll();
+                if (cables.containsKey(at) || !(plant.level.getBlockEntity(at) instanceof ConduitBlockEntity cable) || cable.geometry().medium() != CableMedium.DATA) continue;
+                cables.put(at, cable.cable());
+                for (var d : laid(plant.level, at)) next.add(at.relative(d));
+            }
+        }
+        var bus = new DataBus(cables.values(), ports);
+        plant.cables.forEach((what, c) -> {
+            var first = c.sockets().getFirst();
+            for (var p : c.sockets()) if (!bus.connected(first.id(), p.id())) {
+                var gone = c.cells().stream().filter(at -> !cables.containsKey(at)).map(at -> at.toShortString() + " holds " + plant.level.getBlockState(at).getBlock()).toList();
+                throw new IllegalStateException("The data cable of " + what + " is cut between " + first.cell().toShortString() + " and " + p.cell().toShortString() + ", " + when + ": " + gone);
+            }
+        });
     }
 
     /** The joints of the data cable block at {@code cell}; none where there is none. */

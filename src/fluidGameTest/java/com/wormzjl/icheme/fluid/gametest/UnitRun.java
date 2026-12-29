@@ -2,6 +2,7 @@ package com.wormzjl.icheme.fluid.gametest;
 
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.testworld.HydroUnitRig;
+import com.wormzjl.icheme.testworld.LoopAbsorber;
 import net.minecraft.gametest.framework.GameTestHelper;
 import org.jetbrains.annotations.Nullable;
 
@@ -22,15 +23,32 @@ abstract class UnitRun<R extends HydroUnitRig> {
     /** Online ticks between two reports; the reports in a row a phase takes; the ticks a phase may take to give them; the ticks a unit has from its settings to reach its marks, 5 minutes of play. */
     static final int REPORT = 600, REPORTS = 3, SETTLING = 24000, UP = 6000;
     /** Ticks the engine may take to bind what was built, and those a network may stand held. */
-    private static final int BUILD_PATIENCE = 6000, HELD_LIMIT = 600;
+    static final int BUILD_PATIENCE = 6000;
+    private static final int HELD_LIMIT = 600;
     /** No bed may pass 500 °C, what the catalyst's support stands; the time over 420 °C is recorded, K. */
     private static final double BED_LIMIT = 773.15, WARM = 693.15;
 
     /** The one mark no product waits for: it may come as late as a phase's reports. */
     private static final String LEVELS = "levels at their sets";
 
-    /** What is taken from the unit for {@code ticks} and given back, and the oil pump whose box must stop it meanwhile (null: none need). */
-    record Outage(String what, int ticks, @Nullable String stops, Runnable off, Runnable on) {
+    /** What is taken from the unit for {@code ticks} and given back, and the oil pump whose box must stop it meanwhile (null: none need); {@code through}: no oil pump may stop for it; {@code unheld}: no network may stand held in it. */
+    record Outage(String what, int ticks, @Nullable String stops, boolean through, boolean unheld, Runnable off, Runnable on) {
+        Outage(String what, int ticks, @Nullable String stops, Runnable off, Runnable on) {
+            this(what, ticks, stops, false, false, off, on);
+        }
+
+        /**
+         * The make-up hydrogen {@code supply} of {@code rig} off for 600 ticks. The loop keeps its gas, and the top gas falls by the make-up's flow and no more, so a unit rides through: whether its
+         * controls stop the oil is theirs. What must hold is the limits, of the beds and of the unit's vessels ({@link UnitRun#limits}), and that nothing stands held.
+         */
+        static Outage hydrogen(HydroUnitRig rig, String supply) {
+            return new Outage(supply, REPORT, null, false, true, () -> RigWatch.supply(rig, supply, false), () -> RigWatch.supply(rig, supply, true));
+        }
+
+        /** The solvent of {@code rig}'s absorber off for 600 ticks: the purifier behind it takes the hydrogen sulfide, and the oil goes on. */
+        static Outage solvent(HydroUnitRig rig) {
+            return new Outage(LoopAbsorber.LEAN, REPORT, null, true, false, () -> RigWatch.supply(rig, LoopAbsorber.LEAN, false), () -> RigWatch.supply(rig, LoopAbsorber.LEAN, true));
+        }
     }
 
     final R rig;
@@ -95,6 +113,7 @@ abstract class UnitRun<R extends HydroUnitRig> {
             var outage = outages.get(phase / 2);
             log(now);
             if (outage.stops() != null && stops.stream().noneMatch(s -> s.startsWith(outage.stops() + " "))) failure = outage.what() + " off for " + outage.ticks() + " ticks did not stop " + outage.stops();
+            if (outage.through() && !stops.isEmpty()) failure = outage.what() + " off for " + outage.ticks() + " ticks stopped the oil: " + stops;
             outage.on().run();
             IChemE.LOGGER.info("unit_run {} t={} {} back", unit, now, outage.what());
             close(now);
@@ -169,15 +188,16 @@ abstract class UnitRun<R extends HydroUnitRig> {
         marks.forEach((what, there) -> {
             if (!reached.containsKey(what) && there.getAsBoolean()) {
                 reached.put(what, now);
-                IChemE.LOGGER.info("unit_run {} reached \"{}\" t={} since_set={}", unit, what, now, now - rig.setAt());
+                IChemE.LOGGER.info("unit_run {} reached \"{}\" t={} since_set={} relieved_kg={}", unit, what, now, now - rig.setAt(), rig.relieved());
             }
         });
         var late = marks.keySet().stream().filter(what -> !reached.containsKey(what) && now - rig.setAt() > (what.equals(LEVELS) ? SETTLING : UP)).toList();
         if (!late.isEmpty()) failure = "not reached in time from the settings: " + late;
         if (!up && reached.size() == marks.size()) {
             up = true;
-            IChemE.LOGGER.info("unit_run {} up since_set={}", unit, now - rig.setAt());
+            IChemE.LOGGER.info("unit_run {} up since_set={} relieved_kg={}", unit, now - rig.setAt(), rig.relieved());
         }
+        if (rig.relieved() > RELIEVED_MOST) failure = "a safety valve opened, on the way up or in an outage: " + rig.relieved() + " kg";
         double bed = 0;
         for (var tag : reactors()) {
             double kelvin = or(rig.hottest(tag));
@@ -206,48 +226,22 @@ abstract class UnitRun<R extends HydroUnitRig> {
             }
         }
         var stuck = rig.tools.heldIslands();
-        keep(now, stuck);
+        watch.keep(unit, now, stuck);
         // The first solves of an outage and of the supply's return are the hardest: the save ahead of each, for a replay of the one that takes too long.
         if (phase > 0 && now - begun <= (phase % 2 == 1 ? FIRST : RETURN) && now >= saveAt) {
             saveAt = now + 100;
-            save(now, phase % 2 == 1 ? "the outage's start" : "the supply's return");
+            watch.save(unit, now, phase % 2 == 1 ? "the outage's start" : "the supply's return");
         }
+        if (phase % 2 == 1 && !stuck.isEmpty() && outages.get(phase / 2).unheld()) failure = "a network stands held with " + outages.get(phase / 2).what() + " off: " + stuck;
         if (stuck.isEmpty()) free = now;
         else if (now - free > HELD_LIMIT) failure = "a network stands held: " + stuck;
     }
 
-    /** The most holds a run keeps, and the ones it met. */
-    private static final int KEPT = 6;
-    private final java.util.Set<String> met = new java.util.HashSet<>();
-    private int kept;
+    /** The gas a unit's shut safety valves may show over the whole run, its outages too, kg: its purge takes what the heat-up gives. */
+    private static final double RELIEVED_MOST = .1;
     /** The ticks of an outage, and of its supply's return, whose world is saved every 100, and when next. */
     private static final int FIRST = 500, RETURN = 1000;
     private long saveAt;
-
-    /** The world's save as a network of {@code stuck} goes held, for a replay of its solve: the folder {@code holds/} of the run's own. */
-    private void keep(long now, List<String> stuck) {
-        boolean fresh = !met.containsAll(stuck);
-        met.clear();
-        met.addAll(stuck);
-        if (!fresh || kept == KEPT) return;
-        kept++;
-        save(now, stuck.toString());
-    }
-
-    /** The world's save now, into the folder {@code holds/} of the run's own, and {@code why}. */
-    private void save(long now, String why) {
-        var folder = java.nio.file.Path.of("holds", unit + "-" + now).toAbsolutePath();
-        try {
-            java.nio.file.Files.createDirectories(folder);
-            var world = rig.plant.world;
-            var capture = world.capture();
-            var store = com.wormzjl.icheme.runtime.fluid.FluidCheckpointStore.directory(folder.resolve("data"), Runnable::run, true);
-            store.commit(store.prepare(capture.checkpoint(), java.util.Optional.of(capture.world()), capture.world().onlineTick(), key -> key.on(world.model())));
-            IChemE.LOGGER.info("unit_run {} t={} save kept in {} of {}", unit, now, folder, why);
-        } catch (RuntimeException | java.io.IOException e) {
-            IChemE.LOGGER.warn("unit_run {} t={} no save of the hold", unit, now, e);
-        }
-    }
 
     /** Each control's status where it changed since the last look, a level loop's regulating words aside: a program the engine refuses or a reading that is lost shows here. */
     private void boxes(long now) {
@@ -316,8 +310,17 @@ abstract class UnitRun<R extends HydroUnitRig> {
         return Double.isFinite(value) ? value : 0;
     }
 
-    /** Runs what {@code made} gives to its end as {@code helper}'s test. */
+    /** Runs what {@code made} gives to its end as {@code helper}'s test, and leaves it standing: a review world. */
     static void run(GameTestHelper helper, Supplier<UnitRun<?>> made) {
+        run(helper, made, false);
+    }
+
+    /** {@link #run}, the plant removed at the end, before the test's result: a gate's, whose world the next test uses. */
+    static void runAndRemove(GameTestHelper helper, Supplier<UnitRun<?>> made) {
+        run(helper, made, true);
+    }
+
+    private static void run(GameTestHelper helper, Supplier<UnitRun<?>> made, boolean removes) {
         String[] failure = {null};
         boolean[] done = {false};
         UnitRun<?>[] run = {null};
@@ -342,13 +345,31 @@ abstract class UnitRun<R extends HydroUnitRig> {
                 if (failure[0] != null && r.rig.setAt() >= 0) {
                     r.log(r.rig.plant.world.onlineTick());
                     r.summary(r.rig.plant.world.onlineTick());
+                    r.watch.save(r.unit, r.rig.plant.world.onlineTick(), failure[0]);
                 }
                 IChemE.LOGGER.info("unit_run {} over phase={} reports={} reached={} failure={}", r.unit, r.phase, r.reports, r.reached, failure[0]);
+                r.watch.costs().forEach(line -> IChemE.LOGGER.info("unit_run {} cost {}", r.unit, line));
                 r.rig.plant.world.observe(null);
-                r.rig.plant.release();
+                if (removes) r.rig.plant.remove();
+                else r.rig.plant.release();
             }
+        }).thenWaitUntil(() -> helper.assertTrue(!removes || run[0] == null || run[0].rig.plant.removed(), "Waiting for the plant to leave")).thenExecute(() -> {
+            if (removes && run[0] != null) run[0].rig.plant.release();
             helper.assertTrue(failure[0] == null, failure[0]);
         }).thenSucceed();
+    }
+
+    /** The unit's heaters, reactors, columns and compressors by tag in the log, each with the middle of its box: {@code tools/world-from-above} writes them on its picture. */
+    static void pieces(HydroUnitRig rig) {
+        var units = new java.util.LinkedHashMap<>(rig.units);
+        if (rig.plant.column != null) units.put("COLUMN", rig.plant.column);
+        units.forEach((tag, vessel) -> {
+            if (!switch (vessel.shape().kind()) { case COLUMN, VERTICAL_HEATER, CABIN_HEATER, TRICKLE_BED_REACTOR, COMPRESSOR, ADSORBER -> true; default -> false; }) return;
+            var cells = new java.util.ArrayList<>(com.wormzjl.icheme.science.equipment.ShapeRasterizer.layout(vessel.shape()).shell());
+            var x = cells.stream().mapToInt(c -> c.x()).summaryStatistics();
+            var z = cells.stream().mapToInt(c -> c.z()).summaryStatistics();
+            IChemE.LOGGER.info("world_piece {} {} {}", tag, vessel.origin().getX() + (x.getMin() + x.getMax() + 1) / 2, vessel.origin().getZ() + (z.getMin() + z.getMax() + 1) / 2);
+        });
     }
 
     /** The unit {@code made} built and joined, its controls cabled, nothing set. */
@@ -374,6 +395,7 @@ abstract class UnitRun<R extends HydroUnitRig> {
         }).thenExecute(() -> {
             if (failure[0] == null) failure[0] = rig[0].unjoined();
             if (rig[0] != null) {
+                pieces(rig[0]);
                 IChemE.LOGGER.info("unit_run joined ticks={} units={} lines={} valves={} pipes={} box={} failure={}", ticks[0], rig[0].units.size(), rig[0].lines.size(), rig[0].valves.size(), rig[0].plant.devices.size(), RigWatch.footprint(rig[0]), failure[0]);
                 rig[0].plant.release();
             }

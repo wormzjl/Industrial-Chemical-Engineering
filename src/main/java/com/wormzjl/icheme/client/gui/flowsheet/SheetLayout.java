@@ -388,7 +388,7 @@ public final class SheetLayout {
                 default -> new int[]{w / 2, h, B};
             };
             // The adsorber set: gas in high on the left, off gas from the top, the product low on the right.
-            case "adsorber", com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE -> switch (id) {
+            case com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE -> switch (id) {
                 case "in" -> new int[]{0, h / 4, L};
                 case "off_gas" -> new int[]{w / 2, 0, T};
                 default -> new int[]{w, 3 * h / 4, R};
@@ -419,8 +419,9 @@ public final class SheetLayout {
                 case "oil" -> new int[]{w, h / 2, R};
                 case "overflow" -> new int[]{w, h / 4, R};
                 default -> {
-                    if (id.startsWith("side/")) yield new int[]{0, portGroupOffset(ports, "side/", id, h), L};
-                    if (id.startsWith("bottom/")) yield new int[]{portGroupOffset(ports, "bottom/", id, w), h, B};
+                    // A built drum's side nozzles, a built tank's inlets and outlets.
+                    for (var group : new String[]{"side/", "in/"}) if (id.startsWith(group)) yield new int[]{0, portGroupOffset(ports, group, id, h), L};
+                    if (id.startsWith("out/")) yield new int[]{portGroupOffset(ports, "out/", id, w), h, B};
                     yield new int[]{w / 2, h, B};
                 }
             };

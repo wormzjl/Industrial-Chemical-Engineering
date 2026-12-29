@@ -56,7 +56,7 @@ class V3AmineRegeneratorTest {
         assertEquals(0.021, solved.loading(CARBON_DIOXIDE), 0.003);
     }
 
-    /** MDEA of 45 wt% with hydrogen sulfide alone, the tail gas service, at 4 and 5 MW. */
+    /** MDEA of 45 wt% with hydrogen sulfide alone, a tail gas unit's, at 4 and 5 MW. */
     @Test
     void hydrogenSulfideIsStrippedFromMdea() {
         double[] megawatts = {4, 5}, calculated = {0.0476, 0.0062};
@@ -157,17 +157,22 @@ class V3AmineRegeneratorTest {
         assertEquals(refluxed.result().dutyLedger().orElseThrow().condenserWatts(), back.result().dutyLedger().orElseThrow().condenserWatts(), 100.0);
     }
 
+    /** The reference's strong ions at {@code anion} mol per mol of its amine. */
+    private static V3Chemistry perAmine(double anion) {
+        return V3AmineTestInputs.perAmine(anion, reference());
+    }
+
     /** A solvent's salts drift with every cycle's count: a rounding and 1 % start warm. Half or twice as much, none and another amine do not. */
     @Test
     void aSaltedSolventStartsWarm() {
         String amine = V3AmineTestInputs.MEA.amine();
-        var salted = reference().withChemistry(new V3Chemistry(amine, 0.03));
+        var salted = reference().withChemistry(perAmine(0.03));
         var seed = solve(salted).result().warmSeed().orElseThrow();
         for (double anion : new double[] {Math.nextUp(0.03), 0.0303, 0.0297}) {
-            var drifted = salted.withChemistry(new V3Chemistry(amine, anion));
+            var drifted = salted.withChemistry(perAmine(anion));
             var warm = warm(drifted, seed);
             assertTrue(warm.diagnostics().solvePath().startsWith("warm/"), warm.diagnostics().solvePath());
-            assertEquals(anion, warm.result().problem().input().chemistry().strongAnionPerAmine());
+            assertEquals(perAmine(anion), warm.result().problem().input().chemistry());
             // The warm solve is the drifted request's, not the seed's.
             double cold = solve(drifted).loading(CARBON_DIOXIDE);
             double[] bottoms = warm.result().warmSeed().orElseThrow().liquid()[17];
@@ -175,15 +180,15 @@ class V3AmineRegeneratorTest {
         }
         // The aggressive strategy takes a drift of a half.
         for (double anion : new double[] {0.0149, 0.0601, 0}) {
-            assertTrue(warm(salted.withChemistry(new V3Chemistry(amine, anion)), seed).diagnostics().solvePath().startsWith("cold/"), "anion " + anion);
+            assertTrue(warm(salted.withChemistry(perAmine(anion)), seed).diagnostics().solvePath().startsWith("cold/"), "anion " + anion);
         }
-        assertTrue(warm(reference().withChemistry(new V3Chemistry(amine, 1e-7)), solve(reference()).result().warmSeed().orElseThrow())
+        assertTrue(warm(reference().withChemistry(perAmine(1e-7)), solve(reference()).result().warmSeed().orElseThrow())
                 .diagnostics().solvePath().startsWith("warm/"), "a trace is none");
         var other = V3AmineTestInputs.regenerator(V3AmineTestInputs.DEA, 30, 0.45, 0, 373.15, 16, 3, 2e5, 7.5e6);
         assertTrue(warm(other, solve(reference()).result().warmSeed().orElseThrow()).diagnostics().solvePath().startsWith("cold/"));
     }
 
-    /** A column that states no foaming is the one it was before the record (`aedbf3f36`): request and result to the bit. */
+    /** A column that states no foaming is the one it was: request and result to the bit. They were set again with the one water chemistry, whose order of sums moved the sump by 2e-8 K. */
     @Test
     void aColumnWithoutFoamingIsTheOneItWas() {
         var result = solve(reference().copy().diameter(2).build()).result();
@@ -192,9 +197,9 @@ class V3AmineRegeneratorTest {
         for (double[][] values : new double[][][] {profile.liquid(), profile.vapor(), {profile.temperatures(), result.problem().nodePressuresPascal()}}) {
             for (double[] row : values) for (double value : row) bits = 31 * bits + Double.doubleToLongBits(value);
         }
-        assertEquals("ee5943c88bb9dc0839be06f493dd1df4e8b892275d986e088978fb1c540d2ceb", V3InputDigest.of(result.problem(), "f", "p", "a").hexadecimalSha256());
-        assertEquals(-8049952903522831084L, bits);
-        assertEquals(0.5037057408496889, result.trayHydraulics().orElseThrow().maximumFloodFraction());
+        assertEquals("a2c2fe4921e914724e68f495d0f660d641fec93d6d4186a3ba0a4077826cce11", V3InputDigest.of(result.problem(), "f", "p", "a").hexadecimalSha256());
+        assertEquals(-7990088731013851431L, bits);
+        assertEquals(0.5037057391016078, result.trayHydraulics().orElseThrow().maximumFloodFraction());
     }
 
     /** Across the switch the condenser's duty goes to zero: 0.30 MW at 90 °C, and none from the top tray's 99.9 °C up. */
@@ -336,6 +341,54 @@ class V3AmineRegeneratorTest {
         assertEquals("cold/aqueous/stage-continuation/fine-fd", solved.path());
     }
 
+    /**
+     * Ammonia beside the amine: one mole in 980 of amine. It does not stay in the sump, so it leaves with the acid gas, and gathers in the
+     * reflux until that gas carries it, there as ammonium bisulfide: 1 mol/kg, 120 times the feed's. A warm start takes 3 % more of it,
+     * and a salt of the amine changes nothing of this.
+     */
+    @Test
+    void ammoniaLeavesWithTheAcidGas() {
+        for (double anion : new double[] {0, 0.05}) {
+            var cold = assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(V3AmineTestInputs.withAmmonia(0.085, anion),
+                    V3SolveControl.UNBOUNDED, V3SolveStrategy.AGGRESSIVE, null, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
+            assertEquals("cold/aqueous/fine-fd/hyd", cold.diagnostics().solvePath());
+            assertAmmonia(cold, 0.085);
+            var warm = warm(V3AmineTestInputs.withAmmonia(0.0875, anion), cold.result().warmSeed().orElseThrow());
+            assertTrue(warm.diagnostics().solvePath().startsWith("warm/"), warm.diagnostics().solvePath());
+            assertAmmonia(warm, 0.0875);
+        }
+    }
+
+    private static void assertAmmonia(V3ColumnOutcome.Success solved, double fed) {
+        int ammonia = 3;
+        var profile = solved.result().warmSeed().orElseThrow();
+        double[] drum = profile.liquid()[0], sump = profile.liquid()[17], feed = profile.input().totalFeedFlowsMolPerSecond();
+        assertTrue(solved.result().acceptanceAudit().accepted());
+        for (int c = 0; c < feed.length; c++) assertEquals(feed[c], profile.vapor()[0][c] + sump[c], 1e-9 * total(feed), "component " + c);
+        assertEquals(fed, profile.vapor()[0][ammonia], 1e-4 * fed);
+        assertEquals(1.03, drum[ammonia] / (drum[WATER] * 0.0180153), 0.04, "mol/kg in the drum");
+        assertTrue(sump[ammonia] / (sump[WATER] * 0.0180153) < 1e-6, "none in the lean solvent");
+    }
+
+    /**
+     * An amine and ammonia whose acid gas is too little to hold it, or none: ammonia water of 20 mol/kg gathers in the drum, and the cold start finds
+     * it. Under 2e-4 of gas in the feed one start in five does not: nearly nothing then leaves a column that returns its condensate.
+     */
+    @Test
+    void ammoniaWithLittleAcidGasSolves() {
+        for (double ammonia : new double[] {0.1, 0.5, 3}) for (double sulfide : new double[] {0, 1, 20}) {
+            var input = V3SourWaterTestInputs.stripper(new double[] {353, ammonia, sulfide, 0, 0}, 95, 10, 1.6, 2.4, V3Chemistry.WATER);
+            var ids = new java.util.ArrayList<>(input.componentBasis().componentIds());
+            ids.set(ids.indexOf("Methane"), V3AmineTestInputs.MDEA.amine());
+            double[] flows = {353, ammonia, sulfide, 0, 40};
+            var mixed = new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), new V3ComponentBasis(ids), flows, input.feedTemperatureKelvin(), input.stageCount(),
+                    input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(), List.of(new V3ColumnSpecification.CondenserOutletTemperature(333.15),
+                    new V3ColumnSpecification.TotalReflux(), new V3ColumnSpecification.ReboilerDuty(2.4e6)), List.of(), List.of(), List.of(), 1.4, 0, V3Chemistry.WATER);
+            assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(mixed, V3SolveControl.UNBOUNDED, V3SolveStrategy.AGGRESSIVE, null,
+                    V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO), ammonia + " mol/s of ammonia, " + sulfide + " of sulfide");
+        }
+    }
+
     /** A sixth of the heat that brings the feed to its boiling point: nothing boils, and the request is refused before any solve. */
     @Test
     void aReboilerThatCannotBoilTheSolventIsRefused() {
@@ -344,7 +397,7 @@ class V3AmineRegeneratorTest {
         assertEquals(V3SolverFailureCode.INFEASIBLE_SPECIFICATION, failure.code(), failure::toString);
         assertEquals(V3ColumnOutcome.SUMP_BOILING_PATH, failure.diagnostics().solvePath());
         assertEquals(0, failure.diagnostics().newtonIterations());
-        assertTrue(failure.summary().startsWith("The reboiler's 1.00 MW cannot boil the solvent: the feed at 50.0 °C takes "), failure::summary);
+        assertTrue(failure.summary().startsWith("The reboiler's 1.00 MW cannot boil the sump's liquid: the feed at 50.0 °C takes "), failure::summary);
         // The bound itself: a hundredth below it is refused, a twentieth above it solves.
         double needed = V3HeatFeasibility.sumpBoiling(cold, V3ColumnProperties.of(cold)).watts();
         assertInstanceOf(V3ColumnOutcome.Failure.class, V3TestInputs.calculate(
@@ -387,7 +440,7 @@ class V3AmineRegeneratorTest {
                 V3ColumnCalculator.calculateWithAcceptedProfile(input, V3SolveControl.UNBOUNDED, profile::set));
         var solved = new Solved(input, success.result(), profile.get(), success.diagnostics().solvePath(), success.diagnostics().newtonIterations());
         System.out.printf(Locale.ROOT, "C4: %s, %.1f MW: lean %.4f CO2 %.4f H2S, sump %.2f °C, condenser %.3f MW, %d Newton iterations, %s%n",
-                input.chemistry().amineId(), V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class) / 1e6,
+                V3AmineTestInputs.amineOf(input.componentBasis().componentIds()), V3ColumnCalculator.specValue(input, V3ColumnSpecification.ReboilerDuty.class) / 1e6,
                 solved.loading(CARBON_DIOXIDE), solved.loading(HYDROGEN_SULFIDE), solved.stream("bottoms_liquid").temperatureKelvin() - 273.15,
                 solved.result().dutyLedger().orElseThrow().condenserWatts() / 1e6, solved.iterations(), solved.path());
         return solved;
@@ -400,7 +453,7 @@ class V3AmineRegeneratorTest {
         assertTrue(result.acceptanceAudit().accepted());
         assertEquals(V3ConvergenceEvidence.MAXIMUM_LOG_FLOW_CHANGE, result.closureTolerance());
         assertTrue(result.streams().stream().noneMatch(stream -> stream.streamId().equals("distillate_liquid")));
-        assertTrue(result.datasetRevision().contains("weiland-1993"), result::datasetRevision);
+        assertTrue(result.datasetRevision().contains(";aqueous-apparent-r1:"), result::datasetRevision);
         var overhead = solved.stream("overhead_vapor");
         var bottoms = solved.stream("bottoms_liquid");
         double[] feed = input.totalFeedFlowsMolPerSecond();

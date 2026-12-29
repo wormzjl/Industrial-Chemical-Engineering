@@ -139,7 +139,7 @@ final class ExchangerCoupling {
             double flow=flows!=null&&flows.length==pipes.size()?flows[e]:0;int donor=flow>=0?p.first():p.second();
             var node=graph.reservoirs().get(donor);
             // The stream reads its donor's own contents (WP5v-2), as every stream on its own island does.
-            return new ExchangerRelay.Partner(node.state(),p.portAt(donor),p.volume(),flow,law).withModel(model)
+            return new ExchangerRelay.Partner(node.state(),com.wormzjl.icheme.science.fluid.network.PortEnd.at(graph,p,donor),flow,law).withModel(model)
                     .withParticles(com.wormzjl.icheme.science.fluid.network.NetworkReduction.particles(model,node));
         }
         return null;
@@ -368,9 +368,10 @@ final class ExchangerCoupling {
             }
         }
     }
-    /** Whether every other island holding the other side of one of {@code island}'s exchangers has booked through {@code tick}. */
+    /** Whether every other island holding the other side of one of {@code island}'s exchangers has booked through {@code tick}, or is
+     * stopped ({@link #stoppedSide}): two networks joined by an exchanger alone do not wait for each other's hold. */
     private boolean partnersThrough(Island island,long tick) {
-        for(var other:partners(island))if(!coordinator.reached(other.id,tick))return false;
+        for(var other:partners(island))if(!stoppedSide(other)&&!coordinator.reached(other.id,tick))return false;
         return true;
     }
 

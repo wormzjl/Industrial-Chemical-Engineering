@@ -722,7 +722,7 @@ class IntegrityTest {
         var a = state.aqueousAmountsView();
         var total = new double[v.length];
         for (int c = 0; c < total.length; c++) total[c] = v[c] + l[c] + a[c];
-        return standard.digest(total, state.temperature(), state.pressure(), l, a, sulfur, acid);
+        return standard.digest(total, state.temperature(), state.pressure(), l, a, sulfur, acid, com.wormzjl.icheme.science.aqueous.WaterReader.Ions.NONE);
     }
 
     /** The kg per kg of tag {@code id} on each carrier of {@code node}'s stock: what Integrity derives from its tags. */
@@ -1046,18 +1046,24 @@ class IntegrityTest {
     private static Rig condenser(FluidThermodynamics.State hot, FluidThermodynamics.State cold, Metallurgy metal, double saltLoad, FluidThermodynamics model) {
         var side = side();
         side = new WorldTopologyLedger.Registration(side.device(), side.spec().withMetallurgy(metal), side.revision());
-        var nodes = List.of(new PassiveNetwork.Reservoir(VESSEL, 0, nitrogen(101325)), new PassiveNetwork.Reservoir(SUPPLY, 0, hot), new PassiveNetwork.Reservoir(DRAIN, 0, cold));
+        // The waters as the engine reads them with an interval; the walls read those numbers.
+        java.util.function.UnaryOperator<PassiveNetwork.Reservoir> read = n -> n.withPH(com.wormzjl.icheme.science.fluid.network.WaterReadings.of(n, model));
+        var nodes = List.of(new PassiveNetwork.Reservoir(VESSEL, 0, nitrogen(101325)), read.apply(new PassiveNetwork.Reservoir(SUPPLY, 0, hot)), read.apply(new PassiveNetwork.Reservoir(DRAIN, 0, cold)));
         var pipes = List.of(new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(SIDE), 1, 2, HeatSides.tubePassage(1, 6)));
         var rig = new Rig(1, List.of(side), new PassiveNetwork(nodes, pipes), new double[]{1}, model);
         rig.integrity.salts(RECORDS);
         if (saltLoad > 0) rig.integrity.set(SIDE, 0, 0, false, saltLoad);
         rig.epoch[0] = 1;
         rig.booked();
+        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reset();
+        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED = true;
         rig.cadence(MachineHealth.CADENCE);
+        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED = false;
+        assertEquals(0, com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.waterReadings.sum(), "a wall reads its nodes' numbers");
         return rig;
     }
 
-    /** M12 at {@code state}: the brief's law on its total acid and base and its aqueous water, read here by hand. */
+    /** M12 at {@code state}: the brief's law on its total acid and base and its aqueous water, read here by hand; the pH on the hydrogen ion's activity (extended Debye-Hückel at 38 °C, 9 angstrom). */
     private static double acidChloride(FluidThermodynamics.State s) {
         var names = ACID.components();
         int hcl = names.indexOf("HydrogenChloride"), nh3 = names.indexOf("Ammonia"), w = ACID.componentCount() - 1;
@@ -1065,6 +1071,8 @@ class IntegrityTest {
         double b = s.vaporAmountsView()[nh3] + s.liquidAmountsView()[nh3] + s.aqueousAmountsView()[nh3];
         double kg = s.aqueousAmountsView()[w] * ACID.molecularWeights()[w];
         double base = Math.min(b, Math.max(0, a)), c = (a - base) / kg, ph = -Math.log10((c + Math.sqrt(c * c + 4e-14 * Math.exp(6710 * (1 / 298.15 - 1 / s.temperature())))) / 2);
+        double root = Math.sqrt(a / kg);
+        ph += .522 * root / (1 + .331 * 9 * root);
         System.out.printf(Locale.ROOT, "WP5_COLD %.2f K: %.4e mol acid, %.4e mol base, %.4f kg water, pH %.3f%n", s.temperature(), a, b, kg, ph);
         if (!(ph <= 5.5)) return 0;
         return Math.min(25, 2.5 * Math.pow(10, -.35 * (ph - 2.25))) * Math.pow(2, (Math.min(s.temperature(), 366) - 311) / 55);
@@ -1084,13 +1092,14 @@ class IntegrityTest {
         var wall = rig.integrity.wall(SIDE);
         System.out.printf(Locale.ROOT, "WP5_CONDENSER carbon steel %s %.6f mm/y (by hand %.6f)%n", wall.mechanism(), wall.rate(), expected);
         assertEquals(Mechanism.ACID_CHLORIDE, wall.mechanism());
-        assertEquals(expected, wall.rate(), 1e-6 * expected, "M12 on the colder end");
+        assertEquals(3.228458, wall.rate(), 1e-6 * expected, "M12 on the colder end");
+        assertEquals(expected, wall.rate(), 2e-3 * expected, "by hand, without the activity of the ions beyond Debye and Hückel's");
         // Before WP5 the side read its hotter end only: dry, nothing wet acts there.
         assertEquals(0, CorrosionLaw.inside(Metallurgy.CARBON_STEEL, digestOf(rig, hot)).rate(), "the hot end alone gives nothing");
         // A nickel alloy wall: 0.02 of it.
         var nickel = condenser(hot, cold, Metallurgy.NICKEL_ALLOY, 0).integrity.wall(SIDE);
         assertEquals(Mechanism.ACID_CHLORIDE, nickel.mechanism());
-        assertEquals(.02 * expected, nickel.rate(), 1e-6 * expected);
+        assertEquals(.02 * 3.228458, nickel.rate(), 1e-6 * .02 * expected);
         // Ammonia above the acid: the water is not acid, no M12.
         var neutral = acid(311.15, 2, 55.51, .0128, .02);
         assertEquals(0, acidChloride(neutral));
@@ -1118,13 +1127,12 @@ class IntegrityTest {
         assertNull(dry.mechanism());
     }
 
-    /** {@code state}'s digest as the walls build it on {@code rig}'s list (no accounts, water's product from the catalog). */
+    /** {@code state}'s digest as the walls build it on {@code rig}'s list (no ions). */
     private static com.wormzjl.icheme.science.integrity.CorrosionDigest digestOf(Rig rig, FluidThermodynamics.State s) {
         var standard = rig.host.standard(ACID.components());
         var total = new double[s.componentCount()];
         for (int c = 0; c < total.length; c++) total[c] = s.vaporAmountsView()[c] + s.liquidAmountsView()[c] + s.aqueousAmountsView()[c];
-        return standard.digest(total, s.temperature(), s.pressure(), s.liquidAmountsView(), s.aqueousAmountsView(), null, null,
-                1e-14 * Math.exp(6710 * (1 / 298.15 - 1 / s.temperature())), 0, 0, 0);
+        return standard.digest(total, s.temperature(), s.pressure(), s.liquidAmountsView(), s.aqueousAmountsView());
     }
 
     // ---------------- coke fines in a side's solid share (WP5) ----------------
@@ -1252,10 +1260,10 @@ class IntegrityTest {
     void aRichSolventThinsCarbonSteelAtTheLawsRateAndStainlessBarely() {
         var solvent = FluidTestSupport.networkModel().on(List.of("Monoethanolamine", "CarbonDioxide", "HydrogenSulfide", "MonoethanolamineCarbonDioxide", "MonoethanolamineHydrogenSulfide", "Nitrogen"));
         var axis = solvent.components();
-        var service = new com.wormzjl.icheme.science.plant.column.SolventService("Monoethanolamine", axis);
+        var service = com.wormzjl.icheme.science.plant.column.WaterTrays.on(axis);
         var n = new double[solvent.componentCount()];
         n[axis.indexOf("Monoethanolamine")] = 30 / .061083; n[axis.indexOf("CarbonDioxide")] = .45 * 30 / .061083; n[n.length - 1] = 70 / .0180153;
-        java.util.function.DoubleFunction<FluidThermodynamics.State> at = kelvin -> solvent.flashTP(kelvin, 8e5, service.network(n, kelvin, 0), () -> {
+        java.util.function.DoubleFunction<FluidThermodynamics.State> at = kelvin -> solvent.flashTP(kelvin, 8e5, service.network(n, kelvin, com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER), () -> {
         });
         var hot = at.apply(383.15);
         double expected = .225 * .45 / .4 * Math.exp(-3190 * (1 / 383.15 - 1 / 333.15));

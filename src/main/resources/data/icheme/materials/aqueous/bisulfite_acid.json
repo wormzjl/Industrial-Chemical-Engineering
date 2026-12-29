@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "bisulfite_acid",
+  "revision": "bisulfite_acid-r1",
+  "type": "constant",
+  "source": "Edwards, Maurer, Newman and Prausnitz, AIChE J. 24 (1978) 966-976, Table 1: bisulfite to sulfite and the hydrogen ion, 1.02e-7 mol/kg at 18 C, printed without a temperature form, so it does not move with temperature.",
+  "value_at_reference": 1.02e-7,
+  "reference_kelvin": 291.15,
+  "slope_kelvin": 0
+}

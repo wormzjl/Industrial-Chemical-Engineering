@@ -169,6 +169,8 @@ public final class FluidThermodynamics {
         else pumpReferenceDensity=water.molarMass()/(reference.specificVolume()*water.molarMass());
         this.catalog=catalog;
         tagModel=tagModel(whole==null?catalog:whole.catalog,packageId,components(),molecularWeights());
+        waterReader=com.wormzjl.icheme.science.aqueous.WaterReader.of((whole==null?catalog:whole.catalog).aqueous(),components());
+        waterTags=waterReader.tags(tagModel);
         // WP5v: the particle factor of the package's method, the default vector from the cuts' contents, its carriers.
         var particleLaw=(whole==null?catalog:whole.catalog).liquidParticles(packageId);
         particleFactor=particleLaw==null?null:new com.wormzjl.icheme.science.fluid.transport.ParticleViscosity(particleLaw);
@@ -413,7 +415,7 @@ public final class FluidThermodynamics {
             var vaporData=vapor[i]>0?viscosity.vaporData(i):null;
             if(vaporData!=null)notices.check(vaporViscosityRanges[i],t,vaporData.minimumTemperatureKelvin(),vaporData.maximumTemperatureKelvin(),"K",node);
         }
-        if(tagModel.boundGas()!=null)amineRanges(state,node,notices);
+        if(tagModel.aqueous()!=null)littleWater(state,node,notices);
         for(var population:state.solids().populations()) {
             if(population.material().crystal()==null)continue;
             var record=crystalSolids().of(population.material()).anchored().record();
@@ -422,31 +424,22 @@ public final class FluidThermodynamics {
         }
     }
     /**
-     * The law that binds an acid gas to an amine ({@link com.wormzjl.icheme.science.solute.AmineLaw}), for a liquid that holds an
-     * amine beside an acid gas it binds, free or bound: its temperature and the amine's moles, free and bound, per kg of water,
-     * against its data, past which it extrapolates; and where a vessel exchanges nothing: too little water, which is also a
-     * liquid of amine that is not labelled aqueous, and the smaller of two amines ({@code SoluteExchange.balance}).
+     * An amine beside an acid gas it binds, free or bound, in too little water for its chemistry, so that a vessel exchanges nothing: also a liquid of amine that is not
+     * labelled aqueous ({@link com.wormzjl.icheme.science.fluid.network.AqueousExchange}). Where the chemistry was solved outside its data the node's own reading says so
+     * ({@code WaterReadings.Reading}).
      */
-    private void amineRanges(State state,long node,DataRangeNotices notices) {
-        var plan=tagModel.boundGas();int slot=state.slot(AQUEOUS);
-        if(slot<0) {
-            int oil=state.slot(OIL);if(oil<0)return;
-            var x=state.amountsView(oil);var entry=plan.takingPart(x,x);if(entry==null)return;
-            double all=0;for(double n:x)all+=n;
-            // An oil that dissolved a little amine is no solvent short of water.
-            if(com.wormzjl.icheme.science.solute.BoundGasPlan.amine(entry,x,x)>.1*all)notices.say(DataRangeNotices.LITTLE_WATER,node);
-            return;
+    private void littleWater(State state,long node,DataRangeNotices notices) {
+        var plan=tagModel.aqueous();int slot=state.slot(AQUEOUS),oil=state.slot(OIL);if(slot<0&&oil<0)return;
+        var x=state.amountsView(slot<0?oil:slot);double kg=slot<0?0:x[x.length-1]*molecularWeight(x.length-1),all=0,held=0,amine=0;
+        for(double n:x)all+=n;
+        for(int a=0;a<plan.size();a++) {
+            if(!plan.binder(a))continue;
+            double bound=0;boolean gas=false;
+            for(int g=0;g<plan.size();g++)if(plan.bound(g,a)>=0){bound+=x[plan.bound(g,a)];gas|=x[plan.compound(g)]>0;}
+            held+=bound;if(gas||bound>0)amine+=x[plan.compound(a)]+bound;
         }
-        var x=state.amountsView(slot);double kg=x[x.length-1]*molecularWeight(x.length-1);if(!(kg>0))return;
-        var entry=plan.takingPart(x,x);if(entry==null)return;
-        double amine=com.wormzjl.icheme.science.solute.BoundGasPlan.amine(entry,x,x),gas=0;
-        for(int g=0;g<2;g++)if(entry.binds(g))gas=Math.max(gas,x[entry.gasAt(g)]+x[entry.boundAt(g)]);
-        if(gas>com.wormzjl.icheme.science.solute.BoundGas.MAXIMUM_GAS_MOLALITY*kg){notices.say(DataRangeNotices.LITTLE_WATER,node);return;}
-        String name=components().get(entry.amine());
-        notices.check(name+" acid gas absorption",state.temperature(),com.wormzjl.icheme.science.solute.AmineLaw.MINIMUM_KELVIN,com.wormzjl.icheme.science.solute.AmineLaw.MAXIMUM_KELVIN,"K",node);
-        notices.check(name+" acid gas absorption strength",amine/kg,0,entry.law().interactionCapMolality(),"mol/kg of water",node);
-        for(var other:plan.entries())
-            if(other!=entry&&com.wormzjl.icheme.science.solute.BoundGasPlan.amine(other,x,x)>1e-3*amine){notices.say(DataRangeNotices.SECOND_AMINE,node);break;}
+        // An oil that dissolved a little amine is no solvent short of water.
+        if(amine>0&&(slot<0?amine>.1*all:held>com.wormzjl.icheme.science.fluid.network.AqueousExchange.MOST_IONS*kg))notices.say(DataRangeNotices.LITTLE_WATER,node);
     }
     private final FluidDomain domain;
     /** The crystals the package admits, in declaration order; empty without a crystal competition. */
@@ -472,6 +465,31 @@ public final class FluidThermodynamics {
      */
     public TagModel tagModel(){return tagModel;}
     private final TagModel tagModel;
+    /** The reader of this list's waters on all the catalog's records, and where the ions stand on the tag axis. */
+    private final com.wormzjl.icheme.science.aqueous.WaterReader waterReader;
+    private final com.wormzjl.icheme.science.aqueous.WaterReader.Tags waterTags;
+    /** The share of a state's moles below which its free water is none (the wall's and the contents' own). */
+    private static final double WATER_TRACE=com.wormzjl.icheme.science.solute.StockContents.TRACE;
+    /**
+     * The pH of {@code s}'s free water with the ions {@code held} counts on the holdup's {@code moles} (null: no ions), which a junction's state
+     * stands on another amount than; NaN for none ({@link com.wormzjl.icheme.science.aqueous.WaterReader#pH}). One solve of the water chemistry: for who
+     * makes the state, who keeps it; no view, wall or draw asks.
+     */
+    public double pH(State s,double[] moles,com.wormzjl.icheme.science.solute.TagSet held){return water(s,moles,held).pH();}
+    /** The reading {@link #pH} is of, with whether the law stood outside its data. */
+    public com.wormzjl.icheme.science.fluid.network.WaterReadings.Reading water(State s,double[] moles,com.wormzjl.icheme.science.solute.TagSet held) {
+        var none=com.wormzjl.icheme.science.fluid.network.WaterReadings.Reading.NONE;
+        var a=s.aqueousAmountsView();int n=a.length;double kg=a[n-1]*molecularWeight(n-1);
+        if(!waterReader.reads()||!(kg>0))return none;
+        var v=s.vaporAmountsView();var l=s.liquidAmountsView();var all=new double[n];double sum=0,wet=0,stock=0;
+        for(int c=0;c<n;c++){all[c]=v[c]+l[c]+a[c];sum+=all[c];wet+=a[c];stock+=moles[c];}
+        double basis=sum/stock;
+        if(!(wet>WATER_TRACE*sum)||!(basis>0)||Double.isInfinite(basis))return none;
+        var read=waterReader.read(all,l,a,waterTags.ions(held,basis),kg,s.temperature(),s.pressure());
+        return com.wormzjl.icheme.science.fluid.network.WaterReadings.Reading.of(read.pH(),read.outside(),false);
+    }
+    /** Whether {@code held} (null: none) counts hardness, an alkalinity that no balance of the network's own knows. */
+    public boolean hardWater(com.wormzjl.icheme.science.solute.TagSet held){return waterTags.hardness()>=0&&tagModel.mol(held,waterTags.hardness())>0;}
     /** The particle factor on an oil liquid's viscosity (WP5v, the method's {@code liquid_particles}), or null for none. */
     final com.wormzjl.icheme.science.fluid.transport.ParticleViscosity particleFactor;
     /** The factor's tags on the tag axis, the conserved components that hold or may carry them, the molar masses, kg/mol. */
@@ -532,16 +550,16 @@ public final class FluidThermodynamics {
             if(c<n-1){var name=whole.name(components.get(c));fraction[c]=name.kind().equals("petroleum_fraction");lower[c]=name.lowerKelvin();}
         }
         // WP4b-2: the acids and bases of the whole catalog whose ion tags the axis holds, their volatiles on this model's list.
-        return TagModel.of(tags,profile,molarMass,fraction,lower).withHoldup(holdup).withBoundGas(com.wormzjl.icheme.science.solute.BoundGasPlan.of(components,tags)).withSpeciation(com.wormzjl.icheme.science.solute.SpeciationPlan.of(whole.ionisations(),components,tags))
+        return TagModel.of(tags,profile,molarMass,fraction,lower).withHoldup(holdup).withAqueous(com.wormzjl.icheme.science.aqueous.AqueousPlan.on(whole.aqueous(),components,tags))
                 // WP4c: the tags that become a solid in a vessel, with the heat of the record that makes them.
                 .withSolids(com.wormzjl.icheme.science.solute.SolidPlan.of(tags,whole.reactions()))
                 // WP4d-1: the ion tags of the catalog's acids and bases are accounts, which may hold a debt; WPK-2: so are the
                 // account records' tags.
-                .withAccounts(TagModel.accountsOf(whole.reactions(),tags))
+                .withAccounts(TagModel.accountsOf(whole.reactions(),whole.aqueous(),tags))
                 // WPK-2: the compounds' accounts a vessel settles, their compounds on this model's list.
                 .withAccountPlan(com.wormzjl.icheme.science.solute.AccountPlan.of(whole.reactions(),components,tags))
                 // WP4d-4: the salts that are a solid in a vessel, their two compounds on this model's list.
-                .withSalts(com.wormzjl.icheme.science.solute.SaltPlan.of(whole.reactions(),components,tags))
+                .withSalts(com.wormzjl.icheme.science.solute.SaltPlan.of(whole.reactions(),whole.aqueous(),components,tags))
                 // T2: the thermal cracking law's table of the whole package, on this model's list by compound id.
                 .withCracking(com.wormzjl.icheme.science.solute.CrackingPlan.withLight(com.wormzjl.icheme.science.solute.CrackingPlan.of(whole.crackingTable(packageId).orElse(null),components,tags),
                         // T4: the light compounds' cracking steps (the kinetic records of the set cracking), on this model's list.
@@ -643,7 +661,8 @@ public final class FluidThermodynamics {
     public static final int GAS=0,OIL=1,AQUEOUS=2;
     public static boolean holdsPhase(State state,int phase){return NetworkStreams.holdsPhase(state,phase);}
     public static boolean holdsFluid(State state){return NetworkStreams.holdsFluid(state);}
-    public static boolean bulkDrawsGas(State state){return NetworkStreams.bulkDrawsGas(state);}
+    public boolean bulkDrawsGas(State state,double[] particles,boolean room){return NetworkStreams.bulkDrawsGas(this,state,particles,room);}
+    public static boolean bulkDrawsGas(State state,boolean lies){return NetworkStreams.bulkDrawsGas(state,lies);}
     public static double phaseSolidShare(State state,int phase){return NetworkStreams.phaseSolidShare(state,phase);}
     /** The own density (no solids) of the liquid in storage slot {@code slot}: its fluid mass over its volume. */
     private double liquidPhaseDensityOfSlot(State state,int slot){return slotMass(state,slot)/state.slotVolume(slot);}
@@ -794,12 +813,16 @@ public final class FluidThermodynamics {
     }
     /** {@code terms}, taken by {@link #takeStandalone} and no longer read, back to the model. */
     private void giveStandalone(TranslatedPengRobinson.Workspace terms){hydrocarbon.giveTerms(terms);}
+    private static final ThreadLocal<long[]> STATE_CALLS=ThreadLocal.withInitial(()->new long[1]);
+    /** The states this thread has evaluated: a count for the log of a job cut off at its limit, read as a difference. */
+    public static long stateCalls(){return STATE_CALLS.get()[0];}
     private State state(double t,double p,double[] vapor,double[] liquid,double[] aqueous,
                         TranslatedPengRobinson.Workspace terms,Prepared prepared) {
         return state(t,p,vapor,liquid,aqueous,terms,prepared,null);
     }
     private State state(double t,double p,double[] vapor,double[] liquid,double[] aqueous,
                         TranslatedPengRobinson.Workspace terms,Prepared prepared,HydrocarbonModel.Tangent[] tangents) {
+        STATE_CALLS.get()[0]++;
         if(SolverDiagnostics.ENABLED) {
             SolverDiagnostics.stateCalls.increment();
             if(SolverDiagnostics.inJacobian())SolverDiagnostics.stateCallsInJacobian.increment();
@@ -910,7 +933,9 @@ public final class FluidThermodynamics {
      * {@code state} restated at its temperature and pressure with its trace phases folded ({@link #foldTracePhases}),
      * its solids kept; the state itself when it holds none. The fluid network's one statement of which phases a node has:
      * every flash ({@link #flashTP}), the reconstruction's restatement of a node and the phase set each Newton pass is
-     * laid out for pass through it. Never inside a residual: a fold is a jump of the state function.
+     * laid out for pass through it. Never inside a residual: a fold is a jump of the state function. Two liquids that are one
+     * phase ({@code FluidTpEquilibrium.onePhase}) are joined here too, into the larger: a closure that starts with two real
+     * liquids can end with both on one composition, and the share between them is then arbitrary.
      */
     public State folded(State state){return folded(state,false,0);}
     /** {@link #folded(State)} for a node that is a pipe junction ({@code junction}) or a vessel (the same rule since W3b). */
@@ -939,12 +964,19 @@ public final class FluidThermodynamics {
     }
     private State folded(State state,TranslatedPengRobinson.Workspace terms,boolean rigid,int vanishing) {
         double[] v=state.vaporAmounts(),l=state.liquidAmounts(),a=state.aqueousAmounts();
-        int gas=rigid?rigidGas(state):0;
-        if(!foldTracePhases(v,l,a,vanishing|gas&~GAS_STANDS,(gas&GAS_STANDS)!=0))return state;
+        int gas=rigid?rigidGas(state):0;boolean joined=oneLiquid(state,l,a);
+        if(joined)move(sum(l)<sum(a)?l:a,sum(l)<sum(a)?a:l);
+        if(!foldTracePhases(v,l,a,vanishing|gas&~GAS_STANDS,(gas&GAS_STANDS)!=0)&&!joined)return state;
         SolverDiagnostics.count(SolverDiagnostics.traceFolds);
         return placedState(state.temperature(),state.pressure(),v,l,a,terms);
     }
 
+    private static boolean oneLiquid(State state,double[] liquid,double[] aqueous) {
+        var first=state.phase(State.LIQUID);var second=state.phase(State.AQUEOUS);
+        if(first==null||second==null)return false;
+        double[] both=liquid.clone();for(int i=0;i<both.length;i++)both[i]+=aqueous[i];
+        return com.wormzjl.icheme.science.thermo.phase.FluidTpEquilibrium.onePhase(liquid,sum(liquid),first.molarVolume(),aqueous,sum(aqueous),second.molarVolume(),both,sum(both));
+    }
     /**
      * The trace verdict on a rigid vessel's gas (batch 2026-11-10-rigid-reservoir; owner decision of 2026-11-10 amending D34):
      * the gas is judged by its volume share of the fluid alone. A liquid-full rigid tank drained below its vapour pressure
@@ -1161,6 +1193,13 @@ public final class FluidThermodynamics {
     /** Whether the state holds a stand-in liquid ({@link #standIn}). */
     public boolean condensedShareOnly(State state){return standIn(state)!=0;}
 
+    /** The mixture {@code overall} for a log line, each compound's share, so a refused state can be asked again. */
+    private String shares(double[] overall) {
+        double all=0;for(double n:overall)all+=n;
+        var out=new StringBuilder();var names=components();
+        for(int i=0;i<overall.length;i++)if(overall[i]>0)out.append(out.isEmpty()?"":", ").append(names.get(i)).append(' ').append(overall[i]/all);
+        return out.toString();
+    }
     /** The engine's answer as a network state (see {@link #equilibriumTP}), or its typed refusal; {@code terms}, when
      * given, is the prepared Peng-Robinson workspace of exactly {@code t}. */
     State adopt(double t,double p,double[] overall,EquilibriumResult result,TranslatedPengRobinson.Workspace terms) {
@@ -1168,12 +1207,11 @@ public final class FluidThermodynamics {
             case CONVERGED->{}
             case NOT_CONVERGED->{
                 if(result.diagnostics().criticalBand())throw new CriticalBandHold(domain.packageId(),t,p,result.detail());
-                // A converged split with a product proved unstable, or left unresolved: a further fluid phase is indicated
-                // or not excluded, which a node cannot carry beyond three; a typed hold, never adopted with fewer phases.
-                boolean unstable=result.failureKind()==EquilibriumResult.FailureKind.UNSTABLE_PRODUCT;
-                if(unstable||result.failureKind()==EquilibriumResult.FailureKind.UNRESOLVED_PRODUCT)throw new UnsupportedPhases(domain.packageId(),t,p,
-                        UnsupportedPhases.Kind.THREE_PHASES,"a further fluid phase is "+(unstable?"indicated":"not excluded")+" ("+result.detail()
-                        +"); the fluid network carries a vapour and two liquids");
+                // A converged split with a product proved unstable: a further fluid phase is indicated, which a node cannot carry beyond three; a typed hold, never
+                // adopted with fewer phases. A product left unresolved proves nothing: the split did not converge, which refuses the step below.
+                if(result.failureKind()==EquilibriumResult.FailureKind.UNSTABLE_PRODUCT)throw new UnsupportedPhases(domain.packageId(),t,p,
+                        UnsupportedPhases.Kind.THREE_PHASES,"a further fluid phase is indicated ("+result.detail()
+                        +"); the fluid network carries a vapour and two liquids; of "+shares(overall));
                 throw new IllegalArgumentException("Fluid TP equilibrium did not converge: "+result.detail());
             }
             default->throw new IllegalStateException("The network's equilibrium engine refused a request it must answer: "+result.detail());
@@ -1292,7 +1330,7 @@ public final class FluidThermodynamics {
             /** Not raised since W3b (two liquids are carried). */
             LIQUID_LIQUID,
             /** A fluid phase beyond the vapour and two liquids: a converged split whose product the stability re-check proved
-             * unstable ({@link EquilibriumResult#UNSTABLE_PRODUCT}) or left unresolved, or an answer with a fourth fluid phase. */
+             * unstable ({@link EquilibriumResult#UNSTABLE_PRODUCT}), or an answer with a fourth fluid phase. */
             THREE_PHASES,
             /** The engine's typed {@link EquilibriumResult#CRYSTAL_PHASES} hold under the crystal competition; the engine's
              * reason is {@code NOT_IMPLEMENTED}. */

@@ -16,6 +16,10 @@ public final class V3AmineTestInputs {
                     molesOfAmine * hydrogenSulfide, molesOfAmine * methane};
         }
 
+        /** The network's compounds of a gas bound to the amine. */
+        public String boundCarbonDioxide() { return amine + "CarbonDioxide"; }
+        public String boundHydrogenSulfide() { return amine + "HydrogenSulfide"; }
+
         public V3ComponentBasis basis() {
             return new V3ComponentBasis(java.util.stream.Stream.concat(java.util.stream.Stream.of("Water", amine), GASES.stream()).toList());
         }
@@ -26,6 +30,11 @@ public final class V3AmineTestInputs {
     public static final Solvent MDEA = new Solvent("Methyldiethanolamine", 0.45, 119.163);
 
     private V3AmineTestInputs() {}
+
+    /** The first amine of {@code axis}. */
+    static String amineOf(List<String> axis) {
+        return axis.stream().filter(List.of(MEA.amine(), DEA.amine(), MDEA.amine())::contains).findFirst().orElseThrow();
+    }
 
     /**
      * The regenerator of the plan's check M5 at total reflux: {@code kilograms} per second of loaded solvent with these
@@ -39,7 +48,27 @@ public final class V3AmineTestInputs {
                 flows, feedKelvin, trays, feedTray, topPascal, 700.0, List.of(
                         new V3ColumnSpecification.CondenserOutletTemperature(323.15), new V3ColumnSpecification.TotalReflux(),
                         new V3ColumnSpecification.ReboilerDuty(dutyWatts)), List.of(), List.of(), List.of(),
-                V3ColumnInput.PRESCRIBED_DROP_DIAMETER, 0.0, new V3Chemistry(solvent.amine(), 0.0));
+                V3ColumnInput.PRESCRIBED_DROP_DIAMETER, 0.0, V3Chemistry.WATER);
+    }
+
+    /**
+     * The test world's regenerator T-601 (methyldiethanolamine, 23 kg/s) with {@code ammonia} mol/s in its feed, 0.085 where its three
+     * absorbers bring it, and {@code anion} mol of a strong acid's per mol of amine.
+     */
+    static V3ColumnInput withAmmonia(double ammonia, double anion) {
+        return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, PACKAGE_ID, "icheme:amine_solution",
+                new V3ComponentBasis(List.of("Water", MDEA.amine(), "HydrogenSulfide", "Ammonia", "Hydrogen")), new double[] {675.5, 83.31, 25.26, ammonia, 0.0587},
+                378.15, 16, 3, 1.8e5, 700.0, List.of(new V3ColumnSpecification.CondenserOutletTemperature(333.15), new V3ColumnSpecification.TotalReflux(),
+                new V3ColumnSpecification.ReboilerDuty(6.667e6)), List.of(), List.of(), List.of(), 2.5, 0.0, V3Chemistry.of(83.31 * anion, 0, 83.31, 675.5 * V3SourWaterTestInputs.WATER_KG_PER_MOL));
+    }
+
+    /** The strong ions of {@code input}'s feed at {@code anion} mol per mol of its amine. */
+    static V3Chemistry perAmine(double anion, V3ColumnInput input) {
+        double[] flows = input.feedComponentMolarFlowsMolPerSecond();
+        boolean[] amine = V3Chemistry.amines(input.componentBasis().componentIds());
+        double amines = 0;
+        for (int c = 0; c < flows.length; c++) if (amine[c]) amines += flows[c];
+        return V3Chemistry.of(anion * amines, 0, amines, flows[input.componentBasis().componentIds().indexOf("Water")] * V3SourWaterTestInputs.WATER_KG_PER_MOL);
     }
 
     static V3ColumnInput withDuty(V3ColumnInput input, double watts) {

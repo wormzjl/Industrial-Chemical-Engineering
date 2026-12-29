@@ -27,44 +27,44 @@ public final class ExchangerRelay {
 
     /**
      * The other side as read at the slice start: the state of the node its stream is drawn from ({@code donor}) with the
-     * port and connection volume it is drawn through, its mass flow (kg/s, its sign in that side's own forward direction) and
+     * connection end it is drawn through, its mass flow (kg/s, its sign in that side's own forward direction) and
      * its heat side, whose surface, films and bypass it passes the cells with. A kettle's pool (W7) is read as its vessel's
      * contents alone ({@link #pool(PassiveNetwork.Reservoir)}): no stream, no heat side.
      */
-    public record Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,@Nullable HeatSide law,
+    public record Partner(FluidThermodynamics.State donor,PortEnd end,double massFlow,@Nullable HeatSide law,
                           @Nullable Bath bath,@Nullable FluidThermodynamics model,double feedMassFlow,@Nullable double[] particles) {
-        public Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,
+        public Partner(FluidThermodynamics.State donor,PortEnd end,double massFlow,
                        @Nullable HeatSide law,@Nullable Bath bath,@Nullable FluidThermodynamics model,double feedMassFlow) {
-            this(donor,port,volume,massFlow,law,bath,model,feedMassFlow,null);
+            this(donor,end,massFlow,law,bath,model,feedMassFlow,null);
         }
-        public Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,
+        public Partner(FluidThermodynamics.State donor,PortEnd end,double massFlow,
                        @Nullable HeatSide law,@Nullable Bath bath,@Nullable FluidThermodynamics model,@Nullable double[] particles) {
-            this(donor,port,volume,massFlow,law,bath,model,massFlow,particles);
+            this(donor,end,massFlow,law,bath,model,massFlow,particles);
         }
-        public Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,
+        public Partner(FluidThermodynamics.State donor,PortEnd end,double massFlow,
                        @Nullable HeatSide law,@Nullable Bath bath,@Nullable FluidThermodynamics model) {
-            this(donor,port,volume,massFlow,law,bath,model,massFlow,null);
+            this(donor,end,massFlow,law,bath,model,massFlow,null);
         }
-        public Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,@Nullable HeatSide law,@Nullable Bath bath){this(donor,port,volume,massFlow,law,bath,(FluidThermodynamics)null);}
+        public Partner(FluidThermodynamics.State donor,PortEnd end,double massFlow,@Nullable HeatSide law,@Nullable Bath bath){this(donor,end,massFlow,law,bath,(FluidThermodynamics)null);}
         /** This read with the model of the island it was taken from (batch 2026-11-04-refinery-compounds, V2: an island carries its own
          * compound list, so the reading side evaluates its partner's stream on the partner's model); null reads it on the reader's own. */
-        public Partner withModel(@Nullable FluidThermodynamics value){return new Partner(donor,port,volume,massFlow,law,bath,value,feedMassFlow,particles);}
+        public Partner withModel(@Nullable FluidThermodynamics value){return new Partner(donor,end,massFlow,law,bath,value,feedMassFlow,particles);}
         /** The reference feed includes the bypass; the thermal balance still uses the body flow. */
-        public Partner withFeedMassFlow(double feed) {return new Partner(donor,port,volume,massFlow,law,bath,model,feed,particles);}
+        public Partner withFeedMassFlow(double feed) {return new Partner(donor,end,massFlow,law,bath,model,feed,particles);}
         /** This read with its donor node's particle vector on the partner's model (WP5v-2: the stream's liquid viscosity reads
          * its own contents, {@link com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics#particles}); null reads that
          * model's default vector. Memory only. */
-        public Partner withParticles(@Nullable double[] value){return new Partner(donor,port,volume,massFlow,law,bath,model,feedMassFlow,value);}
+        public Partner withParticles(@Nullable double[] value){return new Partner(donor,end,massFlow,law,bath,model,feedMassFlow,value);}
         /** The particle vector this stream is read on: its donor's, or {@code on}'s default where none is carried. */
         public double[] particlesOn(FluidThermodynamics on){return particles!=null?particles:on.defaultParticles();}
-        public Partner {Objects.requireNonNull(donor);Objects.requireNonNull(port);if(!Double.isFinite(massFlow)||!Double.isFinite(feedMassFlow)||!(volume>=0)||(law==null)==(bath==null)||bath!=null&&massFlow!=0)throw new IllegalArgumentException("Invalid partner read");}
-        public Partner(FluidThermodynamics.State donor,PassiveNetwork.PhasePort port,double volume,double massFlow,HeatSide law){this(donor,port,volume,massFlow,law,null);}
+        public Partner {Objects.requireNonNull(donor);Objects.requireNonNull(end);if(!Double.isFinite(massFlow)||!Double.isFinite(feedMassFlow)||!(end.volume()>=0)||(law==null)==(bath==null)||bath!=null&&massFlow!=0)throw new IllegalArgumentException("Invalid partner read");}
+        public Partner(FluidThermodynamics.State donor,PortEnd end,double massFlow,HeatSide law){this(donor,end,massFlow,law,null);}
         /** A kettle's pool as its tube side reads it: vessel {@code node}'s contents at its temperature and film ({@link Pool#film}),
          * or null where it holds no fluid (it then takes no heat). */
         public static @Nullable Partner pool(PassiveNetwork.Reservoir node) {
             if(PassiveStepSolver.holdsNoFluid(node))return null;
             var bath=new Bath(node.state().temperature(),node.inventory().pool().film(node.state(),node.inventory().geometry()));
-            return new Partner(node.state(),PassiveNetwork.PhasePort.BULK,0,0,null,bath);
+            return new Partner(node.state(),PortEnd.bulk(0),0,null,bath);
         }
         /** Whether this is a kettle's pool (W7). */
         public boolean pool(){return bath!=null;}

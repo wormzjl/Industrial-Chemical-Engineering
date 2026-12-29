@@ -155,14 +155,23 @@ import java.util.function.Function;
  * flight, its last non-urgent request's tick and its accounts' mass logs); a reactor's vessel is no island node, so no island
  * state holds it. A state below 58 is refused whole. Batch 2026-12-23-tower-rest appends to each tower unit's state the last
  * credit to its two give accounts, absent for none known, with no new number.</p>
- * <p>59 is reserved by batch 2026-12-25-amine-absorption.</p>
+ * <p>59 was reserved by batch 2026-12-25-amine-absorption and reached no release: the batch took 61 when it merged 60.</p>
  * <p>60 (batch 2026-12-25-pressure-swing-adsorption, W2): each adsorber set's cycle state ({@code PurifierUnit.State}) holds
  * the bed cycle in force in place of its table's job: what it was computed for, the sequencer, the model bed's profile and the
- * readings. What the beds hold is a fact. A state below 60 is refused whole.</p>
+ * readings. What the beds hold is a fact.</p>
+ * <p>61 (batch 2026-12-25-amine-absorption, C6): a column unit's table ends, after its sump, with what the solve of water trays says
+ * beside the rows ({@code SplitTable.Solvent}: the compounds its shares are of, the bound and the ionised shares per product, the enthalpy of an ion's gas,
+ * the feed's strong ions and oil, the idle flag, the boiling enthalpy, whether the water boils, and what foams it), none for a column on oil trays. A state below 61 is refused whole.</p>
+ * <p>62 (batch 2026-12-25-amine-absorption, the storage tank as a unit): the topology's state ends, after the gas purifier units', with each storage tank's
+ * cycle state ({@code StorageUnit.State}: its next cycle, the jobs of its tables in force and in flight, the head over its foot, what each nozzle may still
+ * give, and its nozzles' mass logs); a tank is no island node, so no island state holds it. A state below 62 is refused whole.</p>
+ * <p>63 (batch 2026-12-25-amine-absorption, the check valve as a cut): the topology's state ends, after the storage tanks', with each check valve's cycle
+ * state ({@code CheckUnit.State}: its next cycle, the way it faced, its law, what it took and gave since its last cycle, and what its two lines last told).
+ * A check valve parts two networks, so an island of an older state that ran through one is no island of this build. A state below 63 is refused whole.</p>
  */
 public final class FluidCheckpointCodec {
     /** The state format: the core record's {@code StateFormat} and every unit's state section. */
-    public static final int VERSION=60;
+    public static final int VERSION=63;
     /** The most wall cells a saved heat side holds (crossflow 64, Standard 8, an air cooler's flat wall 1). */
     private static final int MAXIMUM_WALL_CELLS=64;
     /** The envelope: the core record's frame, the unit header and the section layout. Frozen. */
@@ -271,7 +280,7 @@ public final class FluidCheckpointCodec {
      * totals, recoveries and identity counter) and its state (the queued events, the running columns' engine state), as a unit's two sections. It changes
      * only when the ledger commits, so a save keeps the unit of an unchanged ledger.
      */
-    public static byte[] encodeTopology(WorldTopologyLedger.Snapshot world){return sections(FluidFacts.world(world),FluidFacts.topologyState(world.events(),world.columns(),world.shafts(),world.active(),world.desalters(),world.boilers(),world.towers(),world.reactors(),world.purifiers()));}
+    public static byte[] encodeTopology(WorldTopologyLedger.Snapshot world){return sections(FluidFacts.world(world),FluidFacts.topologyState(world.events(),world.columns(),world.shafts(),world.active(),world.desalters(),world.boilers(),world.towers(),world.reactors(),world.purifiers(),world.storages(),world.checks()));}
     /**
      * A topology {@link #encodeTopology} wrote, at {@code onlineTick}, validated as the ledger itself validates it. Its
      * pending recoveries' solids are read as records of its basis package, whose model {@code models} gives (asked only
@@ -291,7 +300,7 @@ public final class FluidCheckpointCodec {
         });
         // A running unit takes its engine state back; a state for a unit that is gone or stopped is dropped. A driver takes its
         // speed back (W3); one for a unit that is gone is dropped.
-        if(state.columns().isEmpty()&&state.shafts().isEmpty()&&state.held().isEmpty()&&state.desalters().isEmpty()&&state.boilers().isEmpty()&&state.towers().isEmpty()&&state.reactors().isEmpty()&&state.purifiers().isEmpty())return snapshot;
+        if(state.columns().isEmpty()&&state.shafts().isEmpty()&&state.held().isEmpty()&&state.desalters().isEmpty()&&state.boilers().isEmpty()&&state.towers().isEmpty()&&state.reactors().isEmpty()&&state.purifiers().isEmpty()&&state.storages().isEmpty()&&state.checks().isEmpty())return snapshot;
         var columns=new HashMap<>(snapshot.columns());
         state.columns().forEach((id,saved)->{var u=columns.get(id);if(u!=null&&u.running())columns.put(id,u.withState(saved));});
         var shafts=new HashMap<>(snapshot.shafts());
@@ -311,6 +320,14 @@ public final class FluidCheckpointCodec {
         // A gas purifier unit likewise.
         var purifiers=new HashMap<>(snapshot.purifiers());
         state.purifiers().forEach((id,saved)->{var u=purifiers.get(id);if(u!=null)purifiers.put(id,u.withState(saved));});
+        // A storage tank likewise (state format 62).
+        var storages=new HashMap<>(snapshot.storages());
+        state.storages().forEach((id,saved)->{var u=storages.get(id);if(u!=null)storages.put(id,u.withState(saved));});
+        // A check valve likewise (state format 63); one nothing stands in has no fact, only its state.
+        var checks=new HashMap<>(snapshot.checks());
+        state.checks().forEach((id,saved)->{
+            if(CheckCut.valve(snapshot.active().get(id)))checks.put(id,checks.getOrDefault(id,CheckUnit.empty(id,snapshot.basis().components().size())).withState(saved));
+        });
         // A held device or shaft part is held again (decision S11, W5c C1): the islands and trains were compiled with it apart.
         var active=snapshot.active();
         if(!state.held().isEmpty()) {
@@ -323,7 +340,7 @@ public final class FluidCheckpointCodec {
             active=Map.copyOf(holding);
         }
         return new WorldTopologyLedger.Snapshot(snapshot.onlineTick(),snapshot.nextIdentity(),active,snapshot.events(),snapshot.constructed(),snapshot.destroyed(),snapshot.basis(),
-                snapshot.recoveries(),snapshot.restated(),Map.copyOf(columns),Map.copyOf(shafts),snapshot.stores(),snapshot.health(),snapshot.builds(),snapshot.stills(),snapshot.converters(),snapshot.integrity(),Map.copyOf(desalters),snapshot.buffers(),Map.copyOf(boilers),Map.copyOf(towers),Map.copyOf(reactors),Map.copyOf(purifiers));
+                snapshot.recoveries(),snapshot.restated(),Map.copyOf(columns),Map.copyOf(shafts),snapshot.stores(),snapshot.health(),snapshot.builds(),snapshot.stills(),snapshot.converters(),snapshot.integrity(),Map.copyOf(desalters),snapshot.buffers(),Map.copyOf(boilers),Map.copyOf(towers),Map.copyOf(reactors),Map.copyOf(purifiers),Map.copyOf(storages),Map.copyOf(checks));
     }
     /** The facts of a topology unit; facts this build cannot read refuse the world. */
     static FluidFacts.World worldFacts(byte[] data,Sections s) {

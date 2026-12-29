@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.plant.column;
 
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.DesignHydraulics;
+import com.wormzjl.icheme.science.equipment.Condensate;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
@@ -38,11 +39,13 @@ import org.jetbrains.annotations.Nullable;
  * @param held      the set points a data-network controller holds (control system brief 17): each plan in force, SI, by its
  *                  entry's key ({@code condenser}, {@code reflux}, {@code reboiler}, {@code steam:j}, {@code draw:j},
  *                  {@code pumparound:j}, j from 0); empty for none. The saved set points stay in {@code setpoints}.
+ * @param condensate where the condensate goes (batch 2026-12-25-amine-absorption): a column that returns all of it has no reflux ratio to show
+ * @param water     whether its trays hold water by the table in force; false without one
  */
 public record OperationView(Phase phase, List<Condition.Active> conditions, double alpha, @Nullable DriftBands.Trigger resolving, String engine,
                             boolean running, boolean editable, Setpoints setpoints, @Nullable Setpoints accepted, List<Stream> streams, List<Duty> duties, @Nullable Solve solve,
                             Trays trays, @Nullable Wear wear, List<Composition> compositions, @Nullable AirCondenser airCondenser,
-                            @Nullable Ejector ejector, double sourPh, @Nullable Bottom bottom, List<Tagged> contents, Map<String, Double> held) {
+                            @Nullable Ejector ejector, double sourPh, @Nullable Bottom bottom, List<Tagged> contents, Map<String, Double> held, Condensate condensate, boolean water) {
     /** The most streams, carriers per stream and tags per carrier a view lists. */
     public static final int MAX_TAGGED = 32, MAX_CARRIERS = 512, MAX_TAGS = 64;
     /** The most held set points a view lists (brief 17: the condenser, the reflux, the reboiler, and the steams, draws and pumparounds). */
@@ -53,12 +56,22 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
                          boolean running, boolean editable, Setpoints setpoints, @Nullable Setpoints accepted, List<Stream> streams, List<Duty> duties, @Nullable Solve solve,
                          Trays trays, @Nullable Wear wear, List<Composition> compositions, @Nullable AirCondenser airCondenser,
                          @Nullable Ejector ejector, double sourPh, @Nullable Bottom bottom, List<Tagged> contents) {
-        this(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, contents, Map.of());
+        this(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, contents, Map.of(), Condensate.PARTED, false);
     }
 
     /** This view with {@code value} as the set points a controller holds (brief 17). */
     public OperationView withHeld(Map<String, Double> value) {
-        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, contents, value);
+        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, contents, value, condensate, water);
+    }
+
+    /** This view of a column whose condensate goes where {@code value} says. */
+    public OperationView withCondensate(Condensate value) {
+        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, contents, held, value, water);
+    }
+
+    /** This view of a column whose trays hold water, or an oil. */
+    public OperationView withWater(boolean value) {
+        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, contents, held, condensate, value);
     }
 
     /**
@@ -102,7 +115,7 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
 
     /** This view with {@code value} as its streams' contents. */
     public OperationView withContents(List<Tagged> value) {
-        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, value, held);
+        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, value, held, condensate, water);
     }
 
     /** The contents of the stream of {@code kind} and {@code index}, or null. */
@@ -143,7 +156,7 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
 
     /** This view with the sour water's pH and the bottom's site of the last cycle (WP9 P3). */
     public OperationView withReactions(double sourPh, @Nullable Bottom bottom) {
-        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, contents, held);
+        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, contents, held, condensate, water);
     }
     /** The statuses of plan section 13; a solve in flight is said beside them ({@link #resolving}). */
     public enum Phase {
@@ -176,7 +189,9 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
 
     public enum CompositionKind {
         FEED, OFF_GAS, SOUR_WATER, DISTILLATE, DRAW, BOTTOMS, PUMPAROUND_DRAW,
-        CONDENSER_WATER_IN, CONDENSER_WATER_OUT, STRIPPING_STEAM, EJECTOR_MOTIVE, PUMPAROUND_RETURN;
+        CONDENSER_WATER_IN, CONDENSER_WATER_OUT, STRIPPING_STEAM, EJECTOR_MOTIVE, PUMPAROUND_RETURN,
+        /** An absorber's solvent as it enters; its {@link #FEED} is the gas (batch 2026-12-25-amine-absorption). */
+        SOLVENT;
 
         public static CompositionKind of(Port port) {
             return switch (port) {
@@ -188,6 +203,7 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
                 case DRAW -> DRAW;
                 case BOTTOMS -> BOTTOMS;
                 case MOTIVE -> EJECTOR_MOTIVE;
+                case SOLVENT -> SOLVENT;
             };
         }
     }
@@ -401,7 +417,7 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
 
     public OperationView withReadings(List<Composition> fluids, @Nullable AirCondenser air, @Nullable Ejector steamEjector) {
         return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties,
-                solve, trays, wear, fluids, air, steamEjector, sourPh, bottom, contents, held);
+                solve, trays, wear, fluids, air, steamEjector, sourPh, bottom, contents, held, condensate, water);
     }
 
     /** A column with no unit yet: stopped or not ready, on its design's set points, which a column that can run takes (W7). */

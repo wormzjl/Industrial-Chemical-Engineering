@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "ammonium_bisulfide",
+  "revision": "ammonium_bisulfide-r1",
+  "type": "solid",
+  "source": "J. S. Lewis, The clouds of Jupiter and the NH3-H2O and NH3-H2S systems, Icarus 10 (1969), as printed in equation 30 of Li, Ingersoll and Oyafuso (arXiv:1801.05529): NH4HS(s) = NH3 + H2S, log10 of the product of the two partial pressures in atm2 is 14.82 - 4705/T. Stated for 180 to 300 K; a warm off gas is read past that.",
+  "masters": {
+    "ammonia": 1,
+    "hydrogen_sulfide": 1
+  },
+  "log10_intercept": 14.82,
+  "slope_kelvin": 4705
+}

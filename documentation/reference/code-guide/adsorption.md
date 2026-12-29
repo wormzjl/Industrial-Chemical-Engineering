@@ -64,9 +64,6 @@ Lines at the snapshot.
 | [`AdsorberCharge`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/AdsorberCharge.java) | The adsorbent in the beds, moved as items while the set takes no feed | 212 |
 | [`AdsorbentItem`](../../../src/main/java/com/wormzjl/icheme/world/item/AdsorbentItem.java) | 100 kg of one adsorbent, by its record's id | 72 |
 
-`science/purifier/GasPurifier` is not this model: it is the fixed split the simulator's `adsorber` tile still runs for the
-reaction test world's three sheets ([simulator-units.md](simulator-units.md)).
-
 ## Main flow
 
 **Records.** `data/icheme/materials/adsorbents/` (`activated_carbon`, `carbon_molecular_sieve`, `zeolite_13x`) and
@@ -182,8 +179,7 @@ The fixture is `src/test/resources/com/wormzjl/icheme/science/adsorption/psa-law
 - The laws are the law check's line by line: the order of a sum or a product decides the last bits. Change `law.mjs` and the
   Java together, then write the fixture again.
 - `StepMode` exists twice: the saved one in `FluidDeviceSpec.Purifier`, by name, and the sequencer's own.
-- The world's classes are named `Purifier*`, and two classes are named `PurifierUnit`: the runtime's record and the simulator's
-  placeholder tile.
+- The world's classes are named `Purifier*`; the simulator's tile is `AdsorberUnit`.
 - `SwingSteady` returns the mean of two cycles, since some sets settle on two that alternate.
 - The feed's temperature in a `Request` is a guess: the job finds it from the feed's energy, and a step a volume ends takes
   its time from it.

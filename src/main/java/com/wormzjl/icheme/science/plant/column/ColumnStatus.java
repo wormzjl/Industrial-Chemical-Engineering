@@ -58,18 +58,18 @@ public final class ColumnStatus {
         var binding = Condition.binding(conditions);
         // A passing cycle (L1 of batch 2026-11-17-column-cold-feed) runs its feed to the bottoms: the line says so first.
         var passing = Condition.find(conditions, Condition.PASSING);
-        var out = new StringBuilder(passing != null ? "PASSING: " + passing.text() + "; the feed leaves as bottoms" : "");
+        var out = new StringBuilder(passing != null ? "PASSING: " + passing.text() + "; the column runs as one stage" : "");
         if (passing == null || binding != null)
             out.append(passing == null ? "" : "; ").append(binding == null ? "RUNNING" : String.format(Locale.ROOT, "LIMITED: %s, %.0f %%", binding.condition().word, 100 * alpha));
         if (!Double.isNaN(fans)) out.append(String.format(Locale.ROOT, "; air fans %.0f %%, %.1f kW", 100 * fans, fanPower / 1000));
-        for (var inlet : List.of(Condition.STEAM_SHORT, Condition.MOTIVE_SHORT)) {
+        for (var inlet : List.of(Condition.STEAM_SHORT, Condition.MOTIVE_SHORT, Condition.SOLVENT_SHORT)) {
             var steam = Condition.find(conditions, inlet);
             if (steam != null && !steam.text().isEmpty()) out.append(", ").append(steam.text());
         }
         String line = pending == null ? out.toString() : "RE-SOLVING: " + pending.text() + "; " + out;
         var notes = new StringBuilder(line);
         // The notices and refusals, after the line, in the order they matter: a refusal, then what the solve or the plan said.
-        for (var c : List.of(Condition.SOLVE_REFUSED, Condition.SETPOINT_REFUSED, Condition.PUMPAROUND_SHORT, Condition.HIGH_LOAD, Condition.WEEPING, Condition.THIN_WALL, Condition.TRAYS_FOULED,
+        for (var c : List.of(Condition.UNTREATED, Condition.IDLE, Condition.SOLVE_REFUSED, Condition.SETPOINT_REFUSED, Condition.PUMPAROUND_SHORT, Condition.FOAMING, Condition.HIGH_LOAD, Condition.WEEPING, Condition.THIN_WALL, Condition.TRAYS_FOULED,
                 Condition.FEED_WATER_ROUTED, Condition.ADVISORY, Condition.UNMETERED))
             for (var a : conditions)
                 if (a.condition() == c && !a.text().isEmpty()) notes.append("; ").append(a.text());

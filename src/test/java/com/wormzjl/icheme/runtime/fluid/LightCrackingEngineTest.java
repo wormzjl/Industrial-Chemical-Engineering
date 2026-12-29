@@ -356,7 +356,7 @@ class LightCrackingEngineTest {
         for (int t = 0; t < accounts.length; t++) accounts[t] = axis.accountAt(t);
         var held = new PassiveNetwork.Reservoir(VESSEL, 0, node.state(), NodeKind.RESERVOIR, node.inventory().withTags(TagSet.of(kg, data.mw().length, accounts)));
         var into = new TreeSet<String>();
-        IslandSets.accounts(held, data.model(), into);
+        IslandSets.accounts(held.inventory(), data.model(), into);
         assertTrue(into.containsAll(List.of("Ethylene", "Hydrogen", "Ethane")), "the compounds of the accounts held: " + into);
     }
 }

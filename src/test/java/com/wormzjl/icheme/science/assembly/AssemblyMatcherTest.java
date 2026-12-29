@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.assembly.PortGraph.Fitting;
 import com.wormzjl.icheme.science.assembly.PortGraph.NotLoaded;
 import com.wormzjl.icheme.science.assembly.PortGraph.OpenEnd;
 import com.wormzjl.icheme.science.assembly.PortGraph.Port;
+import com.wormzjl.icheme.science.assembly.PortGraph.Racked;
 import com.wormzjl.icheme.science.assembly.PortGraph.Unit;
 import com.wormzjl.icheme.science.assembly.TestGraph.F;
 import com.wormzjl.icheme.science.assembly.TestGraph.Out;
@@ -114,7 +115,9 @@ class AssemblyMatcherTest {
             condensate = port(condenser, SHELL_OUTLET);
         }
         units.put("condenser", condenser);
-        var receiver = g.drum(true, true, VAPOUR_OUTLET, LIQUID_OUTLET, BOOT_DRAIN, SIDE, SIDE);
+        // A service that returns all of its condensate takes any drum: a standing one without a boot here.
+        boolean refluxed = !c.overhead().parts();
+        var receiver = refluxed ? g.drum(false, false, VAPOUR_OUTLET, LIQUID_OUTLET, SIDE, SIDE) : g.drum(true, true, VAPOUR_OUTLET, LIQUID_OUTLET, BOOT_DRAIN, SIDE, SIDE);
         units.put("receiver", receiver);
         g.pipe(condensate, port(receiver, SIDE, 1));
         if (c.vacuumPump()) {
@@ -124,11 +127,23 @@ class AssemblyMatcherTest {
             g.outside(port(vacuum, DISCHARGE), valve());
         } else g.outside(port(receiver, VAPOUR_OUTLET), valve());
         // Behind an ejector the receiver stands at the ejector's discharge: its water needs no pump.
-        if (c.vacuumPump()) product(g, c, units, "water_pump", port(receiver, BOOT_DRAIN));
+        if (refluxed) {
+            // No water line.
+        } else if (c.vacuumPump()) product(g, c, units, "water_pump", port(receiver, BOOT_DRAIN));
         else g.outside(port(receiver, BOOT_DRAIN), valve());
 
+        if (refluxed) {
+            if (c.refluxPump() == Pump.STANDARD) {
+                var pump = g.unit(Kind.PUMP, SUCTION, DISCHARGE);
+                units.put("reflux_pump", pump);
+                g.pipe(port(receiver, LIQUID_OUTLET), port(pump, SUCTION));
+                g.pipe(port(pump, DISCHARGE), port(column, REFLUX), valve());
+            } else g.pipe(port(receiver, LIQUID_OUTLET), port(column, REFLUX), inlinePump(), valve());
+        }
         var refluxBranches = new Out[]{new Out(List.of(valve()), port(column, REFLUX)), new Out(List.of(valve()), null)};
-        if (c.refluxPump() == Pump.STANDARD) {
+        if (refluxed) {
+            // Its pump and valve lead straight to the reflux nozzle, above.
+        } else if (c.refluxPump() == Pump.STANDARD) {
             var pump = g.unit(Kind.PUMP, SUCTION, DISCHARGE);
             units.put("reflux_pump", pump);
             g.pipe(port(receiver, LIQUID_OUTLET), port(pump, SUCTION));
@@ -220,7 +235,7 @@ class AssemblyMatcherTest {
      */
     @Test
     void aColumnOnAnEjectorTakesItsMotiveSteamThroughAValve() {
-        for (var condenser : Condenser.values())
+        for (var condenser : java.util.EnumSet.range(Condenser.AIR_COOLER, Condenser.AIR_THEN_WATER))
             for (boolean kettle : new boolean[]{false, true})
                 for (int draws = 0; draws <= 2; draws++) {
                     var trays = trays(condenser, true, kettle, kettle ? List.of() : List.of(SUMP), Pump.STANDARD, draws, List.of(Pump.STANDARD));
@@ -239,6 +254,32 @@ class AssemblyMatcherTest {
         var turned = ideal(trays);
         turned.graph().outside(port(turned.unit("ejector"), MOTIVE), valve());
         assertOnly(turned.match(), MOTIVE_VALVE, State.VALVE_REVERSED);
+    }
+
+    /**
+     * A column in amine service (batch 2026-12-25-amine-absorption): complete with any drum, its reflux pump and valve straight to
+     * the reflux nozzle and two product valves, off gas and bottoms; a reflux line without its valve leaves that slot missing alone.
+     */
+    @Test
+    void aColumnThatReturnsAllOfItsCondensateIsComplete() {
+        for (var condenser : java.util.EnumSet.range(Condenser.AIR_COOLER, Condenser.AIR_THEN_WATER))
+            for (var vacuum : new ColumnComponents.Vacuum[] {null, ColumnComponents.Vacuum.LIQUID_RING, ColumnComponents.Vacuum.EJECTOR})
+                for (var reflux : Pump.values()) {
+                    var design = trays(condenser, vacuum != null, true, List.of(), reflux, 0, List.of());
+                    var components = design.components().withCondensate(com.wormzjl.icheme.science.equipment.Condensate.RETURNED);
+                    var trays = design.withComponents(vacuum == null ? components : components.withVacuum(vacuum));
+                    var plant = ideal(trays);
+                    var report = plant.match();
+                    assertTrue(report.complete(), () -> trays + " -> " + report.slots());
+                    assertTrue(report.ports().stream().noneMatch(p -> p.state() == PortState.NEEDED), () -> trays + " -> " + report.ports());
+                    assertEquals(plant.units().size(), report.members().size(), trays::toString);
+                    assertEquals(List.of(), report.slots().stream().filter(s -> List.of(WATER_VALVE, WATER_PUMP, REFLUX_TEE, DISTILLATE_VALVE).contains(s.slot())).toList());
+                }
+        var design = trays(Condenser.EXCHANGER, false, true, List.of(), Pump.STANDARD, 0, List.of());
+        var bare = ideal(design.withComponents(design.components().withCondensate(com.wormzjl.icheme.science.equipment.Condensate.RETURNED)));
+        bare.graph().cut(port(bare.unit("reflux_pump"), DISCHARGE));
+        assertSlot(bare.match(), REFLUX_VALVE, State.MISSING);
+        assertSlot(bare.match(), OFFGAS_VALVE, State.OK);
     }
 
     private static void assertSlot(AssemblyReport report, Slot slot, State state) {
@@ -269,7 +310,7 @@ class AssemblyMatcherTest {
                 pumpSets.add(pumps);
             }
         int cases = 0;
-        for (var condenser : Condenser.values())
+        for (var condenser : java.util.EnumSet.range(Condenser.AIR_COOLER, Condenser.AIR_THEN_WATER))
             for (boolean ejector : new boolean[]{false, true})
                 for (var bottom : bottoms)
                     for (var reflux : Pump.values())
@@ -283,7 +324,7 @@ class AssemblyMatcherTest {
                                 assertEquals(plant.units().size(), report.members().size(), trays::toString);
                                 cases++;
                             }
-        assertEquals(8680 * Condenser.values().length / 2, cases);
+        assertEquals(8680 * 3 / 2, cases);
     }
 
     @Test
@@ -473,6 +514,19 @@ class AssemblyMatcherTest {
         var report = plant.match();
         assertOnly(report, drawValve(1), State.OPEN_END);
         assertEquals(end, report.slot(drawValve(1)).at());
+    }
+
+    /** A product goes onto a pipe rack right behind its valve; a line inside the assembly may not. */
+    @Test
+    void anOutsideLineMayGoOntoARackRightBehindItsValve() {
+        var plant = ideal(basic());
+        plant.graph().end(port(plant.unit("column"), DRAW, 0), Racked::new, 1, valve());
+        assertTrue(plant.match().complete());
+        long rack = plant.graph().end(port(plant.unit("column"), VAPOUR_OUTLET), Racked::new, 4);
+        var report = plant.match();
+        assertSlot(report, CONDENSER, State.MISSING);
+        assertEquals("rack", report.slot(CONDENSER).detail());
+        assertEquals(rack, report.slot(CONDENSER).at());
     }
 
     @Test

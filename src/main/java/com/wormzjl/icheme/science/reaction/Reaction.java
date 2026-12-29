@@ -26,9 +26,6 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         Objects.requireNonNull(id); Objects.requireNonNull(revision); Objects.requireNonNull(source); Objects.requireNonNull(law); Objects.requireNonNull(window);
         if (!id.matches(ID_PATTERN)) throw new IllegalArgumentException("id: expected " + ID_PATTERN + ", got " + id);
         uses = List.copyOf(uses); makes = List.copyOf(makes); sites = Set.copyOf(sites);
-        // The speciation law moves no tag through the tag pass: its compound and ion are named in the law (WP4b-1).
-        boolean ionisation = law instanceof Ionisation;
-        if (ionisation && !makes.isEmpty()) throw new IllegalArgumentException("makes: an ionisation law makes no tags, got " + makes.size());
         // A salt's equilibrium (WP4d-1) uses its two gases' accounts, one mole of each, and makes no tag.
         if (law instanceof Equilibrium && !makes.isEmpty()) throw new IllegalArgumentException("makes: an equilibrium law makes no tags, got " + makes.size());
         // A compound's account (WPK-2) uses its one account tag and makes none: a vessel settles it into the compound.
@@ -55,7 +52,7 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         if (degradation && (makes.size() != 1 || makes.getFirst().ratio() != 1 || makes.getFirst().placement() != Placement.SAME))
             throw new IllegalArgumentException("makes: a degradation law makes one tag, kg for kg, on the same liquid");
         if (degradation && !sites.equals(Set.of(Site.COLUMN_BOTTOM))) throw new IllegalArgumentException("sites: a degradation law acts at column_bottom alone");
-        int expected = ionisation || kinetic || cracking || catalytic || degradation ? 0 :law instanceof Equilibrium || law instanceof Transfer transfer && transfer.limit().isEmpty() ? 2 : 1;
+        int expected = kinetic || cracking || catalytic || degradation ? 0 :law instanceof Equilibrium || law instanceof Transfer transfer && transfer.limit().isEmpty() ? 2 : 1;
         if (uses.size() != expected) throw new IllegalArgumentException("uses: a " + law.name() + " law uses " + expected + " tag" + (expected == 1 ? "" : "s") + ", got " + uses.size());
         if (expected > 0 && uses.getFirst().ratio() != 1) throw new IllegalArgumentException("uses: the first used tag's ratio is 1 (ratios are kg per kg of it), got " + uses.getFirst().ratio());
         var seen = new HashSet<String>();
@@ -120,10 +117,10 @@ public record Reaction(String id, String revision, String source, List<Use> uses
     }
 
     /**
-     * The rate law: one of three (plan 7.1), or the speciation law {@link Ionisation} (plan 7.4), a salt's
+     * The rate law: one of three (plan 7.1), or a salt's
      * {@link Equilibrium} (plan 7.5) or a compound's {@link Account} (WPK-2), which are no rates.
      */
-    public sealed interface Law permits FirstOrder, Transfer, ThresholdDeposit, Ionisation, Equilibrium, Account, Kinetic, Cracking, Catalytic, Degradation {
+    public sealed interface Law permits FirstOrder, Transfer, ThresholdDeposit, Equilibrium, Account, Kinetic, Cracking, Catalytic, Degradation {
         /** The law's JSON name. */
         String name();
 
@@ -325,8 +322,8 @@ public record Reaction(String id, String revision, String source, List<Use> uses
      * none where it is 0. The constant's unit: m³/(kg s) (m³/mol)^hydrogenOrder for the sulfur, nitrogen, acid, metal and
      * asphaltene families; 1/s at unit space velocity on the reference bed for {@link Family#SATURATION}, relative to the
      * dissolved hydrogen at {@link Saturation#referenceHydrogenPascal}; kg of oil per kg of catalyst per second for the
-     * reference cut of {@link Family#HYDROCRACKING}. {@code nitrogenConstant}: the acid function's {@code 1 / (1 + K N)}, per
-     * kg/kg of organic nitrogen (0: none).</li>
+     * reference cut of {@link Family#HYDROCRACKING}. {@code nitrogenConstant}: what nitrogen leaves of the sites the family works on,
+     * the acid function of {@link Family#HYDROCRACKING} or the hydrogenation function of {@link Family#SATURATION}: {@code 1 / (1 + K N)}, per kg/kg of organic nitrogen (0: none).</li>
      * <li>{@code directShare}: the direct route's share of the rate on the reference catalyst (the rest by hydrogenation).
      * {@code size}: the reacting molecule, the cut's own or a fixed diameter.</li>
      * <li>Hydrogen: {@code hydrogenPerUnit} mol per mol of what is consumed, or by route {@code hydrogenDirect} and
@@ -395,8 +392,14 @@ public record Reaction(String id, String revision, String source, List<Use> uses
          * {@code taken}, the tag that holds the hydrogen; the rate's dissolved hydrogen is relative to the same oil's dissolved
          * hydrogen under {@code referenceHydrogenPascal} of hydrogen at the law's reference temperature (not the sulfur law's fixed
          * {@code hydrogenReferenceConcentration}).
+         *
+         * <p>The rate goes in two steps (realism plan 6.10): the first {@code firstStepShare} of the capacity toward the equilibrium at the whole constant, what
+         * is left of the equilibrium's share at {@code laterStepsRate} of it, as naphthalene goes to tetralin and that far slower on. The sites are shared with what
+         * the oil holds on them: the law's {@code nitrogenConstant}, {@code ammoniaWeight}, the share of the ammonia's nitrogen that counts beside the organic nitrogen,
+         * and {@code aromaticsConstant}, per kg/kg of saturable hydrogen in the oil, for the aromatics themselves.
          */
-        public record Saturation(double power, double heatJoulePerMoleHydrogen, double halfKelvin, double halfFugacityPascal, double referenceHydrogenPascal, String taken) {
+        public record Saturation(double power, double heatJoulePerMoleHydrogen, double halfKelvin, double halfFugacityPascal, double referenceHydrogenPascal, String taken,
+                                 double firstStepShare, double laterStepsRate, double ammoniaWeight, double aromaticsConstant) {
             public Saturation {
                 if (!(power > 0) || Double.isInfinite(power)) throw new IllegalArgumentException("saturation.power: above 0 and finite, got " + power);
                 if (!(heatJoulePerMoleHydrogen > 0) || Double.isInfinite(heatJoulePerMoleHydrogen)) throw new IllegalArgumentException("saturation.heat_joule_per_mole_hydrogen: above 0 and finite, got " + heatJoulePerMoleHydrogen);
@@ -404,6 +407,10 @@ public record Reaction(String id, String revision, String source, List<Use> uses
                 if (!(halfFugacityPascal > 0) || Double.isInfinite(halfFugacityPascal)) throw new IllegalArgumentException("saturation.half_fugacity_pascal: above 0 and finite, got " + halfFugacityPascal);
                 if (!(referenceHydrogenPascal > 0) || Double.isInfinite(referenceHydrogenPascal)) throw new IllegalArgumentException("saturation.reference_hydrogen_pascal: above 0 and finite, got " + referenceHydrogenPascal);
                 if (taken == null || taken.isEmpty()) throw new IllegalArgumentException("saturation.taken: a tag");
+                if (!(firstStepShare > 0 && firstStepShare <= 1)) throw new IllegalArgumentException("saturation.first_step_share: above 0 to 1, got " + firstStepShare);
+                if (!(laterStepsRate >= 0 && laterStepsRate <= 1)) throw new IllegalArgumentException("saturation.later_steps_rate: in 0 to 1, got " + laterStepsRate);
+                if (!(ammoniaWeight >= 0 && ammoniaWeight <= 1)) throw new IllegalArgumentException("saturation.ammonia_weight: in 0 to 1, got " + ammoniaWeight);
+                if (!(aromaticsConstant >= 0) || Double.isInfinite(aromaticsConstant)) throw new IllegalArgumentException("saturation.aromatics_constant: not negative and finite, got " + aromaticsConstant);
             }
         }
 
@@ -599,44 +606,6 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         /** The deposit's growth, m2K/W per process second: {@code s p max(0, F - R)}. */
         public double rate(double scale, double factor, Terms terms) {
             return scale * factor * Math.max(0, terms.formation() - terms.removal());
-        }
-    }
-
-    /**
-     * The speciation law of a volatile acid or base in free water, or of water itself (plan 7.4, WP4b-1 of batch
-     * 2026-11-16-solute-reaction-system): an equilibrium, not a rate. {@code constant(T) = constantAtReference exp(slopeKelvin
-     * (1/T - 1/referenceKelvin))}. {@link Kind#ACID}: {@code K = gamma^2 h m / f}, mol^2 kg^-2 atm^-1; {@link Kind#BASE}:
-     * {@code K = m / (h f)}, atm^-1; {@link Kind#WATER}: {@code K = h oh}, mol^2 kg^-2, with no volatile and no ion, never
-     * strong. {@code h} and {@code m} in mol per kg of free water, {@code f} the compound's fugacity in atm. The volatile
-     * ({@code volatileId}, the JSON {@code volatile}) is a compound; the ion a tag, an anion for an acid and a cation for a
-     * base. {@code strong}: the holdup is solved whenever the volatile or its ion is present. {@code bromley}: Bromley's B for
-     * an acid's activity coefficient (absent: 1). The tag pass, its plan and {@code Reactions} skip it: it uses and makes no tag.
-     */
-    public record Ionisation(Kind kind, String volatileId, String ion, double constantAtReference, double referenceKelvin, double slopeKelvin,
-                             boolean strong, OptionalDouble bromley) implements Law {
-        /** What the constant relates. */
-        public enum Kind { ACID, BASE, WATER }
-        public Ionisation {
-            Objects.requireNonNull(kind); Objects.requireNonNull(bromley);
-            if (!(constantAtReference > 0) || Double.isInfinite(constantAtReference)) throw new IllegalArgumentException("constant_at_reference: must be finite and above 0, got " + constantAtReference);
-            if (!(referenceKelvin > 0) || Double.isInfinite(referenceKelvin)) throw new IllegalArgumentException("reference_kelvin: must be finite and above 0, got " + referenceKelvin);
-            if (!Double.isFinite(slopeKelvin)) throw new IllegalArgumentException("slope_kelvin: must be finite, got " + slopeKelvin);
-            if (kind == Kind.WATER) {
-                if (volatileId != null) throw new IllegalArgumentException("volatile: water's own product names no volatile");
-                if (ion != null) throw new IllegalArgumentException("ion: water's own product names no ion");
-                if (strong) throw new IllegalArgumentException("strong: water's own product is never strong");
-            } else {
-                if (volatileId == null || volatileId.isEmpty()) throw new IllegalArgumentException("volatile: an " + kindName(kind) + " names its compound");
-                if (ion == null || ion.isEmpty()) throw new IllegalArgumentException("ion: an " + kindName(kind) + " names its ion tag");
-            }
-            if (bromley.isPresent() && (kind != Kind.ACID || !Double.isFinite(bromley.getAsDouble())))
-                throw new IllegalArgumentException("bromley: a finite B, for an acid only");
-        }
-        private static String kindName(Kind kind) { return kind == Kind.ACID ? "acid" : "base"; }
-        @Override public String name() { return "ionisation"; }
-        /** The constant at {@code kelvin}. */
-        public double constant(double kelvin) {
-            return constantAtReference * com.wormzjl.icheme.science.math.DeterministicMath.exp(slopeKelvin * (1 / kelvin - 1 / referenceKelvin));
         }
     }
 

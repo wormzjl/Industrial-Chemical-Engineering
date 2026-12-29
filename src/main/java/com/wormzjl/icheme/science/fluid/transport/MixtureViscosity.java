@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.fluid.thermo.WaterRegion1;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.ViscosityCorrelation;
+import com.wormzjl.icheme.science.material.DiluteVaporViscosity;
 import java.util.Arrays;
 import java.util.Map;
 
@@ -14,12 +15,13 @@ public final class MixtureViscosity {
     private final String revision;
     private final com.wormzjl.icheme.science.material.LiquidMixtureCorrection liquidMixture;
     private final MaterialCatalog.Package propertyPackage;
-    private final ViscosityCorrelation[] liquidCorrelations,vaporCorrelations;
+    private final ViscosityCorrelation[] liquidCorrelations;
+    /** The vapour's correlations and Wilke's rule on the conserved basis. */
+    private final DiluteVaporViscosity dilute;
     private final ViscosityCorrelation waterLiquidCorrelation;
     /** The compounds (water not among them) in package order, their package indices, and the correction's participants on the conserved basis. */
     private final java.util.List<String> compounds;
     private final int[] packageIndex,correctionParticipants;
-    private final double[][] wilkeMassQuarter,wilkeDenominator;
     /** Per conserved component (water last), the residual's constants: Tc (K), Pc (Pa), molar mass (kg/mol), critical volume (m3/mol). */
     private final double[] criticalTemperature,criticalPressure,molarMass,criticalVolume;
 
@@ -33,12 +35,11 @@ public final class MixtureViscosity {
         // own liquid viscosity; the vapour's Wilke rule over the same basis.
         revision=catalog.fluidRevision(packageId)+":log-liquid-pair-groups-wilke-v2:catalog-conditional-solute-v1:supercritical-liquid-slot-dilute-v1:range-continuation-v1:water-in-liquid-log-v1:dense-residual-jst-v1:dense-laws-v1";
         var list=new java.util.ArrayList<>(propertyPackage.components());list.remove("Water");compounds=java.util.List.copyOf(list);
-        int count=compounds.size();liquidCorrelations=new ViscosityCorrelation[count];vaporCorrelations=new ViscosityCorrelation[count];packageIndex=new int[count];
+        int count=compounds.size();liquidCorrelations=new ViscosityCorrelation[count];dilute=new DiluteVaporViscosity(catalog,packageId);packageIndex=new int[count];
         double[] mw=new double[count+1];
         for(int i=0;i<count;i++) {
             String component=compounds.get(i);packageIndex[i]=propertyPackage.components().indexOf(component);
             liquidCorrelations[i]=catalog.viscosity(packageId,component,ViscosityCorrelation.Phase.LIQUID).orElse(null);
-            vaporCorrelations[i]=catalog.viscosity(packageId,component,ViscosityCorrelation.Phase.VAPOR).orElse(null);
             mw[i]=propertyPackage.properties().get(packageIndex[i]).molecularWeight();
         }
         var participants=new java.util.ArrayList<Integer>();
@@ -57,8 +58,6 @@ public final class MixtureViscosity {
             criticalVolume[count]=MaterialCatalog.CriticalVolume.CUBIC_RATIO*0.07780*com.wormzjl.icheme.science.thermo.PengRobinsonKernel.GAS_CONSTANT
                     *water.criticalTemperature()/water.criticalPressure();
         }
-        wilkeMassQuarter=new double[count+1][count+1];wilkeDenominator=new double[count+1][count+1];
-        for(int i=0;i<=count;i++)for(int j=0;j<=count;j++){wilkeMassQuarter[i][j]=Math.sqrt(Math.sqrt(mw[j]/mw[i]));wilkeDenominator[i][j]=1/Math.sqrt(8*(1+mw[i]/mw[j]));}
     }
     private void residualConstants(int i,MaterialCatalog.Property property) {
         var pr=property.pr();
@@ -204,7 +203,7 @@ public final class MixtureViscosity {
         }
         private double vapor(int component) {
             if(Double.isNaN(vaporMu[component])) {
-                vaporMu[component]=owner.pureVapor(temperature,component);vaporSqrt[component]=Math.sqrt(vaporMu[component]);
+                vaporMu[component]=owner.dilute.pure(temperature,component);vaporSqrt[component]=Math.sqrt(vaporMu[component]);
             }
             return vaporMu[component];
         }
@@ -233,7 +232,7 @@ public final class MixtureViscosity {
         if(correlation==null)throw new IllegalArgumentException("PROPERTY_UNAVAILABLE: liquid viscosity for "+compounds.get(component));
         if(temperature<=correlation.maximumTemperatureKelvin())return LIQUID_TABLE;
         var curve=conditional.get(compounds.get(component));
-        if(temperature>=propertyPackage.properties().get(packageIndex[component]).pr().criticalTemperature()&&vaporCorrelations[component]!=null
+        if(temperature>=propertyPackage.properties().get(packageIndex[component]).pr().criticalTemperature()&&dilute.data(component)!=null
                 &&(curve==null||temperature<curve.minimumTemperatureKelvin()))return VAPOR_DATA;
         return curve!=null&&temperature>=curve.minimumTemperatureKelvin()?SOLUTE_CURVE:LIQUID_TABLE;
     }
@@ -242,19 +241,19 @@ public final class MixtureViscosity {
     public ViscosityCorrelation liquidData(int component,double temperature) {
         if(liquidCorrelations[component]==null)return null;
         return switch(liquidSource(component,temperature)) {
-            case VAPOR_DATA->vaporCorrelations[component];
+            case VAPOR_DATA->dilute.data(component);
             case SOLUTE_CURVE->conditional.get(compounds.get(component));
             default->liquidCorrelations[component];
         };
     }
     /** A hydrocarbon component's vapour viscosity correlation, or null without one. */
-    public ViscosityCorrelation vaporData(int component){return vaporCorrelations[component];}
+    public ViscosityCorrelation vaporData(int component){return dilute.data(component);}
     /** The water liquid viscosity correlation, or null without one. */
     public ViscosityCorrelation waterLiquidData(){return waterLiquidCorrelation;}
     private void fillLiquid(Prepared prepared,int component) {
         double temperature=prepared.temperature,mu;
         switch(liquidSource(component,temperature)) {
-            case VAPOR_DATA->{mu=pureVapor(temperature,component);prepared.liquidKind[component]=Prepared.CARRIER;}
+            case VAPOR_DATA->{mu=dilute.pure(temperature,component);prepared.liquidKind[component]=Prepared.CARRIER;}
             case SOLUTE_CURVE->{
                 mu=conditional.get(compounds.get(component)).dynamicViscosityPascalSeconds(temperature,ViscosityCorrelation.Phase.LIQUID);
                 prepared.liquidKind[component]=Prepared.CONDITIONAL_SOLUTE;
@@ -262,11 +261,6 @@ public final class MixtureViscosity {
             default->{mu=liquidCorrelations[component].dynamicViscosityPascalSeconds(temperature,ViscosityCorrelation.Phase.LIQUID);prepared.liquidKind[component]=Prepared.CARRIER;}
         }
         prepared.liquidLog[component]=DeterministicMath.log(mu);
-    }
-    private double pureVapor(double temperature,int component) {
-        if(component==liquidCorrelations.length)return WaterRegion1.diluteVaporViscosity(temperature);
-        var c=vaporCorrelations[component];if(c==null)throw new IllegalArgumentException("PROPERTY_UNAVAILABLE: vapor viscosity");
-        return c.dynamicViscosityPascalSeconds(temperature,ViscosityCorrelation.Phase.VAPOR);
     }
 
     /** Conditional solute factors are only used in a mixture with a supported liquid carrier. */
@@ -327,23 +321,10 @@ public final class MixtureViscosity {
     public double vapor(double temperature,double[] amounts,Workspace workspace,Prepared prepared) {
         checkBasis(amounts);own(prepared,temperature);
         var terms=prepared==null?prepare(temperature):prepared;
-        int count=amounts.length;
-        double[] n=amounts;
         // Pure-component viscosity and its square root depend on temperature alone; fill in index
         // order, so the first component without a correlation still refuses the same mixture.
-        for(int i=0;i<count;i++)if(n[i]>0)terms.vapor(i);
-        double[] mu=terms.vaporMu,sqrtMu=terms.vaporSqrt;
-        double result=0;
-        for(int i=0;i<count;i++) {
-            if(n[i]==0)continue;
-            double denominator=0;
-            for(int j=0;j<count;j++)if(n[j]>0) {
-                double factor=1+sqrtMu[i]/sqrtMu[j]*wilkeMassQuarter[i][j];
-                denominator+=n[j]*factor*factor*wilkeDenominator[i][j];
-            }
-            result+=n[i]*mu[i]/denominator;
-        }
-        return positive(result);
+        for(int i=0;i<amounts.length;i++)if(amounts[i]>0)terms.vapor(i);
+        return positive(dilute.mixed(amounts,terms.vaporMu,terms.vaporSqrt));
     }
 
     private void checkBasis(double[] amounts) {

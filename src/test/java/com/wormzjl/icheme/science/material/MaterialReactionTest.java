@@ -30,11 +30,11 @@ class MaterialReactionTest {
     @Test void theSixRecordsLoadAsTheTableStatesThem() {
         // WPK-2: the six compounds' accounts (old list: the eleven records without them). CK-1: the mechanism's eight steps
         // (old list: the seventeen records without them; then 25). T1: the thermal cracking law (old list: the 25 records; now 26). T4: eight accounts and nine cracking steps (old list: the 26; now 43).
-        assertEquals(List.of("ammonia_ionisation","ammonium_chloride","asphaltene_reaction","butene_1_account","carbon_dioxide_account","carbon_dioxide_gasification","carbon_hydrogasification",
+        assertEquals(List.of("ammonium_chloride","asphaltene_reaction","butene_1_account","carbon_dioxide_account","carbon_dioxide_gasification","carbon_hydrogasification",
                         "carbon_monoxide_account","carbon_oxidation","carbon_steam_gasification","caustic_in_water","caustic_on_oil",
-                        "chloride_hydrolysis","core_coking","ethane_account","ethane_dehydrogenation","ethylene_account","hardness_in_water","hydrogen_account","hydrogen_chloride_ionisation","hydrogen_oxidation","isobutane_account","isobutane_dehydrogenation","isobutane_to_propylene","isobutene_account","methane_account","methane_partial_oxidation",
+                        "chloride_hydrolysis","core_coking","ethane_account","ethane_dehydrogenation","ethylene_account","hardness_in_water","hydrogen_account","hydrogen_oxidation","isobutane_account","isobutane_dehydrogenation","isobutane_to_propylene","isobutene_account","methane_account","methane_partial_oxidation",
                         "methane_steam_reforming","n_butane_account","n_butane_dehydrogenation","n_butane_to_ethylene","n_butane_to_ethylene_hydrogen","n_butane_to_propylene",
-                        "oxygen_account","propane_account","propane_dehydrogenation","propane_to_ethylene","propylene_account","resin_reaction","surface_coking","thermal_cracking","water_account","water_gas_shift","water_ionisation"),
+                        "oxygen_account","propane_account","propane_dehydrogenation","propane_to_ethylene","propylene_account","resin_reaction","surface_coking","thermal_cracking","water_account","water_gas_shift"),
                 // K1 (batch 2026-12-12-catalyst-records): the catalytic records are CatalyticRecordTest's; the amines' loss is DegradationTest's.
                 CATALOG.reactions().stream().filter(r->!(r.law() instanceof Reaction.Catalytic)&&!(r.law() instanceof Reaction.Degradation)).map(Reaction::id).toList(),"sorted by id");
         // T2: core_coking at r3 (its heat none, owner's X4), asphaltene_reaction and resin_reaction at r2 (they make cracked too).
@@ -146,25 +146,6 @@ class MaterialReactionTest {
         assertTrue(failure.getMessage().contains("cycle"),failure.getMessage());
     }
 
-    /** The three speciation records (WP4b-1, plan 7.4) load as the brief's table states them. */
-    @Test void theThreeIonisationRecordsLoad() {
-        assertEquals(List.of("ammonia_ionisation","hydrogen_chloride_ionisation","water_ionisation"),CATALOG.ionisations().stream().map(Reaction::id).toList(),"sorted by id");
-        var acid=(Reaction.Ionisation)record("hydrogen_chloride_ionisation").law();
-        assertEquals(new Reaction.Ionisation(Reaction.Ionisation.Kind.ACID,"HydrogenChloride","acid_chloride",2.03e6,298.15,9000,true,OptionalDouble.of(.1433)),acid);
-        var base=(Reaction.Ionisation)record("ammonia_ionisation").law();
-        assertEquals(new Reaction.Ionisation(Reaction.Ionisation.Kind.BASE,"Ammonia","ammonium",1.05e11,298.15,10490,false,OptionalDouble.empty()),base);
-        var water=(Reaction.Ionisation)record("water_ionisation").law();
-        assertEquals(new Reaction.Ionisation(Reaction.Ionisation.Kind.WATER,null,null,1e-14,298.15,-6710,false,OptionalDouble.empty()),water);
-        for(var r:CATALOG.ionisations()) {
-            assertTrue(r.uses().isEmpty()&&r.makes().isEmpty(),r.id());
-            assertEquals(new Reaction.Window(0,false,true,false),r.window(),r.id());assertEquals(EnumSet.of(Site.VESSEL),r.sites(),r.id());
-        }
-        assertEquals(2.03e6*Math.exp(9000*(1/373.15-1/298.15)),acid.constant(373.15),1e-12*acid.constant(373.15));
-        // The tag pass orders the other records' tags as before: the speciation records name none.
-        var tags=CATALOG.tags().stream().map(t->t.id()).toList();
-        assertArrayEquals(Reaction.order(CATALOG.reactions().stream().filter(r->!(r.law() instanceof Reaction.Ionisation)).toList(),tags),Reaction.order(CATALOG.reactions(),tags));
-    }
-
     /** The salt's equilibrium record (WP4d-1, plan 7.5) loads as the brief states it; no pass orders or applies it. */
     @Test void theAmmoniumChlorideRecordLoads() {
         var r=record("ammonium_chloride");
@@ -218,7 +199,7 @@ class MaterialReactionTest {
     @Test void theSixAccountRecordsLoad() {
         var compounds=Map.of("oxygen","Oxygen","carbon_monoxide","CarbonMonoxide","carbon_dioxide","CarbonDioxide","hydrogen","Hydrogen","methane","Methane","water","Water");
         var molar=Map.of("oxygen",.0319988,"carbon_monoxide",.0280101,"carbon_dioxide",.0440095,"hydrogen",.00201588,"methane",.0160428,"water",.01801528);
-        var accounts=com.wormzjl.icheme.science.solute.TagModel.accountsOf(CATALOG.reactions(),CATALOG.tags());
+        var accounts=com.wormzjl.icheme.science.solute.TagModel.accountsOf(CATALOG.reactions(),CATALOG.aqueous(),CATALOG.tags());
         for(var e:compounds.entrySet()) {
             String tag=e.getKey()+"_account";
             var r=record(tag);
@@ -249,12 +230,12 @@ class MaterialReactionTest {
         refused(changed(a,o->o.getAsJsonObject("law").remove("compound")),a,"law.compound");
         refused(changed(a,o->o.getAsJsonObject("law").addProperty("rate_per_second",1)),a,"law.rate_per_second: unknown field");
         refused(changed(a,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("tag","no_such_tag")),a,"uses[0].");
-        refused(changed(a,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("tag","acid_chloride")),a,"uses[0].tag: acid_chloride is the ion of hydrogen_chloride_ionisation");
+        refused(changed(a,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("tag","acid_chloride")),a,"uses[0].tag: acid_chloride is the ion of hydrogen_chloride");
         // The records are checked in id order: methane's, before oxygen's, meets the tag twice.
         refused(changed(a,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("tag","methane_account")),"reactions/methane_account.json","uses[0].tag: methane_account is already the account of oxygen_account");
         refused(changed(a,o->o.add("uses",JsonParser.parseString("[]"))),a,"uses: at least one used tag");
         refused(changed(a,o->o.add("makes",JsonParser.parseString("[{\"tag\":\"carbon_dioxide_account\",\"ratio\":1,\"placement\":\"same\"}]"))),a,"makes: an account law makes no tags");
-        refused(changed(a,o->o.getAsJsonObject("law").addProperty("type","ledger")),a,"law.type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium, account, kinetic, cracking, catalytic or degradation, got ledger");
+        refused(changed(a,o->o.getAsJsonObject("law").addProperty("type","ledger")),a,"law.type: expected first_order, transfer, threshold_deposit, equilibrium, account, kinetic, cracking, catalytic or degradation, got ledger");
     }
 
     /** CK-1: the mechanism's eight steps load with the law kinetic, as the brief's tables state them. */
@@ -310,26 +291,5 @@ class MaterialReactionTest {
                 o2,"law.branches[1].species: the elements do not balance, C 1.0 per mole");
         refused(changed(o2,o->law.apply(o).remove("branch_ratio")),o2,"law.branch_ratio: required field");
         refused(changed(o2,o->law.apply(o).addProperty("phase","liquid")),o2,"law.phase: expected gas or surface, got liquid");
-    }
-
-    @Test void anInvalidIonisationRecordIsRefusedNamingItsField() {
-        String a="reactions/hydrogen_chloride_ionisation.json",b="reactions/ammonia_ionisation.json";
-        refused(changed(a,o->o.getAsJsonObject("law").addProperty("volatile","NoSuchCompound")),a,"law.volatile: unknown compound NoSuchCompound");
-        refused(changed(a,o->o.getAsJsonObject("law").addProperty("ion","ammonium")),a,"law.ion: an acid's ion is an anion");
-        refused(changed(b,o->o.getAsJsonObject("law").addProperty("ion","acid_chloride")),b,"law.ion: a base's ion is a cation");
-        refused(changed(a,o->o.add("uses",JsonParser.parseString("[{\"tag\":\"acid_chloride\",\"ratio\":1}]"))),a,"uses: an ionisation record uses no tags");
-        refused(changed(a,o->o.add("makes",JsonParser.parseString("[{\"tag\":\"acid_chloride\",\"ratio\":1,\"placement\":\"same\"}]"))),a,"makes: an ionisation record makes no tags");
-        refused(changed(a,o->o.getAsJsonObject("law").addProperty("kind","salt")),a,"law.kind: ");
-        refused(changed("reactions/water_ionisation.json",o->o.getAsJsonObject("law").addProperty("strong",true)),"reactions/water_ionisation.json","law.strong: ");
-        refused(changed(b,o->o.getAsJsonObject("law").addProperty("bromley",.1)),b,"law.bromley: ");
-        // A second record for one volatile, and a second water record.
-        for(String path:new String[]{a,"reactions/water_ionisation.json"}) {
-            var resources=new HashMap<>(CATALOG.resources());
-            var copy=JsonParser.parseString(resources.get(ROOT+path)).getAsJsonObject();copy.addProperty("id","zz_second");
-            resources.put(ROOT+"reactions/zz_second.json",copy.toString());
-            var failure=assertThrows(IllegalArgumentException.class,()->MaterialCatalog.parse(resources));
-            assertTrue(failure.getMessage().startsWith(ROOT+"reactions/zz_second.json: law."),failure.getMessage());
-            assertTrue(failure.getMessage().contains(path.equals(a)?"law.volatile: HydrogenChloride already has the record hydrogen_chloride_ionisation":"law.kind: a second water record, after water_ionisation"),failure.getMessage());
-        }
     }
 }

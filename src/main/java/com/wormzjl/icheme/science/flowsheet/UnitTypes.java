@@ -35,9 +35,8 @@ public final class UnitTypes {
             Map.entry("storage_tank", new VesselUnit(true)),
             // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6 P5a).
             Map.entry("desalter", new com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit()),
-            // The adsorber set on the pressure swing laws (batch 2026-12-25-pressure-swing-adsorption, S1), and the placeholder gas purifier the hydroprocessing sheets still run.
+            // The adsorber set on the pressure swing laws (batch 2026-12-25-pressure-swing-adsorption, S1).
             Map.entry(com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE, new com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit()),
-            Map.entry(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.TYPE, new com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit()),
             // The trickle-bed reactor (batch 2026-12-11-catalyst-trickle-bed, S1.1).
             Map.entry(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE, new com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit()),
             Map.entry("exchanger", new ExchangerUnit(false)),

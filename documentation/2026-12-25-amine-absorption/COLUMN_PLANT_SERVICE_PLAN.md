@@ -243,11 +243,11 @@ pass is behind the service. Warnings: text only. b1: an absent field is hydrocar
 - **An idle column** has no condenser duty to trip on. It passes where feed and reboiler fall short of the boiling enthalpy.
 - **A refused state is asked again** once a cycle reaches the boiling point, though the feed stands inside the refusal's bands;
   only where too little heat was the refusal (review F2).
-- **A save holds no table of this service** until step a4: a reloaded column solves again (review F1).
-- **Side draws are refused** until C6b states their rate per mole of apparent feed (review F10).
+- **A save holds the table of this service** (step a4, state format 59): a reload resumes on it with no solve. A part that does not match drops the table, and the column solves again.
+- **Side draws are refused** in amine service, at the design, on the sheet and at the solve, with a reason the player reads.
 - **The chloride** has a band of its own, 0.005 mol per mol of amine (0.0025 in lean loading).
-- **Set points are per mole of the network's feed**, its gas bound (1,313 mol/s for 1,379 apparent). C6b's Start must
-  convert the design's.
+- **Set points are per mole of the network's feed**, its gas bound (1,313 mol/s for 1,379 apparent). Start converts the
+  design's (`Setpoints.of(point, service)`, `SolventService.networkMoles`).
 - **The cold loop** (30 kg/s, 6 MW, 40 °C, a 600 m² exchanger; ticks of play, 20 a second):
 
 | Tick | Feed | What happens |
@@ -293,6 +293,35 @@ pass is behind the service. Warnings: text only. b1: an absent field is hydrocar
     the sump alone.
   - Not covered: a line has no wall in the mod, so a rich line does not thin; no velocity factor; a regenerator at total reflux has no
     sour water product, so its wet overhead's wall is not read; a sheet does not run the loss.
+
+### C6b as built (2026-12-26)
+
+- **The service** is `ColumnService` (`HYDROCARBON`, `AMINE`), the last component of `ColumnComponents` and its `Choices`, saved by name
+  as `Service` only when not hydrocarbon (shape fields 22). An unknown name reads as hydrocarbon with a named repair. It states the
+  property model; `refluxesAll()` states that the condensate all goes back, and `chemistry()` reads which amine from the feed.
+- **The blueprint** of a service that refluxes all has the receiver (any drum), the reflux pump and the reflux valve on one line to the
+  reflux nozzle. There is no boot drain, tee, distillate valve, water valve or water pump. The hydrocarbon blueprint is unchanged.
+- **Start** skips the absent slots by itself: a feed, an off gas and a bottoms.
+- **The sheet's column** (`SolventColumn`) uses the running column's own `SolventFeed`, `SplitTable` and prices, so the two agree at one feed.
+  It has two products. A feed with an amine in hydrocarbon service gets a warning.
+- **What stays dissolved** (a strong acid's salt, degraded amine) leaves in the bottoms' water by one rule for both,
+  `SolventService.salts`.
+- **Stored runs** (`SimulatorResults` format 5): a stored run holds each column's request, which now carries the chemistry. Results of
+  format 4 are dropped, and the sheet is run again. The three bundled cases (`test_world/u300`, `u400`, `u500`) were written again
+  from their own runs. Read back with the old writer, they are the old bytes. The four held captures only change their format number.
+- **Sizing** passes the chemistry on. A 3.0 m tower comes out for 30 kg/s at 7.5 MW: the sump's hold-up sets it, not the flooding.
+- **The wire** (`icheme-51`): the request's chemistry and `TotalReflux` by name (`TOTAL_REFLUX`, value 0), the choices' service, and the
+  service on the operation view.
+- **The screens.** The column door has a Service group. In amine service it has no reflux ratio, and Draw and Steam are off with the
+  reason on their hover; rows left from before give a warning on the status line. The tile, the assembly drawing and its parts list,
+  the operation entries and the control outputs leave out what the column does not have.
+- **Choices this package forced.** `ColumnDesign.of` asks an amine column for reboiler duty (without it nothing boils the gas out).
+  The solve refuses a column with neither condenser nor reboiler before that. Package A2 lifts both for the absorber.
+- **Under vacuum** a column in this service takes a vacuum pump. A steam ejector is refused, with its reason: its condensed steam has no
+  outlet there (S33). A column template names the service when it is not hydrocarbon.
+- **Left as it is.** A sheet's own feed takes the compounds as typed: carbon dioxide typed beside an amine is not bound until
+  the column solves it. The default column on a sheet is the crude template, so its draws and steam are removed by hand.
+  No bundled column template or example sheet is an amine column.
 
 ## 11. Open options, not built
 

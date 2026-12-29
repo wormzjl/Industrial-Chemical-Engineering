@@ -35,8 +35,8 @@ const nitrogenTerms = { 'law.reference_kelvin': C.maReference.T, 'law.activation
 const acidTerms = { 'law.constant': C.K_ACID / Math.pow(C.maReference.cH2, C.ORDER_ACID) * 1e-3 * Math.pow(1e-6, C.ORDER_ACID), 'law.reference_kelvin': C.maReference.T, 'law.activation_joule_per_mole': C.E_ACID, 'law.hydrogen_order': C.ORDER_ACID };
 const metals = { 'law.reference_kelvin': C.T_M, 'law.activation_joule_per_mole': C.E_M, 'law.size.diameter_metres': C.D_FREE * 1e-9 };
 
-// Each record's numbers by their path in the record. Saturation's constant: -ln(1 - share) x LHSV0 per hour at unit space
-// velocity. Hydrocracking's constant is Mohanty's eq. 22 (read; not a fixture constant) and is not written here.
+// Each record's numbers by their path in the record. Saturation's constant: SAT.k per hour at unit space
+// velocity, on free sites and before the pellet's diffusion; its site constants per kg/kg at the density SAT_RHO. Hydrocracking's constant is Mohanty's eq. 22 (read; not a fixture constant) and is not written here.
 const want = {
   desulfurisation_easy: { 'law.constant': C.lumps.easy * sulfurUnit, ...sulfurTerms, 'law.direct_share': C.DIRECT.easy, 'law.hydrogen_per_unit': C.H2_PER_S.easy },
   desulfurisation_hindered: { 'law.constant': C.classConstants360C[2] * sulfurUnit, ...sulfurTerms, 'law.direct_share': C.DIRECT.hindered, ...byRoute },
@@ -58,10 +58,12 @@ const want = {
     'law.size.diameter_metres': C.D_ASPH * 1e-9,
   },
   saturation: {
-    'law.constant': -Math.log(1 - C.SAT.share) * C.SAT.lhsv0 / 3600, 'law.reference_kelvin': C.SAT.T0, 'law.activation_joule_per_mole': C.SAT.E,
+    'law.constant': C.SAT.k / 3600, 'law.reference_kelvin': C.SAT.T0, 'law.activation_joule_per_mole': C.SAT.E,
     'law.heat_joule_per_mole_hydrogen': C.SAT.dH, 'law.saturation.power': C.SAT.n, 'law.saturation.heat_joule_per_mole_hydrogen': C.SAT.dH,
     'law.saturation.half_kelvin': C.SAT.Thalf, 'law.saturation.half_fugacity_pascal': C.SAT.pHalf * 1e6,
     'law.saturation.reference_hydrogen_pascal': C.SAT.p0 * 1e6,
+    'law.nitrogen_constant': C.SAT.KN * C.SAT_RHO / 0.014007, 'law.saturation.ammonia_weight': C.SAT.KNH3 / C.SAT.KN,
+    'law.saturation.aromatics_constant': C.SAT.KHC * C.SAT_RHO / 5 / 0.002016, 'law.saturation.first_step_share': C.SAT.first, 'law.saturation.later_steps_rate': C.SAT.later,
   },
   hydrocracking: { 'law.nitrogen_constant': C.kernelNitrogen * 1e6 },
 };

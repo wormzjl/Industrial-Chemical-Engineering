@@ -82,12 +82,9 @@ public final class SheetCompounds {
         for (var stream : sheet.streams()) {
             var feed = stream.feed();
             if (feed == null) continue;
-            // A feed whose crude states its contents brings the acids and bases its tags turn into on the way (WP8c): the
-            // speciation law's volatiles, so a crude's hydrolysable chloride can leave as hydrogen chloride at the top.
-            if (feed.crude() != null)
-                for (var record : catalog.reactions())
-                    if (record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation law && law.kind() != com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.WATER)
-                        held.add(pack.canonicalId(law.volatileId()));
+            // A feed whose crude states its contents brings the acids and bases its tags turn into on the way (WP8c), so a crude's
+            // hydrolysable chloride can leave as hydrogen chloride at the top.
+            if (feed.crude() != null) ionising(catalog, pack, held);
             feed.amounts().forEach((id, amount) -> {
                 if (amount > 0) held.add(pack.canonicalId(id));
             });
@@ -107,8 +104,17 @@ public final class SheetCompounds {
             for (var id : com.wormzjl.icheme.science.reactor.BedTable.COMPOUNDS) if (pack.components().contains(pack.canonicalId(id))) held.add(pack.canonicalId(id));
             for (var id : pack.components()) if (catalog.name(id).kind().equals("petroleum_fraction")) held.add(id);
         }
+        // An amine and a gas it binds stand beside their bound compound in any vessel with water.
+        catalog.aqueous().close(held, pack.components());
         var list = pack.components().stream().filter(held::contains).toList();
         return list.isEmpty() ? List.of(FluidMaterialCatalog.NITROGEN) : list;
+    }
+
+    /** Adds the compounds whose ions a tag counts, but one that has an account of its own (carbon dioxide): nothing turns into it unless that is held. */
+    private static void ionising(MaterialCatalog catalog, MaterialCatalog.Package pack, java.util.Set<String> held) {
+        for (var master : catalog.aqueous().masters().values())
+            if (master.ionTag() != null && catalog.reactions().stream().noneMatch(r -> r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Account account && account.compound().equals(master.compound())))
+                held.add(pack.canonicalId(master.compound()));
     }
 
     /** The stream thermo on the view. */
@@ -116,15 +122,15 @@ public final class SheetCompounds {
         return thermo;
     }
 
-    /** {@code run} on the network's axis. */
+    /** {@code run} on the network's axis, each stream's water read. */
     public FlowsheetRun up(FlowsheetRun run) {
-        if (network == null) return run;
         var streams = new HashMap<String, FlowStream>();
-        run.streams().forEach((id, stream) -> streams.put(id, up(stream)));
+        run.streams().forEach((id, stream) -> streams.put(id, up(stream.read(thermo.model()))));
         return run.on(streams);
     }
 
     private FlowStream up(FlowStream stream) {
+        if (network == null) return stream;
         var amounts = stream.amountsView();
         var state = stream.state();
         int n = network.componentCount();
@@ -139,7 +145,7 @@ public final class SheetCompounds {
             for (int i = 0; i < held.length; i++) slots[slot][up[i]] = held[i];
         }
         var on = network.adoptingState(state.temperature(), state.pressure(), slots[0], slots[1], slots[2], null).withSolids(state.solids());
-        return new FlowStream(stream.temperature(), stream.pressure(), placed, stream.enthalpy(), stream.mass(), on, tags);
+        return new FlowStream(stream.temperature(), stream.pressure(), placed, stream.enthalpy(), stream.mass(), on, tags, stream.pH());
     }
 
     /** {@code run}'s streams on the view's axis, without those that hold a compound it lacks; null stays null. */

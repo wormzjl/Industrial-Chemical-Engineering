@@ -210,21 +210,10 @@ public final class Integrity {
     private final Map<List<String>, Contents> contents = new HashMap<>();
 
     /** A list's tag axis and where the corrosion digest's two contents lie on it. */
-    private record Contents(com.wormzjl.icheme.science.solute.TagModel tags, int sulfur, int acid, int acidIon, int baseIon, int caustic, int fines, int hardness) {
-        /** {@code tags}' indices of the contents and (WP5) of the strong acid's ion {@code acidIon}, the base's {@code baseIon} and {@code caustic}. */
-        static Contents of(com.wormzjl.icheme.science.solute.TagModel tags, String acidIon, String baseIon) {
-            int sulfur = -1, acid = -1, ai = -1, bi = -1, caustic = -1, fines = -1, hardness = -1;
-            for (int t = 0; t < tags.tagCount(); t++) {
-                var id = tags.tags().get(t).id();
-                if (id.equals("sulfur")) sulfur = t;
-                else if (id.equals("acid")) acid = t;
-                else if (id.equals("caustic")) caustic = t;
-                else if (id.equals("coke_fines")) fines = t;
-                else if (id.equals("hardness")) hardness = t;
-                if (id.equals(acidIon)) ai = t;
-                if (id.equals(baseIon)) bi = t;
-            }
-            return new Contents(tags, sulfur, acid, ai, bi, caustic, fines, hardness);
+    private record Contents(com.wormzjl.icheme.science.solute.TagModel tags, com.wormzjl.icheme.science.integrity.StockDigest.Indices indices, int fines, int hardness) {
+        /** The places on {@code tags}, by the reader of {@code standard}, of the same list; without one no digest is read. */
+        static Contents of(com.wormzjl.icheme.science.solute.TagModel tags, CorrosionStandard standard) {
+            return new Contents(tags, standard == null ? null : com.wormzjl.icheme.science.integrity.StockDigest.Indices.of(tags, standard.chemistry()), tags.indexOf("coke_fines"), tags.indexOf("hardness"));
         }
 
         /** Tag {@code t}'s mol in {@code node}'s stock, signed (a debt below 0); 0 for no such tag ({@code TagModel.mol}). */
@@ -314,24 +303,11 @@ public final class Integrity {
         // WPK-1: the surface coking record, whose used tag's DEPOSIT at a heat side's pipe is the wall's coke.
         coking = null;
         for (var r : records) if (r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.ThresholdDeposit) { coking = r; break; }
-        // WP5: the ionisation records the pH of a wet stock reads: the strong acid's ion, the base's, water's own product.
-        acidIon = null; baseIon = null; waterIonisation = null;
-        for (var r : records) {
-            if (!(r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation law)) continue;
-            switch (law.kind()) {
-                case ACID -> { if (law.strong() && acidIon == null) acidIon = law.ion(); }
-                case BASE -> { if (baseIon == null) baseIon = law.ion(); }
-                case WATER -> { if (waterIonisation == null) waterIonisation = law; }
-            }
-        }
         // CK-2b: the compounds the combustion mechanism names; their account records' tags book a burn at a heat side.
         burnSpecies.clear(); burnRecords = List.copyOf(records); burnTags.clear();
         for (var r : records) if (r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Kinetic law && law.combustion()) for (var branch : law.branches()) for (var s : branch) burnSpecies.add(s.compound());
         contents.clear();
     }
-    /** The strong acid's and the base's ion tags and water's own product (WP5), null before {@link #salts} or without such records. */
-    private String acidIon, baseIon;
-    private com.wormzjl.icheme.science.reaction.Reaction.Ionisation waterIonisation;
 
     /** Heat side {@code device}'s coke load, kg per m² of its clean wall (WPK-1); 0 for none. */
     public double cokeLoad(long device) {
@@ -490,11 +466,12 @@ public final class Integrity {
         return Math.PI * g.diameter() * g.length() * g.channels();
     }
 
+    /** What wall {@code r} has, or null for none of its own: a column's gas space stands in the column's. */
     public static Kind kind(WorldTopologyLedger.Registration r) {
         if (r == null) return null;
         var d = r.device();
         if (!constructed(r)) return null;
-        if (d.kind() == TopologyCompiler.Kind.RESERVOIR) return r.spec().open() || r.spec().tower() != null || d.stillPot() || d.burner() ? null : Kind.VESSEL;
+        if (d.kind() == TopologyCompiler.Kind.RESERVOIR) return r.spec().open() || r.spec().tower() != null || d.stillPot() || d.burner() || d.gasSpace() ? null : Kind.VESSEL;
         if (d.kind() == TopologyCompiler.Kind.HEAT_SIDE && d.heat() != null) return Kind.HEAT_SIDE;
         return MachineHealth.pump(r) ? Kind.MACHINE : null;
     }
@@ -1025,24 +1002,22 @@ public final class Integrity {
 
     /**
      * The corrosion digest of {@code node}'s last state ({@link CorrosionDigest#EMPTY} for none). A stock with its own contents
-     * (WP3a) reads the oil's sulfur and acid number from them; one without, the static path. The pH (WP5) takes the stock's
-     * ion accounts and caustic, mol from its tags, onto the state's basis: a junction's state is a relaxation state whose
-     * amounts are not the inventory's moles, so each account is scaled by the state's total over the inventory's (1 at a
-     * vessel); a stock without tags has none. Without water's own product no pH.
+     * (WP3a) reads the oil's sulfur and acid number from them; one without, the static path. The water's pH takes the stock's
+     * ions, mol from its tags, onto the state's basis: a junction's state is a relaxation state whose
+     * amounts are not the inventory's moles, so each ion is scaled by the state's total over the inventory's (1 at a
+     * vessel); a stock without tags has none. The pH is the one its node keeps; none is solved, and without one no acid chloride attacks.
      */
     private CorrosionDigest digest(PassiveNetwork.Reservoir node, View view) {
         if (node == null) return CorrosionDigest.EMPTY;
         var state = node.state();
         var standard = standard(view.compounds);
         if (standard == null || standard.size() != state.componentCount()) return CorrosionDigest.EMPTY;
-        double kw = waterIonisation == null ? Double.NaN : waterIonisation.constant(state.temperature());
         // The one function a sheet's Materials tab calls too (WP8d, StockDigest).
         var tags = node.inventory().tags();
         var phases = new com.wormzjl.icheme.science.integrity.StockDigest.Phases(state.vaporAmountsView(), state.liquidAmountsView(), state.aqueousAmountsView(), state.temperature(), state.pressure());
-        if (tags == null) return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, phases, null, null, null, null, kw);
+        if (tags == null) return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, phases, null, null, null, null, node.pH());
         var held = contents(view);
-        return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, phases, held.tags(), tags, node.inventory().moles(),
-                new com.wormzjl.icheme.science.integrity.StockDigest.Indices(held.sulfur(), held.acid(), held.acidIon(), held.baseIon(), held.caustic(), held.hardness()), kw);
+        return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, phases, held.tags(), tags, node.inventory().moles(), held.indices(), node.pH());
     }
 
     /** The colder of {@code pipe}'s two end nodes (WP5), null when both are empty; the other where one is empty. */
@@ -1072,7 +1047,7 @@ public final class Integrity {
         var cached = contents.get(view.compounds);
         if (cached != null && cached.tags() == view.tags) return cached;
         if (contents.size() >= 64) contents.clear();
-        var built = Contents.of(view.tags, acidIon, baseIon);
+        var built = Contents.of(view.tags, standard(view.compounds));
         contents.put(List.copyOf(view.compounds), built);
         return built;
     }

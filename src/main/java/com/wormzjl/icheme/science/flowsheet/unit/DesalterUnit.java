@@ -116,7 +116,7 @@ public final class DesalterUnit implements UnitModel {
             report.reading("temperature", held.temperature());
             report.reading("pressure", held.pressure());
             report.reading("wash", wash(thermo, held));
-            held = SheetTags.speciate(thermo, held, report);
+            held = SheetTags.speciate(thermo, u.id(), held, report);
             var outlets = SheetTags.phases(thermo, held, List.of(thermo.phase(held, FluidThermodynamics.GAS), thermo.phase(held, FluidThermodynamics.OIL), thermo.phase(held, FluidThermodynamics.AQUEOUS)),
                     new boolean[]{false, true, true}, new boolean[]{false, false, true});
             var oil = outlets.get(0).empty() ? outlets.get(1) : sum(thermo, pressure, outlets.get(0), outlets.get(1));

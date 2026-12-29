@@ -26,7 +26,7 @@ const LN1000 = Math.log(1000);
 // The scan prints the hydrogen sulfide row's ln T coefficient in the d column and drops the
 // minus sign of `a` on the two carbonic rows; both are fixed by the Edwards cross-check.
 // The Henry rows' d is printed times 1000.
-const TABLE_I = {
+export const TABLE_I = {
   acid: {
     MEA: { a: -6166.11565, b: 0, c: -7.7986250, d: -0.0009848156, e: 0, shift: 1 },
     DEA: { a: -4214.07610, b: 0, c: -16.1876337, d: 0.0099612100, e: 0, shift: 1 },
@@ -44,7 +44,7 @@ const TABLE_I = {
 };
 
 // Edwards 1978, Table 1 (mol/kg) and Table 3 (kg atm/mol): ln K = A1/T + A2 ln T + A3 T + A4.
-const EDWARDS = {
+export const EDWARDS = {
   water: [-13445.9, -22.4773, 0, 140.932],
   carbonic: [-12092.1, -36.7816, 0, 235.482],
   bicarbonate: [-12431.7, -35.4819, 0, 220.067],
@@ -56,11 +56,11 @@ const EDWARDS = {
 };
 const ATM = 101325;
 
-function constant(row, T) {
+export function constant(row, T) {
   return Math.exp(row.a / T + row.b * Math.log(T) + row.c + row.d * T + row.e * T * T + row.shift * LN1000);
 }
 
-function edwards(row, T) {
+export function edwards(row, T) {
   return Math.exp(row[0] / T + row[1] * Math.log(T) + row[2] * T + row[3]);
 }
 
@@ -82,12 +82,12 @@ export const BETA = {
 
 // Ion sizes in angstrom (Table II). The table prints no size for a protonated amine; the
 // carbamate's is taken (MDEA: 6.0). `--amh=<size>` overrides it for the sensitivity run.
-const SIZE = { H: 9.0, OH: 3.0, HS: 3.0, HCO3: 4.0, CO3: 5.0 };
-const CARBAMATE_SIZE = { MEA: 4.5, DEA: 6.0, MDEA: 6.0 };
+export const SIZE = { H: 9.0, OH: 3.0, HS: 3.0, HCO3: 4.0, CO3: 5.0 };
+export const CARBAMATE_SIZE = { MEA: 4.5, DEA: 6.0, MDEA: 6.0 };
 const CHARGE = { Am: 0, AmH: 1, AmCOO: -1, CO2: 0, HCO3: -1, CO3: -2, H2S: 0, HS: -1, H: 1, OH: -1 };
 const SPECIES = Object.keys(CHARGE);
 const MOLAR_MASS = { MEA: 0.06108, DEA: 0.10514, MDEA: 0.11916 };
-const WATER = 0.0180153;
+export const WATER = 0.0180153;
 
 // Water's density (g/cm3, Thiesen's form) and dielectric constant (Akerlof and Oshry 1950,
 // the source Edwards names), stand-ins for the engine's water module.
@@ -98,9 +98,9 @@ function waterDensity(T) {
 function dielectric(T) {
   return 5321 / T + 233.76 - 0.9297 * T + 0.1417e-2 * T * T - 0.8292e-6 * T * T * T;
 }
-function debyeHueckel(T) {
+export function debyeHueckel(T, density = waterDensity(T)) {
   const eT = dielectric(T) * T;
-  const root = Math.sqrt(waterDensity(T));
+  const root = Math.sqrt(density);
   return { A: (1.8248e6 * root) / eT ** 1.5, B: (50.29 * root) / Math.sqrt(eT) };
 }
 

@@ -26,11 +26,12 @@ public final class ControlService {
     public static final int CADENCE = 100;
 
     /**
-     * A level controller's last decision, for a record (diagnostics only): the online tick it decided at, the tick of the
+     * A level controller's last decision, for a record and its page: the online tick it decided at, the tick of the
      * sample it read, its horizon (s, NaN when it held before any decision), whether it held the output in force on a
-     * reading that had not advanced, and whether its balance used the volume booked through its actuator.
+     * reading that had not advanced, whether its balance used the volume booked through its actuator, and whether the
+     * actuator passed less than the decision before had asked ({@code lacking}: its loop's page says so).
      */
-    public record LevelDecision(long onlineTick, long sampleTick, double horizonSeconds, boolean held, boolean booked) {}
+    public record LevelDecision(long onlineTick, long sampleTick, double horizonSeconds, boolean held, boolean booked, boolean lacking) {}
 
     private final FluidWorldAuthority world;
     private final ControlFacts facts;
@@ -180,7 +181,7 @@ public final class ControlService {
         law = new ControlLaw(world, hosts, plans);
         // The alarms first (brief 15): the publication lists what they raise; their names are the publication's.
         alarms = new ControlAlarms(world::serverLevel, facts, hosts, law::raised, this::name);
-        publication = new ControlPublication(world, facts, hosts, law::values, law::inForce, trends, alarms, device -> owners.apply(device));
+        publication = new ControlPublication(world, facts, hosts, law::values, law::levelDecision, law::inForce, trends, alarms, device -> owners.apply(device));
         walls = new DisplayWalls(facts, this);
         publication.wallSender((player, wall, view) -> {
             var record = facts.panel(wall);

@@ -18,11 +18,14 @@ import java.util.Arrays;
  * a rate. Null means no contents stated: the default contents (D8), which every reader treats as before the field existed
  * (the static digest). A null is never replaced by a computed default set: the default profile is not the static standard.
  *
+ * <p>{@code pH}: its free water's, read once by the run that solved the stream ({@link #read}) or by the reader of a stored run; NaN for
+ * none, which every stream made anew has. Pages and walls read it, and solve no water.
+ *
  * <p>An {@linkplain #empty empty} stream is what a loop's first pass reads from a tear it does not know yet. No flow in means
  * no flow out, so every law passes it on, and an exchanger with an empty side moves no heat.
  */
 public record FlowStream(double temperature, double pressure, double[] amounts, double enthalpy, double mass, FluidThermodynamics.@Nullable State state,
-                         @Nullable TagSet tags) {
+                         @Nullable TagSet tags, double pH) {
     private static final double REFERENCE_TEMPERATURE = 298.15, REFERENCE_PRESSURE = 101325;
 
     public FlowStream {
@@ -30,6 +33,21 @@ public record FlowStream(double temperature, double pressure, double[] amounts, 
         for (double amount : amounts) if (!(amount >= 0) || !Double.isFinite(amount)) throw new IllegalArgumentException("Invalid stream amounts");
         if (!(temperature > 0) || !(pressure > 0) || !Double.isFinite(temperature + pressure + enthalpy + mass)) throw new IllegalArgumentException("Invalid stream state");
         if (tags != null && tags.carriers() != amounts.length) throw new IllegalArgumentException("Stream tags on " + tags.carriers() + " carriers, amounts on " + amounts.length);
+    }
+
+    /** A stream whose water nobody has read. */
+    public FlowStream(double temperature, double pressure, double[] amounts, double enthalpy, double mass, FluidThermodynamics.@Nullable State state, @Nullable TagSet tags) {
+        this(temperature, pressure, amounts, enthalpy, mass, state, tags, Double.NaN);
+    }
+
+    /** This stream with its free water's pH, solved on {@code model}, its own list's; itself without a state. */
+    public FlowStream read(FluidThermodynamics model) {
+        return state == null || empty() ? this : withPH(model.pH(state, amounts, tags));
+    }
+
+    /** This stream with the reading {@code value}. */
+    FlowStream withPH(double value) {
+        return Double.compare(value, pH) == 0 ? this : new FlowStream(temperature, pressure, amounts, enthalpy, mass, state, tags, value);
     }
 
     /** A stream with no contents stated. */

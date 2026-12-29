@@ -24,12 +24,12 @@ import org.jetbrains.annotations.Nullable;
  * to their trays. Lines keep their order at both ends, so the channel never crosses.
  */
 public final class ColumnBlock {
-    /** The frame's bands round the tower; the foot under a kettle; the frame of a column with no elbows. */
     /**
-     * The right band widens by {@link #TRIM} where an air-then-water condenser puts its water trim between the air cooler and the drum, and by
+     * The frame's bands round the tower; the foot under a kettle; the frame of a column with no elbows. The right band widens by {@link #TRIM} where an air-then-water condenser puts its water trim between the air cooler and the drum, and by
      * {@link #WATER_PUMP} for the pump on the water of a receiver under a vacuum pump; the foot by {@link #BOTTOMS_PUMP} for a vacuum column's bottoms pump.
+     * An absorber has no train: {@link #GAS_RIGHT} and {@link #GAS_TOP} hold its treated gas' line.
      */
-    public static final int LEFT = 72, RIGHT = 86, TOP = 62, TRIM = 28, WATER_PUMP = 16, FOOT = 20, BOTTOMS_PUMP = 16, KETTLE_FOOT = 56, WIDTH = LEFT + Symbol.COLUMN_TOP.w + RIGHT, HEIGHT = TOP + 30 + 16 * SheetLayout.SLICES + FOOT;
+    public static final int LEFT = 72, RIGHT = 86, TOP = 62, TRIM = 28, WATER_PUMP = 16, FOOT = 20, BOTTOMS_PUMP = 16, KETTLE_FOOT = 56, GAS_RIGHT = 44, GAS_TOP = 40, WIDTH = LEFT + Symbol.COLUMN_TOP.w + RIGHT, HEIGHT = TOP + 30 + 16 * SheetLayout.SLICES + FOOT;
     private static final int W = Symbol.COLUMN_TOP.w, HEAD = 15, ATTACH = 5, TRACK = 3, CLEAR = 2, TRACKS = 2, RISER = 14, UNDER_REFLUX = 16, MARK = 11;
 
     public enum Shape {
@@ -170,6 +170,8 @@ public final class ColumnBlock {
 
     private static List<Run> runs(ColumnDoor door) {
         var runs = new ArrayList<Run>();
+        // An absorber's solvent comes in over its top tray and its gas under its last.
+        if (door.absorber()) return new ArrayList<>(List.of(new Run("", 0, 0, 0), new Run("", 0, 2, door.stages() + 1)));
         for (int i = 0; i < door.pumparounds().size(); i++) {
             var row = door.pumparounds().get(i);
             runs.add(new Run(row.id(), i + 1, 1, row.returnTray(), row.drawTray()));
@@ -242,7 +244,7 @@ public final class ColumnBlock {
         boolean kettle = ColumnComponents.kettleRequired(door.reboilerDuty()), air = door.condenser() == ColumnComponents.Condenser.AIR_COOLER, trimmed = door.condenser() == ColumnComponents.Condenser.AIR_THEN_WATER, ejector = ColumnComponents.ejectorRequired(door.topPressure()) && !door.ejector().vacuum().pump();
         // What draws a vacuum top (batch 2026-12-22-test-world-vacuum-unit): the ejector before the condenser, or a pump on the receiver. Either way a
         // pump lifts each draw and the bottoms, and a receiver under a pump has one on its water too, all of the reflux pump's kind.
-        boolean vacuum = ColumnComponents.ejectorRequired(door.topPressure()), pumped = vacuum && !ejector, lifted = choices.refluxPump() == ColumnComponents.Pump.STANDARD;
+        boolean absorber = door.absorber(), vacuum = !absorber && ColumnComponents.ejectorRequired(door.topPressure()), pumped = vacuum && !ejector, refluxed = !door.overhead().parts(), lifted = choices.refluxPump() == ColumnComponents.Pump.STANDARD;
         var runs = runs(door);
         var draws = new ArrayList<>(door.draws());
         draws.sort(Comparator.comparingInt(ColumnDoor.Draw::tray));
@@ -268,13 +270,14 @@ public final class ColumnBlock {
         int[] band = from.stream().mapToInt(Integer::intValue).toArray(), attach = to.stream().mapToInt(Integer::intValue).toArray(), inner = tracks(band, attach), outer = tracks(onFrame, onTower);
         int topTrack = most(inner), left = LEFT + TRACK * Math.max(0, topTrack - TRACKS), deepest = most(outer);
 
-        int bx = unit.x(), by = unit.y(), tx = bx + left, wall = tx + W, br = wall + RIGHT + (trimmed ? TRIM : 0) + (pumped ? WATER_PUMP : 0), mid = tx + W / 2, ty = by + TOP, tf = ty + h,
+        int bx = unit.x(), by = unit.y(), tx = bx + left, wall = tx + W, br = wall + (absorber ? GAS_RIGHT : RIGHT) + (trimmed ? TRIM : 0) + (pumped && !refluxed ? WATER_PUMP : 0), mid = tx + W / 2, ty = by + (absorber ? GAS_TOP : TOP), tf = ty + h,
                 bb = tf + (kettle ? KETTLE_FOOT : FOOT + (vacuum ? BOTTOMS_PUMP : 0));
         frame = new Rect(bx, by, br - bx, bb - by);
         tower = new Rect(tx, ty, W, h);
         part(ColumnBlueprint.COLUMN, Shape.TOWER, tx, ty, tower, "");
 
-        overhead(door, choices, air, trimmed, ejector, pumped, bx, by, tx, wall, br, mid, ty);
+        if (absorber) treated(by, wall, mid, ty);
+        else overhead(door, choices, air, trimmed, ejector, pumped, refluxed, bx, by, tx, wall, br, mid, ty);
 
         int cooler = bx + 18, pump = cooler + 30, valve = bx + 14, line = 0;
         var inlets = new ArrayList<String>();
@@ -286,12 +289,12 @@ public final class ColumnBlock {
                 loop(run, ty, bx, tx, cooler, pump, x0, x1, standard == 1, door.units().cooler(run.index - 1));
             } else {
                 int y = ty + run.middle, a = ty + run.attach[0];
-                boolean feed = run.id.isEmpty();
-                valve(feed ? ColumnBlueprint.FEED_VALVE : ColumnBlueprint.steamValve(run.index), valve, y, run.id);
+                boolean solvent = absorber && run.rank == 0, feed = run.id.isEmpty() && !solvent;
+                valve(solvent ? ColumnBlueprint.SOLVENT_VALVE : feed ? ColumnBlueprint.FEED_VALVE : ColumnBlueprint.steamValve(run.index), valve, y, run.id);
                 pipe(Service.PRODUCT, false, bx, y, valve - 4, y);
                 pipe(Service.PRODUCT, true, valve + 4, y, x0, y, x0, a, tx, a);
-                spots.put(feed ? "feed" : "steam/" + run.id, new Spot(bx, y, SheetLayout.Side.LEFT));
-                inlets.add(feed ? "port.feed" : "mark.steam");
+                spots.put(solvent ? "solvent" : feed ? "feed" : "steam/" + run.id, new Spot(bx, y, SheetLayout.Side.LEFT));
+                inlets.add(solvent ? "port.solvent" : absorber ? "port.gas" : feed ? "port.feed" : "mark.steam");
                 inletTrays.add(run.attach[0]);
             }
         }
@@ -329,6 +332,15 @@ public final class ColumnBlock {
         spots.put("bottoms", new Spot(mid, bb, SheetLayout.Side.BOTTOM));
     }
 
+    /** An absorber's treated gas: from the tower's top to the frame's, through its valve, with nothing between. */
+    private void treated(int by, int wall, int mid, int ty) {
+        int x = wall + 22, turn = ty - 12, valve = by + 14;
+        pipe(Service.PRODUCT, false, mid, ty, mid, turn, x, turn, x, valve + 4);
+        pipe(Service.PRODUCT, true, x, valve - 4, x, by);
+        part(ColumnBlueprint.OFFGAS_VALVE, Shape.VALVE_DOWN, x, valve, new Rect(x - 8, valve - 4, 12, 8), "");
+        spots.put("overhead", new Spot(x, by, SheetLayout.Side.TOP));
+    }
+
     private static boolean fits(List<Run> runs, ColumnDoor door, List<ColumnDoor.Draw> draws, int[] onTower, int[] onFrame, int h, int last, boolean kettle) {
         for (int i = 0; i < onTower.length; i++) onTower[i] = onFrame[i] = tray(door, draws.get(i).tray(), h);
         return settle(runs, door, h, kettle ? last - ATTACH : last, kettle ? last - RISER : last) && spread(onTower, ATTACH, HEAD + UNDER_REFLUX, last) && spread(onFrame, SheetLayout.PITCH, HEAD + UNDER_REFLUX, last);
@@ -337,11 +349,12 @@ public final class ColumnBlock {
     /**
      * Overhead train at the top right, as the assembly drawing has it: head, ejector, condenser, an air-then-water condenser's water trim, receiver and its
      * boot, the pump, the tee, a valve on each leg; a vacuum pump over the receiver and one on its water where they hold the vacuum. Cooling water passes over the
-     * head to its pair: the condenser's, or the trim's.
+     * head to its pair: the condenser's, or the trim's. Where all of the condensate is {@code refluxed} the receiver has no boot, and its pump's line leads
+     * to the reflux valve alone: no tee, distillate or water.
      */
-    private void overhead(ColumnDoor door, ColumnComponents.Choices choices, boolean air, boolean trimmed, boolean ejector, boolean pumped, int bx, int by, int tx, int wall, int br, int mid, int ty) {
+    private void overhead(ColumnDoor door, ColumnComponents.Choices choices, boolean air, boolean trimmed, boolean ejector, boolean pumped, boolean refluxed, int bx, int by, int tx, int wall, int br, int mid, int ty) {
         int shift = trimmed ? TRIM : 0, vapour = ty - 20, water = ty - 6, reflux = ty + HEAD, condenser = wall + 18, trim = condenser + TRIM, d0 = condenser + 20 + shift, d1 = d0 + 32, oil = d0 + 8,
-                boot = d1 - 9, vx = wall + 74 + shift + (pumped ? WATER_PUMP : 0), wash = wall + 23;
+                boot = d1 - 9, vx = wall + 74 + shift + (pumped && !refluxed ? WATER_PUMP : 0), wash = wall + 23;
         boolean standard = choices.refluxPump() == ColumnComponents.Pump.STANDARD;
         if (ejector) {
             int e0 = wall - 16, e1 = wall + 4;
@@ -377,7 +390,7 @@ public final class ColumnBlock {
         int units = door.units().condenser();
         if (units > 1) notes.add(new Note("mark.units", Integer.toString(units), condenser - 17, vapour - 8, 0));
         if (trimmed && door.units().trim() > 1) notes.add(new Note("mark.units", Integer.toString(door.units().trim()), trim - 14, vapour - 8, 0));
-        parts.add(new Part(ColumnBlueprint.RECEIVER, Shape.DRUM, boot, water, new Rect(d0, vapour - 7, d1 - d0, 14), "", new Rect(boot - 4, vapour + 7, 8, water + 4 - vapour - 7)));
+        parts.add(new Part(ColumnBlueprint.RECEIVER, Shape.DRUM, boot, refluxed ? vapour : water, new Rect(d0, vapour - 7, d1 - d0, 14), "", refluxed ? null : new Rect(boot - 4, vapour + 7, 8, water + 4 - vapour - 7)));
         notes.add(new Note("mark.drum", "", (d0 + d1) / 2, vapour, d1 - d0));
 
         int valveAt = by + (pumped ? 12 : 22), gas = vapour - 7;
@@ -392,6 +405,24 @@ public final class ColumnBlock {
         part(ColumnBlueprint.OFFGAS_VALVE, Shape.VALVE_DOWN, boot, valveAt, new Rect(boot - 8, valveAt - 4, 12, 8), "");
         spots.put("overhead", new Spot(boot, by, SheetLayout.Side.TOP));
 
+        int pump = ty - 1;
+        pipe(Service.HOT, false, oil, vapour + 7, oil, pump - 6);
+        down(ColumnBlueprint.REFLUX_PUMP, standard, oil, pump);
+        valve(ColumnBlueprint.REFLUX_VALVE, wash, reflux, "");
+        notes.add(new Note("mark.reflux", "", wash, reflux + 9, 0));
+        pipe(Service.HOT, true, wash - 4, reflux, wall, reflux);
+        if (refluxed) {
+            pipe(Service.HOT, false, oil, pump + 6, oil, reflux, wash + 4, reflux);
+            return;
+        }
+        pipe(Service.HOT, true, oil, pump + 6, oil, reflux - 2);
+        part(ColumnBlueprint.REFLUX_TEE, Shape.TEE, oil, reflux, new Rect(oil - 2, reflux - 2, 4, 4), "");
+        pipe(Service.HOT, false, oil, reflux, wash + 4, reflux);
+        pipe(Service.PRODUCT, false, oil, reflux, vx - 4, reflux);
+        pipe(Service.PRODUCT, true, vx + 4, reflux, br, reflux);
+        valve(ColumnBlueprint.DISTILLATE_VALVE, vx, reflux, "");
+        spots.put("distillate", new Spot(br, reflux, SheetLayout.Side.RIGHT));
+
         int drain = boot + 4;
         if (pumped) {
             int reach = across(ColumnBlueprint.WATER_PUMP, standard, boot + 15, water, "");
@@ -402,20 +433,6 @@ public final class ColumnBlock {
         pipe(Service.PRODUCT, true, vx + 4, water, br, water);
         valve(ColumnBlueprint.WATER_VALVE, vx, water, "");
         spots.put("water", new Spot(br, water, SheetLayout.Side.RIGHT));
-
-        int pump = ty - 1;
-        pipe(Service.HOT, false, oil, vapour + 7, oil, pump - 6);
-        pipe(Service.HOT, true, oil, pump + 6, oil, reflux - 2);
-        down(ColumnBlueprint.REFLUX_PUMP, standard, oil, pump);
-        part(ColumnBlueprint.REFLUX_TEE, Shape.TEE, oil, reflux, new Rect(oil - 2, reflux - 2, 4, 4), "");
-        pipe(Service.HOT, false, oil, reflux, wash + 4, reflux);
-        pipe(Service.HOT, true, wash - 4, reflux, wall, reflux);
-        valve(ColumnBlueprint.REFLUX_VALVE, wash, reflux, "");
-        notes.add(new Note("mark.reflux", "", wash, reflux + 9, 0));
-        pipe(Service.PRODUCT, false, oil, reflux, vx - 4, reflux);
-        pipe(Service.PRODUCT, true, vx + 4, reflux, br, reflux);
-        valve(ColumnBlueprint.DISTILLATE_VALVE, vx, reflux, "");
-        spots.put("distillate", new Spot(br, reflux, SheetLayout.Side.RIGHT));
     }
 
     /** A pumparound: draw, pump, cooler, return; its cold stream through the cooler from the frame and back. */

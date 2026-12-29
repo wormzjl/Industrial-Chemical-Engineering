@@ -24,14 +24,15 @@ public final class TopologyCompiler {
         long other(long id){if(first==id)return second;if(second==id)return first;throw new IllegalArgumentException("Not an endpoint");}
     }
     public record Segment(long linkId,boolean forward,PipeResistance.Geometry geometry) {}
-    public record Run(long first,long second,List<Segment> segments) {
+    /** {@code crest}: the height, m, of its highest node between its ends; negative infinity where it has none. */
+    public record Run(long first,long second,List<Segment> segments,double crest) {
         public Run{segments=List.copyOf(segments);if(segments.isEmpty())throw new IllegalArgumentException("Empty pipe run");}
     }
     public record Compiled(List<Node> retainedNodes,List<Run> runs,Set<Long> deadEndLinks,
-                           Set<Long> unanchoredLinks,Set<Long> invalidPumpCycles,List<Set<Long>> islands) {
+                           Set<Long> unanchoredLinks,Map<Long,Boolean> switchedOff,List<Set<Long>> islands) {
         public Compiled {
             retainedNodes=List.copyOf(retainedNodes);runs=List.copyOf(runs);deadEndLinks=Set.copyOf(deadEndLinks);
-            unanchoredLinks=Set.copyOf(unanchoredLinks);invalidPumpCycles=Set.copyOf(invalidPumpCycles);islands=islands.stream().map(Set::copyOf).toList();
+            unanchoredLinks=Set.copyOf(unanchoredLinks);switchedOff=Map.copyOf(switchedOff);islands=islands.stream().map(Set::copyOf).toList();
         }
     }
     public static Compiled compile(List<Node> inputNodes,List<Link> inputLinks) {
@@ -39,6 +40,10 @@ public final class TopologyCompiler {
     }
     /** Inline directional fittings retain a pressure node even on an otherwise straight run. */
     public static Compiled compile(List<Node> inputNodes,List<Link> inputLinks,Set<Long> retainedPipes) {
+        return compile(inputNodes,inputLinks,retainedPipes,Map.of());
+    }
+    /** {@code outlets}: the link by which flow leaves each node that passes it one way only, a mover or a check valve. A mover without one is read both ways round. */
+    public static Compiled compile(List<Node> inputNodes,List<Link> inputLinks,Set<Long> retainedPipes,Map<Long,Long> outlets) {
         var nodes=new TreeMap<Long,Node>();var links=new TreeMap<Long,Link>();var adjacent=new HashMap<Long,List<Long>>();
         for(var node:inputNodes){if(nodes.putIfAbsent(node.id,node)!=null)throw new IllegalArgumentException("Duplicate node identity");adjacent.put(node.id,new ArrayList<>());}
         for(long id:retainedPipes)if(!nodes.containsKey(id)||nodes.get(id).kind!=Kind.PIPE)throw new IllegalArgumentException("Only a pipe can be retained as an inline fitting");
@@ -57,45 +62,56 @@ public final class TopologyCompiler {
         var visited=new HashSet<Long>();var runs=new ArrayList<Run>();
         for(var start:retained.values())for(long firstLink:adjacent.get(start.id)) {
             if(!active.contains(firstLink)||visited.contains(firstLink))continue;
-            long current=start.id,edgeId=firstLink;var segments=new ArrayList<Segment>();
+            long current=start.id,edgeId=firstLink;var segments=new ArrayList<Segment>();double crest=Double.NEGATIVE_INFINITY;
             while(true) {
                 var edge=links.get(edgeId);long next=edge.other(current);visited.add(edgeId);
                 segments.add(new Segment(edge.id,edge.first==current,edge.geometry));
                 if(retained.containsKey(next)) {
-                    runs.add(new Run(start.id,next,segments));
+                    runs.add(new Run(start.id,next,segments,crest));
                     break;
                 }
-                long previous=edgeId;current=next;
+                long previous=edgeId;current=next;crest=Math.max(crest,nodes.get(current).elevation);
                 edgeId=adjacent.get(current).stream().filter(active::contains).filter(id->id!=previous).findFirst().orElseThrow();
             }
         }
         var unanchored=new TreeSet<>(active);unanchored.removeAll(visited);
         var islands=NetworkReduction.splitAtFixedBoundaries(retained.keySet(),adjacent,other,id->fixed(nodes.get(id).kind),visited);
-        return new Compiled(new ArrayList<>(retained.values()),runs,dead,unanchored,invalidPumps(nodes,links,adjacent),islands);
+        return new Compiled(new ArrayList<>(retained.values()),runs,dead,unanchored,switchedOff(nodes,links,adjacent,outlets),islands);
     }
     /** A boundary whose state nothing in the network changes: a generator or a void (a tank's state is its inventory). */
     public static boolean fixed(Kind kind){return kind==Kind.GENERATOR||kind==Kind.VOID;}
     /** Where a branch may lead flow (owner decision D18): a tank, a generator or a void. Every other block only passes it on. */
     public static boolean destination(Kind kind){return kind==Kind.RESERVOIR||fixed(kind);}
-    /** Reservoir and boundary ports are disconnected for this structural test; valves remain traversable. A compressor is a
-     * mover like the pump and is held to the same rule (plan 3.7). */
-    private static Set<Long> invalidPumps(Map<Long,Node> nodes,Map<Long,Link> links,Map<Long,List<Long>> adjacent) {
-        var invalid=new TreeSet<Long>();
-        for(var pump:nodes.values())if(pump.kind==Kind.PUMP||pump.kind==Kind.COMPRESSOR) {
-            var edges=adjacent.get(pump.id);if(edges.size()!=2){invalid.add(pump.id);continue;}
-            long start=links.get(edges.get(0)).other(pump.id),target=links.get(edges.get(1)).other(pump.id);
-            // Separate ports on one tank are still distinct and permit a tank-buffered recycle.
-            if(boundary(nodes.get(start).kind)||boundary(nodes.get(target).kind))continue;
-            var seen=new HashSet<Long>();var queue=new ArrayDeque<Long>();queue.add(start);seen.add(pump.id);seen.add(start);
-            while(!queue.isEmpty()) {
-                long current=queue.remove();if(current==target){invalid.add(pump.id);break;}
-                for(long edge:adjacent.get(current)) {
-                    long other=links.get(edge).other(current);
-                    if(!boundary(nodes.get(other).kind)&&seen.add(other))queue.add(other);
-                }
+    /**
+     * The movers that are switched off, each true where its discharge comes back to its own suction and false where it has not one line on each side. A machine whose
+     * gas can come back to it through lines and valves alone turns the same gas round and round, and nothing on the way takes the heat of its rise. The way
+     * back is followed as the gas would take it: not against a check valve ({@code outlets}), and through pipes, fittings, filters and valves
+     * alone: a vessel or a boundary holds what comes, a heat side takes its heat, and another machine passes nothing back. A valve that is shut can be opened, so it counts as open.
+     */
+    private static Map<Long,Boolean> switchedOff(Map<Long,Node> nodes,Map<Long,Link> links,Map<Long,List<Long>> adjacent,Map<Long,Long> outlets) {
+        var off=new TreeMap<Long,Boolean>();
+        for(var mover:nodes.values())if(mover(mover.kind)) {
+            var edges=adjacent.get(mover.id);if(edges.size()!=2){off.put(mover.id,false);continue;}
+            Long outlet=outlets.get(mover.id);
+            for(long edge:edges)if((outlet==null||outlet==edge)&&comesBack(nodes,links,adjacent,outlets,mover.id,edge))off.put(mover.id,true);
+        }
+        return off;
+    }
+    private record Arrival(long node,long link) {}
+    private static boolean comesBack(Map<Long,Node> nodes,Map<Long,Link> links,Map<Long,List<Long>> adjacent,Map<Long,Long> outlets,long mover,long discharge) {
+        var first=new Arrival(links.get(discharge).other(mover),discharge);var seen=new HashSet<Arrival>();var queue=new ArrayDeque<Arrival>();queue.add(first);seen.add(first);
+        while(!queue.isEmpty()) {
+            var at=queue.remove();
+            if(at.node==mover){if(at.link!=discharge)return true;continue;}
+            if(!line(nodes.get(at.node).kind))continue;
+            Long outlet=outlets.get(at.node);if(outlet!=null&&outlet==at.link)continue;
+            for(long edge:adjacent.get(at.node))if(edge!=at.link&&(outlet==null||outlet==edge)) {
+                var next=new Arrival(links.get(edge).other(at.node),edge);if(seen.add(next))queue.add(next);
             }
         }
-        return invalid;
+        return false;
     }
-    private static boolean boundary(Kind kind){return kind==Kind.RESERVOIR||kind==Kind.GENERATOR||kind==Kind.VOID;}
+    /** A compressor is a mover like the pump and is held to the same rule (plan 3.7). */
+    private static boolean mover(Kind kind){return kind==Kind.PUMP||kind==Kind.COMPRESSOR;}
+    private static boolean line(Kind kind){return kind==Kind.PIPE||kind==Kind.VALVE||kind==Kind.FILTER||kind==Kind.DIVERTER_VALVE;}
 }

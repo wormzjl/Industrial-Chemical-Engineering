@@ -39,12 +39,18 @@ class ColumnTagsTest {
         double madeMoles;
         /** Option B of the 700 K trace: the mass the ledger booked as destroyed between the marks, kg (the cracking's reactants). */
         double destroyedKg;
+        /** By port, the start ticks of the slices its plans asked nothing over, from the first that asked something. */
+        final Map<Long,List<Long>> stood=new HashMap<>();
+        /** Run before the column hears of an island's booking, and after; null for nothing. */
+        java.util.function.LongConsumer before,after;
         Tally(IslandCoordinator.Ports inner,int tags){this.inner=inner;this.tags=tags;}
         public boolean ready(long island,PassiveNetwork graph,long start){return inner.ready(island,graph,start);}
         public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
             var plans=inner.plans(island,graph,slice);
             for(var e:plans.entrySet()) {
-                var plan=e.getValue();if(plan.moles()==null)continue;var last=lastPlan.put(e.getKey(),plan);if(last==null||last.moles()==null||last.moles().length!=plan.moles().length)continue;
+                var plan=e.getValue();
+                if(plan.massTarget()>0)stood.putIfAbsent(e.getKey(),new ArrayList<>());else if(stood.containsKey(e.getKey()))stood.get(e.getKey()).add(slice.startTick());
+                if(plan.moles()==null)continue;var last=lastPlan.put(e.getKey(),plan);if(last==null||last.moles()==null||last.moles().length!=plan.moles().length)continue;
                 double shares=0,contents=0;var x=plan.moles();var y=last.moles();double sx=0,sy=0;for(int c=0;c<x.length;c++){sx+=x[c];sy+=y[c];}
                 for(int c=0;c<x.length;c++)if(y[c]>0)shares=Math.max(shares,Math.abs(x[c]/sx-y[c]/sy)/(y[c]/sy));
                 if(plan.tags()!=null&&last.tags()!=null)for(int t=0;t<plan.tags().tags();t++)for(int c=0;c<x.length;c++){
@@ -64,11 +70,14 @@ class ColumnTagsTest {
             for(var b:result.tagBoundaries()){var sum=moved.computeIfAbsent(b.nodeId(),id->new double[tags]);for(int t=0;t<tags;t++)sum[t]+=b.direction()*b.kg().total(t);}
             if(coordinator!=null){var own=coordinator.model(island).components();
                 for(var b:result.boundaries())movedEnergy.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);
-                for(var b:result.boundaries()){if(b.moles()==null)continue;var n=com.wormzjl.icheme.science.plant.port.PortAccounts.onWorld(island,own,worldList,b.moles());var sum=movedMoles.computeIfAbsent(b.nodeId(),id->new double[worldList.size()]);for(int c=0;c<n.length;c++)sum[c]+=n[c];}}
+                for(var b:result.boundaries()){if(b.moles()==null||b.kind()==com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.MINT)continue;var n=com.wormzjl.icheme.science.plant.port.PortAccounts.onWorld(island,own,worldList,b.moles());var sum=movedMoles.computeIfAbsent(b.nodeId(),id->new double[worldList.size()]);for(int c=0;c<n.length;c++)sum[c]+=n[c];}}
             if(fresh!=null)for(var b:result.tagBoundaries()){var sum=fresh.computeIfAbsent(b.nodeId(),id->new double[tags]);for(int t=0;t<tags;t++)sum[t]+=b.direction()*b.kg().total(t);}
+            if(before!=null)before.accept(island);
             inner.booked(island,graph,start,end,result);
+            if(after!=null)after.accept(island);
         }
         public void decide(){inner.decide();}
+        public PassiveNetwork dispatch(long island,PassiveNetwork graph,IslandClock.Slice slice){return inner.dispatch(island,graph,slice);}
         double[] at(long node){return moved.getOrDefault(node,new double[tags]).clone();}
     }
     /** The world, its column and the ids that matter. */
@@ -158,6 +167,60 @@ class ColumnTagsTest {
     }
     static ColumnUnit.Station station(Rig r,Port port){return r.world().ledger.column(r.unit()).station(port,0);}
     static TagSet tags(Rig r,Port port){var s=station(r,port);var axis=r.world().model.tagModel();return s.tags()==null?axis.defaults(s.account().moles()):AccountTags.onAxis(s.tags(),axis);}
+
+    // ---------------- 1b. a compound an outlet's line does not list ----------------
+
+    /**
+     * The feed gains hydrogen in mid run (batch 2026-12-25-amine-absorption): the distillate, whose line does not list it, gives its other
+     * compounds on at their share of its rate, and the hydrogen waits in the account at its own enthalpy until the list has grown. This
+     * world applies the growth only where the test asks for it, so the wait is as long as the test needs. What the line gives is read over six
+     * slices: as it comes to rest one slice is cut short (33 ticks for 100) and the next ones start from there, at the same rate.
+     */
+    @Test void aCompoundTheLineDoesNotListWaitsAndTheOthersGoOn() {
+        var r=rig(false);var world=r.world();var axis=world.model.components();int hydrogen=axis.indexOf("Hydrogen"),m=axis.size();
+        r.tally().coordinator=world.coordinator;r.tally().worldList=axis;
+        world.runTo(6000);
+        long distillate=r.products()[0];var before=r.tally().stood.get(distillate).size();
+        // Hydrogen's price in the distillate stands 40 kJ/mol over the others'.
+        var run=r.ops().run(r.unit());var rows=ColumnSolve.copy(run.enthalpy);double others=rows[0][0];rows[0][hydrogen]=others+40000;
+        r.ops().table(r.unit(),run.table,rows);
+        var source=world.ledger.latest().get(r.source());var x=source.spec().composition();assertEquals(0,x[hydrogen],0,"the crude has none");
+        double sum=0;for(double v:x)sum+=v;x[hydrogen]=.02*sum;
+        world.registry.submit(List.of(new WorldTopologyLedger.Edit(r.source(),new WorldTopologyLedger.Registration(source.device(),new FluidDeviceSpec(1,source.spec().temperature(),source.spec().pressure(),x),source.revision()+1))),world.ledger.nextIdentity(),null);
+        long from=world.ledger.onlineTick();
+        while(!(station(r,Port.DISTILLATE).account().moles()[hydrogen]>0)&&world.ledger.onlineTick()<from+3000)world.runTo(world.ledger.onlineTick()+20);
+        assertTrue(station(r,Port.DISTILLATE).account().moles()[hydrogen]>0,"the distillate holds hydrogen");
+        double least=Double.POSITIVE_INFINITY,made=0;var gave=new double[24];
+        for(int c=0;c<24;c++) {
+            double had=Arrays.stream(r.tally().movedMoles.get(distillate)).sum(),was=Arrays.stream(world.ledger.column(r.unit()).totals().produced().moles()).sum();
+            world.runTo(world.ledger.onlineTick()+100);
+            gave[c]=Arrays.stream(r.tally().movedMoles.get(distillate)).sum()-had;
+            if(c>=5)least=Math.min(least,Arrays.stream(gave,c-5,c+1).average().getAsDouble());
+            made=r.ops().run(r.unit()).last.products().get(0).total()-r.ops().run(r.unit()).last.products().get(0).moles()[hydrogen];
+            closes(r,m);
+        }
+        var held=station(r,Port.DISTILLATE).account();double rest=0;for(int c=0;c<m;c++)if(c!=hydrogen)rest+=held.moles()[c];
+        System.out.printf(Locale.ROOT,"WAITS crude: others made %.3f mol a cycle, given at least %.3f; %.3f mol of hydrogen waits at %.0f J/mol over the others; slices stood in since %s%n",
+                made,least,held.moles()[hydrogen],(held.energy()-rest*others)/held.moles()[hydrogen]-others,r.tally().stood.get(distillate).subList(before,r.tally().stood.get(distillate).size()));
+        assertEquals(0,r.tally().movedMoles.get(distillate)[hydrogen],0,"no hydrogen leaves on a list without it");
+        assertEquals(before,r.tally().stood.get(distillate).size(),"no slice stands");
+        assertTrue(least>.8*made,"the others go on: "+least+" of "+made);
+        assertEquals(40000,(held.energy()-rest*others)/held.moles()[hydrogen]-others,400,"the hydrogen waits at its own enthalpy");
+        world.beforeSolves=()->r.ops().grow(e->world.registry.submit(e,world.ledger.nextIdentity(),null));
+        world.runTo(world.ledger.onlineTick()+6000);
+        assertTrue(r.tally().movedMoles.get(distillate)[hydrogen]>0,"the hydrogen leaves when the list has grown");
+        assertEquals(before,r.tally().stood.get(distillate).size(),"no slice stands as the list grows");
+        assertTrue(world.held.isEmpty(),"no island held: "+world.held);assertEquals(0,r.ops().clamped(),"no account's clamp made moles");
+        closes(r,m);
+    }
+    /** What arrived is held or taken, what was made is held or given, compound by compound; and the energy closes on the condenser. */
+    private static void closes(Rig r,int m) {
+        var u=r.world().ledger.column(r.unit());var taken=u.totals().taken();var made=u.totals().produced().moles();double scale=taken.total(),out=0;var none=new double[m];
+        var feed=u.station(Port.FEED,0).account();var arrived=r.tally().movedMoles.getOrDefault(r.feed(),none);var given=new double[m];
+        for(int k=0;k<3;k++){var a=u.station(PORTS[k],0).account();var g=r.tally().movedMoles.getOrDefault(r.products()[k],none);for(int c=0;c<m;c++)given[c]+=a.moles()[c]+g[c];out+=a.energy()+r.tally().movedEnergy.getOrDefault(r.products()[k],0.);}
+        for(int c=0;c<m;c++){assertEquals(-arrived[c],feed.moles()[c]+taken.moles()[c],1e-9*scale,"what arrived: "+c);assertEquals(made[c],given[c],1e-9*scale,"what was made: "+c);}
+        assertEquals(0,taken.energy()+u.totals().condenser()-out,1e-9*Math.abs(taken.energy()),"the energy closes");
+    }
 
     // ---------------- 2. the medium crude's contents ----------------
 
@@ -304,7 +367,7 @@ class ColumnTagsTest {
         var world=r.world();var names=world.model.components();var out=new double[names.size()];var coordinator=world.coordinator;
         for(var s:coordinator.snapshots()){var island=coordinator.snapshot(s.id());var own=coordinator.model(s.id()).components();
             for(var n:island.graph().reservoirs())if(!n.fixed()){var x=com.wormzjl.icheme.science.plant.port.PortAccounts.onWorld(s.id(),own,names,n.inventory().moles());for(int c=0;c<out.length;c++)out[c]+=x[c];}}
-        for(var st:world.ledger.column(r.unit()).stations()){var x=st.account().moles();for(int c=0;c<out.length;c++)out[c]+=x[c];}
+        for(var st:world.ledger.column(r.unit()).stations()){var x=st.account().moles();for(int c=0;c<out.length;c++)out[c]+=x[c];if(st.owed()!=null){var o=st.owed().account().moles();for(int c=0;c<out.length;c++)out[c]-=o[c];}}
         var ports=new HashSet<Long>();ports.add(r.feed());for(long p:r.products())ports.add(p);
         for(var e:r.tally().movedMoles.entrySet())if(!ports.contains(e.getKey()))for(int c=0;c<out.length;c++)out[c]-=e.getValue()[c];
         var ledger=world.ledger.snapshot();var d=ledger.destroyed().moles();var b=ledger.constructed().moles();
@@ -361,13 +424,13 @@ class ColumnTagsTest {
         var converted=world.ledger.snapshot().destroyed().tagMasses();
         for(int t=0;t<tags0.length;t++){double scale=Math.max(1e-300,Math.max(Math.abs(supplied[t])+Math.abs(converted.getOrDefault(axis.tags().get(t).id(),0.)),Math.max(Math.abs(tags0[t]),Math.abs(tags1[t]))));worstTag=Math.max(worstTag,Math.abs(tags1[t]-tags0[t])/scale);
             assertEquals(tags0[t],tags1[t],1e-12*scale,label+": tag "+axis.tags().get(t).id()+" closes over the world");}
-        // The scale of each compound: what the source supplied, what the ledger converted, the totals.
-        var suppliedMoles=r.tally().movedMoles.getOrDefault(r.source(),new double[names.size()]);var books=world.ledger.snapshot();var made=books.constructed().moles();var taken=books.destroyed().moles();
-        for(int c=0;c<moles0.length;c++){double scale=Math.max(1e-300,Math.max(Math.max(Math.abs(suppliedMoles[c]),Math.max(made[c],taken[c])),Math.max(Math.abs(moles0[c]),Math.abs(moles1[c]))));worstMole=Math.max(worstMole,Math.abs(moles1[c]-moles0[c])/scale);
+        // The scale of each compound: what crossed at a node (the lines hold a trace of each gas that only the voids take), what the ledger converted, the totals.
+        var crossed=new double[names.size()];for(var moved:r.tally().movedMoles.values())for(int c=0;c<crossed.length;c++)crossed[c]=Math.max(crossed[c],Math.abs(moved[c]));var books=world.ledger.snapshot();var made=books.constructed().moles();var taken=books.destroyed().moles();
+        for(int c=0;c<moles0.length;c++){double scale=Math.max(1e-300,Math.max(Math.max(crossed[c],Math.max(made[c],taken[c])),Math.max(Math.abs(moles0[c]),Math.abs(moles1[c]))));worstMole=Math.max(worstMole,Math.abs(moles1[c]-moles0[c])/scale);
             assertEquals(moles0[c],moles1[c],1e-12*scale,label+": "+names.get(c)+"'s moles close over the world");}
-        double clScale=Math.max(Math.abs(supplied[tag(axis,"acid_chloride")])+Math.abs(supplied[tag(axis,"hydrolysable_chloride")]),Math.abs(el0[0]));
+        double clScale=Math.max(Math.abs(supplied[tag(axis,"acid_chloride")])+Math.abs(supplied[tag(axis,"hydrolysable_chloride")])+crossed[hclIndex]*.035453,Math.abs(el0[0]));
         assertEquals(el0[0],el1[0],1e-12*clScale,label+": chlorine closes");
-        double nScale=Math.max(1e-300,Math.max(Math.abs(supplied[tag(axis,"ammonium")]),Math.abs(el0[1])));
+        double nScale=Math.max(1e-300,Math.max(Math.abs(supplied[tag(axis,"ammonium")])+crossed[names.indexOf("Ammonia")]*.014007,Math.abs(el0[1])));
         assertEquals(el0[1],el1[1],1e-12*nScale,label+": nitrogen closes");
         int cl=tag(axis,"acid_chloride");
         for(var p:new Port[]{Port.BOTTOMS,Port.DRAW})assertEquals(0,tags(r,p).total(cl),label+": no acid_chloride in "+p);
@@ -415,6 +478,99 @@ class ColumnTagsTest {
     }
 
     /** WP7c: with ammonium at 2 mol per mol of acid on the feed's water the sour water stands near pH 8.2 and about half the ammonia leaves in the off gas. */
+    @Test void theWaterOfAColdStartBoilsOutOfTheBottomsStore() {
+        var r=topRig(TOP_PORTS,ColumnTagsTest::topProduct,0,false,330,0);var world=r.world();var model=world.model;var names=model.components();int m=names.size(),water=m-1;
+        r.ops().solves(new ColumnOperation.Solves() {
+            @Override public com.wormzjl.icheme.science.column.v3.V3ColumnInput design(ColumnUnit unit){return ColumnRunTest.Fake.DESIGN;}
+            @Override public boolean submit(long unit,ColumnSolve.Job job,java.util.function.Consumer<ColumnSolve.Outcome> done){return false;}});
+        world.runTo(3000);
+        // The store: oil at 560 K over three hundredths of its moles of water, half of what its outlet holds.
+        final double OIL=.5*r.ops().run(r.unit()).capacities.get(r.products()[4]);
+        var oil=new double[m];oil[names.indexOf("crude_pc09")]=.6*OIL;oil[names.indexOf("crude_pc10")]=.4*OIL;var wet=new double[m];wet[water]=.03*OIL;
+        var store=new Account(oil,model.flashTP(560,RECEIVER_PA,oil.clone(),()->{}).enthalpy()).plus(new Account(wet,model.flashTP(330,RECEIVER_PA,wet.clone(),()->{}).enthalpy()));
+        var u=world.ledger.column(r.unit());var stations=new ArrayList<>(u.stations());
+        for(int i=0;i<stations.size();i++)if(stations.get(i).port()==Port.BOTTOMS)stations.set(i,stations.get(i).withAccount(store).withTags(null));
+        world.ledger.column(u.withStations(true,stations));
+        var moles0=worldMoles(r);var tags0=world(r);var totals0=world.ledger.column(r.unit()).totals();double held0=accounts(r),ledger0=ledgerEnergy(r);
+        double boot0=station(r,Port.SOUR_WATER).account().moles()[water]+r.tally().movedMoles.getOrDefault(r.products()[1],new double[m])[water];
+        world.runTo(5000);
+        var u1=world.ledger.column(r.unit());var bottoms=station(r,Port.BOTTOMS).account();
+        var state=model.equilibriumPH(500,RECEIVER_PA,bottoms.energy(),bottoms.moles(),()->{});
+        assertEquals(0,Arrays.stream(state.vaporAmounts()).sum(),1e-9*bottoms.total(),"the store is a liquid at "+state.temperature()+" K");
+        assertTrue(bottoms.moles()[water]<.8*.03*OIL,"water left in the store: "+bottoms.moles()[water]+" mol");
+        double boot=station(r,Port.SOUR_WATER).account().moles()[water]+r.tally().movedMoles.getOrDefault(r.products()[1],new double[m])[water]-boot0;
+        double fed=u1.totals().taken().moles()[water]-totals0.taken().moles()[water];
+        assertTrue(boot>fed+.2*.03*OIL,"the boot got "+boot+" mol, the feed brought "+fed);
+        // Every mole, tag and joule is somewhere.
+        var moles1=worldMoles(r);for(int c=0;c<m;c++)assertEquals(moles0[c],moles1[c],1e-9*Math.max(1,store.total()),names.get(c));
+        var tags1=world(r);for(int q=0;q<tags0.length;q++)assertEquals(tags0[q],tags1[q],1e-9*Math.max(1e-3,Math.abs(tags0[q])),model.tagModel().tags().get(q).id());
+        double condensed=u1.totals().condenser()-totals0.condenser();
+        assertTrue(condensed<-4e4*.2*.03*OIL,"the condenser took the steam's heat: "+condensed+" J");assertTrue(fed>0,"the column went on taking its feed");
+        assertEquals(u1.totals().taken().energy()-totals0.taken().energy()+condensed+ledgerEnergy(r)-ledger0,accounts(r)-held0,1e-9*Math.abs(store.energy()),"the energy closes on the condenser");
+        System.out.printf(Locale.ROOT,"STORE_BOILS %.1f mol of oil, water %.3f to %.3f mol, the boot %.3f of which %.3f came with the feed, condenser %.4e J%n",OIL,.03*OIL,bottoms.moles()[water],boot,fed,condensed);
+        assertTrue(world.held.isEmpty(),"no island held: "+world.held);assertEquals(0,r.ops().overdrawnTags);
+    }
+    /** The energy of the products' accounts and of what their ports gave, J. */
+    private static double accounts(Rig r) {
+        double joule=0;for(int k=0;k<TOP_PORTS.length;k++){var s=station(r,TOP_PORTS[k]);joule+=s.account().energy()-(s.owed()==null?0:s.owed().account().energy())+r.tally().movedEnergy.getOrDefault(r.products()[k],0.);}
+        return joule;
+    }
+
+    /**
+     * An outlet's slice is planned on what its account held. Whatever takes that away before the slice books, no mole, tag or joule is made: what the line took beyond the account is owed,
+     * and the next cycle's make pays it. Here all of the bottoms goes back to the feed ahead of every third booking of their line (the fifth joined run of 2026-12-30: T-302's sump).
+     */
+    @Test void aLineThatTookMoreThanTheAccountHeldIsPaidByTheNextMake() {
+        var r=topRig(TOP_PORTS,ColumnTagsTest::topProduct,0,false,330,0);var world=r.world();var model=world.model;var names=model.components();int m=names.size();
+        world.runTo(3000);
+        var moles0=worldMoles(r);var tags0=world(r);var totals0=world.ledger.column(r.unit()).totals();double held0=accounts(r)+station(r,Port.FEED).account().energy(),fed0=r.tally().movedEnergy.getOrDefault(r.feed(),0.),ledger0=ledgerEnergy(r);
+        double through=moles(totals0.taken().moles());int[] bookings=new int[2];double[] most=new double[1];
+        r.tally().before=island->{
+            if(world.registry.owner(r.products()[4])!=island||bookings[0]++%3!=0)return;
+            var u=world.ledger.column(r.unit());var s=u.station(Port.BOTTOMS,0);if(!(s.account().total()>0))return;
+            bookings[1]++;
+            var stations=new ArrayList<ColumnUnit.Station>();
+            for(var st:u.stations())stations.add(st==s?s.withAccount(Account.empty(m)).withTags(AccountTags.of(model.tagModel().defaults(new double[m]),s.tags(),model.tagModel()))
+                    :st.port()==Port.FEED?st.withAccount(st.account().plus(s.account())).withTags(AccountTags.of(AccountTags.onAxis(st.tags(),model.tagModel()).plus(AccountTags.onAxis(s.tags(),model.tagModel())),st.tags(),model.tagModel())):st);
+            world.ledger.column(u.withStations(true,stations));
+        };
+        // The cycle of the same tick may pay it already, so it is read where it is booked.
+        r.tally().after=island->{var owed=station(r,Port.BOTTOMS).owed();if(owed!=null)most[0]=Math.max(most[0],owed.account().total());};
+        for(int tick=3020;tick<=6000;tick+=20) {
+            if(tick==5000)r.tally().before=null;
+            world.runTo(tick);
+            var now=worldMoles(r);for(int c=0;c<m;c++)assertEquals(moles0[c],now[c],1e-9*through,names.get(c)+" at tick "+tick);
+        }
+        System.out.printf(Locale.ROOT,"COLUMN_OWES %d of %d bookings found the bottoms gone; owed at most %.4f mol, %.4f mol in all; now %s%n",bookings[1],bookings[0],most[0],r.ops().clamped(),station(r,Port.BOTTOMS).owed());
+        assertTrue(bookings[1]>3&&most[0]>0&&r.ops().clamped()>0,"the line took more than was there");
+        assertNull(station(r,Port.BOTTOMS).owed(),"and it is paid");
+        var tags1=world(r);for(int q=0;q<tags0.length;q++)assertEquals(tags0[q],tags1[q],1e-9*Math.max(1e-3,Math.abs(tags0[q])),model.tagModel().tags().get(q).id());
+        var totals1=world.ledger.column(r.unit()).totals();
+        assertEquals(-(r.tally().movedEnergy.get(r.feed())-fed0)+totals1.condenser()-totals0.condenser()+ledgerEnergy(r)-ledger0,accounts(r)+station(r,Port.FEED).account().energy()-held0,1e-9*Math.abs(totals1.taken().energy()),"the energy closes on the condenser");
+        assertTrue(world.held.isEmpty(),"no island held: "+world.held);
+    }
+    private static double moles(double[] n){double s=0;for(double v:n)s+=v;return s;}
+
+    /** What a station owes is a fact: a save holds it, and a column dismantled with it books what it held less what it owed. */
+    @Test void whatAColumnOwesIsSavedAndLeavesWithIt() {
+        var r=topRig(TOP_PORTS,ColumnTagsTest::topProduct,0,false,330,0);var world=r.world();var model=world.model;int m=model.componentCount();
+        world.runTo(3000);
+        var u=ColumnOperation.explicit(world.ledger.column(r.unit()),model.tagModel());var n=new double[m];n[0]=1e6;n[m-1]=2;
+        var owed=new ColumnUnit.Owed(new Account(n,-5e5),new AccountTags(new TreeMap<>(Map.of("acid_chloride",n))));
+        world.ledger.column(u=u.withStations(true,u.stations().stream().map(s->s.port()==Port.BOTTOMS?s.withOwed(owed):s).toList()));
+        var read=FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(world.ledger.snapshot()),world.ledger.onlineTick(),k->model).columns().get(r.unit());
+        for(var s:u.stations()) {
+            var again=read.station(s.port(),s.index()).owed();
+            if(s.owed()==null){assertNull(again,s.port()+" owes nothing");continue;}
+            assertArrayEquals(n,again.account().moles(),0);assertEquals(-5e5,again.account().energy(),0);assertEquals(owed.tags(),again.tags());
+        }
+        var before=world.ledger.snapshot();var holds=new double[m];double joule=0;for(var s:u.stations()){var x=s.account().moles();for(int c=0;c<m;c++)holds[c]+=x[c];joule+=s.account().energy();}
+        world.ledger.removeColumn(r.unit());
+        var after=world.ledger.snapshot();
+        for(int c=0;c<m;c++)assertEquals(holds[c]-n[c],after.destroyed().moles()[c]-before.destroyed().moles()[c]-after.constructed().moles()[c]+before.constructed().moles()[c],1e-9*Math.max(1,n[c]),model.components().get(c));
+        assertEquals(joule+5e5,after.destroyed().totalEnergy()-before.destroyed().totalEnergy(),1e-6*Math.abs(joule));
+    }
+
     @Test void withTwiceTheAmmoniaTheSourWaterIsBasicAndHalfTheAmmoniaLeavesAsGas() {
         var r=runTop(TOP_PORTS,ColumnTagsTest::topProduct,2,"ammonia");var world=r.world();var model=world.model;var axis=model.tagModel();var names=model.components();
         int nh4=tag(axis,"ammonium"),nh3=names.indexOf("Ammonia");

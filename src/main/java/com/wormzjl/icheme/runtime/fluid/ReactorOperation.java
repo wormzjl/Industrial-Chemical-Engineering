@@ -78,12 +78,14 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
     }
 
     /**
-     * A worker's answer: the table, and the bed's outlet state at the table's reference intake (the wall's contents; null where the table was refused or that flash failed).
+     * A worker's answer: the table, and the bed's outlet state at the table's reference intake (the wall's contents; null where the table was refused or that flash failed) with its water's pH.
      */
-    public record Answer(BedSolve.Outcome outcome, @org.jetbrains.annotations.Nullable FluidThermodynamics.State wall) {
+    public record Answer(BedSolve.Outcome outcome, @org.jetbrains.annotations.Nullable FluidThermodynamics.State wall, double pH) {
         public Answer {
             Objects.requireNonNull(outcome);
         }
+        /** An answer without a wall. */
+        Answer(BedSolve.Outcome outcome) { this(outcome, null, Double.NaN); }
     }
 
     /**
@@ -93,7 +95,8 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
      */
     public static Answer solve(FluidThermodynamics model, BedSolve.Inputs inputs, Runnable checkpoint) {
         var outcome = BedSolve.solve(inputs, new EngineBedThermo(model), checkpoint, BedSolve.BUDGET);
-        return new Answer(outcome, outcome instanceof BedSolve.Solved s ? wall(s.table(), inputs, model, checkpoint) : null);
+        var wall = outcome instanceof BedSolve.Solved s ? wall(s.table(), inputs, model, checkpoint) : null;
+        return wall == null ? new Answer(outcome) : new Answer(outcome, wall, com.wormzjl.icheme.science.fluid.network.WaterReadings.of(wall, wall.totals(), null, model));
     }
 
     private static FluidThermodynamics.State wall(BedTable table, BedSolve.Inputs in, FluidThermodynamics model, Runnable checkpoint) {
@@ -156,6 +159,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         final boolean restored;
         BedSolve.Outcome outcome;
         FluidThermodynamics.State wall;
+        double pH;
         boolean submitted, retried, answered;
         long nextTry = Long.MIN_VALUE;
 
@@ -170,6 +174,22 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
     /** The table in force: its job, the layout it was solved on, the table, and each of its components' index on the world list. */
     record InForce(ReactorUnit.Job job, FluidDeviceSpec.Reactor layout, BedTable table, int[] world, FluidThermodynamics model,
                    @org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir wall, Wearing wearing) {
+        /** What it was solved on. */
+        BedTable.Intake intake() {
+            return new BedTable.Intake(mass(job.feed()), mass(job.hydrogen()), job.quench().stream().mapToDouble(this::mass).toArray());
+        }
+
+        private double mass(ReactorUnit.Flow flow) {
+            var axis = table.axis();
+            var moles = flow.moles();
+            double kg = 0;
+            for (int i = 0; i < moles.length; i++) {
+                int k = axis.components().indexOf(job.compounds().get(i));
+                if (k >= 0) kg += moles[i] * axis.molarMass(k);
+            }
+            return kg;
+        }
+
         /** Whether each of the world's {@code components} is on the table's axis. */
         boolean[] carried(int components) {
             var out = new boolean[components];
@@ -213,6 +233,8 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         /** Why the last table asked was refused; null once one is in force on the intake again. */
         String refusal;
         Shown shown;
+        /** What the bed took when its ports last moved, on the table in force; null before the first cycle on it ({@link #stand}). */
+        BedTable.Intake stood;
 
         Run(long unit, long nextCycle) {
             this.unit = unit;
@@ -271,6 +293,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         var r = runs.get(reactor);
         if (r != null) {
             r.table = null;
+            r.stood = null;
             r.refusal = null;
             r.pending.clear();
             unsent.remove(r);
@@ -498,6 +521,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             r.pending.removeFirst();
             switch (p.outcome) {
                 case BedSolve.Solved solved when solved.table().zones().size() == p.layout.zones() -> {
+                    r.stood = null;
                     r.table = new InForce(p.job, p.layout, solved.table(), worldIndex(solved.table().axis().components()), p.model, wall(r.unit, p),
                             wearing(p, solved));
                     r.refusal = null;
@@ -524,7 +548,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         try {
             inputs = inputs(p.job, p.model, p.layout);
         } catch (RuntimeException refused) {
-            answer(r, p, new Answer(new BedSolve.Refused("its inputs: " + refused.getMessage()), null));
+            answer(r, p, new Answer(new BedSolve.Refused("its inputs: " + refused.getMessage())));
             return;
         }
         p.submitted = solves.submit(r.unit, p.model, inputs, answer -> done(r, p, answer));
@@ -565,7 +589,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         var inventory = new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Inventory(geometry.capacity(), moles, state.internalEnergy(), SolidInventory.EMPTY,
                 spec.levelHeight(), false, geometry, null, null, false);
         return new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir(unit, reg.device().position().y(), state,
-                com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind.RESERVOIR, inventory);
+                com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind.RESERVOIR, inventory).withPH(p.pH);
     }
 
     /**
@@ -582,12 +606,13 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             unsent.add(r);
             return;
         }
-        answer(r, p, answer == null ? new Answer(new BedSolve.Refused("the worker service stopped it"), null) : answer);
+        answer(r, p, answer == null ? new Answer(new BedSolve.Refused("the worker service stopped it")) : answer);
     }
 
     private void answer(Run r, Pending p, Answer answer) {
         p.outcome = answer.outcome();
         p.wall = answer.wall();
+        p.pH = answer.pH();
         p.answered = true;
         p.submitted = true;
         if (!cycling && r.nextCycle <= coordinator.now() && r.nextCycle >= p.job.applyAt()) due();
@@ -598,14 +623,32 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
     /**
      * The pressure drop, Pa, between unit {@code reactor}'s inlet ports and its outlet by the table in force: the whole bed's
      * for the feed and the hydrogen, for the {@code quench} what lies below the first distributor that injects (0 for none).
-     * NaN with no table.
+     * NaN with no table, or before the first cycle on it.
+     *
+     * <p>It is the bed's own law at what its cycles take ({@link BedTable#dropBelow(int, BedTable.Intake, BedTable.Intake)}), not the
+     * table's own number: a bed that takes nothing has none. A bed stopped on the drop of an oil surge kept its inlet above the reactor
+     * before it, and since only oil asks a table, nothing ever flowed again (batch 2026-12-25-amine-absorption).
      */
     double drop(long reactor, boolean quench, FluidDeviceSpec.Reactor x) {
         var r = runs.get(reactor);
-        if (r == null || r.table == null) return Double.NaN;
-        if (!quench) return r.table.table().dropBelow(-1);
-        for (int k = 0; k < x.zones() - 1; k++) if (x.injects(k)) return r.table.table().dropBelow(k);
-        return 0;
+        if (r == null || r.table == null || r.stood == null) return Double.NaN;
+        int first = -1;
+        if (quench) {
+            first = 0;
+            while (first < x.zones() - 1 && !x.injects(first)) first++;
+            if (first >= x.zones() - 1) return 0;
+        }
+        return r.table.table().dropBelow(first, r.table.intake(), r.stood);
+    }
+
+    /**
+     * After a cycle of {@code r} that took {@code now}: its ports stand on that flow from here on where the bed's drop moved by more than {@link ReactorCut#STEP}, where nothing flows any
+     * more, and on a new table. One flow for all of a bed's inlets, so they move together.
+     */
+    private static void stand(Run r, BedTable.Intake now) {
+        if (r.table == null) return;
+        double drop = r.table.table().dropBelow(-1, r.table.intake(), now);
+        if (r.stood == null || drop == 0 || Math.abs(drop - r.table.table().dropBelow(-1, r.table.intake(), r.stood)) > ReactorCut.STEP) r.stood = now;
     }
 
     // ---------------- the cycle ----------------
@@ -833,6 +876,12 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         double[][] zoneRead = r.table == null ? new double[][]{new double[0], new double[0]} : zoneReadings(r.table, cut.unit(r.unit));
         double perFeed = result != null ? result.hydrogen().consumed() / (feedMass + carried) : Double.NaN;
         var readings = result != null ? result.readings() : heated != null ? heated.readings(x, unit, b.valves()) : null;
+        var took = new BedTable.Intake(feedFlow, hydrogenFlow, valves);
+        stand(r, took);
+        if (readings != null && r.table != null) readings = readings.withPressureDrop(r.table.table().dropBelow(-1, r.table.intake(), took));
+        // A well stands in the catalyst, not in the stream: with nothing let in at the top it reads the last temperature its bed had.
+        if (readings == null && catalyst && !flowing && r.shown != null && r.shown.readings() != null
+                && r.shown.readings().wellKelvin().length == x.wellZones().length) readings = r.shown.readings().still(valves);
         Set<BedTable.Notice> table = result != null ? result.notices() : heated != null && heated.excursion ? EnumSet.of(BedTable.Notice.EXCURSION) : Set.of();
         r.shown = new Shown(tick, readings, BedTable.enums(conditions, BedCycle.Condition.class), BedTable.enums(table, BedTable.Notice.class), List.copyOf(notices), feedFlow,
                 hydrogenFlow, converts, zoneRead[0], zoneRead[1], perFeed, valves);
@@ -1779,11 +1828,11 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             double perKilogram = oil > 0 && bedAxis.hydrogen() >= 0 ? (onFeed.moles()[bedAxis.hydrogen()] + onHydrogen.moles()[bedAxis.hydrogen()]) / oil : 0;
             var quenchFlows = new ArrayList<Double>();
             for (double v : valves) quenchFlows.add(v);
-            var now = new BedBands.Now(present, shares, shares(onHydrogen.moles()), perKilogram, kelvin, oil / C, quenchFlows, activity(t, unit), BedBands.cracking(t.table(), records, onFeed, onHydrogen),
+            var now = new BedBands.Now(present, shares, shares(onHydrogen.moles()), perKilogram, kelvin, oil / C, quenchFlows, activity(t, unit), BedBands.sites(t.table(), records, onFeed, onHydrogen),
                     BedBands.sulfur(t.table(), records, onFeed, onHydrogen), setChanged);
             // the streams the table was solved on are its job's, on the table's own list
             BedStream wasFeed = stream(job.feed(), bedAxis), wasHydrogen = stream(job.hydrogen(), bedAxis);
-            var moved = BedBands.check(ref, shares(job.hydrogen().moles()), BedBands.cracking(t.table(), records, wasFeed, wasHydrogen), BedBands.sulfur(t.table(), records, wasFeed, wasHydrogen), now);
+            var moved = BedBands.check(ref, shares(job.hydrogen().moles()), BedBands.sites(t.table(), records, wasFeed, wasHydrogen), BedBands.sulfur(t.table(), records, wasFeed, wasHydrogen), now);
             boolean bounded = result != null && result.conditions().contains(BedCycle.Condition.SHIFT_BOUNDED);
             if (moved.isEmpty() && !bounded) {
                 r.refusal = null;

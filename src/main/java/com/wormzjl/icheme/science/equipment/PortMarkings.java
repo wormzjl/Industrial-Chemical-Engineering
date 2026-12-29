@@ -44,10 +44,11 @@ public final class PortMarkings {
     /**
      * The stream direction at {@code role} on a {@code kind}: a role named an inlet or an outlet by its name, the feeds,
      * returns and suctions in, the products, draws and discharges out. A gas turbine's heat-recovery coil supplies steam.
-     * A drum's side connections take its feed (owner answer Q3); a storage tank's or sphere's ports serve either way.
+     * A drum's side connections take its feed (owner answer Q3); a storage tank's bottom nozzles fill or draw by their roles (batch
+     * 2026-12-25-amine-absorption); a sphere's ports serve either way.
      */
     public static Flow flow(Kind kind, Role role) {
-        if (kind.storage()) return Flow.NONE;
+        if (kind == Kind.SPHERE) return Flow.NONE;
         return switch (role) {
             case SIDE -> kind == Kind.DRUM ? Flow.IN : Flow.NONE;
             case STEAM -> kind == Kind.GAS_TURBINE ? Flow.OUT : Flow.IN;

@@ -58,6 +58,21 @@ final class HydrotreatingRender {
         chapter(out, "adsorption", "Adsorption");
     }
 
+    /** The chapter on splitting a plant (batch 2026-12-25-amine-absorption): its steps, its card with the switch off and on, its terms, then the chapter in the guide. */
+    static void boundary(Path out) throws Exception {
+        var images = new ArrayList<BufferedImage>();
+        var titles = new ArrayList<String>();
+        for (var s : SoluteRender.SIZES)
+            for (int control = 0; control < 2; control++) {
+                images.add(ControlRender.card(s, "boundary/fault", Card.State.of(.5, control)));
+                titles.add(s.title() + (control == 0 ? ": no boundary" : ": marked a unit boundary"));
+            }
+        HeatDiagramRender.grid(out.resolve("boundary-card.png"), titles, images);
+        for (var step : GuideFile.load().chapter("boundary").steps()) SoluteRender.step(out, "boundary/" + step.id(), "boundary-step-");
+        SoluteRender.terms(out, List.of("network", "unit_boundary"), "boundary-terms.png");
+        chapter(out, "boundary", "Splitting a plant");
+    }
+
     /** Chapter {@code id} open in both themes and sizes, new and scrolled to its end, and the door at its top. */
     static void chapter(Path out, String id, String name) throws Exception {
         for (var skin : List.of(PanelSkin.LIGHT, PanelSkin.DARK)) {

@@ -1,13 +1,11 @@
 package com.wormzjl.icheme.fluid.gametest;
 
 import com.wormzjl.icheme.IChemE;
-import com.wormzjl.icheme.testworld.CrudeUnitPlant;
 import com.wormzjl.icheme.testworld.ReactionTestWorld;
 import com.wormzjl.icheme.testworld.ReactionTestWorld.Built;
-import net.minecraft.core.BlockPos;
+import com.wormzjl.icheme.testworld.RefineryWorld;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -44,7 +42,7 @@ public final class ReactionSoakReviewWorld {
         if (!named.isEmpty()) units.removeIf(u -> !Set.of(named.split(",")).contains(u.name()));
         int length = Integer.parseInt(ColumnSoakReviewWorld.setting("ticks", "12000"));
         boolean clock = Boolean.parseBoolean(ColumnSoakReviewWorld.setting("clock", "true"));
-        var built = ReactionTestWorld.build(helper.getLevel(), spawn(helper, units), units);
+        var built = RefineryWorld.build(helper.getLevel(), RackReviewWorld.spawn(helper), units).units;
         if (built.size() < units.size()) {
             helper.fail("Not every unit was built");
             return;
@@ -205,19 +203,5 @@ public final class ReactionSoakReviewWorld {
                 throw new IllegalStateException(e);
             }
         }
-    }
-
-    /** The spawn of a row of {@code units} on clear ground north of the test's own structure block. */
-    private static BlockPos spawn(GameTestHelper helper, List<ReactionTestWorld.Unit<?>> units) {
-        var level = helper.getLevel();
-        var row = ReactionTestWorld.ground(units, BlockPos.ZERO);
-        var corner = helper.absolutePos(new BlockPos(-row.x0() + 48, 0, -row.z1() - 22));
-        for (int k = 0; k <= 16; k++) {
-            var at = corner.north(k * (row.z1() - row.z0() + 9));
-            level.getChunk(at.getX() >> 4, at.getZ() >> 4);
-            int ground = level.getHeight(Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ());
-            if (CrudeUnitPlant.clear(level, at.offset(row.low()), at.offset(row.high()), ground)) return new BlockPos(at.getX(), ground, at.getZ());
-        }
-        throw new IllegalStateException("No clear ground north of " + corner.toShortString());
     }
 }

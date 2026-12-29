@@ -29,6 +29,8 @@ class AssemblyWalkerTest {
         final Map<BlockPos, Piece> pieces = new HashMap<>();
         final Map<BlockPos, Shell> shells = new HashMap<>();
         final Set<Long> unloaded = new HashSet<>();
+        /** A rack's bay and the face its line joins through. */
+        final Map<BlockPos, Direction> racks = new HashMap<>();
         final Map<BlockPos,Map.Entry<Direction,AssemblyWalker.FittedPort>> tees = new HashMap<>();
 
         Shell place(BlockPos origin, EquipmentShape shape) {
@@ -59,6 +61,11 @@ class AssemblyWalkerTest {
         @Override
         public boolean loaded(BlockPos position) {
             return !unloaded.contains(net.minecraft.world.level.ChunkPos.asLong(position.getX() >> 4, position.getZ() >> 4));
+        }
+
+        @Override
+        public boolean racked(BlockPos position, Direction outward) {
+            return racks.get(position) == outward;
         }
 
         @Override
@@ -130,6 +137,28 @@ class AssemblyWalkerTest {
         assertTrue(walker.codes().keySet().containsAll(run.positions()));
         assertTrue(walker.codes().values().stream().anyMatch(c -> c < 0));
         assertSame(run, walker.run(new Port(unit, Role.LIQUID_OUTLET, 0)), "a run is read once");
+    }
+
+    /** A run ends where it goes onto a rack, and does not see a rack whose lines pass by. */
+    @Test
+    void aRunEndsAtTheRackItGoesOnto() {
+        var g = new FakeGround();
+        var shape = drum();
+        g.place(ORIGIN, shape);
+        var front = front(ORIGIN, shape, Role.VAPOUR_OUTLET);
+        var d = front.getValue();
+        g.pipe(front.getKey());
+        var last = front.getKey().relative(d);
+        g.pipe(last);
+        g.racks.put(last.relative(across(d)), across(d));
+        assertEquals(new OpenEnd(last.asLong()), run(g, shape).end());
+        g.racks.put(last.relative(d), d.getOpposite());
+        assertEquals(new Racked(last.relative(d).asLong()), run(g, shape).end());
+    }
+
+    private static Run run(FakeGround ground, EquipmentShape shape) {
+        var walker = new AssemblyWalker(ground);
+        return walker.run(new Port(walker.unit(ORIGIN, shape), Role.VAPOUR_OUTLET, 0));
     }
 
     @Test

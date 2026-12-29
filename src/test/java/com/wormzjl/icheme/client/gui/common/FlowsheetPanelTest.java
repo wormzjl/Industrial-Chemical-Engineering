@@ -114,6 +114,11 @@ class FlowsheetPanelTest {
         assertEquals(List.of("record(off)"), keys(full), "off with 8 recorded");
         assertEquals(List.of("record"), keys(FlowsheetPanel.instrument("TT-0102", "352", "°C", "good", null, null, false, false, true, List.of(), M, t)));
 
+        // A held network's reading: its value stands, and says so in its quality and its hover.
+        var held = FlowsheetPanel.instrument("PT-0011", "47.0", "bar", t.get("control.dcs.quality.held"), null, null, false, false, true, List.of(), true, M, t);
+        gate(held, "an instrument of a held network");
+        assertTrue(texts(held).contains(t.get("control.flowsheet.quality", t.get("control.dcs.quality.held"))), "its quality");
+
         var member = FlowsheetPanel.equipment("P-0011 Reflux pump", "COL-0010", 2, 3,
                 List.of(new FlowsheetPanel.Reading("Flow rate", "4.20", "kg/s"), new FlowsheetPanel.Reading("Discharge", "9.60", "bar")), "Running", null, true, false, M, t);
         gate(member, "a column's member, unit 2 of 3");

@@ -77,6 +77,7 @@ final class V3AbsorberRoute {
         control.checkpoint();
         V3SolvePass pass = runRung(problem, thermo, seed, control, path,
                 RungOptions.of(ContinuationJacobianPolicy.STAGE_LOCAL_BLOCKS, MAXIMUM_NEWTON_ITERATIONS), policy, attempts);
+        attempts.recordIterations(pass.attempt().evidence().iterations());
         return withEvents(pass, pass.solverEvents());
     }
 

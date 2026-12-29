@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "sulfurous_acid",
+  "revision": "sulfurous_acid-r1",
+  "type": "constant",
+  "source": "Edwards, Maurer, Newman and Prausnitz, AIChE J. 24 (1978) 966-976, Table 1: sulfur dioxide with water to bisulfite and the hydrogen ion, mol/kg (its source: Johnstone and Leppla, J. Am. Chem. Soc. 56 (1934) 2233-2238). The table prints a as -637.396, a misprint: with that sign the constant is 1.82e-4 mol/kg at 298.15 K, with this one 0.0131, and it falls from 0.0232 at 273.15 K to 0.0076 at 323.15 K. Maahs's review of the data at 0 to 50 C (NASA, 1982, citation 19830043977) recommends 0.0132 at 298.15 K.",
+  "a": 637.396,
+  "c": -1.96211,
+  "d": -0.0151337,
+  "scale": 1,
+  "source_minimum_kelvin": 273.15,
+  "source_maximum_kelvin": 323.15
+}

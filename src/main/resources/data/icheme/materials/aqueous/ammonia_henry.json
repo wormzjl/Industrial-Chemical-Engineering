@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "ammonia_henry",
+  "revision": "ammonia_henry-r1",
+  "type": "constant",
+  "source": "Edwards, Maurer, Newman and Prausnitz, AIChE J. 24 (1978) 966-976, Table 3: ammonia's Henry constant, printed in kg atm/mol; the scale takes it to Pa kg/mol.",
+  "a": -157.552,
+  "b": 28.1001,
+  "c": -149.006,
+  "d": -0.049227,
+  "scale": 101325,
+  "source_minimum_kelvin": 273.15,
+  "source_maximum_kelvin": 423.15
+}

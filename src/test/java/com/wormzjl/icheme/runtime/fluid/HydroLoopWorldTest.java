@@ -45,8 +45,8 @@ class HydroLoopWorldTest {
     private static final int Y = 66, CADENCE = 100, REPORT = 600;
     /** The drum's level set, a share of its height; the boot's water, a share of its depth. */
     private static final double LEVEL = .5, BOOT = .5;
-    private static final double OIL_BORE = HydroUnit.SIZED.bore("separator oil"), GAS_BORE = HydroUnit.SIZED.bore("separator gas"), FEED_BORE = HydroUnit.SIZED.bore("effluent 6"),
-            SMALL_BORE = HydroUnit.SIZED.bore(HydroUnit.PURGE);
+    private static final double OIL_BORE = HydroUnit.SIZED.bore("separator oil"), GAS_BORE = HydroUnit.SIZED.bore(com.wormzjl.icheme.testworld.LoopAbsorber.GAS), FEED_BORE = HydroUnit.SIZED.bore("effluent 6"),
+            SMALL_BORE = HydroUnit.SIZED.bore(com.wormzjl.icheme.testworld.LoopAbsorber.PURGE);
 
     /** The bore at which one block of line takes about the 7 bar between the compressor's discharge and the drum at the treat gas's flow. */
     private static final double LOOP_BORE = .047;
@@ -65,6 +65,10 @@ class HydroLoopWorldTest {
         final Map<Long, double[]> at = new HashMap<>();
         /** Each island's graph as its interval starts. The one {@link #booked} is handed is already the committed end. */
         private final Map<Long, PassiveNetwork> before = new HashMap<>();
+        /** The fittings of the committed graphs, each on its island's model: a compile fills some anew, and its records come with the new island's first interval. */
+        private final Map<Long, Map.Entry<PassiveNetwork.Reservoir, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics>> fittings = new HashMap<>();
+        /** The islands with an interval booked. */
+        private final java.util.Set<Long> seen = new java.util.HashSet<>();
         int intervals;
 
         Closure(EventPathWorld w) {
@@ -85,8 +89,22 @@ class HydroLoopWorldTest {
         @Override public void booked(long island, PassiveNetwork graph, long start, long end, PassiveIntervalSolver.Result result) {
             var model = w.coordinator.model(island);
             var own = model.components();
-            held(before.put(island, result.graph()), model, -1);
-            held(result.graph(), model, 1);
+            boolean first = seen.add(island);
+            for (var node : before.put(island, result.graph()).reservoirs()) if (!first || !node.junction()) held(node, model, -1);
+            if (first) {
+                // The fittings as the island before it left them, and those the compile took away.
+                var ids = new java.util.HashSet<Long>();
+                for (var node : result.graph().reservoirs()) ids.add(node.id());
+                for (var b : result.boundaries()) if (b.kind() == com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.MINT) ids.add(b.nodeId());
+                for (long id : ids) {
+                    var was = fittings.remove(id);
+                    if (was != null) held(was.getKey(), was.getValue(), -1);
+                }
+            }
+            for (var node : result.graph().reservoirs()) {
+                held(node, model, 1);
+                if (node.junction()) fittings.put(node.id(), Map.entry(node, model));
+            }
             for (var b : result.boundaries()) {
                 var n = b.moles();
                 var here = at.computeIfAbsent(b.nodeId(), k -> new double[moles.length]);
@@ -109,15 +127,13 @@ class HydroLoopWorldTest {
             intervals++;
         }
 
-        private void held(PassiveNetwork graph, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model, int sign) {
-            for (var node : graph.reservoirs()) {
-                if (node.fixed()) continue;
-                var n = node.inventory().moles();
-                for (int i = 0; i < n.length; i++) moles[w.model.components().indexOf(model.components().get(i))] += sign * n[i];
-                energy += sign * node.inventory().internalEnergy();
-                var kg = node.inventory().tags() == null ? model.tagModel().defaults(n) : node.inventory().tags();
-                for (int t = 0; t < tags.length; t++) tags[t] += sign * kg.total(t);
-            }
+        private void held(PassiveNetwork.Reservoir node, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model, int sign) {
+            if (node.fixed()) return;
+            var n = node.inventory().moles();
+            for (int i = 0; i < n.length; i++) moles[w.model.components().indexOf(model.components().get(i))] += sign * n[i];
+            energy += sign * node.inventory().internalEnergy();
+            var kg = node.inventory().tags() == null ? model.tagModel().defaults(n) : node.inventory().tags();
+            for (int t = 0; t < tags.length; t++) tags[t] += sign * kg.total(t);
         }
 
         void check() {
@@ -325,6 +341,11 @@ class HydroLoopWorldTest {
             return TestPhases.liquidVolume(s) + TestPhases.waterVolume(s);
         }
 
+        /** The drum's water, mol. */
+        double water() {
+            return node("drum").inventory().moles()[w.model.components().indexOf("Water")];
+        }
+
         double level() {
             return shell.heightAt(liquid()) / shell.height();
         }
@@ -494,20 +515,22 @@ class HydroLoopWorldTest {
 
     /**
      * Two minutes of the loop at rest, its hydrogen counted at the boundaries. No reactor burns any here (the make-up is the sheet's less
-     * that): what the oil and the water do not take up leaves by the purge.
+     * that): what the oil and the water do not take up leaves by the purge. The wash water leaves or stands in the drum: its drain opens for some
+     * 30 s of every 45, so the two minutes may start on a full boot and end on an empty one.
      */
     private static void balance(Rig rig) {
         var before = new HashMap<String, double[]>();
         for (var name : List.of("purge", "water", "oil", "makeup")) before.put(name, rig.boundaries.at.get(rig.ids.get(name)).clone());
+        double stood = rig.water();
         rig.run(4 * REPORT);
         holds(rig, "steady");
         int hydrogen = rig.w.model.components().indexOf("Hydrogen");
         double given = -left(rig, before, "makeup", hydrogen), dissolved = left(rig, before, "oil", hydrogen) + left(rig, before, "water", hydrogen);
-        double purge = left(rig, before, "purge", hydrogen), water = left(rig, before, "water", -1);
-        System.out.printf(Locale.ROOT, "HYDRO_LOOP mean hydrogen: make-up %.3f, purge %.3f, with the oil and the water %.3f; purge in all %.3f, water %.3f mol/s%n", given, purge, dissolved, left(rig, before, "purge", -1), water);
+        double purge = left(rig, before, "purge", hydrogen), water = left(rig, before, "water", -1), rise = (rig.water() - stood) / (4 * REPORT / 20.0);
+        System.out.printf(Locale.ROOT, "HYDRO_LOOP mean hydrogen: make-up %.3f, purge %.3f, with the oil and the water %.3f; purge in all %.3f, water %.3f and %.3f more in the drum mol/s%n", given, purge, dissolved, left(rig, before, "purge", -1), water, rise);
         assertEquals(rig.makeup, given, .01 * rig.makeup, "the make-up at its set");
         assertEquals(given - dissolved, purge, .03 * (given - dissolved), "the purge's hydrogen");
-        assertEquals(HydroUnit.WASH_FLOW, water, .1 * HydroUnit.WASH_FLOW, "the wash water comes out of the boot");
+        assertEquals(HydroUnit.WASH_FLOW, water + rise, .03 * HydroUnit.WASH_FLOW, "the wash water comes out of the boot or stands in it");
     }
 
     /** Runs whole reports until three in a row hold, at most {@code reports}. */

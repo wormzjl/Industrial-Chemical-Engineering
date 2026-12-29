@@ -53,6 +53,7 @@ public final class PlantReadings {
             if (row.contains("value", Tag.TAG_DOUBLE)) out.putDouble("value", row.getDouble("value"));
             out.putString("unit", row.getString("unit"));
             if (row.contains("quality", Tag.TAG_STRING)) out.putString("quality", row.getString("quality"));
+            if (row.getBoolean("stale")) out.putBoolean("stale", true);
             rows.add(out);
         }
         var tag = new CompoundTag();

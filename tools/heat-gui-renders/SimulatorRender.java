@@ -92,7 +92,19 @@ public final class SimulatorRender {
     // -Dpressure=KILOPASCAL, -Dtime=PER_MINUTE and -Dbasis=MASS draw every sheet on those display keys. -Dconditions=true latches the P, T key.
     static final SheetUnits UNITS = new SheetUnits(SheetUnits.DEFAULT.temperature(), com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.valueOf(System.getProperty("pressure", SheetUnits.DEFAULT.pressure().name())),
             com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.valueOf(System.getProperty("time", SheetUnits.DEFAULT.time().name())), SheetUnits.Basis.valueOf(System.getProperty("basis", "MOLE")), Boolean.getBoolean("conditions"));
-    static final Measure FONT = new HeatDiagramRender.Java2dCanvas(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()).measure();
+    /** The font the sheets are drawn in: the game's once {@link HeatDiagramRender} has loaded it, which is after this class. */
+    static final Measure FONT = new Measure() {
+        private HeatDiagramRender.GameFont of;
+        private Measure measure;
+
+        @Override public int width(String text) {
+            if (measure == null || of != HeatDiagramRender.font) {
+                of = HeatDiagramRender.font;
+                measure = new HeatDiagramRender.Java2dCanvas(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()).measure();
+            }
+            return measure.width(text);
+        }
+    };
 
     private static StreamProps.Fluids fluids(InformationDetail detail) {
         var model = MaterialRuntime.with(CATALOG, NETWORK, () -> FluidThermodynamics.forNetwork(CATALOG, NETWORK));
@@ -100,7 +112,8 @@ public final class SimulatorRender {
         String key = "gui.icheme.flowsheet.basis.pack." + pack.id().replace(':', '.');
         String label = HeatDiagramRender.lang.getOrDefault(key, pack.id());
         return new StreamProps.Fluids(model, pack, id -> {
-            String name = CATALOG.name(id).english();
+            // As the game shows it: the texts file first, then the record's own name.
+            String name = HeatDiagramRender.lang.getOrDefault(CATALOG.name(id).kind().equals("petroleum_fraction") ? "" : CATALOG.name(id).translationKey(), CATALOG.name(id).english());
             String estimate = " (estimated)";
             return !detail.detailed() && name.endsWith(estimate)
                     ? name.substring(0, name.length() - estimate.length())
@@ -645,7 +658,9 @@ public final class SimulatorRender {
                 int dx = place.side().dx * 12, dy = place.side().dy * (place.side().dy < 0 ? 24 : 12);
                 p.wire(new int[]{place.x(), place.y(), place.x() + dx, place.y() + dy}, false, false, Palette.MUTED);
                 p.square(place.x(), place.y(), SheetLayout.PORT, place.rgb());
-                String name = StreamDoors.portName(scene.context(), place.port());
+                // An end of a reversible passage by the role it plays, as the game names it.
+                var passage = com.wormzjl.icheme.science.flowsheet.Wiring.of(sheet).passage(place.unit(), place.port());
+                String name = StreamDoors.portName(scene.context(), passage == null ? place.port() : place.port().equals(passage.a()) ? passage.in() : passage.out());
                 if (dy == 0) p.label(name, place.x() + dx + (dx < 0 ? -3 : 3), place.y(), dx < 0 ? 1f : 0f, Palette.MUTED);
                 else p.label(name, place.x(), place.y() + dy + (dy < 0 ? -6 : 7), place.x() < b.rect().x() + b.rect().w() / 2 - 4 ? 1f : place.x() > b.rect().x() + b.rect().w() / 2 + 4 ? 0f : .5f, Palette.MUTED);
             }
@@ -1425,6 +1440,177 @@ public final class SimulatorRender {
                 List.of(sized(sized, s -> s.sizing.unit = "J-101"), sized(sized, s -> s.sizing.unit = "J-102"), sized(sized, s -> s.sizing.unit = "J-103")));
     }
 
+    /**
+     * A column on a loaded amine (batch 2026-12-25-amine-absorption, C6b b5; {@code -Donly=amine}): 30 kg/s of 30 wt% amine at a
+     * loading of 0.45 over 16 trays at 2 bar, run and sized: its block and tile, its door's pages, a door whose draw the trays'
+     * water refuses, and its block on each vacuum.
+     */
+    private static void amine(Path out) throws Exception {
+        var thermo = new FlowThermo(FluidThermodynamics.forNetwork(CATALOG, NETWORK), CATALOG, NETWORK, () -> {
+        });
+        var axis = thermo.axis();
+        double kilograms = 30, amineMoles = 1000 * .3 / 61.083 * kilograms;
+        double[] apparent = new double[axis.size()];
+        apparent[axis.indexOf("Water")] = 1000 * .7 / 18.0153 * kilograms;
+        apparent[axis.indexOf("Monoethanolamine")] = amineMoles;
+        apparent[axis.indexOf("CarbonDioxide")] = .45 * amineMoles;
+        double[] moles = com.wormzjl.icheme.science.plant.column.WaterTrays.on(CATALOG, axis).network(apparent, 373.15, com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER);
+        var amounts = new LinkedHashMap<String, Double>();
+        for (int c = 0; c < moles.length; c++) if (moles[c] > 0) amounts.put(axis.get(c), moles[c]);
+        String settings = "{\"condensate\":\"RETURNED\",\"stages\":16,\"feed_stage\":3,\"top_pressure\":2e5,\"stage_drop\":700,\"condenser_temperature\":323.15,\"reboiler_duty\":7.5e6,\"condenser\":\"EXCHANGER\",\"diameter\":2.2}";
+        var sheet = new Sheet().unit("T-201", "column", 150, 50, settings).feed("RICH", "T-201", "feed", new Flowsheet.Feed(373.15, 2.5e5, amounts, List.of()), 60, 150)
+                .product("ACID GAS", "T-201", "overhead", 330, 40).product("LEAN", "T-201", "bottoms", 330, 420).build();
+        long start = System.nanoTime();
+        var run = FlowsheetEngine.run(sheet, CATALOG, () -> {
+        }, null, FlowsheetSolver.Progress.NONE);
+        double seconds = (System.nanoTime() - start) / 1e9;
+        System.out.printf("amine sheet: %s, mass gap %.3g, heat gap %.3g W, notes %s%n", run.status(), run.massGap(), run.heatGap(), com.wormzjl.icheme.client.gui.flowsheet.NoteText.all(run));
+        var host = new Host(false, null);
+        sheet(out, "01-amine-sheet", W, H, List.of("A regenerator: two products, no reflux ratio, distillate or water", "T-201 selected"),
+                List.of(scene(sheet, run, seconds, host, nothing()), scene(sheet, run, seconds, host, s -> s.gestures.select(new SheetGestures.Selection(true, "T-201")))));
+        var pages = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+        for (int tab = 0; tab < 4; tab++) {
+            var view = new Door.View();
+            view.tab = tab;
+            pages.add((d, s) -> door(d, ColumnDoors.door(new Scene(sheet, run, seconds, host).context(), "T-201", view)));
+        }
+        grid(out, "02-amine-door", DW, DH, List.of("The Column page", "The Feed page", "The Results page", "The Equipment page"), pages);
+        var refused = withParams(sheet, "T-201", j -> j.add("draws", JsonParser.parseString("[{\"id\":\"1\",\"tray\":8,\"flow\":20}]")));
+        var oil = withParams(sheet, "T-201", j -> {
+            j.remove("condensate");
+            j.addProperty("reflux", 2);
+        });
+        grid(out, "03-amine-door-states", DW, DH, List.of("A draw that water trays do not take", "The same column on a reflux ratio"),
+                List.of((d, s) -> door(d, ColumnDoors.door(new Scene(refused, null, 0, host).context(), "T-201", new Door.View())),
+                        (d, s) -> door(d, ColumnDoors.door(new Scene(oil, null, 0, host).context(), "T-201", new Door.View()))));
+        var plain = sheet.units().getFirst().params();
+        var low = edited(plain, j -> j.addProperty("top_pressure", .5e5));
+        var ring = edited(low, j -> j.addProperty(ColumnDoor.VACUUM, ColumnComponents.Vacuum.LIQUID_RING.name()));
+        for (var variant : List.of(Map.entry("04-amine-block; Exchanger condenser; Air then water condenser", List.of(plain, edited(plain, j -> j.addProperty("condenser", ColumnComponents.Condenser.AIR_THEN_WATER.name())))), Map.entry("05-amine-block-vacuum; Top 50 kPa, steam ejector; Top 50 kPa, liquid ring vacuum pump", List.of(low, ring))))
+            sheet(out, variant.getKey().split("; ")[0], W, H, List.of("The block with all of its condensate returned"), List.of((d, skin) -> {
+                int gap = 4, w = (d.w - 10 - gap) / 2, x = (w - ColumnBlock.WIDTH) / 2, y = 76;
+                for (int i = 0; i < 2; i++)
+                    block(d, d.well(new Rect(5 + i * (w + gap), 5, w, d.h - 10)), variant.getKey().split("; ")[i + 1], List.of(), "T-201", "column", variant.getValue().get(i), x, y);
+            }));
+        var all = MaterialRuntime.with(CATALOG, NETWORK, () -> Proposal.sizeAll(sheet, run, thermo, FlowsheetSolver.Progress.NONE));
+        var unit = all.sized().units().get("T-201");
+        System.out.printf("sized T-201: %s, lamp %s, closest %s%n", unit.size(), unit.rating().lamp(), unit.rating().closest());
+        var finished = new SimulatorHost.Finished(all.sheet(), all.run(), seconds);
+        var sized = new Sized(finished, new SimulatorRunner.Rated(all.sheet(), finished, all.sized(), true), null);
+        sheet(out, "06-amine-sizing", W, H, List.of("T-201 after Size all"), List.of(sized(sized, s -> s.sizing.unit = "T-201")));
+    }
+
+    /**
+     * A sour water stripper (batch 2026-12-25-amine-absorption, stage A6; {@code -Donly=stripper}): 7 kg/s of water with ammonia and hydrogen sulfide over 24
+     * trays at 1.7 bar, on its reboiler and on live steam: the same column as the regenerator's, its pages at both sizes, its products and its solver page.
+     */
+    private static void stripper(Path out) throws Exception {
+        var sour = new LinkedHashMap<String, Double>(Map.of("Water", 380., "Ammonia", 6.3, "HydrogenSulfide", 6.2));
+        String settings = "{\"condensate\":\"RETURNED\",\"stages\":24,\"feed_stage\":2,\"top_pressure\":1.7e5,\"stage_drop\":700,\"diameter\":1.5,\"condenser\":\"EXCHANGER\",\"condenser_temperature\":358.15,";
+        var host = new Host(false, null);
+        var scenes = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+        var pages = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+        var small = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+        var products = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+        var titles = List.of("On its reboiler", "On live steam");
+        for (var heat : List.of("\"reboiler_duty\":2.2e6}", "\"reboiler_duty\":0,\"steam\":[{\"id\":\"1\",\"stage\":25,\"flow\":55,\"temperature\":433.15}]}")) {
+            var sheet = new Sheet().unit("T-701", "column", 150, 50, settings + heat).feed("SOUR WATER", "T-701", "feed", new Flowsheet.Feed(368.15, 2.5e5, sour, List.of()), 60, 150)
+                    .product("SOUR GAS", "T-701", "overhead", 330, 40).product("STRIPPED WATER", "T-701", "bottoms", 330, 420).build();
+            long start = System.nanoTime();
+            var run = FlowsheetEngine.run(sheet, CATALOG, () -> {
+            }, null, FlowsheetSolver.Progress.NONE);
+            double seconds = (System.nanoTime() - start) / 1e9;
+            System.out.printf("stripper sheet: %s, mass gap %.3g, heat gap %.3g W, notes %s%n", run.status(), run.massGap(), run.heatGap(), com.wormzjl.icheme.client.gui.flowsheet.NoteText.all(run));
+            scenes.add(scene(sheet, run, seconds, host, s -> s.gestures.select(new SheetGestures.Selection(true, "T-701"))));
+            var column = new Door.View();
+            pages.add((d, s) -> door(d, ColumnDoors.door(new Scene(sheet, run, seconds, host).context(), "T-701", column)));
+            small.add(pages.getLast());
+            var results = new Door.View();
+            results.tab = 2;
+            results.results = com.wormzjl.icheme.client.gui.common.CalculatorColumn.View.PRODUCTS;
+            products.add((d, s) -> door(d, ColumnDoors.door(new Scene(sheet, run, seconds, host).context(), "T-701", results)));
+        }
+        sheet(out, "01-stripper-sheet", W, H, titles, scenes);
+        grid(out, "02-stripper-door", DW, DH, titles, pages);
+        grid(out, "03-stripper-door-smallest", 320, 240, titles, small);
+        grid(out, "04-stripper-products", DW, DH, titles, products);
+    }
+
+    /**
+     * A column without a condenser (batch 2026-12-25-amine-absorption, A2.7; {@code -Donly=absorber}): a hydrotreater's loop gas, 265 mol/s
+     * at 47 bar with 0.58 % hydrogen sulfide, on 1.35 kg/s of 45 wt% amine over 15 trays: its block, its door's pages, the Results
+     * page's views, the states a door shows before a run, and the assembly drawing.
+     */
+    private static void absorber(Path out) throws Exception {
+        var axis = FluidThermodynamics.forNetwork(CATALOG, NETWORK).components();
+        double kilograms = 1.35, amineMoles = 1000 * .45 / 119.163 * kilograms;
+        double[] apparent = new double[axis.size()];
+        apparent[axis.indexOf("Water")] = 1000 * .55 / 18.0153 * kilograms;
+        apparent[axis.indexOf("Methyldiethanolamine")] = amineMoles;
+        apparent[axis.indexOf("HydrogenSulfide")] = .005 * amineMoles;
+        double[] moles = com.wormzjl.icheme.science.plant.column.WaterTrays.on(CATALOG, axis).network(apparent, 323.15, com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER);
+        var lean = new LinkedHashMap<String, Double>();
+        for (int c = 0; c < moles.length; c++) if (moles[c] > 0) lean.put(axis.get(c), moles[c]);
+        var gas = new LinkedHashMap<String, Double>();
+        gas.put("Hydrogen", 262.6);
+        gas.put("HydrogenSulfide", 1.528);
+        gas.put("Methane", .15);
+        gas.put("Water", .66);
+        String settings = "{\"stages\":15,\"top_pressure\":47e5,\"stage_drop\":700,\"condenser\":\"NONE\",\"diameter\":1}";
+        var sheet = new Sheet().unit("T-301", "column", 170, 60, settings).feed("LOOP GAS", "T-301", "feed", new Flowsheet.Feed(318.15, 48e5, gas, List.of()), 60, 330)
+                .feed("LEAN", "T-301", "solvent", new Flowsheet.Feed(323.15, 48e5, lean, List.of()), 60, 110).product("TREATED GAS", "T-301", "overhead", 360, 40).product("RICH", "T-301", "bottoms", 360, 420).build();
+        long start = System.nanoTime();
+        var run = FlowsheetEngine.run(sheet, CATALOG, () -> {
+        }, null, FlowsheetSolver.Progress.NONE);
+        double seconds = (System.nanoTime() - start) / 1e9;
+        System.out.printf("absorber sheet: %s, mass gap %.3g, heat gap %.3g W, notes %s%n", run.status(), run.massGap(), run.heatGap(), com.wormzjl.icheme.client.gui.flowsheet.NoteText.all(run));
+        var host = new Host(false, null);
+        sheet(out, "01-absorber-sheet", W, H, List.of("An absorber: a solvent on the top tray, a gas under the last", "T-301 selected"),
+                List.of(scene(sheet, run, seconds, host, nothing()), scene(sheet, run, seconds, host, s -> s.gestures.select(new SheetGestures.Selection(true, "T-301")))));
+        for (int[] size : new int[][]{{DW, DH}, {320, 240}}) {
+            var pages = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+            for (int tab = 0; tab < 4; tab++) {
+                var view = new Door.View();
+                view.tab = tab;
+                pages.add((d, s) -> door(d, ColumnDoors.door(new Scene(sheet, run, seconds, host).context(), "T-301", view)));
+            }
+            grid(out, size[0] == DW ? "02-absorber-door" : "03-absorber-door-smallest", size[0], size[1], List.of("The Column page", "The Feed page", "The Results page", "The Equipment page"), pages);
+        }
+        var views = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+        var names = new ArrayList<String>();
+        for (var kind : com.wormzjl.icheme.client.gui.common.CalculatorColumn.View.values()) {
+            for (var metric : com.wormzjl.icheme.client.gui.common.CalculatorColumn.Metric.values()) {
+                if (kind != com.wormzjl.icheme.client.gui.common.CalculatorColumn.View.PROFILES && metric.ordinal() > 0) continue;
+                var view = new Door.View();
+                view.tab = 2;
+                view.results = kind;
+                view.metric = metric;
+                view.tray = 15;
+                names.add("Results: " + kind.key() + (kind == com.wormzjl.icheme.client.gui.common.CalculatorColumn.View.PROFILES ? ", " + metric.key() : ""));
+                views.add((d, s) -> door(d, ColumnDoors.door(new Scene(sheet, run, seconds, host).context(), "T-301", view)));
+            }
+        }
+        grid(out, "04-absorber-results", DW, DH, names, views);
+        var low = withParams(sheet, "T-301", j -> j.addProperty("top_pressure", .5e5));
+        grid(out, "05-absorber-door-states", DW, DH, List.of("Under ambient pressure"),
+                List.of((d, s) -> door(d, ColumnDoors.door(new Scene(low, null, 0, host).context(), "T-301", new Door.View()))));
+        var trays = new com.wormzjl.icheme.science.equipment.ColumnTrays(15, 16, List.of(), List.of(), List.of(),
+                new ColumnComponents(ColumnComponents.Condenser.NONE, ColumnComponents.Pump.STANDARD, List.of(), false, false));
+        sheet(out, "06-absorber-assembly", W, H, List.of("The assembly check of an absorber"), List.of((d, s) -> GuiPrototypes.assemblyDoor(d, trays, GuiPrototypes.assemblyReport(trays, Map.of()), com.wormzjl.icheme.science.assembly.ColumnBlueprint.SOLVENT_VALVE, false)));
+        for (int[] size : new int[][]{{464, 254}, {320, 240}}) {
+            var running = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+            var titles = new ArrayList<String>();
+            for (var page : com.wormzjl.icheme.client.gui.common.OperationReadouts.Page.values())
+                for (boolean open : page.ordinal() == 0 ? new boolean[]{false, true} : new boolean[]{false}) {
+                    titles.add("A running absorber: " + page.name().toLowerCase(java.util.Locale.ROOT) + (open ? ", its set point" : ""));
+                    running.add((d, s) -> OperationPrototypes.door(d, OperationPrototypes.absorber(), page, open, false, OperationPrototypes.UNITS));
+                }
+            grid(out, size[0] == 464 ? "07-absorber-operation" : "08-absorber-operation-smallest", size[0], size[1], titles, running);
+            sheet(out, size[0] == 464 ? "09-absorber-basic-info-tall" : "10-absorber-basic-info-tall-narrow", size[0], 440, List.of("A running absorber: its whole Basic info"),
+                    List.of((d, s) -> OperationPrototypes.door(d, OperationPrototypes.absorber(), com.wormzjl.icheme.client.gui.common.OperationReadouts.Page.BASIC_INFO, false, false, OperationPrototypes.UNITS)));
+        }
+    }
+
     /** {@code sheet} with unit {@code id}'s settings changed by {@code change}. */
     private static Flowsheet withParams(Flowsheet sheet, String id, Consumer<JsonObject> change) {
         var units = new ArrayList<Flowsheet.Unit>();
@@ -1889,6 +2075,24 @@ public final class SimulatorRender {
     }
 
     /** The two bundled crude sheets and a closer view of each furnace's connections, before a run. */
+    /** The reaction test world's units, by the names of their stored cases. */
+    static final List<String> TEST_WORLD_UNITS = List.of("u300", "u400", "u500", "u600", "u700", "u800");
+
+    /** The sheet of {@code unit} as its case holds it: the shipped one, or the one in the folder {@code -Dcases}. */
+    static Flowsheet stored(String unit) throws Exception {
+        var folder = Path.of(System.getProperty("cases", "src/main/resources/data/icheme/test_world"));
+        return FlowsheetFile.read(com.wormzjl.icheme.science.flowsheet.SheetBody.unpack(Files.readAllBytes(folder.resolve(unit + ".case"))).sheet());
+    }
+
+    /** {@code -Donly=test-world}: the reaction test world's six flowsheets as its process simulators open them (batch 2026-12-25-amine-absorption, L7), in the light and the dark door and at the least window. */
+    private static void testWorld(Path out) throws Exception {
+        for (var unit : TEST_WORLD_UNITS) {
+            var drawn = stored(unit);
+            for (int[] size : new int[][]{{W, H}, {SimulatorFrame.LEAST_W, SimulatorFrame.LEAST_H}})
+                sheet(out, "simulator-" + unit + "-" + size[0] + "x" + size[1], size[0], size[1], List.of("U-" + unit.substring(1) + ", process simulator"), List.of(scene(drawn, null, 0, new Host(false, null), nothing())));
+        }
+    }
+
     private static void bundledFurnaces(Path out) throws Exception {
         var builtIn = examples();
         var host = new Host(false, null);
@@ -1932,6 +2136,10 @@ public final class SimulatorRender {
             bundledFurnaces(out);
             return;
         }
+        if ("test-world".equals(System.getProperty("only"))) {
+            testWorld(out);
+            return;
+        }
         if ("furnace-ports".equals(System.getProperty("only"))) {
             furnacePorts(out);
             return;
@@ -1960,6 +2168,21 @@ public final class SimulatorRender {
         // -Donly=ejector: W10's sheets alone, on a sheet of their own.
         if ("ejector".equals(System.getProperty("only"))) {
             ejector(out);
+            return;
+        }
+        // -Donly=amine: a column on a loaded amine (batch 2026-12-25-amine-absorption, C6b b5).
+        if ("amine".equals(System.getProperty("only"))) {
+            amine(out);
+            return;
+        }
+        // -Donly=stripper: a column on sour water (the same batch, stage A6).
+        if ("stripper".equals(System.getProperty("only"))) {
+            stripper(out);
+            return;
+        }
+        // -Donly=absorber: a column without a condenser (the same batch, A2.7).
+        if ("absorber".equals(System.getProperty("only"))) {
+            absorber(out);
             return;
         }
         // -Donly=open: Open, with the bundled examples first, and its prompts (sheets 17 and 25), with no run.

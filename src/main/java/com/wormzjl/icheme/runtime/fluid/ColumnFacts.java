@@ -41,7 +41,9 @@ final class ColumnFacts implements FactsSection {
         f.count(u.id());position(f,u.master());f.bool(u.running())
                 .record(q->setpoints(q,s))
                 // Schema 37 (WP7a): a station's tags by id after its solids, as a vessel's (absent: none stated).
-                .list(u.stations(),(q,st)->{q.name(st.port()).count(st.index()).count(st.device()).count(st.valve()).record(a->account(a,st.account()));solids(q,Solid.of(st.solids()));FluidFacts.tags(q,st.tags()==null?null:st.tags().byId());})
+                .list(u.stations(),(q,st)->{q.name(st.port()).count(st.index()).count(st.device()).count(st.valve()).record(a->account(a,st.account()));solids(q,Solid.of(st.solids()));FluidFacts.tags(q,st.tags()==null?null:st.tags().byId());
+                    // Appended (batch 2026-12-25-amine-absorption): what the station owes, written only where it owes something.
+                    if(st.owed()!=null)q.record(o->{account(o,st.owed().account());FluidFacts.tags(o,st.owed().tags()==null?null:st.owed().tags().byId());});})
                 .record(q->q.record(a->account(a,t.taken())).record(a->account(a,t.produced())).f64(t.reboiler()).f64(t.condenser()).f64(t.pumparounds()))
                 .count(u.condenser()).bool(u.leaving())
                 // Schema 8 (S3b): the condenser's further water sides, one a shell in parallel.
@@ -56,15 +58,18 @@ final class ColumnFacts implements FactsSection {
                     if(!u.members().products().isEmpty())q.list(u.members().products(),(p,pump)->p.name(pump.port()).count(pump.index()).list(pump.movers(),(e,m)->e.count(m)));})
                 // Schema 29 (WP8): the trays' fouling (0 to 1), the wall lost (mm) and the material of construction, by name.
                 .f64(u.trayFouling()).f64(u.wallLoss()).name(u.material());
+        // Appended (batch 2026-12-25-amine-absorption): the vessel that is its gas space, written only where it has one.
+        if(u.vessel()!=0)f.count(u.vessel());
     }
     private static ColumnUnit column(Record f) {
         long id=f.count(0);var master=position(f);boolean running=f.bool(false);
         var setpoints=f.record(null,FluidFacts::setpoints);
         var stations=f.list(List.of(),q->{var port=q.name(com.wormzjl.icheme.science.plant.column.Port.class,null);long index=q.count(0),device=q.count(0),valve=q.count(0);
             var account=q.record(null,FluidFacts::account);required(port,q,"station port");required(account,q,"station account");var held=solids(q);var tags=FluidFacts.tags(q);
+            var owed=q.optional().record(null,o->{var a=FluidFacts.account(o);var t=FluidFacts.tags(o);return new ColumnUnit.Owed(a,t==null?null:new AccountTags(new TreeMap<>(t)));});
             if(index>=ColumnUnit.MAXIMUM_STATIONS)throw q.invalid("station index "+index);
             // Crystals melt where they arrive, so what an account holds is inert: its saved record is the whole material.
-            return valid(q,"column station",()->new ColumnUnit.Station(port,(int)index,device,valve,account,inventory(held,s->new SolidMaterial(s.id(),s.revision(),s.density(),s.heatCapacity(),null)),tags==null?null:new AccountTags(new TreeMap<>(tags))));});
+            return valid(q,"column station",()->new ColumnUnit.Station(port,(int)index,device,valve,account,inventory(held,s->new SolidMaterial(s.id(),s.revision(),s.density(),s.heatCapacity(),null)),tags==null?null:new AccountTags(new TreeMap<>(tags)),owed));});
         var totals=f.record(null,q->{var taken=q.record(null,FluidFacts::account);var produced=q.record(null,FluidFacts::account);double reboiler=q.f64(0),condenser=q.f64(0),pumparounds=q.f64(0);
             required(taken,q,"taken total");required(produced,q,"produced total");
             return valid(q,"column totals",()->new ColumnUnit.Totals(taken,produced,reboiler,condenser,pumparounds));});
@@ -87,7 +92,8 @@ final class ColumnFacts implements FactsSection {
         if(com.wormzjl.icheme.science.integrity.Metallurgy.named(named)==null)throw f.invalid("unknown Metallurgy "+named);
         if(!(fouling>=0&&fouling<=1))throw f.invalid("column tray fouling "+fouling);
         if(!(loss>=0&&loss<=WorldTopologyLedger.IntegrityFacts.MAX_LOSS))throw f.invalid("column wall loss "+loss);
+        long vessel=f.optional().count(0);
         required(master,f,"column origin");required(setpoints,f,"column setpoints");required(totals,f,"column totals");
-        return valid(f,"column unit "+id,()->new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,null,leaving,air,utilities,members,fouling,loss,material));
+        return valid(f,"column unit "+id,()->new ColumnUnit(id,master,running,setpoints,stations,totals,condensers,null,leaving,air,utilities,members,fouling,loss,material,vessel));
     }
 }

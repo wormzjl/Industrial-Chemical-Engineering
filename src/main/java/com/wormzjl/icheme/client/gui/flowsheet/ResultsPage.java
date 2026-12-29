@@ -395,13 +395,23 @@ public final class ResultsPage {
                         rows.add(new String[]{SheetUnits.megawatts(Math.abs(report.readings().get("duty"))) + " MW", x.text("results.pa", pa, stateOf(x, x.into(id, "pa/" + pa + "/in"), x.outOf(id, "pa/" + pa + "/out")))});
                     }
                 }
+                boolean absorber = ColumnDoor.of(unit.params()).absorber();
                 double condenser = results.reading(id, "condenser");
                 String water = stateOf(x, x.into(id, "condenser_in"), x.outOf(id, "condenser_out"));
                 // Air then water (C1): the air cooler's share to 40 °C, then the trim's on the cooling water's pair.
-                if (ColumnDoor.of(unit.params()).condenser() == ColumnComponents.Condenser.AIR_THEN_WATER) {
+                if (absorber) {
+                    // No duty: how far the solvent is loaded, for one that binds its gas.
+                    double loading = results.reading(id, "loading");
+                    if (!Double.isNaN(loading)) rows.add(new String[]{SheetUnits.number(3, loading), x.text("results.loading")});
+                } else if (ColumnDoor.of(unit.params()).condenser() == ColumnComponents.Condenser.AIR_THEN_WATER) {
                     rows.add(new String[]{SheetUnits.megawatts(Math.abs(results.reading(id, "condenser_air"))) + " MW", x.text("results.condenser_air")});
                     rows.add(new String[]{SheetUnits.megawatts(Math.abs(results.reading(id, "condenser_water"))) + " MW", x.text("results.trim", water)});
                 } else rows.add(new String[]{SheetUnits.megawatts(Math.abs(condenser)) + " MW", x.text("results.condenser", water)});
+                // What a sour water keeps, in all its forms.
+                for (String gas : x.fluids().axis()) {
+                    double share = results.reading(id, com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit.STRIPPED + gas);
+                    if (!Double.isNaN(share)) rows.add(new String[]{SheetUnits.number(1, share * 1e6) + " mg/kg", x.text("results.stripped", x.fluids().names().apply(gas))});
+                }
                 // Each stripping steam as V3 took it, past its inlet valve (U1b).
                 var u = x.units();
                 for (var row : ColumnDoor.of(unit.params()).steam()) {

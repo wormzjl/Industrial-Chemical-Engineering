@@ -115,7 +115,7 @@ final class SampleMaterialsTest {
             int read = 0;
             for (var s : plain.streams().values()) {
                 if (s.empty() || s.state() == null || s.tags() != null) continue;
-                assertEquals(SheetMetallurgy.digest(standard, s.state()), SheetMetallurgy.digest(standard, s, THERMO));
+                assertEquals(SheetMetallurgy.digest(standard, s.state(), s.pH()), SheetMetallurgy.digest(standard, s, THERMO));
                 read++;
             }
             assertTrue(read > 0, "the plain sample's streams carry no tags");
@@ -136,9 +136,10 @@ final class SampleMaterialsTest {
         // part of the chloride before the heater makes it acid.
         // 8.6219, 8.6219, 2.5866, 0.1724 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit).
         // 8.6202 and 8.6202 before(water: V-101 0.040 K warmer keeps 0.0017 mol/s more water in the oil, which reaches the overhead; WP7 step 1 of batch 2026-11-27-port-lines-and-desalter-unit)
-        rates(row, 8.6200, 8.6200, 2.5861, .1724);
+        // 8.6200, 8.6200, 2.5861, 0.1724 and a pH of 1.574 before stage A4 of batch 2026-12-25-amine-absorption: the wall reads the water chemistry's pH, on activity.
+        rates(row, 8.2010, 8.2010, 2.4603, .1640);
         assertTrue(row.rated(Metallurgy.CARBON_STEEL).wet());
-        assertEquals(1.574, row.rated(Metallurgy.CARBON_STEEL).ph(), 5e-4);
+        assertEquals(1.636, row.rated(Metallurgy.CARBON_STEEL).ph(), 5e-4);
         assertEquals(Mechanism.ACID_CHLORIDE, row.rated(Metallurgy.CARBON_STEEL).mechanism());
         assertEquals(Metallurgy.NICKEL_ALLOY, row.auto());
         var top = r.part(ColumnParts.Kind.TOP);
@@ -152,9 +153,9 @@ final class SampleMaterialsTest {
         System.out.printf(Locale.ROOT, "WP8d sample top: %.2f K at %.1f kPa, reflux %.4f kg/s; wet %s%n", read.topTemperature(), read.topPressure() / 1e3, read.refluxMass(), top.digest().wet());
         assertTrue(top.digest().wet(), "the top is wet");
         double cs = rated(top, Metallurgy.CARBON_STEEL).rate();
-        System.out.printf(Locale.ROOT, "WP8d top carbon steel %.3f mm/y against the world's 8.62 (%.1f %%)%n", cs, 100 * (cs / 8.62 - 1));
+        System.out.printf(Locale.ROOT, "WP8d top carbon steel %.3f mm/y against the world's 8.20 (%.1f %%)%n", cs, 100 * (cs / 8.20 - 1));
         double ph = r.run().reports().get("T-101").readings().get(SheetTags.PH);
-        assertEquals(ph, condenser.digest().ph(), .01, "the condenser's pH is the unit's");
+        assertEquals(ph, condenser.digest().ph(), .002, "the condenser's pH is the unit's");
         assertTrue(rated(bottom, Metallurgy.CARBON_STEEL).rate() > 0, "the bottom sulfides");
     }
 
@@ -216,13 +217,13 @@ final class SampleMaterialsTest {
     @Test void ammoniaOverTheAcidStopsTheAcidWater() {
         var base = Sample.BASE;
         int hcl = THERMO.axis().indexOf("HydrogenChloride");
-        var at = ColumnPartsInput.Tags.of(TAGS);
+        var at = TAGS.indexOf("acid_chloride");
         double acid = 0;
         for (var id : OVERHEAD) {
             var s = base.run().streams().get(id);
             if (s.empty()) continue;
             if (hcl >= 0) acid += s.amountsView()[hcl];
-            if (s.tags() != null) acid += TAGS.mol(s.tags().kg(), at.acidIon());
+            if (s.tags() != null) acid += TAGS.mol(s.tags().kg(), at);
         }
         assertTrue(acid > 0, "the crude's acid reaches the top");
         int nh3 = THERMO.axis().indexOf("Ammonia");

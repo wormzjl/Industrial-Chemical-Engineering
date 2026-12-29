@@ -22,18 +22,29 @@ class TopologyCompilerTest {
     @Test void pumpOnlyBypassIsRejectedButTankBufferedRecycleAndValveBypassAreAllowed() {
         var edges=List.of(edge(10,1,2),edge(11,2,3),edge(12,3,4),edge(13,4,1));
         var pumpOnly=TopologyCompiler.compile(List.of(node(1,PUMP),node(2,PIPE),node(3,VALVE),node(4,PIPE)),edges);
-        assertEquals(Set.of(1L),pumpOnly.invalidPumpCycles());
+        assertEquals(Set.of(1L),pumpOnly.switchedOff().keySet());
         var buffered=TopologyCompiler.compile(List.of(node(1,PUMP),node(2,PIPE),node(3,RESERVOIR),node(4,PIPE)),edges);
-        assertTrue(buffered.invalidPumpCycles().isEmpty());
+        assertTrue(buffered.switchedOff().isEmpty());
         var valve=TopologyCompiler.compile(List.of(node(1,VALVE),node(2,PIPE),node(3,RESERVOIR),node(4,PIPE)),edges);
-        assertTrue(valve.invalidPumpCycles().isEmpty());assertEquals(1,valve.islands().size());
+        assertTrue(valve.switchedOff().isEmpty());assertEquals(1,valve.islands().size());
     }
     /** A compressor is a mover like the pump (plan 3.7): a compressor-only bypass is rejected, a tank-buffered recycle kept. */
     @Test void compressorOnlyBypassIsRejectedLikeAPumpsButATankBufferedRecycleIsAllowed() {
         var edges=List.of(edge(10,1,2),edge(11,2,3),edge(12,3,4),edge(13,4,1));
-        assertEquals(Set.of(1L),TopologyCompiler.compile(List.of(node(1,COMPRESSOR),node(2,PIPE),node(3,VALVE),node(4,PIPE)),edges).invalidPumpCycles());
-        assertTrue(TopologyCompiler.compile(List.of(node(1,COMPRESSOR),node(2,PIPE),node(3,RESERVOIR),node(4,PIPE)),edges).invalidPumpCycles().isEmpty());
-        assertEquals(Set.of(1L,3L),TopologyCompiler.compile(List.of(node(1,COMPRESSOR),node(2,PIPE),node(3,PUMP),node(4,PIPE)),edges).invalidPumpCycles());
+        assertEquals(Set.of(1L),TopologyCompiler.compile(List.of(node(1,COMPRESSOR),node(2,PIPE),node(3,VALVE),node(4,PIPE)),edges).switchedOff().keySet());
+        assertTrue(TopologyCompiler.compile(List.of(node(1,COMPRESSOR),node(2,PIPE),node(3,RESERVOIR),node(4,PIPE)),edges).switchedOff().isEmpty());
+    }
+    /** The way back is followed as the gas would take it: not against a check valve, and not through another machine or a cooler. A machine without a line on each side is off for that. */
+    @Test void aMachineRunsWhereNothingCanComeBackThroughLinesAlone() {
+        var edges=List.of(edge(10,1,2),edge(11,2,3),edge(12,3,4),edge(13,4,1));
+        // The machine 1 discharges by link 10; the check valve 3 lets through by link 11, towards the discharge, or by 12, back to the suction.
+        var nodes=List.of(node(1,COMPRESSOR),node(2,PIPE),node(3,PIPE),node(4,PIPE));
+        assertTrue(TopologyCompiler.compile(nodes,edges,Set.of(3L),Map.of(1L,10L,3L,11L)).switchedOff().isEmpty());
+        assertEquals(Map.of(1L,true),TopologyCompiler.compile(nodes,edges,Set.of(3L),Map.of(1L,10L,3L,12L)).switchedOff());
+        assertEquals(Map.of(1L,true),TopologyCompiler.compile(nodes,edges,Set.of(),Map.of(1L,13L)).switchedOff());
+        for(var between:List.of(COMPRESSOR,PUMP,HEAT_SIDE))
+            assertTrue(TopologyCompiler.compile(List.of(node(1,COMPRESSOR),node(2,PIPE),node(3,between),node(4,PIPE)),edges).switchedOff().isEmpty(),between.toString());
+        assertEquals(Map.of(1L,false),TopologyCompiler.compile(List.of(node(1,PUMP),node(2,PIPE),node(3,RESERVOIR)),List.of(edge(10,1,2),edge(11,2,3))).switchedOff());
     }
     @Test void pipeOnlyRingIsExplicitlyUnanchoredAndCompilationIgnoresInputOrder() {
         var nodes=List.of(node(1,PIPE),node(2,PIPE),node(3,PIPE));var links=List.of(edge(10,1,2),edge(11,2,3),edge(12,3,1));

@@ -57,8 +57,12 @@ public final class FlowsheetPanel {
     /** A listed controller: its key, ID, mode and target or status, as one line. */
     public record Listed(String key, String id, String line) {}
 
-    /** A reading on an equipment: its label, value and unit (a dash with no signal). */
-    public record Reading(String label, String value, String unit) {
+    /** A reading on an equipment: its label, value and unit (a dash with no signal); {@code held}: the value stands since its network's last interval. */
+    public record Reading(String label, String value, String unit, boolean held) {
+        public Reading(String label, String value, String unit) {
+            this(label, value, unit, false);
+        }
+
         /** A reading past the ones sent: counted in "and n more", never drawn. */
         public static final Reading MORE = new Reading("", "", "");
     }
@@ -130,13 +134,20 @@ public final class FlowsheetPanel {
      * Trend (a well the screen draws the last 30 minutes in where the console records it, else a line saying it does not); Record or
      * Recording (off with 8 recorded) and a key to each controller that reads it.
      */
+    /** {@link #instrument(String, String, String, String, String, String, boolean, boolean, boolean, List, boolean, Measure, HeatControlColumn.Texts)} of a reading that is not held. */
     public static List<Column.Row> instrument(String title, String now, String unit, String quality, @Nullable String alarm, @Nullable String where,
                                               boolean recorded, boolean full, boolean editor, List<String> readers, Measure m, HeatControlColumn.Texts t) {
+        return instrument(title, now, unit, quality, alarm, where, recorded, full, editor, readers, false, m, t);
+    }
+
+    /** The same, {@code held}: its value stands since its network's last interval. */
+    public static List<Column.Row> instrument(String title, String now, String unit, String quality, @Nullable String alarm, @Nullable String where,
+                                              boolean recorded, boolean full, boolean editor, List<String> readers, boolean held, Measure m, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         rows.add(new Column.Line(title, Palette.TEXT));
         var reading = new ArrayList<Column.Row>();
-        reading.add(new Column.Reading("now", t.get("control.flowsheet.now"), now, unit, t.get("control.flowsheet.now.hint")));
-        reading.add(new Column.Line(t.get("control.flowsheet.quality", quality), Palette.MUTED));
+        reading.add(new Column.Reading("now", t.get("control.flowsheet.now"), now, unit, t.get(held ? "control.dcs.quality.held.hint" : "control.flowsheet.now.hint")));
+        reading.add(new Column.Line(t.get("control.flowsheet.quality", quality), held ? Palette.WARN : Palette.MUTED));
         if (alarm != null) reading.add(new Column.Paragraph(alarm, Palette.WARN));
         if (where != null) reading.add(new Column.Paragraph(where, Palette.MUTED));
         rows.add(new Column.Group(t.get("control.flowsheet.reading"), t.get("control.flowsheet.reading.hint"), reading));
@@ -204,7 +215,7 @@ public final class FlowsheetPanel {
         for (int i = 0; i < Math.min(READINGS, readings.size()); i++) {
             var r = readings.get(i);
             if (r == Reading.MORE) continue;
-            list.add(new Column.Reading("reading:" + i, r.label(), r.value(), r.unit(), null));
+            list.add(new Column.Reading("reading:" + i, r.label(), r.value(), r.unit(), r.held() ? t.get("control.dcs.quality.held.hint") : null));
         }
         if (readings.size() > READINGS) list.add(new Column.Line(t.get("control.flowsheet.more", readings.size() - READINGS), Palette.MUTED));
         if (list.isEmpty()) list.add(new Column.Line(t.get(columnNone ? "control.flowsheet.readings.column_none" : "control.flowsheet.readings.none"), Palette.MUTED));

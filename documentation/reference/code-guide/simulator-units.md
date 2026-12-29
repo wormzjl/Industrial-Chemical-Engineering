@@ -56,7 +56,6 @@ snapshot. "pp" = package-private.
 | [`DesalterUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/DesalterUnit.java) | An electric desalter: crude in through `in` and its wash water through its own optional port `wash` (a crude that carries its wash water leaves it unwired), the two joined at the vessel's pressure (`feed`; a wash water below it is noted, `desalter.wash`, as its valve cannot pass it), oil and brine out, liquid-full at the crude's pressure less a drop or a set pressure; the door's `diameter` and `length` (`shape`, the constructor's 3.5 by 16 m by default) and `field` (on by default). The field draws `DesalterField.power` at the vessel's temperature (settled to 1e-9 in at most 6 flashes), which enters the liquid as the unit's duty; with the field off or gas in the vessel (a notice) no power and `NO_FIELD` drops. The oil carries the water its layer does not settle and the brine the oil its water layer does not (`Separation.carried` on `DesalterField.numbers`); gas leaves with the oil; the water's ions with the brine. The salt law at entry (`Desalting.removal`) at the unit's own N and W (`washRatio`, the law's free water over the oil): the oil's `salt` and `hydrolysable_chloride` lose `X_salt` and `X_hyd` to the brine's water, kg for kg (`land`); readings `chloride_in`, `chloride_removed`, `salt_removed` | 220 |
 | [`TrickleBedUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/TrickleBedUnit.java) | The `trickle_bed` tile: ports `feed` and `hydrogen` (required), `quench` (optional), `effluent`; settings `diameter`, `zones` (`height`, `catalyst` by the sheet library's name), `quench` (`on`, `capacity`, `flow`), `thermowells` (`zone`, `depth`), `pressure` (the outlet set), `age_hours`; `design(params, library)` (the setup as Send to block carries it, catalyst at 0 kg), `filled` (each named zone filled to its height), `life`, `pluggedAt`; `COMPOUNDS` the sheet adds; the readings' names (`zone`, `well`, `quenchFlow`) | 654 |
 | [`AdsorberUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/AdsorberUnit.java) | The `swing_adsorber` tile, a pressure swing set: ports `in`, `product`, `off_gas`; its door's settings, their defaults and limits (`pressure`, `beds`, `diameter`); the solve and its start; the readings' names | 270 |
-| [`PurifierUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/PurifierUnit.java) | The placeholder gas purifier, type `adsorber`, off the palette: ports `in`, `product`, `off_gas`; the door's `pressure_mode` (`inlet` or `set`) and `pressure`; `pressure(params, feed)`; the readings' names | 74 |
 | [`ValveUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ValveUnit.java) | A control valve, isenthalpic to a set outlet or a set drop | 35 |
 | [`MixerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/MixerUnit.java) | Adds amounts and enthalpy at the lowest inlet pressure, warning if they differ | 59 |
 | [`SplitterUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/SplitterUnit.java) | Every outlet at the inlet's state; each row of outlets has its own id, which names its port; shares, or set flows with one row that takes the rest | 107 |
@@ -77,7 +76,7 @@ The column block, the one unit with more than one calculation:
    (or where the warm pass does not answer) the learned start with the bundled model at the strict closure.
 4. The products come back through the world's flash at V3's temperature and pressure. The condenser's duty is
    `ColumnSolve.closure` on the block's own streams (the flashed feed, the steam supplies, the ejector's motive steam
-   and its free water, the reboiler and the stage heats), so the block's heat balance closes; V3's own duty stays on the
+   and its free water, on water trays its distillate, the reboiler and the stage heats), so the block's heat balance closes; V3's own duty stays on the
    display. The duty reaches its side by a link. The held particles leave with the bottoms at its state; the heat that
    takes them there from their inlets' is the reboiler's (its duty, or the kettle's link `reboiler heat`). A kettle on a
    water-only feed has its steam's flow set by `ColumnSides.steam`: the steam condenses for the kettle only above the link
@@ -91,6 +90,17 @@ The column block, the one unit with more than one calculation:
 
 ## Contracts
 
+- **An absorber** (a door whose condenser is `NONE`). `ColumnUnit` gives it four ports: `feed` (the gas), `solvent`, `overhead` and `bottoms`.
+  `AbsorberBlockSolve` builds the request (`ColumnDoor.absorber`) and calls the running absorber's solve (`AbsorberColumn`); the products
+  are `SplitTable.meet`'s at the solved ratio, the bottoms closing moles and energy, and `SheetTags.contact` splits the tags. `Report` reads
+  the rich solvent's `loading`. It fails without a gas or a solvent, and under ambient pressure (`column.absorber_vacuum`).
+- **Water trays** (`ColumnBlockSolve.wet`): the feed's flash says what the trays hold (`ColumnSolve.trays`), and no setting does. The feed's ions enter the block as gases and what the bottoms ionise
+  leaves as tags (`SheetTags.sourWater`), both booked on the report. The readings are the lean `loading` where
+  the bottoms carry an amine, else `stripped/<compound>` for each gas that ionises in them, what they hold in all forms, kg per kg of water.
+  The setting `condensate` parts the condensate by the reflux ratio, with a distillate of water, or returns all of it, with none. Its live steam comes down its row's port as any steam does; `column.salt` warns of a cold off gas, with its temperature and the salt's point. An ion leaves at the running column's price (`Ions.leaving`).
+- **What the trays hold** is a reading of the door before a run too (`ColumnDoors.water`, kept in `SheetState.trays`), and what such trays do not take
+  (a side draw, steam onto a tray, a sump without heat) is said there and by the run. So is an amine
+  that comes to trays of oil (`column.unserved`).
 - **The column against the world.** The block calls the running column's own solve (`ColumnSolve.calculate`), with its
   own cold start (`LEARNED`; the world's is `CLASSICAL`) and at V3's default screen ratio, on the sheet model's view
   of the sheet's compounds with or without water (`catalogFor`: `FlowThermo.catalog()` is the list without water, the
@@ -274,15 +284,6 @@ The column block, the one unit with more than one calculation:
   unit runs the same bed, cycle and sequencer, one bed cycle at a time ([runtime-units.md](runtime-units.md)).
   The bed from a record, its first fill and its readings are `AdsorbentBed`, which `AdsorbentTrial` shares: a process record's
   pilot trial at 0.8, 1 and 1.2 times its adsorption time, the catalyst shop's Test ([catalyst.md](catalyst.md)).
-- **Placeholder gas purifier** (`PurifierUnit`, type `adsorber`, off the palette, run by the test world's three hydroprocessing sheets, on `science/purifier/GasPurifier`; batch 2026-12-23-test-world-hydroprocessing): the
-  adsorber set as a placeholder for an amine absorber and a pressure swing unit. `HYDROGEN_RECOVERY` 99 % of the hydrogen and
-  `SLIP` 0.1 % of every other compound leave as product, whatever the size, load or age; the rest, all solids and all tags
-  leave as off gas. Both leave at the one temperature at which they carry the feed's energy (`GasPurifier.split`), so the
-  unit has no duty. The product stands at the feed's pressure less `PRESSURE_DROP` 0.5 bar, or at the door's set; the off gas
-  at `GasPurifier.offGasPressure` (5 bar, at most 0.5 bar over the product), never above the feed's. A feed under the
-  set plus the drop warns `purifier.pressure`; a product pressure not above 0 fails `unit.pressure`. Readings `temperature`,
-  `off_gas_pressure`, `sulfide_in`, `sulfide_out` (mole shares), `hydrogen_out`, `hydrogen_lost` (mol/s). The world's unit
-  no longer runs this law ([runtime-units.md](runtime-units.md)).
 - **Refusals.** Each unit refuses what the world's device refuses, as a `FlowsheetFailure` whose note key the solver
   shows.
 
@@ -317,7 +318,7 @@ A unit's settings are the file's `Params` ([process-simulator.md](process-simula
 | A fired heater's coils | `FiredHeaterUnit` | `PassageEndsTest`, `SampleReactionsTest` (`anUnsizedConvectionCoilReactsInTheSizedHeatersCoil`), `FlowsheetExamplesTest` |
 | A cooling tower tile | `CoolingTowerUnit`, `SheetCompounds` | `CoolingTowerCompoundsTest`, `SheetSizingTest` (`aCoolingTowerIsSizedAtItsTilesGeometry`), `SteamGeneratorUnitTest` (`aTowersBlowdownHoldsItsTarget`, `planThreeEightsTowerAgreesWithTheWorld`), `CoolingTowerBasinTest` (the basin's ports, the closed loop, Size all's circulation) |
 | A trickle bed on the sheet, its life and its rating | `TrickleBedUnit`, `ReactorSizing` | `TrickleBedUnitTest` (a diesel loses its sulfur and the balances close; rated and sent with its setup; a heater, bed and drum sheet solves, sizes and lands its reactor; an aged catalyst leaves more sulfur; no hydrogen, no run; a quench set is a flow; oxygen in the hydrogen burns), `TrickleBedLifeTest` (a zone ends at the first step `Regeneration.plugged` names, and the life reads that rule alone), `ReactorSizingTest` |
-| A splitter, the adsorber set | `SplitterUnit`; `AdsorberUnit`, `SwingSteady`; the placeholder's `PurifierUnit`, `GasPurifier` | `FlowsheetUnitsTest` (`aSplitterTakesFlowsAndRefusesMoreThanArrives`, `aGasLoopOnSetFlowsFillsFromEmpty`); `AdsorberUnitTest`, `AdsorbentTrialTest`, `PurifierUnitTest`, `GasPurifierTest` |
+| A splitter, the adsorber set | `SplitterUnit`; `AdsorberUnit`, `SwingSteady` | `FlowsheetUnitsTest` (`aSplitterTakesFlowsAndRefusesMoreThanArrives`, `aGasLoopOnSetFlowsFillsFromEmpty`); `AdsorberUnitTest`, `AdsorbentTrialTest` |
 | A boiler drum, the shell boiler, a kettle in steam service | `SteamDrum`, `ShellBoilerUnit`, `ExchangerUnit` | `SteamGeneratorUnitTest` (the blowdown share, mass and energy closed, the sheet's hardness, a fixed feed, a refused feed, a tagged water, `aKettleInSteamServiceRaisesSteamFromItsTubesHeat`, `aDrumFedShortBoilsDryAndClosesEnergy`) |
 
 ## Traps

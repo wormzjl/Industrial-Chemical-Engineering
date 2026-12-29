@@ -19,12 +19,12 @@ public final class ProcessSolveJobs {
     private ProcessSolveJobs() {}
 
     /** Immutable worker envelope. Adding a job family extends this sealed protocol, never the executor count. */
-    public sealed interface ProcessSolveCommand permits FluidIslandCommand,ColumnUnitCommand,StillCommand,DesalterCommand,ReactorCommand,PurifierCommand,PollutionCommand {
+    public sealed interface ProcessSolveCommand permits FluidIslandCommand,ColumnUnitCommand,StillCommand,DesalterCommand,ReactorCommand,PurifierCommand,StorageCommand,PollutionCommand {
         ProcessSolveResult solve(BoundedCpuSolveService.CancellationToken cancellationToken);
     }
 
     /** Immutable worker result envelope routed only after main-thread completion draining. */
-    public sealed interface ProcessSolveResult permits FluidIslandSolveResult,ColumnUnitSolveResult,StillSolveResult,DesalterSolveResult,ReactorSolveResult,PurifierSolveResult,PollutionSolveResult {}
+    public sealed interface ProcessSolveResult permits FluidIslandSolveResult,ColumnUnitSolveResult,StillSolveResult,DesalterSolveResult,ReactorSolveResult,PurifierSolveResult,StorageSolveResult,PollutionSolveResult {}
 
     /** Contains no live level, block entity, callback, or mutable server-owned collection. {@code reads}: each coupled
      * exchanger side's read of its other side, by connection id, made on the server at the dispatch (plan section 5.2).
@@ -102,7 +102,10 @@ public final class ProcessSolveJobs {
      */
     static List<com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.Notice> notices(FluidThermodynamics model,PassiveIntervalSolver.Result candidate) {
         var notices=new com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices();
-        for(var reservoir:candidate.graph().reservoirs())if(!reservoir.empty())model.dataRanges(reservoir.state(),reservoir.id(),notices);
+        for(var reservoir:candidate.graph().reservoirs())if(!reservoir.empty()) {
+            model.dataRanges(reservoir.state(),reservoir.id(),notices);
+            if(reservoir.water().outside())notices.say(com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.WATER_CHEMISTRY,reservoir.id());
+        }
         return notices.notices();
     }
     /** The detail of an island interval the hard wall budget cut. */
@@ -179,6 +182,16 @@ public final class ProcessSolveJobs {
     }
     public record PurifierSolveResult(com.wormzjl.icheme.science.adsorption.SwingJob.Outcome outcome) implements ProcessSolveResult {
         public PurifierSolveResult {Objects.requireNonNull(outcome);}
+    }
+    /** A storage tank's table (batch 2026-12-25-amine-absorption): the job and the contents' own model, read on the server at admission. */
+    public record StorageCommand(com.wormzjl.icheme.science.fluid.network.StorageTable.Job job,FluidThermodynamics model) implements ProcessSolveCommand {
+        public StorageCommand {Objects.requireNonNull(job);Objects.requireNonNull(model);}
+        @Override public ProcessSolveResult solve(BoundedCpuSolveService.CancellationToken cancellationToken) {
+            return new StorageSolveResult(com.wormzjl.icheme.science.fluid.network.StorageTable.solve(model,job,cancellationToken::throwIfCancellationRequested));
+        }
+    }
+    public record StorageSolveResult(com.wormzjl.icheme.science.fluid.network.StorageTable.Outcome outcome) implements ProcessSolveResult {
+        public StorageSolveResult {Objects.requireNonNull(outcome);}
     }
     /**
      * One pass of a dimension's pollution field (batch 2026-11-15-pollution-system, WP3): the step over an immutable

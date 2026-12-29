@@ -36,7 +36,7 @@ This file holds the core of each subject. The full rules are in `documentation/r
 
 ## Gradle, measurement and verification
 
-- At most two Gradle invocations run at a time on the machine, each in its own worktree; the second uses at most 4 worker threads.
+- At most three Gradle invocations run at a time on the machine, a game run counted as one, each in its own worktree; when more than one runs, each uses at most 4 worker threads. A timing failure in a run that shared the machine is run once more by itself before it counts.
 - Every test run, in every thread, runs only the classes `affected.mjs select` picks (tasks `test`, `holdGates`, `columnGates`, `equipmentGates`):
   - After `testClasses`, run `node tools/merge-lane/affected.mjs select --since <commit of your last pass, else your start commit>` with the batch branch's `tools/merge-lane`.
   - Strip `PICK ` from its `PICK` lines and run them with `--init-script tools/merge-lane/record.init.gradle -PlaneTests=<file>` and the tasks they name. Never a hand list, a package tree or a whole task.
@@ -50,6 +50,10 @@ This file holds the core of each subject. The full rules are in `documentation/r
 - Do not force a result again: no `--rerun-tasks`, `--no-build-cache`, `cleanTest` or deleted `build/`.
 - Never run a test with its fix or rule disabled to prove the fix. A held seed is replayed once, alone, in the lane.
 - The final lane (`bash tools/merge-lane/lane.sh head`) runs once per batch, when the code is final. No second lane, no full suite and no campaign of more than 200 seeds unless the owner asks; never propose one.
+- The final lane runs no test that has already passed on the same code. Before it, list what the threads ran green on their tips. It runs only:
+  - where branches meet in a merge, the classes that `select --since <tip>` prints for every merged tip (they load files changed on more than one side);
+  - the classes `select --since <commit>` picks for each commit made after its thread's last pass (the translation commit, merge preparation);
+  - a step (regression, GameTests, campaign) only where what it loads changed since it last ran green.
 - Record and report time only in a performance optimization task. Elsewhere judge cost by counters.
 - A report's summary is at most 50 lines. A findings table may follow it.
 - Read `rules/measurement.md` before a campaign, a final lane, a comparison of forms, a hold diagnosis, a timed run, or a change to the lane or its test lists.

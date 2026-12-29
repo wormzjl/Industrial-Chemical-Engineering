@@ -9,6 +9,7 @@ import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 
 import static com.wormzjl.icheme.science.column.v3.V3AttemptLoop.audit;
@@ -126,7 +127,7 @@ public final class V3ColumnCalculator {
             java.util.function.Consumer<V3NeuralSeed> observer, double liquidSupplyScreenRatio,
             NewtonTrace trace) {
         return com.wormzjl.icheme.science.material.MaterialRuntime.pinned(input.packageId(),
-                () -> V3SolveScratch.within(() -> V3LearnedRoute.calculateInCatalog(input, control, cutoff, closureFraction, options, model, observer, liquidSupplyScreenRatio, trace)));
+                () -> V3SolveScratch.within(() -> V3DrumAsSolved.within(null, () -> V3LearnedRoute.calculateInCatalog(input, control, cutoff, closureFraction, options, model, observer, liquidSupplyScreenRatio, trace))));
     }
 
     /** An audited pass may publish only when it solved the authored request itself, every wet row included. */
@@ -180,9 +181,9 @@ public final class V3ColumnCalculator {
                     ? calculate(input, control, V3SolvePolicy.OFF, liquidSupplyScreenRatio)
                     : calculate(input, control, new V3SolvePolicy(0.0, 0.0, closure), liquidSupplyScreenRatio);
         }
-        return V3TruncationFallback.calculate(stageTraceCutoffMoleFraction, attemptCutoff -> calculate(
+        return V3DrumAsSolved.within(null, () -> V3TruncationFallback.calculate(stageTraceCutoffMoleFraction, attemptCutoff -> calculate(
                 input, control, new V3SolvePolicy(stageTraceCutoffMoleFraction, attemptCutoff, closure),
-                liquidSupplyScreenRatio));
+                liquidSupplyScreenRatio)));
     }
 
     /** Re-solves a request using one of the repeat-request warm-start policies. */
@@ -210,8 +211,8 @@ public final class V3ColumnCalculator {
         Objects.requireNonNull(strategy, "strategy");
         V3LiquidSupplyScreen.requireRatio(liquidSupplyScreenRatio);
         return com.wormzjl.icheme.science.material.MaterialRuntime.pinned(input.packageId(),
-                () -> V3SolveScratch.within(() -> calculateInCatalog(input, control, policy(strategy, warmStart), liquidSupplyScreenRatio,
-                        strategy, warmStart, rises)));
+                () -> V3SolveScratch.within(() -> V3DrumAsSolved.within(warmStart, () -> calculateInCatalog(input, control, policy(strategy, warmStart), liquidSupplyScreenRatio,
+                        strategy, warmStart, rises))));
     }
 
     /**
@@ -264,8 +265,8 @@ public final class V3ColumnCalculator {
     private static V3ColumnOutcome calculate(
             V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy, double liquidSupplyScreenRatio) {
         return com.wormzjl.icheme.science.material.MaterialRuntime.pinned(input.packageId(),
-                () -> V3SolveScratch.within(() -> calculateInCatalog(input, control, policy, liquidSupplyScreenRatio,
-                        V3SolveStrategy.DRIFT_SPEC, null)));
+                () -> V3SolveScratch.within(() -> V3DrumAsSolved.within(null, () -> calculateInCatalog(input, control, policy, liquidSupplyScreenRatio,
+                        V3SolveStrategy.DRIFT_SPEC, null))));
     }
 
     private static V3ColumnOutcome calculateInCatalog(
@@ -275,6 +276,72 @@ public final class V3ColumnCalculator {
     }
 
     private static V3ColumnOutcome calculateInCatalog(
+            V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy, double liquidSupplyScreenRatio,
+            V3SolveStrategy strategy, V3NeuralSeed warmStart, boolean rises) {
+        if (V3DrumAsSolved.second()) return calculateRefused(input, control, policy, liquidSupplyScreenRatio, strategy, warmStart, rises);
+        return V3DrumAsSolved.kept(input, calculateRequest(input, control, policy, liquidSupplyScreenRatio, strategy, warmStart, rises));
+    }
+
+    /**
+     * A request of a calculation that was refused ({@link V3DrumAsSolved}): its column without reflux where its condenser condenses nothing, or a start for the
+     * one with reflux where it condenses a little; then, where a drum's phase was all that refused a pass, the request again with that pass
+     * standing; else its failure.
+     */
+    private static V3ColumnOutcome calculateRefused(
+            V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy, double liquidSupplyScreenRatio,
+            V3SolveStrategy strategy, V3NeuralSeed warmStart, boolean rises) {
+        V3ColumnOutcome.Failure known = V3DrumAsSolved.failure(input);
+        if (known != null && !unsolved(known)) return known;
+        V3NeuralSeed condensing = null;
+        // A column with chemistry has tried this already.
+        if (input.chemistry() == null && !input.absorber()) {
+            CondenserAttempts attempts = new CondenserAttempts();
+            V3ColumnOutcome idle = calculateBranch(V3IdleCondenser.request(input), control, V3CondenserPhaseBranch.VAPOR_ONLY, policy, attempts, strategy, null, null);
+            if (idle instanceof V3ColumnOutcome.Success) return idle;
+            condensing = attempts.condensing();
+            V3NeuralSeed start = refluxedStart(input, attempts, policy);
+            if (start != null && calculateBranch(input, control, V3CondenserPhaseBranch.TWO_PHASE, policy, new CondenserAttempts(), strategy, start,
+                    fromIdle(input)) instanceof V3ColumnOutcome.Success refluxed) return refluxed;
+            if (known == null) known = (V3ColumnOutcome.Failure) idle;
+        }
+        V3ColumnOutcome again = V3DrumAsSolved.refused() || known == null ? calculateRequest(input, control, policy, liquidSupplyScreenRatio, strategy, warmStart, rises) : null;
+        if (condensing != null && again instanceof V3ColumnOutcome.Success success && nearer(condensing, success, policy)) {
+            V3NeuralSeed start = condensing;
+            V3ColumnOutcome idle = V3DrumAsSolved.uncondensed(() -> calculateBranch(V3IdleCondenser.request(input), control, V3CondenserPhaseBranch.VAPOR_ONLY, policy,
+                    new CondenserAttempts(), strategy, start, "cold/without-reflux"));
+            if (idle instanceof V3ColumnOutcome.Success) return idle;
+        }
+        return again instanceof V3ColumnOutcome.Success || known == null ? again : withDryDraws(input, known);
+    }
+
+    /** Whether the drum of the column without reflux {@code idle} is nearer to its flash than that of {@code solved}, which stands as solved. */
+    private static boolean nearer(V3NeuralSeed idle, V3ColumnOutcome.Success solved, V3SolvePolicy policy) {
+        V3NeuralSeed profile = solved.result().warmSeed().orElseThrow();
+        if (!profile.drumAsSolved()) return false;
+        try {
+            V3ColumnProperties thermo = policy.properties(idle.input());
+            return V3IdleCondenser.departure(idle, thermo) < V3IdleCondenser.departure(profile, thermo);
+        } catch (V3ThermoException unreadable) {
+            return false;
+        }
+    }
+
+    /** {@code failure}, which lower draws may answer where a side draw of {@code input} stands on a tray that is dry without reflux. */
+    private static V3ColumnOutcome.Failure withDryDraws(V3ColumnInput input, V3ColumnOutcome.Failure failure) {
+        if (input.sideDraws().isEmpty() || input.absorber() || failure.drawBound()) return failure;
+        int wet = input.topFeedStageNumber();
+        for (V3PumparoundSpec cooler : input.pumparounds()) if (cooler.dutyWatts() < 0.0) wet = Math.min(wet, cooler.returnTray());
+        for (V3SideDrawSpec draw : input.sideDraws())
+            if (draw.trayNumber() < wet) return new V3ColumnOutcome.Failure(failure.code(), failure.summary(), failure.diagnostics(), 1.0);
+        return failure;
+    }
+
+    /** Whether another start may answer {@code failure}. */
+    static boolean unsolved(V3ColumnOutcome.Failure failure) {
+        return UNSOLVED.contains(failure.code());
+    }
+
+    private static V3ColumnOutcome calculateRequest(
             V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy, double liquidSupplyScreenRatio,
             V3SolveStrategy strategy, V3NeuralSeed warmStart, boolean rises) {
         Objects.requireNonNull(input, "input");
@@ -287,9 +354,9 @@ public final class V3ColumnCalculator {
         if (admission.typed()) return admission.failure();
         CondenserAttempts condenserAttempts = new CondenserAttempts();
         // Without a condenser there is one phase branch.
-        if (input.absorber()) return calculateBranch(input, control, V3CondenserPhaseBranch.VAPOR_ONLY, policy, condenserAttempts, strategy, warmStart);
+        if (input.absorber()) return calculateBranch(input, control, V3CondenserPhaseBranch.VAPOR_ONLY, policy, condenserAttempts, strategy, warmStart, null);
         V3ColumnOutcome outcome = input.chemistry() == null
-                ? calculateBranches(input, control, policy, condenserAttempts, strategy, warmStart)
+                ? calculateFromSeeds(input, control, policy, condenserAttempts, strategy, warmStart)
                 : calculateChemistry(input, control, policy, condenserAttempts, strategy, warmStart);
         if (!rises || !(outcome instanceof V3ColumnOutcome.Failure failure) || !V3ContinuationLadder.risesInPressure(input)
                 || !condenserAttempts.allowsPressureRise() || endsTheRequest(failure)
@@ -300,35 +367,91 @@ public final class V3ColumnCalculator {
     }
 
     /** A failure of the request itself, which no other start can change. */
-    private static boolean endsTheRequest(V3ColumnOutcome.Failure failure) {
+    static boolean endsTheRequest(V3ColumnOutcome.Failure failure) {
         return failure.code() == V3SolverFailureCode.INVALID_INPUT
                 || failure.code() == V3SolverFailureCode.PROPERTY_OUT_OF_RANGE
                 || failure.code() == V3SolverFailureCode.INFEASIBLE_SPECIFICATION;
     }
 
+    /** {@code known}, the failure of a request whose last start a deadline ended: its code, and a summary that says so first, for a player reads no more than its head. */
+    static V3ColumnOutcome.Failure outOfTime(V3ColumnOutcome.Failure known) {
+        String summary = "The last start ran out of time; a changed set point tries again. " + known.summary();
+        return new V3ColumnOutcome.Failure(known.code(), summary.substring(0, Math.min(512, summary.length())), known.diagnostics(), known.withdrawal());
+    }
+
     /**
-     * A column with chemistry: with its reflux, and where that fails without ({@link V3IdleCondenser}), its condenser set above
-     * the overhead's dew point. The column without reflux goes first where the last result was one, or where the set
-     * temperature is above the feed's, which is about its top tray's; it stands only where its condenser would not condense,
-     * and where it would, by a little, the solved column is a start for the one with reflux.
+     * A column with chemistry ({@link #calculateFromSeeds}). A request that no seed solves is reached from its column on another duty,
+     * with its reflux and then without ({@link V3AqueousRoute#fromAnotherDuty}). A deadline that ends this last start leaves the
+     * failure that is known by then ({@link #outOfTime}).
      */
     private static V3ColumnOutcome calculateChemistry(V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy,
             CondenserAttempts condenserAttempts, V3SolveStrategy strategy, V3NeuralSeed warmStart) {
+        V3ColumnOutcome outcome = calculateFromSeeds(input, control, policy, condenserAttempts, strategy, warmStart);
+        if (!(outcome instanceof V3ColumnOutcome.Failure failure) || !UNSOLVED.contains(failure.code())) return outcome;
+        CondenserAttempts spent = new CondenserAttempts();
+        try {
+            for (V3ColumnInput request : List.of(input, V3IdleCondenser.request(input))) {
+                V3ColumnOutcome reached = V3AqueousRoute.fallback(() -> reachedFromAnotherDuty(request, input, control, policy, spent));
+                if (reached != null) return reached;
+            }
+        } catch (CancellationException expired) {
+            return outOfTime(failure);
+        }
+        return outcome;
+    }
+
+    /** {@code request}, which is {@code input} or its column without reflux, from another duty; null where it is not reached. */
+    private static V3ColumnOutcome reachedFromAnotherDuty(V3ColumnInput request, V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy,
+            CondenserAttempts spent) {
+        V3SolvePass pass = V3AqueousRoute.fromAnotherDuty(request, request == input ? V3CondenserPhaseBranch.TWO_PHASE : V3CondenserPhaseBranch.VAPOR_ONLY,
+                control, policy.unobserved(), spent);
+        if (pass == null) return null;
+        try {
+            return published(request, pass, control, policy);
+        } catch (V3IdleCondenser.Condenses condenses) {
+            V3SolvePass refluxed = V3AqueousRoute.refluxed(input, pass, condenses.solved, control, policy.unobserved(), spent);
+            return refluxed == null ? null : published(input, refluxed, control, policy);
+        }
+    }
+
+    private static V3ColumnOutcome published(V3ColumnInput input, V3SolvePass pass, V3SolveControl control, V3SolvePolicy policy) {
+        return V3HydraulicPublish.publishAccepted(input, pass, policy.properties(input), policy, control,
+                pass.solvePath() + requestSuffix(input, pass.prepared()), publishedEvents(pass));
+    }
+
+    /** The path of a solve that starts from this request's own column without reflux, not from a caller's last result. */
+    private static String fromIdle(V3ColumnInput input) {
+        return input.chemistry() == null ? "cold/reflux-continuation" : "cold/aqueous/reflux-continuation";
+    }
+
+    /** What a solve ends on where a better start may solve the request. */
+    private static final Set<V3SolverFailureCode> UNSOLVED = Set.of(V3SolverFailureCode.INITIALIZATION_FAILURE, V3SolverFailureCode.LINEAR_SOLVE_FAILURE,
+            V3SolverFailureCode.NONCONVERGENCE, V3SolverFailureCode.ACCEPTANCE_AUDIT_FAILURE);
+
+    /**
+     * A column with its reflux, and one with chemistry, where that fails, without ({@link V3IdleCondenser}), its condenser set above
+     * the overhead's dew point; any other goes without it only once all its caller's requests are refused ({@link #calculateRefused}).
+     * The column without reflux goes first where the last result was one, or, with chemistry, where the set
+     * temperature is above the feed's, which is about its top tray's; it stands only where its condenser would not condense,
+     * and where it would, by a little, the solved column is a start for the one with reflux.
+     */
+    private static V3ColumnOutcome calculateFromSeeds(V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy,
+            CondenserAttempts condenserAttempts, V3SolveStrategy strategy, V3NeuralSeed warmStart) {
         boolean idled = warmStart != null && warmStart.branch() == V3CondenserPhaseBranch.VAPOR_ONLY;
         V3ColumnInput idle = V3IdleCondenser.request(input);
-        boolean first = idled || specValue(input, V3ColumnSpecification.CondenserOutletTemperature.class) > input.feedTemperatureKelvin();
+        boolean first = idled || input.chemistry() != null && specValue(input, V3ColumnSpecification.CondenserOutletTemperature.class) > input.feedTemperatureKelvin();
         CondenserAttempts idleAttempts = new CondenserAttempts();
         if (first && calculateBranch(idle, control, V3CondenserPhaseBranch.VAPOR_ONLY, policy, idleAttempts, strategy,
-                idled ? warmStart : null) instanceof V3ColumnOutcome.Success success) return success;
+                idled ? warmStart : null, null) instanceof V3ColumnOutcome.Success success) return success;
         V3NeuralSeed start = idled || warmStart == null ? refluxedStart(input, idleAttempts, policy) : warmStart;
-        V3ColumnOutcome outcome = calculateBranches(input, control, policy, condenserAttempts, strategy, start);
-        if (first || !(outcome instanceof V3ColumnOutcome.Failure failure) || failure.code() == V3SolverFailureCode.INVALID_INPUT
+        V3ColumnOutcome outcome = calculateBranches(input, control, policy, condenserAttempts, strategy, start, warmStart == null ? fromIdle(input) : null);
+        if (first || input.chemistry() == null || !(outcome instanceof V3ColumnOutcome.Failure failure) || failure.code() == V3SolverFailureCode.INVALID_INPUT
                 || failure.code() == V3SolverFailureCode.INFEASIBLE_SPECIFICATION) return outcome;
-        if (calculateBranch(idle, control, V3CondenserPhaseBranch.VAPOR_ONLY, policy, idleAttempts, strategy, null)
+        if (calculateBranch(idle, control, V3CondenserPhaseBranch.VAPOR_ONLY, policy, idleAttempts, strategy, null, null)
                 instanceof V3ColumnOutcome.Success success) return success;
         start = refluxedStart(input, idleAttempts, policy);
         return start != null && calculateBranch(input, control, V3CondenserPhaseBranch.TWO_PHASE, policy, new CondenserAttempts(), strategy,
-                start) instanceof V3ColumnOutcome.Success success ? success : outcome;
+                start, fromIdle(input)) instanceof V3ColumnOutcome.Success success ? success : outcome;
     }
 
     private static V3NeuralSeed refluxedStart(V3ColumnInput input, CondenserAttempts idleAttempts, V3SolvePolicy policy) {
@@ -343,13 +466,13 @@ public final class V3ColumnCalculator {
     /** The preferred condenser branch, then the alternate where the first failure allows a cold restart. */
     private static V3ColumnOutcome calculateBranches(
             V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy, CondenserAttempts condenserAttempts,
-            V3SolveStrategy strategy, V3NeuralSeed warmStart) {
+            V3SolveStrategy strategy, V3NeuralSeed warmStart, String startPath) {
         // Total reflux has one branch: its vapour is the only overhead product.
         boolean totalReflux = V3Reflux.of(input).total();
         V3CondenserPhaseBranch preferred = totalReflux ? V3CondenserPhaseBranch.TWO_PHASE : warmStart != null
                 && (input.equals(warmStart.input()) || warmCompatible(input, warmStart.input(), strategy))
                 ? warmStart.branch() : preferredCondenserBranch(input, control, policy);
-        V3ColumnOutcome outcome = calculateBranch(input, control, preferred, policy, condenserAttempts, strategy, warmStart);
+        V3ColumnOutcome outcome = calculateBranch(input, control, preferred, policy, condenserAttempts, strategy, warmStart, startPath);
         if (outcome instanceof V3ColumnOutcome.Success
                 || outcome instanceof V3ColumnOutcome.Failure failure && endsTheRequest(failure)) return outcome;
         if (totalReflux) return outcome;
@@ -358,7 +481,7 @@ public final class V3ColumnCalculator {
         // A known phase mismatch has its bounded same-rung warm correction. Restarting either branch
         // from the smallest grid discards that useful profile and can revisit an inappropriate phase.
         if (!condenserAttempts.allowsColdRecovery() || condenserAttempts.hasAttempted(alternate)) return outcome;
-        V3ColumnOutcome alternative = calculateBranch(input, control, alternate, policy, condenserAttempts, strategy, warmStart);
+        V3ColumnOutcome alternative = calculateBranch(input, control, alternate, policy, condenserAttempts, strategy, warmStart, startPath);
         return alternative instanceof V3ColumnOutcome.Success ? alternative : outcome;
     }
 
@@ -368,6 +491,7 @@ public final class V3ColumnCalculator {
      */
     private static V3ColumnOutcome calculatePressureRise(V3ColumnInput input, V3SolveControl control, V3SolvePolicy policy,
             double liquidSupplyScreenRatio, V3SolveStrategy strategy) {
+        if (V3DrumAsSolved.second() && !V3DrumAsSolved.refused()) return null;
         try {
             if (!(calculateInCatalog(V3ContinuationLadder.pressureRiseAnchor(input), control, policy.unobserved(),
                     liquidSupplyScreenRatio, strategy, null) instanceof V3ColumnOutcome.Success anchor)) return null;
@@ -436,9 +560,10 @@ public final class V3ColumnCalculator {
         }
     }
 
+    /** {@code startPath} is what a solve from {@code warmStart} is published as where that is no caller's last result; else null. */
     private static V3ColumnOutcome calculateBranch(V3ColumnInput input, V3SolveControl control,
             V3CondenserPhaseBranch condenserBranch, V3SolvePolicy policy, CondenserAttempts condenserAttempts,
-            V3SolveStrategy strategy, V3NeuralSeed warmStart) {
+            V3SolveStrategy strategy, V3NeuralSeed warmStart, String startPath) {
         List<String> advisoryEvidence = List.of();
         boolean admitted = false;
         try {
@@ -449,12 +574,13 @@ public final class V3ColumnCalculator {
             V3ColumnProblem problem = V3ColumnProblemResolver.resolve(input, condenserBranch);
             V3OperatingDomainValidator.Assessment admission = V3OperatingDomainValidator.assess(problem, thermo);
             if (admission instanceof V3OperatingDomainValidator.Assessment.Rejected rejected) {
-                return terminalFailure(V3SolverFailureCode.PROPERTY_OUT_OF_RANGE, rejected.detail(), "admission", advisoryEvidence);
+                return terminalFailure(V3SolverFailureCode.PROPERTY_OUT_OF_RANGE,
+                        input.chemistry() == null ? rejected.detail() : rejected.waterDetail(), "admission", advisoryEvidence);
             }
             admitted = true;
             V3SolvePass pass;
             V3SolvePass requestedColdFailure = null;
-            pass = warmStartPass(input, problem, thermo, control, policy, strategy, warmStart);
+            pass = warmStartPass(input, problem, thermo, control, policy, strategy, warmStart, startPath);
             if (pass == null && input.absorber()) {
                 pass = V3AbsorberRoute.solve(input, problem, thermo, control, policy, condenserAttempts);
             } else if (pass == null && input.chemistry() != null) {
@@ -628,7 +754,8 @@ public final class V3ColumnCalculator {
             return terminalFailure(V3SolverFailureCode.NONCONVERGENCE, pathBound.getMessage(),
                     pathBound.solvePath(), advisoryEvidence);
         } catch (V3ThermoException thermoFailure) {
-            return terminalFailure(admitted && policy.attemptCutoff() > 0.0 ? V3SolverFailureCode.NONCONVERGENCE
+            // A law or a flash of a chemistry that does not settle inside the admitted range refuses a trial, not the request.
+            return terminalFailure(admitted && (policy.attemptCutoff() > 0.0 || input.chemistry() != null) ? V3SolverFailureCode.NONCONVERGENCE
                     : V3SolverFailureCode.PROPERTY_OUT_OF_RANGE, thermoFailure.getMessage(), "property", advisoryEvidence);
         } catch (IllegalArgumentException invalid) {
             return terminalFailure(admitted && policy.attemptCutoff() > 0.0 ? V3SolverFailureCode.NONCONVERGENCE
@@ -644,7 +771,7 @@ public final class V3ColumnCalculator {
     /** Attempts a direct correction from the previous accepted state; a rejected candidate never replaces cold solve. */
     private static V3SolvePass warmStartPass(V3ColumnInput input, V3ColumnProblem problem,
             V3ColumnProperties thermo, V3SolveControl control, V3SolvePolicy policy,
-            V3SolveStrategy strategy, V3NeuralSeed warmStart) {
+            V3SolveStrategy strategy, V3NeuralSeed warmStart, String startPath) {
         if (warmStart == null || warmStart.branch() != problem.topology().condenserPhaseBranch()
                 || !(input.equals(warmStart.input()) || warmCompatible(input, warmStart.input(), strategy))) {
             return null;
@@ -654,8 +781,9 @@ public final class V3ColumnCalculator {
             seed = retargetWarmSeed(input, problem, warmStart);
             int iterations = strategy == V3SolveStrategy.AGGRESSIVE ? 8 : 16;
             V3SolvePass pass = solveSingleProblem(problem, thermo, seed, control,
-                    strategy == V3SolveStrategy.AGGRESSIVE ? "warm/aggressive" : "warm/drift-spec",
+                    startPath != null ? startPath : strategy == V3SolveStrategy.AGGRESSIVE ? "warm/aggressive" : "warm/drift-spec",
                     RungOptions.of(ContinuationJacobianPolicy.STAGE_LOCAL_BLOCKS, iterations), policy);
+            if (V3DrumAsSolved.stands()) pass = correctCondenserPhase(pass, thermo, control, policy, new CondenserAttempts()).pass();
             if (publishesSuccess(pass.attempt(), pass.audit())) return pass;
         } catch (V3ThermoException | IllegalArgumentException | IllegalStateException ignored) {
             // Warm starts are an optional cache. Any shape, property or trust-region mismatch uses cold recovery.
@@ -703,15 +831,13 @@ public final class V3ColumnCalculator {
         return relativeDrift(reboilerDuty(target), reboilerDuty(source)) <= limit;
     }
 
-    /** Strong ions under this, mol per mol of amine or per kg of sour water, are as good as none. */
+    /** Strong ions under this ({@link V3Chemistry#strongAnion}) are as good as none. */
     private static final double LEAST_SALT = 1.0e-6;
 
     /** One solvent whose strong ions have drifted: a running unit counts them again each cycle. */
     private static boolean sameChemistry(V3Chemistry a, V3Chemistry b, double limit) {
         if (a == null || b == null) return a == b;
-        if (!java.util.Objects.equals(a.amineId(), b.amineId()) || !sameSalts(a.strongAnionPerAmine(), b.strongAnionPerAmine(), limit)) return false;
-        return a.sourWater() == null || sameSalts(a.sourWater().strongAnion(), b.sourWater().strongAnion(), limit)
-                && sameSalts(a.sourWater().strongCation(), b.sourWater().strongCation(), limit);
+        return sameSalts(a.strongAnion(), b.strongAnion(), limit) && sameSalts(a.strongCation(), b.strongCation(), limit);
     }
 
     /** Strong ions are tenths of a mole and less, so their drift is of their own size, down to amounts that move nothing. */

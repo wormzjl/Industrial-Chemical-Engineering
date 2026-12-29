@@ -183,7 +183,7 @@ class PhysicalFluidTopologyTest {
         assertTrue(Arrays.stream(result.averageMassFlows()).anyMatch(q->Math.abs(q)>1e-6));
     }
     /** Plan 3.7: a compressor is an actuator like the pump. It connects only along its facing axis (a pipe at its side
-     * stays unconnected), and a zero-storage bypass around it disables it by a zero target while passive equalisation runs. */
+     * stays unconnected), and a plain line round it switches it off by a zero target while passive equalisation runs. */
     @Test void aCompressorConnectsAlongItsAxisOnlyAndAZeroStorageBypassDisablesIt() {
         var facing=PhysicalFluidTopology.Direction.EAST;
         var side=PhysicalFluidTopology.compile(List.of(device(1,0,0,Kind.RESERVOIR,facing),device(2,1,0,Kind.PIPE,facing),device(3,2,0,Kind.COMPRESSOR,facing),device(4,2,1,Kind.PIPE,facing)),Map.of(1L,reservoir(1)));

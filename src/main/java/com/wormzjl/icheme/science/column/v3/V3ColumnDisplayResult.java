@@ -45,10 +45,14 @@ public record V3ColumnDisplayResult(
         }
     }
 
-    /** Creates the compact presentation certificate only from a rigorously accepted scientific result. */
+    /**
+     * Creates the compact presentation certificate only from a rigorously accepted scientific result. Its profile's input is what was asked: the tray efficiencies an absorber's solve
+     * found are that solve's state, which the next one finds again ({@link V3AbsorberRun}).
+     */
     public static V3ColumnDisplayResult fromAccepted(V3ColumnOutcome.Success success) {
         success = Objects.requireNonNull(success, "success");
         V3ColumnResult result = success.result();
+        var inspection = result.inspection().map(i -> i.input().trayEfficiencies() == null ? i : new V3ColumnInspection(i.input().withTrayEfficiencies(null), i.nodes(), i.audit()));
         return new V3ColumnDisplayResult(
                 result.inputDigest().hexadecimalSha256(),
                 result.formulationRevision(),
@@ -60,7 +64,7 @@ public record V3ColumnDisplayResult(
                 result.streams(),
                 result.dutyLedger(),
                 result.closureTolerance(),
-                result.trayHydraulics(), result.inspection());
+                result.trayHydraulics(), inspection);
     }
 
     private static String boundedDigest(String value) {

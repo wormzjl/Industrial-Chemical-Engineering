@@ -107,7 +107,7 @@ class PresetContentsTest {
             var moles = node.inventory().moles();
             for (int c = 0; c < total.length; c++) perKg[i][c] = moles[c] > 0 ? tags.get(t, c) / (moles[c] * axis.molarMassAt(c)) : 0;
         }
-        return standard.digest(total, state.temperature(), state.pressure(), l, a, perKg[0], perKg[1]);
+        return standard.digest(total, state.temperature(), state.pressure(), l, a, perKg[0], perKg[1], com.wormzjl.icheme.science.aqueous.WaterReader.Ions.NONE);
     }
 
     /**

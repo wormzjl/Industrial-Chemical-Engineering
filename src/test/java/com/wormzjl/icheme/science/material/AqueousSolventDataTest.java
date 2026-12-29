@@ -78,7 +78,7 @@ class AqueousSolventDataTest {
         assertTrue(catalog.groupCounts(WORLD,"crude_pc05").isEmpty());
         assertFalse(catalog.withWater(WORLD).groupCounts(WORLD,"Water").isEmpty(),"W3b: Water is a compound of the network model's cubic, with its groups");
         var henry=catalog.henryInWater(WORLD,"CarbonDioxide").orElseThrow();
-        assertEquals(List.of(-8.55445,4.01195,9.52345),List.of(henry.a(),henry.b(),henry.c()));
+        assertEquals(List.of(-8.55445,4.01195,9.52345),henry.coefficients());
         assertTrue(catalog.henryInWater(WORLD,"N-hexane").isEmpty());
         int gases=0;for(String gas:List.of("Hydrogen","Nitrogen","Oxygen","CarbonMonoxide","CarbonDioxide","HydrogenSulfide","Methane","Ethane"))
             if(catalog.henryInWater(WORLD,gas).isPresent())gases++;
@@ -133,7 +133,7 @@ class AqueousSolventDataTest {
         }
         // W6: ethanol's main record (icheme:chemsep_ethanol) carries Dortmund counts: 34 before it.
         assertEquals(45,counts,"the 33 defined compounds of the world list, ethanol, the three amines and their six bound-gas compounds, the cubic water and argon (batch 2026-11-15-fluid-interfaces, W1: its E-PPR78 count)");
-        assertEquals(14,henry,"the eight gases, the five rare gases (batch 2026-11-15-fluid-interfaces, W1) and hydrogen chloride (WP4b-1 of batch 2026-11-16-solute-reaction-system)");
+        assertEquals(18,henry,"the eight gases, the five rare gases (batch 2026-11-15-fluid-interfaces, W1), hydrogen chloride (WP4b-1 of batch 2026-11-16-solute-reaction-system) and ammonia, sulfur dioxide and the two mercaptans (batch 2026-12-25-amine-absorption)");
         resources.remove(ROOT+TABLE);resources.remove(ROOT+"group_interactions/eppr78_2022.json");
         var without=MaterialCatalog.parse(resources);
         var edited=MaterialCatalog.parse(changed(HEXANE,o->{var d=o.getAsJsonObject("group_counts").getAsJsonObject(ModifiedUnifac.SCHEME);
@@ -232,6 +232,6 @@ class AqueousSolventDataTest {
         assertEquals(507685187.05802822,co2.pascal(water,373.15),507685187.05802822*1e-12);
         assertEquals(8559982180.2324600,n2.pascal(water,298.15),8559982180.2324600*1e-12);
         assertEquals(11717936385.022171,n2.pascal(water,373.15),11717936385.022171*1e-12);
-        assertThrows(IllegalArgumentException.class,()->co2.lnRatio(700));
+        assertThrows(IllegalArgumentException.class,()->co2.pascal(water,700));
     }
 }

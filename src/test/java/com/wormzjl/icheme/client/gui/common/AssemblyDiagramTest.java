@@ -28,7 +28,7 @@ class AssemblyDiagramTest {
     private static List<ColumnTrays> designs() {
         var steams = List.<List<Integer>>of(List.of(), List.of(18), List.of(17, 18), List.of(SUMP), List.of(18, SUMP));
         var out = new ArrayList<ColumnTrays>();
-        for (var condenser : Condenser.values())
+        for (var condenser : List.of(Condenser.AIR_COOLER, Condenser.EXCHANGER, Condenser.AIR_THEN_WATER))
             for (boolean ejector : new boolean[]{false, true})
                 for (boolean kettle : new boolean[]{false, true})
                     for (var steam : steams) {
@@ -49,7 +49,51 @@ class AssemblyDiagramTest {
                                                 new ColumnComponents(condenser, reflux, pumps, ejector, kettle)));
                                     }
                     }
+        out.addAll(amines());
+        out.addAll(strippers());
+        // An absorber.
+        out.add(new ColumnTrays(TRAYS, SUMP, List.of(), List.of(), List.of(), new ColumnComponents(Condenser.NONE, Pump.STANDARD, List.of(), false, false)));
         return out;
+    }
+
+    /** Sour water strippers: on a kettle, on live steam into the sump, on both. */
+    private static List<ColumnTrays> strippers() {
+        var out = new ArrayList<ColumnTrays>();
+        for (var condenser : List.of(Condenser.AIR_COOLER, Condenser.EXCHANGER, Condenser.AIR_THEN_WATER))
+            for (var pump : Pump.values())
+                for (int heat = 0; heat < 3; heat++)
+                    out.add(new ColumnTrays(TRAYS, 2, List.of(), heat == 0 ? List.of() : List.of(SUMP), List.of(), new ColumnComponents(condenser, pump, List.of(), false, heat != 1).withCondensate(com.wormzjl.icheme.science.equipment.Condensate.RETURNED)));
+        return out;
+    }
+
+    /** Columns (batch 2026-12-25-amine-absorption) that return all of their condensate: every condenser, pump and vacuum. */
+    private static List<ColumnTrays> amines() {
+        var out = new ArrayList<ColumnTrays>();
+        for (var condenser : List.of(Condenser.AIR_COOLER, Condenser.EXCHANGER, Condenser.AIR_THEN_WATER))
+            for (var vacuum : new ColumnComponents.Vacuum[]{null, ColumnComponents.Vacuum.EJECTOR, ColumnComponents.Vacuum.LIQUID_RING, ColumnComponents.Vacuum.DRY_SCREW})
+                for (var pump : Pump.values())
+                    for (int n = 0; n <= ColumnTrays.MAX_PUMPAROUNDS; n++) {
+                        var pas = new ArrayList<Pumparound>();
+                        for (int i = 0; i < n; i++) pas.add(new Pumparound(4 + 4 * i, 2 + 4 * i));
+                        var c = new ColumnComponents(condenser, pump, java.util.Collections.nCopies(n, pump), vacuum != null, true);
+                        if (vacuum != null) c = c.withVacuum(vacuum);
+                        out.add(new ColumnTrays(TRAYS, 3, List.of(), List.of(), pas, c.withCondensate(com.wormzjl.icheme.science.equipment.Condensate.RETURNED)));
+                    }
+        return out;
+    }
+
+    /** The reflux pump of an amine column leads to its valve, and any drum is its receiver: the texts say so. */
+    @Test
+    void anAmineColumnsRefluxPumpLeadsToItsValve() {
+        for (var trays : amines()) {
+            var d = AssemblyDiagram.of(trays);
+            for (var absent : List.of(ColumnBlueprint.REFLUX_TEE, ColumnBlueprint.DISTILLATE_VALVE, ColumnBlueprint.WATER_VALVE, ColumnBlueprint.WATER_PUMP)) assertNull(d.part(absent), trays::toString);
+            assertEquals("wanted.receiver_any", java.util.Objects.requireNonNull(d.part(ColumnBlueprint.RECEIVER)).wanted().key());
+            assertEquals("where.reflux_valve_all", java.util.Objects.requireNonNull(d.part(ColumnBlueprint.REFLUX_VALVE)).where().key());
+            assertTrue(d.ports().stream().noneMatch(p -> p.role() == Role.BOOT_DRAIN));
+            if (trays.components().refluxPump() == Pump.STANDARD)
+                assertTrue(d.ports().stream().anyMatch(p -> p.slot().equals(ColumnBlueprint.REFLUX_PUMP) && p.role() == Role.DISCHARGE && p.partner().equals(ColumnBlueprint.REFLUX_VALVE)));
+        }
     }
 
     @Test
@@ -62,7 +106,7 @@ class AssemblyDiagramTest {
             assertEquals(new HashSet<>(blueprint.slots()), new HashSet<>(parts.stream().map(AssemblyDiagram.Part::slot).toList()), trays::toString);
             checked++;
         }
-        assertEquals(1400 * Condenser.values().length, checked);
+        assertEquals(1400 * 3 + amines().size() + strippers().size() + 1, checked);
     }
 
     /**

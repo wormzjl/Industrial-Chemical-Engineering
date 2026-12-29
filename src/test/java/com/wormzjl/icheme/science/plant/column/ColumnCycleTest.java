@@ -699,7 +699,7 @@ class ColumnCycleTest {
         assertEquals(200, rows.size());
     }
 
-    // ---------------- amine service (package C6 of batch 2026-12-25-amine-absorption) ----------------
+    // ---------------- an amine on the trays (package C6 of batch 2026-12-25-amine-absorption) ----------------
 
     private static final List<String> SOLVENT_AXIS = List.of("CarbonDioxide", "HydrogenSulfide", "Monoethanolamine", "MonoethanolamineCarbonDioxide",
             "MonoethanolamineHydrogenSulfide", SplitTable.WATER);
@@ -713,7 +713,212 @@ class ColumnCycleTest {
                 new SplitTable.Product(Port.BOTTOMS, 0, new double[] {.4, .3, 1, 1, 1, .98}, 395, 2.1e5));
         boolean[] held = {true, false, true, true, false, true};
         return new SplitTable(SOLVENT_AXIS, products, reboiler, new double[0], 0, reference, held)
-                .withSolvent(new SplitTable.Solvent(new SolventService("Monoethanolamine", SOLVENT_AXIS), new double[] {0, .99}, new double[] {0, .9}, 0, 0, true, BOILING, false));
+                .withSolvent(regenerated());
+    }
+
+    /** What the solve says of {@link #regenerator}'s water: 0.99 of the bottoms' carbon dioxide and 0.9 of its hydrogen sulfide bound, none of it an ion. */
+    private static SplitTable.Solvent regenerated() {
+        var trays = WaterTrays.on(SOLVENT_AXIS);
+        double[] bound = trays.bonds().stream().mapToDouble(b -> SOLVENT_AXIS.get(b.gas()).equals("CarbonDioxide") ? .99 : .9).toArray();
+        int ions = trays.ions().length;
+        return new SplitTable.Solvent(trays, new double[][] {new double[2], bound}, new double[2][ions], new double[ions], new double[2][ions], com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER, 0, true, BOILING, false, null);
+    }
+
+    /** A product's moles per mole of feed are its make: a sour water's live steam is part of its bottoms, and an amine, which takes none, has the split of its feed to the bit. */
+    @Test
+    void theMakePerFeedCountsTheLiveSteam() {
+        var amine = regenerator(6000);
+        for (int k = 0; k < 2; k++) assertEquals(java.util.Arrays.stream(amine.split(amine.reference().feedFractions())[k]).sum(), amine.perFeed(k), 0);
+        var axis = List.of("Ammonia", "HydrogenSulfide", SplitTable.WATER);
+        var set = new Setpoints(560, 560, 358, 0, 0, new double[] {.1375}, new double[0], new double[0]);
+        var reference = new SplitTable.Reference(new double[] {.005, .004, .991}, -280_000, 76, new double[] {.1375}, 1, set, 368, new double[] {407});
+        var sour = new SplitTable(axis, List.of(new SplitTable.Product(Port.OFF_GAS, 0, new double[] {.98, .99, .004}, 358, 1.6e5), new SplitTable.Product(Port.BOTTOMS, 0, new double[] {.02, .01, .996}, 387, 1.7e5)),
+                0, new double[0], -5000, reference, new boolean[] {true, true, true})
+                .withSolvent(new SplitTable.Solvent(WaterTrays.on(axis), new double[2][0], new double[2][2], new double[2], new double[2][2], com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER, 0, false, -277_000, false, null));
+        assertEquals(.02 * .005 + .01 * .004 + .996 * (.991 + .1375), sour.perFeed(1), 1e-12);
+        assertEquals(1.1375, sour.perFeed(0) + sour.perFeed(1), 1e-12);
+    }
+
+    /** A stage that turns a tenth of the feed's light compound to gas, all of its water to water and a tenth of its middle one to condensate, taking {@code COOLED} J per mol of feed. */
+    private static final double COOLED = 3000;
+
+    private static ColumnCycle.Flash flash(double boiling) {
+        return new ColumnCycle.Flash() {
+            @Override
+            public ColumnCycle.Stage stage(Account feed) {
+                double[] n = feed.moles();
+                double each = feed.energy() / feed.total();
+                return new ColumnCycle.Stage(new Account(new double[] {.1 * n[0], 0, 0, 0}, .1 * n[0] * each), new Account(new double[] {0, 0, 0, n[3]}, n[3] * each),
+                        new Account(new double[] {0, .1 * n[1], 0, 0}, .1 * n[1] * each), COOLED * feed.total());
+            }
+
+            @Override
+            public ColumnCycle.Stage rises(Account store) {
+                return stage(store);
+            }
+
+            @Override
+            public double boiling(double[] liquid) {
+                return boiling * java.util.Arrays.stream(liquid).sum();
+            }
+        };
+    }
+
+    private static ColumnCycle.Step passes(SplitTable table, Account feed, double[] room, ColumnCycle.Rooms rooms, double boiling) {
+        var step = ColumnCycle.step(table, setpoints(), 5, feed, List.of(STEAM), java.util.Arrays.copyOf(room, table.products().size()), rooms, ColumnCycle.Motive.NONE, (k, n) -> energy(table, k, n), new ColumnCycle.Pass(flash(boiling), null, 0), false);
+        assertTrue(step.passing(), step.conditions()::toString);
+        double[] out = new double[4];
+        double joule = 0;
+        for (var p : step.products()) {
+            for (int i = 0; i < 4; i++) out[i] += p.moles()[i];
+            joule += p.energy();
+        }
+        double[] in = step.feed().moles();
+        for (int i = 0; i < 4; i++) assertEquals(in[i], out[i], 1e-12 * Math.max(1, in[i]), AXIS.get(i));
+        assertEquals(step.feed().energy() + step.condenser() + step.reboiler(), joule, 1e-12 * Math.abs(joule), "the energy closes on the condenser and the reboiler");
+        assertTrue(step.condenser() <= 0 && step.reboiler() >= 0, "the condenser never heats");
+        return step;
+    }
+
+    /** {@code table} without the outlets {@code gone}, whose shares go down. */
+    private static SplitTable without(SplitTable table, Port... gone) {
+        var out = new java.util.ArrayList<SplitTable.Product>();
+        double[] lost = new double[AXIS.size()];
+        for (var p : table.products()) {
+            if (!List.of(gone).contains(p.port())) out.add(p);
+            else for (int i = 0; i < lost.length; i++) lost[i] += p.recovery()[i];
+        }
+        for (int k = 0; k < out.size(); k++) {
+            var p = out.get(k);
+            if (p.port() != Port.BOTTOMS) continue;
+            double[] row = p.recovery();
+            for (int i = 0; i < lost.length; i++) row[i] += lost[i];
+            out.set(k, new SplitTable.Product(p.port(), p.index(), row, p.temperature(), p.pressure()));
+        }
+        return new SplitTable(AXIS, out, table.reboilerPerFeed(), table.pumparoundPerFeed(), table.condenserPerFeed(), table.reference(), table.held());
+    }
+
+    /** A pass is one stage: gas to the gas outlet, water to the boot, condensed oil to the distillate, the liquid down with the heat the condenser left it, a side draw nothing. */
+    @Test
+    void aPassPartsItsFeedAsOneStage() {
+        var table = table();
+        var feed = new Account(new double[] {300, 400, 300, 20}, -1e10);
+        var step = passes(table, feed, OPEN, ColumnCycle.Rooms.NONE, Double.NaN);
+        double part = 500. / 1020;
+        java.util.function.Function<Port, Account> of = port -> step.products().get(table.product(port, 0));
+        assertArrayEquals(new double[] {30 * part, 0, 0, 0}, of.apply(Port.OFF_GAS).moles(), 1e-12);
+        assertArrayEquals(new double[] {0, 0, 0, 20 * part}, of.apply(Port.SOUR_WATER).moles(), 1e-12);
+        assertArrayEquals(new double[] {0, 40 * part, 0, 0}, of.apply(Port.DISTILLATE).moles(), 1e-12);
+        assertArrayEquals(new double[] {270 * part, 360 * part, 300 * part, 0}, of.apply(Port.BOTTOMS).moles(), 1e-12);
+        assertEquals(0, of.apply(Port.DRAW).total(), 0, "a side draw gives nothing");
+        assertEquals(-COOLED * 500, step.condenser(), 1e-6);
+        assertEquals(0, step.reboiler(), 0);
+    }
+
+    /** What boils out of a store goes where a pass's vapour goes, what has no outlet stays, and moles and energy close; a liquid alone and an absorber's sump are left as they are. */
+    @Test
+    void aStoreGivesWhatBoilsToTheOverhead() {
+        var store = new Account(new double[] {3, 40, 900, 57}, -1e9);
+        for (var table : List.of(table(), without(table(), Port.SOUR_WATER), without(table(), Port.SOUR_WATER, Port.DISTILLATE), without(table(), Port.OFF_GAS))) {
+            var settled = ColumnCycle.settle(table, store, flash(0));
+            double[] all = settled.store().moles();
+            double joule = settled.store().energy();
+            for (var p : settled.rose()) {
+                for (int i = 0; i < 4; i++) all[i] += p.moles()[i];
+                joule += p.energy();
+            }
+            assertArrayEquals(store.moles(), all, 1e-12);
+            assertEquals(store.energy() + settled.condenser(), joule, 1e-6, "the condenser takes what the condensate lost");
+            assertEquals(-COOLED * 1000, settled.condenser(), 1e-6);
+            assertEquals(0, settled.rose().get(table.product(Port.BOTTOMS, 0)).total(), 0);
+            boolean gas = table.product(Port.OFF_GAS, 0) >= 0, boot = table.product(Port.SOUR_WATER, 0) >= 0, distillate = table.product(Port.DISTILLATE, 0) >= 0;
+            assertEquals(gas ? 2.7 : 3, settled.store().moles()[0], 1e-12, "gas without an outlet stays");
+            assertEquals(boot || distillate ? 0 : 57, settled.store().moles()[3], 1e-12, "the water leaves by the boot, or with the condensate");
+        }
+        assertEquals(null, ColumnCycle.settle(table(), store, ColumnCycle.Flash.LIQUID));
+        assertEquals(null, ColumnCycle.settle(table(), Account.empty(4), flash(0)));
+    }
+
+    /** Without a boot the water goes with the condensate; without a distillate either both go down, and the bottoms stand at no more than their boiling point, the condenser taking the rest. */
+    @Test
+    void aPassHandsOnWhatHasNoOutlet() {
+        var feed = new Account(new double[] {300, 400, 300, 20}, -1e10);
+        var dry = without(table(), Port.SOUR_WATER);
+        var step = passes(dry, feed, OPEN, ColumnCycle.Rooms.NONE, Double.NaN);
+        assertEquals(60. * 500 / 1020, step.products().get(dry.product(Port.DISTILLATE, 0)).total(), 1e-9, "the water joins the condensed oil");
+        var reflux = without(table(), Port.SOUR_WATER, Port.DISTILLATE);
+        double cooler = -1e10 / 1020 - 10_000;
+        var down = passes(reflux, feed, OPEN, ColumnCycle.Rooms.NONE, cooler);
+        var bottoms = down.products().get(reflux.product(Port.BOTTOMS, 0));
+        assertEquals(990. * 500 / 1020, bottoms.total(), 1e-9, "all but the gas goes down");
+        assertEquals(cooler, bottoms.energy() / bottoms.total(), 1e-6 * Math.abs(cooler), "at its boiling point");
+        assertTrue(down.condenser() < -COOLED * 500, "the condenser takes the rest");
+        // A liquid under its boiling point keeps its heat.
+        var under = passes(reflux, feed, OPEN, ColumnCycle.Rooms.NONE, 0);
+        assertEquals(-COOLED * 500, under.condenser(), 1e-6);
+    }
+
+    /** The condenser's water, its air and a full outlet each bound a passing feed. */
+    @Test
+    void aPassIsBoundByItsCondenserAndItsOutlets() {
+        var table = table();
+        var feed = new Account(new double[] {300, 400, 300, 20}, -1e10);
+        var wet = new SplitTable(table.axis(), table.products(), 0, table.pumparoundPerFeed(), table.condenserPerFeed(), table.reference(), table.held(), table.condenserPerFeed());
+        var water = passes(wet, feed, OPEN, ColumnCycle.Rooms.NONE.withCondenser(COOLED * 100), Double.NaN);
+        assertEquals(.2, water.alpha(), 1e-12);
+        assertEquals(Condition.COOLING_SHORT, bound(water));
+        var air = passes(table, feed, OPEN, ColumnCycle.Rooms.free(10), Double.NaN);
+        assertEquals(10 * 5 * -table.condenserPerFeed() / COOLED / 500, air.alpha(), 1e-9, "as much feed as makes the duty the air held");
+        double[] room = OPEN.clone();
+        room[table.product(Port.OFF_GAS, 0)] = 3;
+        var full = passes(table, feed, room, ColumnCycle.Rooms.NONE, Double.NaN);
+        assertEquals(3, full.products().get(table.product(Port.OFF_GAS, 0)).total(), 1e-9);
+        assertEquals(Condition.PRODUCT_FULL, bound(full));
+        assertEquals(new SplitTable.PortIndex(Port.OFF_GAS, 0), full.binding().outlet());
+    }
+
+    /** An outlet's buffer is of what the pass makes, not of the table's split: one the table gives none still lets the feed through, less what it holds. */
+    @Test
+    void aPassHasBuffersOfItsOwn() {
+        var table = table();
+        var feed = new Account(new double[] {300, 400, 300, 20}, -1e10);
+        double[] room = OPEN.clone(), held = new double[room.length];
+        int gas = table.product(Port.OFF_GAS, 0);
+        room[gas] = .1;
+        double made = 30. / 1020, whole = 12_000;
+        for (double holds : new double[] {0, whole * made - 6, whole * made + 6}) {
+            held[gas] = holds;
+            var step = ColumnCycle.step(table, setpoints(), 5, feed, List.of(STEAM), room, ColumnCycle.Rooms.NONE, ColumnCycle.Motive.NONE, (k, n) -> energy(table, k, n),
+                    new ColumnCycle.Pass(flash(Double.NaN), held, whole), false);
+            assertTrue(step.passing());
+            assertEquals(Math.max(.1, Math.min(500 * made, whole * made - holds)), step.products().get(gas).total(), 1e-9, "holding " + holds);
+        }
+    }
+
+    /** Every column's reboiler heats its passing sump, up to the boiling point and no further than its utility gives. */
+    @Test
+    void aPassingOilTakesTheReboilersHeat() {
+        var plain = table();
+        var table = new SplitTable(plain.axis(), plain.products(), 6000, plain.pumparoundPerFeed(), plain.condenserPerFeed(), plain.reference(), plain.held());
+        var feed = new Account(new double[] {300, 400, 300, 20}, -1e10);
+        assertEquals(6000 * 500, passes(table, feed, OPEN, ColumnCycle.Rooms.NONE, 0).reboiler(), 1e-6);
+        assertEquals(1000 * 500, passes(table, feed, OPEN, ColumnCycle.Rooms.NONE.withReboiler(1000 * 500), 0).reboiler(), 1e-6);
+        var step = passes(table, feed, OPEN, ColumnCycle.Rooms.NONE, -1e7);
+        var bottoms = step.products().get(table.product(Port.BOTTOMS, 0));
+        assertTrue(step.reboiler() == 0 || Math.abs(bottoms.energy() / bottoms.total() + 1e7) < 1, "not past its boiling point");
+    }
+
+    /** A set steam that does not come is named beside the pass, as the stripping cycle names it, in every service; one that does is not. */
+    @Test
+    void aPassSaysWhichSteamDidNotCome() {
+        var table = table();
+        var cold = new Account(FEED.moles(), -1e10);
+        var none = ColumnCycle.step(table, setpoints(), 5, cold, List.of(Account.empty(4)), OPEN, (k, n) -> energy(table, k, n), false);
+        assertTrue(none.passing(), () -> none.conditions().toString());
+        assertEquals(new Condition.Active(Condition.STEAM_SHORT, 1, 0, ""), Condition.find(none.conditions(), Condition.STEAM_SHORT));
+        var there = ColumnCycle.step(table, setpoints(), 5, cold, List.of(STEAM), OPEN, (k, n) -> energy(table, k, n), false);
+        assertTrue(there.passing());
+        assertNull(Condition.find(there.conditions(), Condition.STEAM_SHORT));
     }
 
     private static ColumnCycle.Step regenerate(SplitTable table, double enthalpy, ColumnCycle.Rooms rooms) {
@@ -745,7 +950,7 @@ class ColumnCycleTest {
         assertEquals(BOILING * FED, under.products().get(1).energy(), 1e-2);
         assertFalse(regenerate(table, -46_000 + 1e-6, ColumnCycle.Rooms.NONE).passing());
         // A column that has no solved table passes every cycle, never past the boiling point.
-        var none = SplitTable.unboiled(SOLVENT_AXIS, table.reference(), 6000, "Monoethanolamine", 0, BOILING, 390, 2.1e5);
+        var none = SplitTable.unboiled(SOLVENT_AXIS, table.reference(), 6000, WaterTrays.on(SOLVENT_AXIS), com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER, new double[WaterTrays.on(SOLVENT_AXIS).ions().length], BOILING, 390, 1.9e5, 2.1e5);
         assertEquals(-41_000 * FED, regenerate(none, -47_000, ColumnCycle.Rooms.NONE).products().getFirst().energy(), 1e-6);
         var hot = regenerate(none, -42_000, ColumnCycle.Rooms.NONE);
         assertEquals(2000 * FED, hot.reboiler(), 1e-6);
@@ -775,7 +980,7 @@ class ColumnCycleTest {
             var solvent = run.apply(amine, c[0]);
             assertEquals(c[1] > 0, solvent.passing(), "the solvent's column at " + c[0]);
             if (!solvent.passing()) assertEquals((solved + c[0]) * FED, solvent.condenser(), 1e-6 * FED);
-            else assertTrue(solvent.conditions().getFirst().text().contains("52 % of the reboiler's"), solvent.conditions()::toString);
+            else assertTrue(solvent.conditions().getFirst().text().contains("52 % of the sump's heat"), solvent.conditions()::toString);
             var other = run.apply(on.apply(null), c[0]);
             assertEquals(c[2] > 0, other.passing(), "the hydrocarbon's at " + c[0]);
             if (other.passing()) assertTrue(other.conditions().getFirst().text().contains(String.format(java.util.Locale.ROOT, "departs %.0f %% from the solved one", 100 * -c[0] / 1500)),

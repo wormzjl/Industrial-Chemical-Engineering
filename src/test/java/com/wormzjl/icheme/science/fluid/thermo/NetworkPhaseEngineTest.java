@@ -427,12 +427,11 @@ class NetworkPhaseEngineTest {
      * per 17.8 of methane and traces of nitrogen and ethane, at 186 K and 2.86 MPa under the CO2 crystal's competition. The
      * engine converges a two-phase split; until batch 2026-12-23 the fluid phases alone left both products unresolved, their
      * trials out of steps. On the longer budget both are stable (tangent-plane distance -1.7e-15), so the fluid phases alone answer
-     * vapour and one liquid, as a step that carries its crystals does. A re-check still unresolved after it keeps the proved
-     * indication's typed hold short of the proof ({@code THREE_PHASES}), never a plain refusal: a seed that meets it keeps its guess, a
-     * substep counts it under its key, and an island holding on it names the node.
+     * vapour and one liquid, as a step that carries its crystals does. A re-check still unresolved after it proves no further phase: the answer
+     * did not converge, which refuses the step and holds nothing (batch 2026-12-25-amine-absorption; a typed hold until then).
      */
     @Test
-    void aSplitWhoseProductStabilityIsUnresolvedIsHeldTyped() {
+    void aSplitWhoseProductStabilityIsUnresolvedRefusesTheStep() {
         var pilot = FluidTestSupport.model(com.wormzjl.icheme.science.material.PilotCryogenicTestCatalog.withPilot(), PILOT);
         double t = 185.98296668278303, p = 2861811.264201872;
         double[] arrival = {0.3324767803012572, 17.82807635831462, 0.2742249567265616, 5.342048217743187, 0};
@@ -444,10 +443,9 @@ class NetworkPhaseEngineTest {
         var answer = EquilibriumResult.notConverged(fluids.specification(), fluids.identity(), fluids.competition(), EquilibriumResult.FailureKind.UNRESOLVED_PRODUCT, false,
                 EquilibriumResult.UNRESOLVED_PRODUCT + ": a product phase is not stable", fluids.diagnostics());
         assertEquals(EquilibriumResult.Classification.VAPOR_LIQUID, pilot.phaseEngine().tp(t, p, arrival, pilot.stepCompetition(t, arrival)).classification());
-        var hold = assertThrows(FluidThermodynamics.UnsupportedPhases.class, () -> pilot.adopt(t, p, arrival, answer, null));
-        assertEquals(FluidThermodynamics.UnsupportedPhases.Kind.THREE_PHASES, hold.kind());
-        assertTrue(hold.getMessage().contains("not excluded"), hold.getMessage());
-        assertEquals(22, hold.at(22).node(), "a caller that knows the node names it");
+        var refused = assertThrows(IllegalArgumentException.class, () -> pilot.adopt(t, p, arrival, answer, null));
+        assertFalse(refused instanceof com.wormzjl.icheme.science.fluid.thermo.ThermoHold, "no hold");
+        assertTrue(refused.getMessage().contains("did not converge"), refused.getMessage());
     }
 
     /**

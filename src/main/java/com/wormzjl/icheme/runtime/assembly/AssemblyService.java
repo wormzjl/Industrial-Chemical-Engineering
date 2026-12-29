@@ -17,6 +17,7 @@ import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.plant.column.ColumnPoint;
 import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.plant.column.OperationView.Composition;
 import com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind;
@@ -442,9 +443,14 @@ public final class AssemblyService {
 
     /** The Start of the column at {@code origin} (C7): its request from its complete report ({@link ColumnStarts}); null, or why it did not start. */
     public static @Nullable String start(ServerLevel level, BlockPos origin) {
+        return start(level, origin, volume -> null);
+    }
+
+    /** The same for a plant that is built charged: {@code charge} is what an absorber's gas space of so many m³ is first placed holding, null for nothing. No player's action names one. */
+    public static @Nullable String start(ServerLevel level, BlockPos origin, java.util.function.DoubleFunction<com.wormzjl.icheme.runtime.fluid.StartingCharge> charge) {
         var world = FluidWorldAuthority.find(level.getServer()).orElse(null);
         if (world == null) return "the fluid world is not running";
-        var built = ColumnStarts.build(level, world, origin);
+        var built = ColumnStarts.build(level, world, origin, charge);
         if (built.request() == null) return built.refusal();
         var served = world.columnServed();
         var refusal = world.startColumn(built.request());
@@ -539,7 +545,9 @@ public final class AssemblyService {
         return merged;
     }
 
+    /** The set points in the entries' order ({@code OperationColumn.fields}): an absorber's is its solvent's flow alone. */
     private static List<Double> orderedValues(Setpoints setpoints) {
+        if (setpoints.absorber()) return List.of(setpoints.solventFlow());
         var values = new ArrayList<>(List.of(setpoints.feedRate(), setpoints.condenserTemperature(),
                 setpoints.refluxRatio(), setpoints.reboilerPerFeed()));
         for (double[] group : List.of(setpoints.steamPerFeed(), setpoints.drawsPerFeed(), setpoints.pumparoundsPerFeed()))
@@ -551,12 +559,16 @@ public final class AssemblyService {
         var unit = world.column(master);
         // A column that never ran takes set points on its design's (W7).
         if (unit != null) return unit.setpoints();
-        var trays = designTrays(world, master);
-        if (trays == null || trays.operating() == null) throw new IllegalArgumentException("the column has no operating point");
-        return Setpoints.of(trays.operating());
+        var point = ColumnPoint.of(SavedEquipment.at(world, master));
+        if (point.refusal() != null) throw new IllegalArgumentException(point.refusal());
+        return point.setpoints();
     }
 
     private static Setpoints decodeSetpoints(Setpoints s, List<Double> values) {
+        if (s.absorber()) {
+            if (values.size() != 1) throw new IllegalArgumentException("the set points do not fit the column's design");
+            return s.withSolventFlow(values.getFirst());
+        }
         int steam = s.steamPerFeed().length, draws = s.drawsPerFeed().length, pa = s.pumparoundsPerFeed().length;
         if (values.size() != 4 + steam + draws + pa) throw new IllegalArgumentException("the set points do not fit the column's design");
         double[] v = values.stream().mapToDouble(Double::doubleValue).toArray();
@@ -566,7 +578,8 @@ public final class AssemblyService {
 
     /**
      * The Operation tab's snapshot of the column at {@code origin} (C7): its unit's, a read of the engine's last cycle; where
-     * it never ran, stopped on its design's set points, or not ready where its last Start was refused ({@code refusal}). Null where its design has no operating point.
+     * it never ran, stopped on its design's set points, or not ready where its last Start was refused ({@code refusal}) or its
+     * service cannot run on the design ({@link ColumnPoint}). Null where its design has no operating point.
      */
     public static @Nullable OperationView operation(ServerLevel level, BlockPos origin, @Nullable String refusal) {
         var world = FluidWorldAuthority.find(level.getServer()).orElse(null);
@@ -577,8 +590,11 @@ public final class AssemblyService {
         var trays = shape == null ? null : shape.trays();
         if (view != null && (view.running() || refusal == null)) return readouts(level, world, origin, trays, view);
         var point = trays == null ? null : trays.operating();
-        var setpoints = view != null ? view.setpoints() : point == null ? null : Setpoints.of(point);
+        var saved = view != null ? null : ColumnPoint.of(shape);
+        var setpoints = view != null ? view.setpoints() : saved.setpoints();
         if (setpoints == null) return null;
+        boolean editable = saved == null || saved.refusal() == null;
+        if (!editable) refusal = saved.refusal();
         var phase = OperationView.Phase.STOPPED;
         String engine = "STOPPED";
         if (refusal != null) {
@@ -586,8 +602,9 @@ public final class AssemblyService {
             engine = refusal;
         }
         var hydraulics = view != null ? view.trays() : OperationView.Trays.design(point == null ? null : point.hydraulicsAt(shape.diameter()));
-        var idle = new OperationView(phase, List.of(), 0, null, engine, false, true, setpoints, null,
-                List.of(), List.of(), null, hydraulics, view == null ? null : view.wear());
+        var idle = new OperationView(phase, List.of(), 0, null, engine, false, editable, setpoints, null,
+                List.of(), List.of(), null, hydraulics, view == null ? null : view.wear())
+                .withCondensate(trays == null || trays.components() == null ? com.wormzjl.icheme.science.equipment.Condensate.PARTED : trays.components().condensate());
         return readouts(level, world, origin, trays, idle);
     }
 
@@ -602,6 +619,8 @@ public final class AssemblyService {
                     case DRAW -> view.setpoints().drawsPerFeed().length;
                     // The ejector's own reading, below.
                     case MOTIVE -> 0;
+                    case SOLVENT -> view.setpoints().absorber() ? 1 : 0;
+                    case SOUR_WATER, DISTILLATE -> view.setpoints().absorber() ? 0 : 1;
                     default -> 1;
                 };
                 for (int i = 0; i < count; i++) fluids.add(new Composition(CompositionKind.of(port), i, List.of()));
@@ -662,12 +681,6 @@ public final class AssemblyService {
                 if (id > 0) return world.columnEjector(id);
         }
         return null;
-    }
-
-    /** The trays of the column whose structure stands at {@code origin}, or null. */
-    private static @Nullable ColumnTrays designTrays(FluidWorldAuthority world, PhysicalFluidTopology.Position master) {
-        var shape = SavedEquipment.at(world, master);
-        return shape == null ? null : shape.trays();
     }
 
     private static com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position position(ServerLevel level, long at) {

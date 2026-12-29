@@ -238,8 +238,9 @@ class FluidCheckpointCodecTest {
         // the list (3 bytes): 2,103 at 53 entries. WP6 P2, in schema 37: a spec's grid plan area (8 bytes), 48 bytes for the
         // six specs: 2,151. Batch 2026-12-11-catalyst-trickle-bed, W2.8 and W2.9: the reactor units' list on the facts' root
         // record and on the topology's state, empty here (1 byte each): 2,161 with the sections added since. Batch 2026-12-25-amine-absorption,
-        // K1: 2,199 at 62 entries, nine more ids in the text table and an eighth mask byte on each sparse composition.
-        assertTrue(perDevice<2_203,"the facts and events of five devices: "+bytes.length+" bytes with the basis, "+perDevice+" without the basis and the two full compositions, "+count+" entries");
+        // K1: 2,199 at 62 entries, nine more ids in the text table and an eighth mask byte on each sparse composition. The same batch: 2,203, the
+        // storage tanks' and the check valves' lists on the facts' root record and on the topology's state, empty here (1 byte each).
+        assertTrue(perDevice<2_207,"the facts and events of five devices: "+bytes.length+" bytes with the basis, "+perDevice+" without the basis and the two full compositions, "+count+" entries");
         assertTrue(assertThrows(IllegalArgumentException.class,()->FluidCheckpointCodec.decodeTopology(Arrays.copyOf(bytes,bytes.length+1),0,key->key.on(model))).getMessage().contains("trailing bytes"));
         assertThrows(IllegalArgumentException.class,()->FluidCheckpointCodec.decodeTopology(Arrays.copyOf(bytes,bytes.length/2),0,key->key.on(model)));
     }
@@ -584,10 +585,11 @@ class FluidCheckpointCodecTest {
         double savedSalt=heldTag(world.entries(),tank,network,"salt");assertTrue(savedSalt>0,"the tank holds salt");
         assertEquals(savedSalt,heldTag(widened.checkpoint().islands(),tank,widerModel,"salt"),"its salt by id, bit for bit");
         assertEquals(0,heldTag(widened.checkpoint().islands(),tank,widerModel,"zz_trace"),"none of the added tag");
-        // The same data less a tag the state lists (hardness, which no preset names), and less the record that names it: the
-        // catalogue refuses a reaction naming an absent tag, so a data set drops a tag with its records (as withoutLightCracking does).
+        // The same data less a tag the state lists (hardness, which no preset names), and less the records that name it: the
+        // catalogue refuses a reaction or a water chemistry naming an absent tag, so a data set drops a tag with its records (as withoutLightCracking does).
         var fewer=new HashMap<>(catalog.resources());assertNotNull(fewer.remove("data/icheme/materials/solutes/hardness.json"));
         assertNotNull(fewer.remove("data/icheme/materials/reactions/hardness_in_water.json"));
+        assertNotNull(fewer.remove("data/icheme/materials/aqueous/hardness.json"));
         var narrower=MaterialCatalog.parse(fewer);var narrowerModel=FluidThermodynamics.forNetwork(narrower,com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.networkPackage(narrower));
         assertEquals(network.tagModel().tagCount()-1,narrowerModel.tagModel().tagCount());
         var loaded=FluidCheckpointStore.memory(image).load(image.core(),key->key.on(narrowerModel),narrower);

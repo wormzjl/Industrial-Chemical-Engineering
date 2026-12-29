@@ -94,14 +94,26 @@ class IslandCoordinatorTest {
         assertEquals(0,coordinator.pendingCount());assertTrue(dispatch.attempts.isEmpty());
     }
     @Test void deadlineKeepsDebtAndDoesNotReuseACancelledButStillRunningOwner() {
+        var cut=new ArrayList<String>();coordinator.onCutOff((island,slice,done,sets)->cut.add(island+" "+slice.startTick()+"-"+slice.endTick()+" "+done.replaceAll(" .*","")+" ["+sets+"]"));
         register(1,100,0);register(2,100,0);coordinator.pump();dispatch.finish(1);
         time.set(1000);coordinator.pump();
+        assertEquals(List.of("2 0-100 passes=0 []"),cut,"the job past its limit is told once, the one that committed never");
         assertEquals(100,coordinator.snapshot(1).clock().committedTick());assertEquals(0,coordinator.snapshot(2).clock().committedTick());
         assertEquals("HELD: no result within the solve limit",coordinator.snapshot(2).status());
         assertEquals(200,coordinator.snapshot(2).clock().retryAtTick());
         assertTrue(dispatch.cancelled.contains(2L));assertEquals(1,coordinator.pendingCount());
         var late=dispatch.finish(2);coordinator.pump();assertEquals(0,coordinator.snapshot(2).clock().committedTick());assertEquals(0,coordinator.pendingCount());
         coordinator.completed(late,Optional.empty());assertEquals(0,coordinator.snapshot(2).clock().committedTick());
+    }
+    /** The sets a cut-off job is told with: the player's valves and movers, a port's own valve by its plan. */
+    @Test void theSetsOfAJobNameItsValvesMoversAndPorts() {
+        var nodes=new ArrayList<PassiveNetwork.Reservoir>();for(int i=1;i<=5;i++)nodes.add(new PassiveNetwork.Reservoir(i,0,model.initialNitrogenCharge(1,298.15,101325,()->{})));
+        var line=new PipeResistance.Geometry(1,.1,.000045,0);var pipe=new PassiveNetwork.Pipe(10,0,1,line);
+        var graph=new PassiveNetwork(nodes,List.of(pipe,
+                new PassiveNetwork.Pipe(11,1,2,line).withControl(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,1.5,new UUID(1,1),1)),
+                new PassiveNetwork.Pipe(12,2,3,line).withControl(new FlowControl.Pump(.02,1e5,true)),
+                new PassiveNetwork.Pipe(13,3,4,line).withControl(FlowControl.ControlValve.port())));
+        assertEquals("11=MASS_FLOW:1.5,12=MOVER:0.02",IslandCoordinator.sets(graph,Map.of()));
     }
     /**
      * Budget miss A (owner, 2026-12-04): a job still running when its round's budget ends is not held. The round commits the
@@ -390,15 +402,24 @@ class IslandCoordinatorTest {
         coordinator.fence(UUID.randomUUID(),committed+10_000,List.of(3L));coordinator.pump();
         assertFalse(coordinator.unsolvable(3),"an input change clears it");
     }
-    /** A wall-budget hold halves the slice the same way, and its retry runs on a fresh solver too. */
-    @Test void aBudgetHoldHalvesTheSliceAndReplacesTheSolver() {
-        register(1,1_000,0);coordinator.pump();var first=dispatch.attempts.values().iterator().next();var solver=dispatch.commands.get(first.slice().requestId()).retained();
+    /** The retry of a job the limit cut off runs the whole ticks that job had passed, on a fresh solver that starts at the smallest step it had accepted; where it had accepted none, half the slice. */
+    @Test void theRetryOfACutOffJobRunsWhatItHadPassed() {
+        var flowing=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,0,model.initialNitrogenCharge(1,350,150000,()->{}),PassiveNetwork.NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(2,0,model.initialNitrogenCharge(1,350,149000,()->{}))),List.of(new PassiveNetwork.Pipe(1,0,1,new PipeResistance.Geometry(100,.01,.000045,0))));
+        coordinator.register(new IslandCoordinator.Snapshot(1,0,flowing,new IslandClock.Snapshot(1_000,0,0,100),Optional.empty(),"READY"),model);
+        coordinator.pump();var first=dispatch.attempts.values().iterator().next();var solver=dispatch.commands.get(first.slice().requestId()).retained();
         FluidRuntimeDiagnostics.reset();FluidRuntimeDiagnostics.ENABLED=true;
         try {
+            var command=dispatch.commands.get(first.slice().requestId());
+            var small=new PassiveIntervalSolver.Settings(.25,command.settings().maximumStep(),command.settings().maximumAttempts());
+            assertThrows(IllegalStateException.class,()->solver.solve(model,command.snapshot(),command.durationSeconds(),small,()->{if(solver.tally().line().contains("steps_accepted=1 "))throw new IllegalStateException("cut");}));
             hold(first,ProcessSolveJobs.WALL_DEADLINE);
-            var retry=nextAttempt();assertEquals(100,retry.getKey());assertEquals(50,retry.getValue().slice().endTick());
+            var retry=nextAttempt();assertEquals(.25,dispatch.commands.get(retry.getValue().slice().requestId()).retained().startsAt());assertEquals(100,retry.getKey());assertEquals(5,retry.getValue().slice().endTick(),"0.25 s of 5 s");
             assertNotSame(solver,dispatch.commands.get(retry.getValue().slice().requestId()).retained());
             assertEquals(1,FluidRuntimeDiagnostics.sample().get("budgetHolds"));
+            // That retry cut off before its first step ended: half of it.
+            hold(retry.getValue(),ProcessSolveJobs.WALL_DEADLINE);
+            assertEquals(2,nextAttempt().getValue().slice().endTick());
         } finally {FluidRuntimeDiagnostics.ENABLED=false;FluidRuntimeDiagnostics.reset();}
     }
     @Test void thePerTickDispatchBudgetResumesOnTheNextTickWithoutPolling() {

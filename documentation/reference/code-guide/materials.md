@@ -44,7 +44,7 @@ model continues, value and slope continuous.
 | [`IdealGasThermo`](../../../src/main/java/com/wormzjl/icheme/science/material/IdealGasThermo.java), [`IdealGasThermochemistry`](../../../src/main/java/com/wormzjl/icheme/science/material/IdealGasThermochemistry.java), [`ReactionEquilibrium`](../../../src/main/java/com/wormzjl/icheme/science/material/ReactionEquilibrium.java) | A species' NASA Glenn nine-coefficient thermochemistry (cp, H, S, G) on its formation enthalpy; the record's block and its checks (`LATEST_START_KELVIN`); `lnK` of a reaction, a solid at unit activity | 103, 47, 22 |
 | [`DerivedPairs`](../../../src/main/java/com/wormzjl/icheme/science/material/DerivedPairs.java) | The PR78 kernel of a compound list with every pair derived from the compounds' data: one source per unordered pair, the first that applies (`LIBRARY`, `HYDROGEN`, `HENRY`, `ACTIVITY`, then the others of its class comment), the Huron-Vidal excess and the Mathias-Copeman coefficients; `derive`, `Result` (with `identity`); the activity fits on a parallel first pass | 822 |
 | [`ModifiedUnifac`](../../../src/main/java/com/wormzjl/icheme/science/material/ModifiedUnifac.java) | The modified UNIFAC (Dortmund) table and the activity coefficients it gives from `group_counts`; its water-hydrocarbon block | 337 |
-| [`HenryConstant`](../../../src/main/java/com/wormzjl/icheme/science/material/HenryConstant.java) | A gas's `henry_in_water` sub-record, the IAPWS G7-04 form on the water's Wagner-Pruss line | 55 |
+| [`HenryConstant`](../../../src/main/java/com/wormzjl/icheme/science/material/HenryConstant.java) | A gas's `henry_in_water` sub-record: the IAPWS G7-04 form on the water's Wagner-Pruss line, or Edwards' series on the molality (ammonia, sulfur dioxide and the mercaptans, the aqueous law's own constants) | 82 |
 | [`WaterRecords`](../../../src/main/java/com/wormzjl/icheme/science/material/WaterRecords.java) | `constants(MaterialCatalog.Water)`: the water record as the water module's `WaterConstants` (no cache) | 24 |
 | [`ReferenceSpine`](../../../src/main/java/com/wormzjl/icheme/science/material/ReferenceSpine.java) | Kind `spine`, an `IdealGasFunction`: 1 to 16 contiguous segments (`helmholtz_ideal_terms`, `nasa9`, `nasa7`) covering 298.15 K, h(298.15 K) the formation enthalpy and s(298.15 K, 1e5 Pa) the standard entropy chained across joins; the E-PPR78 `groups` and the `coverage`; `GAS_CONSTANT`, `CEA_GAS_CONSTANT`, `DEFAULT_MAXIMUM_CP_STEP_FRACTION` | 532 |
 | [`CoefficientIdealGas`](../../../src/main/java/com/wormzjl/icheme/science/material/CoefficientIdealGas.java) | A `shifted_polynomial_5` fit as an `IdealGasFunction` on the network's sensible datum; Cp held past the fit's range | 112 |
@@ -188,7 +188,7 @@ library added for other compounds moves no identity of a view without them. Assa
   for a package without a definition, which keeps its own matrix.
 - **Derived pairs.** One source per pair, the first that applies: `LIBRARY` (a classical pair of the package's
   libraries), `HYDROGEN` (k_ij = 0), `HENRY` (water with a gas that carries `henry_in_water`: a classical k_ij at 298.15
-  and 373.15 K that gives the Henry constant), `ACTIVITY` (two liquids with modified UNIFAC counts, one a solvent:
+  and 373.15 K that gives the Henry constant; the other pairs of these four are those of a compound that is no gas), `ACTIVITY` (two liquids with modified UNIFAC counts, one a solvent:
   NRTL-form alpha and two energies fitted to the group model at 298.15 and 373.15 K), then the later sources of the
   class comment. `Result.identity` enters the derived contract's revision. A pseudo-cut takes paraffinic group counts
   only in a scheme whose table the catalog holds. `derive` fits the activity pairs the cache lacks on a parallel first
@@ -206,7 +206,7 @@ library added for other compounds moves no identity of a view without them. Assa
   atom with one hydrogen (`Flare.burntHydrogen`, the tool's Hess sum), so hydrogen chloride burns as an inert.
 - Solute tags and transformations (`solutes` and `reactions` records, a property record's `content` block with its
   `holdup_weight`, and its `corrosion` block as the `sulfur` and `acid` profile): the records, the crude's contents, the
-  readings and units, speciation, accounts, salts, cracking and the salt at entry are in
+  readings and units, the water chemistry, accounts, salts, cracking and the salt at entry are in
   [solutes-reactions.md](solutes-reactions.md). Solute and reaction revisions are in no identity.
 - Liquid mixture: `crude_pr78`'s G on `crude_pc01..12` (`LiquidMixtureCorrection.Rule`); a method without the term
   has none.

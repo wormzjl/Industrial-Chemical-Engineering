@@ -26,6 +26,8 @@ public final class SolverDiagnostics {
     public static final LongAdder valveModeChanges=new LongAdder();
     /** Failed passes, in solves that hold a flow valve, solved again because DeviceModes.openStarved or openFailedRegulators opened a flow valve. */
     public static final LongAdder valveFailureOpenings=new LongAdder();
+    /** Failed passes solved again because DeviceModes.shutReversed shut a pressure valve. */
+    public static final LongAdder reversedValvesShut=new LongAdder();
     /** Regulated balances started for a flow valve's change to regulation, in solves that hold a flow valve. */
     public static final LongAdder valveBalanceRestarts=new LongAdder();
     /** Implicit solves whose graph holds a flow valve (a mass- or volume-flow control valve that is not bare). */
@@ -129,6 +131,8 @@ public final class SolverDiagnostics {
     public static final LongAdder equationGateRejections=new LongAdder();
     public static final LongAdder equationGatePolishes=new LongAdder();
     public static final LongAdder equationGatePolishesAccepted=new LongAdder();
+    /** The ports asked how their line answers ({@code PortAnswer}) that took a solution on the last step's factors, and of them those whose factors no longer stood: one Jacobian more. */
+    public static final LongAdder portAnswers=new LongAdder(),portAnswerJacobians=new LongAdder();
     /** Nodes whose trace components an accepted step flushed ({@code PassiveIntervalSolver.flushTraces}). */
     public static final LongAdder traceFlushes=new LongAdder();
     /** Intervals the rest step answered at their start ({@code NetworkReduction.atRest}), and intervals it ended at an
@@ -152,10 +156,13 @@ public final class SolverDiagnostics {
     public static final LongAdder decokeScreens=new LongAdder(),decokeEvaluations=new LongAdder();
     /** The particle factor on oil liquid viscosities (WP5v): factors applied outside the default band, each one exp. */
     public static final LongAdder particleFactors=new LongAdder();
-    /** The speciation exchange at an interval's start (WP4b-2, {@code SoluteExchange}): the law's solves, and the vessels it set. */
-    public static final LongAdder speciations=new LongAdder(),speciationExchanges=new LongAdder();
+    /** The water chemistry of a holdup ({@code AqueousExchange}, a column's receiver): the law's solves; the vessels whose ions, and whose gas bound to an
+     * amine, moved at an interval's start; and the holdups that kept their split because the law, a flash or a closure gave no answer. */
+    public static final LongAdder speciations=new LongAdder(),speciationExchanges=new LongAdder(),boundGasExchanges=new LongAdder(),aqueousSkips=new LongAdder();
     /** The vessels whose tags became a solid at an interval's start (WP4c, {@code SoluteExchange}). */
     public static final LongAdder solidExchanges=new LongAdder();
+    /** The law's solves for a reading of a water ({@code WaterReader}): one per state, by who makes it; a view, a wall and a draw make none. */
+    public static final LongAdder waterReadings=new LongAdder();
     /**
      * A vessel's salt at its equilibrium (WP4d-4, {@code SoluteExchange}): the vessels whose salt solid formed, gave gas back or
      * dissolved at an interval's start; and the phases {@code pending()} evaluated again for a fugacity (a slot whose support
@@ -164,10 +171,12 @@ public final class SolverDiagnostics {
     public static final LongAdder saltExchanges=new LongAdder(),saltPendingPhases=new LongAdder();
     /** WPK-2: the vessels whose compounds' accounts settled at an interval's start (SoluteExchange.account). */
     public static final LongAdder accountExchanges=new LongAdder();
-    /** N1 of batch 2026-12-25-amine-absorption: the solves of an amine's law a vessel's bound gas asked for, and the vessels whose
-     * bound gas moved at an interval's start (SoluteExchange.boundGas); and those off their balance that kept their gas, a flash or a
-     * closure without an answer. */
-    public static final LongAdder boundGasSolves=new LongAdder(),boundGasExchanges=new LongAdder(),boundGasSkips=new LongAdder();
+    /** S48 of batch 2026-12-25-amine-absorption: the fittings the walk under the vessels' liquid outlets read at the intervals' starts, and those that took the vessel's liquid ({@code StillLines}). */
+    public static final LongAdder stillLineFittings=new LongAdder(),stillLineExchanges=new LongAdder();
+    /** The lines at rest that gas rose through after an accepted step ({@code RisingGas}). */
+    public static final LongAdder risingGasExchanges=new LongAdder();
+    /** S49 of batch 2026-12-25-amine-absorption: the pockets of gas a pressure loop on a feeding valve read, and the nodes walked for them ({@code GasPocket}). */
+    public static final LongAdder gasPockets=new LongAdder(),gasPocketNodes=new LongAdder();
     /** T2: the vessels whose cracked mass became the cracking law's products at an interval's start (SoluteExchange.crack), and the
      * island growths the reaction sites asked for so that an island lists every product of its cracking cuts (Reactions.cracks). */
     public static final LongAdder crackingExchanges=new LongAdder(),crackingGrowths=new LongAdder();
@@ -207,6 +216,8 @@ public final class SolverDiagnostics {
      * driving it to nothing (the D26 amendment of 2026-10-16, by direction in form 4), and proposals the next pass refuted
      * (owner decision D39 B): the refusal is written to the solve's A85 record. */
     public static final LongAdder phaseRefusals=new LongAdder();
+    /** Passes ended because they emptied a phase of a fitting, and solved again without it ({@code StepEquations.PhaseLeaves}). */
+    public static final LongAdder phasesLeft=new LongAdder();
     /** Failed passes solved again with a two-phase junction their rows stalled on at its own flash (PhaseActiveSet.stalled). */
     public static final LongAdder stalledFittings=new LongAdder();
     // ---- properties ----
@@ -301,7 +312,7 @@ public final class SolverDiagnostics {
     private static Map<String,LongAdder> counters() {
         var map=new LinkedHashMap<String,LongAdder>();
         map.put("implicitSolves",implicitSolves);map.put("activeSetPasses",activeSetPasses);
-        map.put("valveModeChanges",valveModeChanges);map.put("valveFailureOpenings",valveFailureOpenings);map.put("valveBalanceRestarts",valveBalanceRestarts);map.put("flowValveSolves",flowValveSolves);map.put("flowValvePasses",flowValvePasses);
+        map.put("valveModeChanges",valveModeChanges);map.put("valveFailureOpenings",valveFailureOpenings);map.put("reversedValvesShut",reversedValvesShut);map.put("valveBalanceRestarts",valveBalanceRestarts);map.put("flowValveSolves",flowValveSolves);map.put("flowValvePasses",flowValvePasses);
         map.put("newtonSolves",newtonSolves);map.put("newtonIterations",newtonIterations);map.put("newtonBacktracks",newtonBacktracks);
         map.put("residualEvaluations",residualEvaluations);map.put("residualEvaluationsInJacobian",residualEvaluationsInJacobian);
         map.put("jacobianBuilds",jacobianBuilds);map.put("jacobianColors",jacobianColors);map.put("jacobianNonzeros",jacobianNonzeros);
@@ -319,11 +330,12 @@ public final class SolverDiagnostics {
         map.put("newtonRefreshesStalled",newtonRefreshesStalled);map.put("newtonRefreshesAged",newtonRefreshesAged);
         map.put("newtonRefreshesFailed",newtonRefreshesFailed);
         map.put("verificationResiduals",verificationResiduals);
+        map.put("portAnswers",portAnswers);map.put("portAnswerJacobians",portAnswerJacobians);
         map.put("equationGateRejections",equationGateRejections);map.put("equationGatePolishes",equationGatePolishes);
         map.put("equationGatePolishesAccepted",equationGatePolishesAccepted);map.put("traceFlushes",traceFlushes);
         map.put("restIntervals",restIntervals);map.put("restStops",restStops);map.put("junctionCrystalSettles",junctionCrystalSettles);
         map.put("traceFolds",traceFolds);map.put("traceFoldPasses",traceFoldPasses);
-        map.put("phaseSeeds",phaseSeeds);map.put("phaseRefusals",phaseRefusals);map.put("stalledFittings",stalledFittings);
+        map.put("phaseSeeds",phaseSeeds);map.put("phaseRefusals",phaseRefusals);map.put("stalledFittings",stalledFittings);map.put("phasesLeft",phasesLeft);
         map.put("luFactorizations",luFactorizations);map.put("luFactorNanos",luFactorNanos);map.put("luFactorEntries",luFactorEntries);
         map.put("luSolves",luSolves);map.put("luSolveNanos",luSolveNanos);
         map.put("luChecks",luChecks);map.put("luRefinements",luRefinements);
@@ -346,7 +358,7 @@ public final class SolverDiagnostics {
         map.put("stepAttempts",stepAttempts);map.put("stepAttemptsAccepted",stepAttemptsAccepted);
         map.put("tagPasses",tagPasses);map.put("tagFactorizations",tagFactorizations);map.put("tagSolves",tagSolves);
         map.put("reactionEvaluations",reactionEvaluations);map.put("reactionRates",reactionRates);map.put("reactionPlans",reactionPlans);map.put("saltPostings",saltPostings);map.put("saltWashes",saltWashes);map.put("decokeBurns",decokeBurns);map.put("decokeScreens",decokeScreens);map.put("decokeEvaluations",decokeEvaluations);map.put("particleFactors",particleFactors);
-        map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);map.put("saltExchanges",saltExchanges);map.put("accountExchanges",accountExchanges);map.put("boundGasSolves",boundGasSolves);map.put("boundGasExchanges",boundGasExchanges);map.put("boundGasSkips",boundGasSkips);map.put("crackingExchanges",crackingExchanges);map.put("crackingGrowths",crackingGrowths);map.put("crackingPassageTerms",crackingPassageTerms);map.put("crackingPlugs",crackingPlugs);map.put("crackingPlugSteps",crackingPlugSteps);map.put("crackingPlugEvaluations",crackingPlugEvaluations);map.put("saltEntryTerms",saltEntryTerms);map.put("columnFeedFlashes",columnFeedFlashes);map.put("columnFeedFlashFailures",columnFeedFlashFailures);map.put("saltPendingPhases",saltPendingPhases);
+        map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("waterReadings",waterReadings);map.put("solidExchanges",solidExchanges);map.put("saltExchanges",saltExchanges);map.put("accountExchanges",accountExchanges);map.put("gasPockets",gasPockets);map.put("gasPocketNodes",gasPocketNodes);map.put("stillLineFittings",stillLineFittings);map.put("stillLineExchanges",stillLineExchanges);map.put("risingGasExchanges",risingGasExchanges);map.put("boundGasExchanges",boundGasExchanges);map.put("aqueousSkips",aqueousSkips);map.put("crackingExchanges",crackingExchanges);map.put("crackingGrowths",crackingGrowths);map.put("crackingPassageTerms",crackingPassageTerms);map.put("crackingPlugs",crackingPlugs);map.put("crackingPlugSteps",crackingPlugSteps);map.put("crackingPlugEvaluations",crackingPlugEvaluations);map.put("saltEntryTerms",saltEntryTerms);map.put("columnFeedFlashes",columnFeedFlashes);map.put("columnFeedFlashFailures",columnFeedFlashFailures);map.put("saltPendingPhases",saltPendingPhases);
         map.put("bedSolves",bedSolves);map.put("bedFlashes",bedFlashes);map.put("bedMarchSteps",bedMarchSteps);map.put("bedCycles",bedCycles);map.put("bedWallSteps",bedWallSteps);map.put("reactorCycles",reactorCycles);map.put("reactorCycleBytes",reactorCycleBytes);map.put("reactorBedBytes",reactorBedBytes);
         return Collections.unmodifiableMap(map);
     }

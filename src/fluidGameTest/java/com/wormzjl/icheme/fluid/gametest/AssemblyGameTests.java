@@ -135,6 +135,145 @@ public final class AssemblyGameTests {
     }
 
     /**
+     * A regenerator (batch 2026-12-25-amine-absorption, C6b): 30 kg/s of 30 wt% amine at a loading of 0.45 over
+     * 16 trays at 2 bar, its saved design on the shell. Built without a tee, a distillate valve or a water valve, on a drum
+     * without a boot, it validates complete and starts with two products.
+     */
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "assembly-amine")
+    public static void anAmineColumnValidatesAndStartsWithTwoProducts(GameTestHelper helper) {
+        started(helper, plant(helper, helper.absolutePos(new BlockPos(28, 4, 24)), new BlockPos(-28, -3, -22), new BlockPos(28, 28, 18)), AssemblyGameTests::amineColumn,
+                AssemblyGameTests::amineSlots, AssemblyGameTests::amineRuns);
+    }
+
+    /**
+     * An absorber (batch 2026-12-25-amine-absorption, A2): a column without a condenser and its four valves validates, starts, and has its
+     * gas, its solvent, its treated gas and its bottoms.
+     */
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "assembly-absorber")
+    public static void anAbsorberValidatesAndStartsWithItsFourValves(GameTestHelper helper) {
+        started(helper, plant(helper, helper.absolutePos(new BlockPos(28, 4, 24)), new BlockPos(-10, -3, -10), new BlockPos(10, 28, 10)), AssemblyGameTests::absorber, (p, failure) -> {
+            complete(p, failure);
+            if (failure[0] != null) return;
+            var slots = p.entry().report().slots().stream().map(s -> s.slot().part()).sorted().toList();
+            if (!slots.equals(List.of("bottoms_valve", "column", "feed_valve", "offgas_valve", "solvent_valve"))) failure[0] = "slots: " + slots;
+            if (failure[0] == null) failure[0] = p.unjoined();
+        }, (p, failure) -> {
+            var unit = p.world.column(p.position(p.column.origin()));
+            var view = p.world.columnView(p.position(p.column.origin()));
+            if (unit == null || !unit.running()) failure[0] = "the absorber does not run";
+            else {
+                var ports = unit.stations().stream().map(s -> s.port().name()).sorted().toList();
+                if (!ports.equals(List.of("BOTTOMS", "FEED", "OFF_GAS", "SOLVENT"))) failure[0] = "ports: " + ports;
+                else if (!view.setpoints().absorber() || Math.abs(view.setpoints().solventFlow() - 1.35) > .1) failure[0] = "set points: " + view.setpoints();
+            }
+            AssemblyService.stop(p.level, p.column.origin());
+        });
+    }
+
+    /** The absorber of {@code AbsorberTestCase.treater}: 265 mol/s of a hydrotreater's loop gas on 1.35 kg/s of 45 wt% amine, 15 trays at 47 bar. */
+    private static void absorber(PlantBuilder plant) {
+        plant.hold();
+        double amine = 1.35 * 1000 * .45 / 119.163, water = 1.35 * 1000 * .55 / 18.0153;
+        var input = new com.wormzjl.icheme.science.column.v3.V3ColumnInput(com.wormzjl.icheme.science.column.v3.V3ColumnInput.SCHEMA_VERSION, "icheme:refinery", "icheme:absorber",
+                new com.wormzjl.icheme.science.column.v3.V3ComponentBasis(List.of("Hydrogen", "HydrogenSulfide", "Methyldiethanolamine", "Water")), new double[] {0, .005 * amine, amine, water}, 323.15, 15, 1, 47e5, 700,
+                List.of(new com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.Absorber()), List.of(), List.of(), List.of(), 1, 0,
+                com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER,
+                List.of(new com.wormzjl.icheme.science.column.v3.V3FeedSpec(16, 318.15, new double[] {262.8, 1.528, 0, .65})));
+        var column = plant.column = plant.place(EquipmentShape.column(1, com.wormzjl.icheme.science.equipment.ColumnDesign.of(input, ColumnComponents.Choices.DEFAULT).trays(),
+                EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(1)), 0, 0, 0);
+        plant.outside(column, Role.FEED, false, true);
+        plant.outside(column, Role.REFLUX, false, true);
+        plant.offgasEnd = plant.outside(column, Role.VAPOUR_OUTLET, true, true);
+        plant.outside(column, Role.BOTTOMS, true, true);
+        for (var valve : plant.valves.entrySet()) plant.install(valve.getKey(), valve.getValue());
+    }
+
+    /** {@code plant} as {@code build} makes it, checked by {@code slots}, started as a player asks it, then read by {@code runs}. */
+    private static void started(GameTestHelper helper, PlantBuilder plant, java.util.function.Consumer<PlantBuilder> build, java.util.function.BiConsumer<PlantBuilder, String[]> slots,
+                                java.util.function.BiConsumer<PlantBuilder, String[]> runs) {
+        String[] failure = {null}, refused = {null};
+        int[] asked = {0};
+        try {
+            build.accept(plant);
+        } catch (RuntimeException e) {
+            failure[0] = "build: " + e.getMessage();
+            com.wormzjl.icheme.IChemE.LOGGER.error("assembly_gametest build failed", e);
+        }
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(failure[0] != null || plant.valvesInstalled(), "Waiting for the valves")).thenExecute(() -> {
+            if (failure[0] == null) slots.accept(plant, failure);
+        }).thenWaitUntil(() -> {
+            // The parts' registrations are engine events of their own: Start is asked again until they are in, as a player asks it.
+            if (failure[0] != null) return;
+            refused[0] = AssemblyService.start(plant.level, plant.column.origin());
+            if (refused[0] != null && ++asked[0] > 600) failure[0] = "Start: " + refused[0];
+            helper.assertTrue(refused[0] == null || failure[0] != null, "Start: " + refused[0]);
+        }).thenExecute(() -> {
+            if (failure[0] == null) runs.accept(plant, failure);
+            plant.remove();
+        }).thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the plant to leave")).thenExecute(() -> {
+            plant.release();
+            if (failure[0] != null) helper.fail(failure[0]);
+        }).thenSucceed();
+    }
+
+    private static void amineSlots(PlantBuilder p, String[] failure) {
+        complete(p, failure);
+        if (failure[0] != null) return;
+        var slots = p.entry().report().slots().stream().map(s -> s.slot().part()).toList();
+        if (slots.contains("reflux_tee") || slots.contains("distillate_valve") || slots.contains("water_valve")) failure[0] = "slots: " + slots;
+        if (failure[0] == null) failure[0] = p.unjoined();
+    }
+
+    private static void amineRuns(PlantBuilder p, String[] failure) {
+        var unit = p.world.column(p.position(p.column.origin()));
+        var view = p.world.columnView(p.position(p.column.origin()));
+        if (unit == null || !unit.running()) failure[0] = "the column does not run";
+        else {
+            var ports = unit.stations().stream().map(s -> s.port().name()).sorted().toList();
+            if (!ports.equals(List.of("BOTTOMS", "FEED", "OFF_GAS"))) failure[0] = "ports: " + ports;
+            // What its trays hold follows from its first solve, which waits for a feed.
+            else if (view.condensate() != com.wormzjl.icheme.science.equipment.Condensate.RETURNED || view.water()) failure[0] = "condensate: " + view.condensate() + ", water trays before a feed: " + view.water();
+        }
+        AssemblyService.stop(p.level, p.column.origin());
+    }
+
+    /** The regenerator's plant, on {@code ColumnReviewWorld}'s places: the overhead train west of the column, the kettle east of it. */
+    private static void amineColumn(PlantBuilder plant) {
+        plant.hold();
+        double amine = 30 * 1000 * .3 / 61.083, water = 30 * 1000 * .7 / 18.0153;
+        var input = new com.wormzjl.icheme.science.column.v3.V3ColumnInput(com.wormzjl.icheme.science.column.v3.V3ColumnInput.SCHEMA_VERSION, "icheme:refinery", "icheme:none",
+                new com.wormzjl.icheme.science.column.v3.V3ComponentBasis(List.of("Water", "Monoethanolamine", "CarbonDioxide")), new double[] {water, amine, .45 * amine}, 373.15, 16, 3, 2e5, 700,
+                List.of(new com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.CondenserOutletTemperature(323.15), new com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.TotalReflux(),
+                        new com.wormzjl.icheme.science.column.v3.V3ColumnSpecification.ReboilerDuty(7.5e6)), List.of(), List.of(), List.of(),
+                3).withChemistry(com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER);
+        var trays = com.wormzjl.icheme.science.equipment.ColumnDesign.of(input,
+                ColumnComponents.Choices.DEFAULT.withCondenser(ColumnComponents.Condenser.AIR_COOLER).withCondensate(com.wormzjl.icheme.science.equipment.Condensate.RETURNED)).trays();
+        var column = plant.column = plant.place(EquipmentShape.column(3, trays, EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(3)), 0, 0, 0);
+        var cooler = plant.place(PlantBuilder.unit(EquipmentShape.Kind.AIR_COOLER), -15, 0, -13);
+        var drum = plant.drum = plant.place(EquipmentShape.drum(1.5, 4, EquipmentShape.Orientation.HORIZONTAL, EquipmentShape.Heading.NORTH, 5,
+                EquipmentShape.defaultConnections(1.5, 4, EquipmentShape.Orientation.HORIZONTAL, 5, false), false), -16, 0, -1);
+        var pump = plant.place(PlantBuilder.unit(EquipmentShape.Kind.PUMP), -8, 0, -3);
+        var kettle = plant.place(PlantBuilder.unit(EquipmentShape.Kind.KETTLE), 12, 0, 0);
+        plant.outside(column, Role.FEED, false, true);
+        plant.outside(kettle, Role.LIQUID_OUTLET, true, true);
+        plant.offgasEnd = plant.outside(drum, Role.VAPOUR_OUTLET, true, true);
+        plant.route(PlantBuilder.front(column, Role.VAPOUR_OUTLET), PlantBuilder.front(cooler, Role.PROCESS_INLET));
+        plant.route(PlantBuilder.front(cooler, Role.PROCESS_OUTLET), PlantBuilder.front(drum, Role.SIDE));
+        plant.route(PlantBuilder.front(drum, Role.LIQUID_OUTLET), PlantBuilder.front(pump, Role.SUCTION));
+        var reflux = plant.route(PlantBuilder.front(pump, Role.DISCHARGE), PlantBuilder.front(column, Role.REFLUX));
+        for (int i = 1; i < reflux.size() - 1; i++)
+            if (PlantBuilder.straight(reflux, i)) {
+                var step = reflux.get(i + 1).subtract(reflux.get(i));
+                plant.valves.put(reflux.get(i), Direction.fromDelta(step.getX(), step.getY(), step.getZ()));
+                break;
+            }
+        plant.route(PlantBuilder.front(column, Role.BOTTOMS), PlantBuilder.front(kettle, Role.FEED));
+        plant.route(PlantBuilder.front(kettle, Role.VAPOUR_OUTLET), PlantBuilder.front(column, Role.VAPOUR_RETURN));
+        for (var valve : plant.valves.entrySet()) plant.install(valve.getKey(), valve.getValue());
+        plant.drive(pump);
+    }
+
+    /**
      * A click on a unit of the plant opens nothing of the column's before a validation holds it; after it, the column's GUI
      * with the unit selected, found through a shell cell of the column (plan section 10). A click on the column opens its own.
      */

@@ -17,14 +17,14 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * The running column's solve in amine service (package C6 of batch 2026-12-25-amine-absorption): the regenerator of the plan's
+ * The running column's solve on an amine (package C6 of batch 2026-12-25-amine-absorption): the regenerator of the plan's
  * check M5 (30 kg/s of 30 wt% MEA at a loading of 0.45, 16 trays, 2 bar) as the network feeds it and takes its products.
  */
 class ColumnSolveAmineTest {
     private static final double SECONDS = 5;
     private static final FluidThermodynamics WORLD = FluidThermodynamics.forNetwork(MaterialCatalog.bundled(), "icheme:refinery");
     private static final List<String> AXIS = WORLD.components();
-    private static final SolventService MEA = new SolventService("Monoethanolamine", AXIS);
+    private static final WaterTrays MEA = WaterTrays.on(AXIS);
 
     /** The design at a reboiler duty and a condenser temperature. */
     static V3ColumnInput design(double feedKelvin, double watts, double condenserKelvin) {
@@ -39,7 +39,7 @@ class ColumnSolveAmineTest {
     static double[] feed(V3ColumnInput design) {
         double[] out = new double[AXIS.size()], flows = design.feedComponentMolarFlowsMolPerSecond();
         for (int c = 0; c < flows.length; c++) out[AXIS.indexOf(design.componentBasis().componentId(c))] = flows[c];
-        return MEA.network(out, design.feedTemperatureKelvin(), 0);
+        return MEA.network(out, design.feedTemperatureKelvin(), com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER);
     }
 
     static ColumnSolve.Outcome solve(V3ColumnInput design, double[] feed, double enthalpy, double anion, ColumnComponents.Condenser condenser) {
@@ -160,7 +160,7 @@ class ColumnSolveAmineTest {
         var design = design(313.15, 6e6, 323.15);
         double[] feed = feed(design);
         var failed = assertInstanceOf(ColumnSolve.Failed.class, solve(design, feed, Double.NaN, 0, ColumnComponents.Condenser.EXCHANGER));
-        assertTrue(failed.reason().contains("cannot boil the solvent"), failed::reason);
+        assertTrue(failed.reason().contains("cannot boil the sump's liquid"), failed::reason);
         var table = failed.unboiled();
         assertTrue(table.unboiled());
         double rate = Arrays.stream(feed).sum(), needed = (table.solvent().boiling() - table.reference().feedEnthalpy()) * rate;
@@ -200,7 +200,7 @@ class ColumnSolveAmineTest {
         var strong = new V3AmineTestInputs.Solvent("Monoethanolamine", .60, 61.083);
         var d = V3AmineTestInputs.regenerator(strong, 30, .45, 0, 373.15, 16, 3, 2e5, 12e6);
         var advisories = solved(d, feed(d), Double.NaN).advisories();
-        assertTrue(advisories.stream().anyMatch(a -> a.contains("outside the data of the amine's chemistry")), advisories::toString);
+        assertTrue(advisories.stream().anyMatch(a -> a.contains("outside the data of its water's chemistry")), advisories::toString);
         assertEquals(ColumnSolve.Solved.MAX_ADVISORIES, advisories.size());
     }
 
@@ -227,7 +227,7 @@ class ColumnSolveAmineTest {
         var set = new Setpoints(rate, rate, 323.15, 1, 7.5e6 / rate, new double[0], new double[] {.1}, new double[0]);
         var failed = assertInstanceOf(ColumnSolve.Failed.class, ColumnSolve.run(new ColumnSolve.Job(DriftBands.Trigger.COMPOSITION, design, set, new ColumnSolve.Taken(feed, Double.NaN, List.of(), 0), null, ColumnComponents.Condenser.EXCHANGER),
                 WORLD, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {}));
-        assertEquals("A column in amine service takes no side draws yet", failed.reason());
+        assertEquals(WaterTrays.NO_DRAWS, failed.reason());
     }
 
     /** A bottoms whose gas the law does not settle keeps the feed's bound share, says so, and loses no compound. */
@@ -235,14 +235,14 @@ class ColumnSolveAmineTest {
     void aProductThatDoesNotSettleKeepsTheFeedsShare() {
         var design = design(373.15, 7.5e6, 323.15);
         double[] feed = feed(design);
-        var service = new SolventService("Monoethanolamine", AXIS) {
+        var trays = new WaterTrays(MaterialCatalog.bundled(), AXIS) {
             @Override
-            double[] shares(double[] apparent, double kelvin, double anionPerAmine) {
-                return kelvin > 390 ? null : super.shares(apparent, kelvin, anionPerAmine);
+            Homes homes(FluidThermodynamics model, double[] liquid, double anion, double cation, double kelvin, double pascal) {
+                return kelvin > 390 ? null : super.homes(model, liquid, anion, cation, kelvin, pascal);
             }
         };
         MaterialRuntime.with(MaterialCatalog.bundled(), "icheme:refinery", () -> {
-            var solvent = new SolventFeed(WORLD, "icheme:refinery", design, service, feed, 0, 2e5, 373.15, () -> {});
+            var solvent = new SolventFeed(WORLD, "icheme:refinery", design, trays, feed, 0, 0, 2e5, 373.15, () -> {});
             double rate = Arrays.stream(feed).sum();
             double[] gas = new double[AXIS.size()], lean = new double[AXIS.size()], z = Arrays.stream(feed).map(n -> n / rate).toArray();
             Arrays.fill(lean, 1);
@@ -251,10 +251,10 @@ class ColumnSolveAmineTest {
             boolean[] held = new boolean[AXIS.size()];
             var set = new Setpoints(rate, rate, 323.15, 1, 7.5e6 / rate, new double[0], new double[0], new double[0]);
             var table = solvent.table(new SplitTable(AXIS, List.of(new SplitTable.Product(Port.OFF_GAS, 0, gas, 323.15, 2e5), new SplitTable.Product(Port.BOTTOMS, 0, lean, 397, 2.1e5)), 7.5e6 / rate, new double[0], -1000,
-                    new SplitTable.Reference(z, 0, 80, new double[0], 1, set, 373.15, new double[0]), held), java.util.stream.IntStream.range(0, AXIS.size()).toArray(), Double.NaN);
+                    new SplitTable.Reference(z, 0, 80, new double[0], 1, set, 373.15, new double[0]), held), java.util.stream.IntStream.range(0, AXIS.size()).toArray(), Double.NaN, 373.15);
             assertEquals("Warning: the bound gas of the bottoms did not settle; it keeps the feed's share", solvent.notice());
             int bound = AXIS.indexOf("MonoethanolamineCarbonDioxide"), free = AXIS.indexOf("CarbonDioxide");
-            assertEquals(feed[bound] / (feed[bound] + feed[free]), table.solvent().boundCarbon()[1], 1e-12);
+            assertEquals(feed[bound] / (feed[bound] + feed[free]), table.solvent().bound()[1][trays.bonds().stream().map(WaterTrays.Bond::compound).toList().indexOf(bound)], 1e-12);
             double[][] split = table.split(feed);
             double[] in = MEA.apparent(feed), a = MEA.apparent(split[0]), b = MEA.apparent(split[1]);
             for (int c = 0; c < in.length; c++) assertEquals(in[c], a[c] + b[c], 1e-12 * Math.max(1, in[c]), AXIS.get(c));
@@ -290,8 +290,10 @@ class ColumnSolveAmineTest {
         feed[second] = 5e-4 * MEA.apparent(feed)[AXIS.indexOf("Monoethanolamine")];
         var solved = solved(design, feed, Double.NaN);
         var step = cycle(solved, feed, solved.table().reference().feedEnthalpy());
-        assertTrue(step.products().get(solved.table().product(Port.BOTTOMS, 0)).moles()[second] > 0.99 * feed[second] * SECONDS);
-        assertTrue(DriftBands.check(solved.table(), step, solved.table().reference().setpoints().designFeedRate() * SECONDS).isEmpty());
+        double[] sump = step.products().get(solved.table().product(Port.BOTTOMS, 0)).moles();
+        assertTrue(MEA.apparent(sump)[second] > 0.99 * feed[second] * SECONDS);
+        assertTrue(sump[second] > .5 * feed[second] * SECONDS && sump[second] < feed[second] * SECONDS, "it binds gas as the first does");
+        assertEquals(java.util.Optional.empty(), DriftBands.check(solved.table(), step, solved.table().reference().setpoints().designFeedRate() * SECONDS));
     }
 
     /** A strong acid holds amine that then binds no gas: at the bottom the solvent leaves leaner (plan D9). */
@@ -322,11 +324,12 @@ class ColumnSolveAmineTest {
     }
 
     @Test
-    void aFeedWithoutAmineIsRefused() {
+    void waterWithoutAGasGoesThrough() {
         var design = design(373.15, 7.5e6, 323.15);
         double[] feed = new double[AXIS.size()];
         feed[AXIS.indexOf("Water")] = 1000;
         var failed = assertInstanceOf(ColumnSolve.Failed.class, solve(design, feed, Double.NaN, 0, ColumnComponents.Condenser.EXCHANGER));
-        assertEquals("The column is set to amine solvent; its feed holds no amine", failed.reason());
+        assertEquals(WaterTrays.NO_GAS, failed.reason());
+        assertTrue(failed.gasless() && failed.unboiled().unboiled());
     }
 }

@@ -152,7 +152,7 @@ public final class KettleHeat implements BoilerOperation.Heat {
     }
     /** The partner a tube side reads of a drum at {@code temperature} with its film {@code film}: saturated liquid as a bath. */
     private ExchangerRelay.Partner partner(BoilerTable table,double temperature,double film) {
-        return new ExchangerRelay.Partner(table.liquidState(temperature),PassiveNetwork.PhasePort.BULK,0,0,null,new ExchangerRelay.Bath(temperature,film)).withModel(water);
+        return new ExchangerRelay.Partner(table.liquidState(temperature),com.wormzjl.icheme.science.fluid.network.PortEnd.bulk(0),0,null,new ExchangerRelay.Bath(temperature,film)).withModel(water);
     }
 
     // ---------------- the bath ----------------

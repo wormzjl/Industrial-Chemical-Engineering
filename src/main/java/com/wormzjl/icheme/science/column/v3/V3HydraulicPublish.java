@@ -187,6 +187,7 @@ final class V3HydraulicPublish {
                     pass.solvePath(), RungOptions.of(ContinuationJacobianPolicy.STAGE_LOCAL_BLOCKS,
                             HYDRAULIC_CORRECTION_MAXIMUM_ITERATIONS), policy,
                     V3WetTraySet.of(reprofiled.topology(), wetTrayMask(solved)));
+            if (V3DrumAsSolved.stands()) corrected = V3AttemptLoop.asSolved(corrected);
             return V3ColumnCalculator.publishesSuccess(corrected.attempt(), corrected.audit())
                     && V3ColumnCalculator.publishesRequestedGeometry(corrected, input)
                     && corrected.attempt().evidence().convergenceEvidence().satisfiesGates(policy.closureTolerance())

@@ -7,9 +7,7 @@ import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
-import com.wormzjl.icheme.science.solute.AmineLaw;
-import com.wormzjl.icheme.science.solute.BoundGasBalance;
-import com.wormzjl.icheme.science.solute.BoundGasPlan;
+import com.wormzjl.icheme.science.aqueous.OneAmine;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -55,6 +53,12 @@ class BoundGasExchangeTest {
     }
     private static PassiveNetwork.Reservoir only(PassiveNetwork graph) { return graph.reservoirs().getFirst(); }
 
+    /** {@code graph} after an interval's start asked its vessel, with what the water said. */
+    private static PassiveNetwork asked(PassiveNetwork graph, Runnable checkpoint) {
+        var readings = WaterReadings.none(graph);
+        return WaterReadings.on(SoluteExchange.exchange(graph, MODEL, checkpoint, readings).graph(), readings, MODEL);
+    }
+
     /** The starts a vessel took to rest, each checked for its balances; the last one moved nothing. */
     private record Rested(PassiveNetwork graph, PassiveNetwork first, int exchanges) {}
     private static Rested rest(PassiveNetwork start, String amine) {
@@ -62,11 +66,11 @@ class BoundGasExchangeTest {
         PassiveNetwork graph = start, first = null;
         for (int i = 0; i < 12; i++) {
             var r = SoluteExchange.exchange(graph, MODEL, NOOP);
-            assertTrue(r.converted() || SoluteExchange.pending(graph, MODEL).none(), "pending() is false where the start does nothing");
+            assertTrue(r.converted() || SoluteExchange.pending(asked(graph, NOOP), MODEL).none(), "nothing is due where the start does nothing");
             if (!r.converted()) { assertSame(graph, r.graph()); assertTrue(r.boundaries().isEmpty()); return new Rested(graph, first, i); }
             assertEquals(1, r.boundaries().size());
             var b = r.boundaries().getFirst(); double mass = 0;
-            assertEquals(ConservativeTransport.BoundaryTransfer.Kind.SOLUTE, b.kind());
+            assertEquals(ConservativeTransport.BoundaryTransfer.Kind.AQUEOUS, b.kind());
             assertEquals(0, b.totalEnergyJoule(), "no heat is booked: it is in the bound compound's enthalpy");
             for (int c = 0; c < MASS.length; c++) mass += b.moles()[c] * MASS[c];
             assertEquals(0, mass, 1e-10, "kg made of 1000 kg");
@@ -80,17 +84,17 @@ class BoundGasExchangeTest {
         throw new AssertionError("the vessel does not rest");
     }
     /** Gas {@code gas}'s fugacity in the vessel over the law's for its liquid's own totals. */
-    private static double overTheLaw(PassiveNetwork graph, String amine, AmineLaw.Amine law, String gas) {
+    private static double overTheLaw(PassiveNetwork graph, String amine, String gas) {
         var node = only(graph); double[] n = node.inventory().moles(); double kg = SoluteExchange.freeWater(MODEL, node.state());
         double fugacity = n[at(gas)] * SoluteExchange.fugacityPerMole(MODEL, node.state(), at(gas));
         // The law's molecular gas joins the bound: found by substitution, since it is a small part of the total.
-        var state = new AmineLaw.State(); double carbon = n[at(amine + CO2)] / kg, sulfur = n[at(amine + H2S)] / kg, a = (node.state().amountsView(node.state().slot(FluidThermodynamics.AQUEOUS))[at(amine)] + total(n, amine + CO2, amine + H2S)) / kg;
+        var state = new OneAmine(amine); double carbon = n[at(amine + CO2)] / kg, sulfur = n[at(amine + H2S)] / kg, a = (node.state().amountsView(node.state().slot(FluidThermodynamics.AQUEOUS))[at(amine)] + total(n, amine + CO2, amine + H2S)) / kg;
         double free = 0, acid = 0;
         for (int i = 0; i < 60; i++) {
-            AmineLaw.solve(law, node.state().temperature(), a, carbon + free, sulfur + acid, state);
-            free = state.molality(AmineLaw.Species.CARBON_DIOXIDE); acid = state.molality(AmineLaw.Species.HYDROGEN_SULFIDE);
+            state.solve(node.state().temperature(), a, carbon + free, sulfur + acid);
+            free = state.carbonDioxide(); acid = state.hydrogenSulfide();
         }
-        return fugacity / (gas.equals(CO2) ? state.carbonDioxidePascal : state.hydrogenSulfidePascal);
+        return fugacity / (gas.equals(CO2) ? state.carbonDioxidePascal() : state.hydrogenSulfidePascal());
     }
 
     // ---------------- the physics ----------------
@@ -103,7 +107,7 @@ class BoundGasExchangeTest {
         assertEquals(.2 + (400 - n[at(CO2)]) / amine, n[at(MEA + CO2)] / amine, 1e-12, "the loading by balance");
         assertEquals(.2814, n[at(MEA + CO2)] / amine, 1e-4);
         // The floor, 1e-6 of 1382 mol bound, is up to 6e-3 of the 0.23 mol left.
-        assertEquals(1, overTheLaw(rested.graph(), MEA, AmineLaw.MEA, CO2), 6e-3);
+        assertEquals(1, overTheLaw(rested.graph(), MEA, CO2), 6e-3);
         assertTrue(n[at(CO2)] < 1, "under 100 Pa is left: " + n[at(CO2)]);
         // The compound frees 81.6 kJ/mol at 40 C and 85 at 80 C; at a fixed volume the gas's RT, 2.6 kJ/mol, stays inside: 79.0.
         double p = end.state().pressure();
@@ -119,7 +123,7 @@ class BoundGasExchangeTest {
         var rested = rest(vessel(solution(MEA, .3, 0, 0, 20_000, 0, 50), 313.15, 1.5e5), MEA);
         double first = only(rested.first()).inventory().moles()[at(MEA + CO2)], last = only(rested.graph()).inventory().moles()[at(MEA + CO2)];
         assertEquals(last, first, .02 * last, "the first start makes nearly the whole move");
-        assertEquals(1, overTheLaw(rested.graph(), MEA, AmineLaw.MEA, CO2), 1e-4);
+        assertEquals(1, overTheLaw(rested.graph(), MEA, CO2), 1e-4);
         assertTrue(rested.exchanges() <= 5, "starts: " + rested.exchanges());
     }
 
@@ -128,7 +132,7 @@ class BoundGasExchangeTest {
         var rested = rest(start, MEA); double[] n = only(rested.graph()).inventory().moles();
         double before = only(start).inventory().moles()[at(MEA + CO2)];
         assertTrue(n[at(MEA + CO2)] < .97 * before && n[at(MEA + CO2)] > .95 * before, "bound " + n[at(MEA + CO2)] + " of " + before);
-        assertEquals(1, overTheLaw(rested.graph(), MEA, AmineLaw.MEA, CO2), 1e-5);
+        assertEquals(1, overTheLaw(rested.graph(), MEA, CO2), 1e-5);
         double cooled = 373.15 - only(rested.graph()).state().temperature();
         assertEquals(1.6, cooled, .2);
         assertTrue(only(rested.graph()).state().pressure() > only(start).state().pressure(), "the gas raises the drum's pressure");
@@ -136,7 +140,7 @@ class BoundGasExchangeTest {
 
     @Test void bothGasesShareTheAmine() {
         var rested = rest(vessel(solution(MDEA, .5, .1, .1, 300, 900, 100), 313.15, 5e5), MDEA); double[] n = only(rested.graph()).inventory().moles();
-        for (String gas : List.of(CO2, H2S)) assertEquals(1, overTheLaw(rested.graph(), MDEA, AmineLaw.MDEA, gas), 1e-4, gas);
+        for (String gas : List.of(CO2, H2S)) assertEquals(1, overTheLaw(rested.graph(), MDEA, gas), 1e-4, gas);
         double amine = 1000 * .5 / MASS[at(MDEA)];
         assertEquals(.160, n[at(MDEA + CO2)] / amine, .002);
         assertEquals(.297, n[at(MDEA + H2S)] / amine, .002);
@@ -144,46 +148,50 @@ class BoundGasExchangeTest {
 
     /** F1: the gas that comes needs the amine the leaving one frees; the amine moves once, so none is made. */
     @Test void oneGasDrivesTheOtherOffAndNoAmineIsMade() {
-        record Case(String amine, AmineLaw.Amine law, double weight, double sulfur, double carbonDioxide) {}
-        for (var c : List.of(new Case(MEA, AmineLaw.MEA, .3, .8, 1500), new Case(MEA, AmineLaw.MEA, .3, .8, 3000), new Case(MDEA, AmineLaw.MDEA, .5, .7, 3000))) {
+        record Case(String amine, double weight, double sulfur, double carbonDioxide) {}
+        for (var c : List.of(new Case(MEA, .3, .8, 1500), new Case(MEA, .3, .8, 3000), new Case(MDEA, .5, .7, 3000))) {
             var start = vessel(solution(c.amine, c.weight, 0, c.sulfur, c.carbonDioxide, 0, 50), 313.15, 1.5e5);
             double[] n0 = only(start).inventory().moles();
             var rested = rest(start, c.amine); double[] n = only(rested.graph()).inventory().moles();
             assertTrue(n[at(c.amine + CO2)] > n0[at(c.amine)], c + ": more binds than there was free amine");
             assertTrue(n[at(H2S)] > 100, c + ": the sulfide is driven off");
-            for (String gas : List.of(CO2, H2S)) assertEquals(1, overTheLaw(rested.graph(), c.amine, c.law, gas), 1e-3, c + " " + gas);
+            for (String gas : List.of(CO2, H2S)) assertEquals(1, overTheLaw(rested.graph(), c.amine, gas), 1e-3, c + " " + gas);
         }
     }
 
     @Test void diethanolamineTakesUpItsGas() {
         var rested = rest(vessel(solution(DEA, .3, .1, .05, 300, 100, 50), 313.15, 1.5e5), DEA);
-        for (String gas : List.of(CO2, H2S)) assertEquals(1, overTheLaw(rested.graph(), DEA, AmineLaw.DEA, gas), 1e-2, gas);
+        for (String gas : List.of(CO2, H2S)) assertEquals(1, overTheLaw(rested.graph(), DEA, gas), 1e-2, gas);
         assertTrue(only(rested.graph()).inventory().moles()[at(DEA + CO2)] > only(rested.first()).inventory().moles()[at(DEA + H2S)]);
     }
 
-    @Test void ofTwoAminesTheLargerExchangesAndTheNoticeSaysSo() {
+    /** Two amines stand in one water: each binds by its own constants, and both rest together. */
+    @Test void bothAminesOfAWaterTakeUpTheGas() {
         double[] n = solution(MDEA, .4, .1, 0, 300, 0, 100); n[at(MEA)] = 300; n[at(MEA + CO2)] = 100;
         var graph = vessel(n, 313.15, 5e5);
-        assertTrue(notice(graph).contains(DataRangeNotices.SECOND_AMINE), notice(graph));
-        var end = SoluteExchange.exchange(graph, MODEL, NOOP); assertTrue(end.converted());
-        double[] after = only(end.graph()).inventory().moles();
-        assertTrue(after[at(MDEA + CO2)] > n[at(MDEA + CO2)]);
-        assertEquals(300, after[at(MEA)], 0); assertEquals(100, after[at(MEA + CO2)], 0);
-        assertEquals(total(n, CO2, MDEA + CO2), total(after, CO2, MDEA + CO2), 1e-10);
+        for (int i = 0; i < 12; i++) graph = SoluteExchange.exchange(graph, MODEL, NOOP).graph();
+        assertSame(graph, SoluteExchange.exchange(graph, MODEL, NOOP).graph(), "at rest");
+        double[] after = only(graph).inventory().moles();
+        // The primary amine is the stronger base and makes a carbamate: it fills first.
+        double first = after[at(MEA + CO2)] / 400, second = after[at(MDEA + CO2)] / total(n, MDEA, MDEA + CO2);
+        System.out.printf(java.util.Locale.ROOT, "A2 two amines: MEA %.4f, MDEA %.4f mol of carbon dioxide per mole%n", first, second);
+        assertTrue(first > .3 && first > 2 * second, first + " and " + second);
+        assertEquals(total(n, MEA, MEA + CO2), total(after, MEA, MEA + CO2), 1e-10); assertEquals(total(n, MDEA, MDEA + CO2), total(after, MDEA, MDEA + CO2), 1e-10);
+        assertEquals(total(n, CO2, MDEA + CO2, MEA + CO2), total(after, CO2, MDEA + CO2, MEA + CO2), 1e-10);
     }
 
     /** A vessel its liquid fills has no vapour to give gas to: the gas stays in the water at the law's fugacity. */
     @Test void aLiquidFullVesselExchanges() {
         var start = vessel(solution(MEA, .3, .3, 0, 5, 0, 0), 313.15, 20e5);
         assertEquals(0, only(start).state().vaporVolume(), 0);
-        assertEquals(1, overTheLaw(rest(start, MEA).graph(), MEA, AmineLaw.MEA, CO2), 1e-2);
+        assertEquals(1, overTheLaw(rest(start, MEA).graph(), MEA, CO2), 1e-2);
     }
 
     @Test void anOilLayerTakesItsShareOfTheGas() {
         double[] n = solution(MEA, .3, .2, 0, 400, 0, 50); n[at(OIL)] = 2000;
         var rested = rest(vessel(n, 313.15, 3e5), MEA); var end = only(rested.graph());
         assertTrue(end.state().slot(FluidThermodynamics.AQUEOUS) >= 0 && end.state().slot(FluidThermodynamics.OIL) >= 0);
-        assertEquals(1, overTheLaw(rested.graph(), MEA, AmineLaw.MEA, CO2), 1e-2);
+        assertEquals(1, overTheLaw(rested.graph(), MEA, CO2), 1e-2);
         assertEquals(n[at(OIL)], end.inventory().moles()[at(OIL)], 0);
     }
 
@@ -201,11 +209,6 @@ class BoundGasExchangeTest {
         var rested = rest(vessel(solution(MEA, .3, 1, 0, .2 * amine, 0, 10), 313.15, 20e5), MEA); double[] n = only(rested.graph()).inventory().moles();
         assertTrue(n[at(MEA + CO2)] < amine && n[at(MEA)] > 0);
         assertTrue(n[at(CO2)] > .2 * amine, "molecular " + n[at(CO2)]);
-        for (double f : new double[] {1e4, 1e6, 1e7}) {
-            var balance = new BoundGasBalance(AmineLaw.MEA, 700 / MASS[WATER], amine, 0, new double[] {3 * amine, 2 * amine}, new double[] {f / amine, f / amine}, new double[2]);
-            assertTrue(balance.settle(313.15));
-            assertTrue(balance.bound(0) + balance.bound(1) <= amine, "at " + f + " Pa");
-        }
     }
 
     // ---------------- rest ----------------
@@ -214,12 +217,12 @@ class BoundGasExchangeTest {
         var rested = rest(vessel(solution(MEA, .3, .2, 0, 400, 0, 50), 313.15, 1.5e5), MEA);
         countFromHere();
         assertFalse(SoluteExchange.exchange(rested.graph(), MODEL, NOOP).converted());
-        assertTrue(SolverDiagnostics.boundGasSolves.sum() <= 10, "law solves of a vessel at rest: " + SolverDiagnostics.boundGasSolves.sum());
+        assertTrue(SolverDiagnostics.speciations.sum() <= 10, "law solves of a vessel at rest: " + SolverDiagnostics.speciations.sum());
         assertEquals(0, SolverDiagnostics.flashCalls.sum(), "and no flash");
         assertEquals(0, SolverDiagnostics.boundGasExchanges.sum());
         SolverDiagnostics.ENABLED = false;
         var result = new PassiveIntervalSolver(MODEL).solve(rested.graph(), 5, PassiveIntervalSolver.Settings.defaults(), NOOP);
-        assertTrue(result.boundaries().stream().noneMatch(b -> b.kind() == ConservativeTransport.BoundaryTransfer.Kind.SOLUTE));
+        assertTrue(result.boundaries().stream().noneMatch(b -> b.kind() == ConservativeTransport.BoundaryTransfer.Kind.AQUEOUS));
         assertArrayEquals(only(rested.graph()).inventory().moles(), only(result.graph()).inventory().moles(), 0);
     }
 
@@ -229,7 +232,7 @@ class BoundGasExchangeTest {
             countFromHere();
             assertTrue(SoluteExchange.exchange(start, MODEL, NOOP).converted());
             assertEquals(1, SolverDiagnostics.boundGasExchanges.sum());
-            long solves = SolverDiagnostics.boundGasSolves.sum();
+            long solves = SolverDiagnostics.speciations.sum();
             assertTrue(solves > 0 && solves <= 150, "law solves " + solves);
         }
     }
@@ -245,8 +248,7 @@ class BoundGasExchangeTest {
             assertFalse(SoluteExchange.exchange(graph, MODEL, NOOP).converted());
             assertTrue(SoluteExchange.pending(graph, MODEL).none());
         }
-        assertEquals(0, SolverDiagnostics.boundGasSolves.sum());
-        assertNull(WHOLE.on(List.of("Nitrogen", CO2, H2S)).tagModel().boundGas(), "a list without an amine has no plan");
+        assertEquals(0, SolverDiagnostics.speciations.sum());
     }
 
     @Test void outsideTheLawsDataTheExchangeGoesOnWithANotice() {
@@ -257,22 +259,17 @@ class BoundGasExchangeTest {
             var rested = rest(graph, MEA);
             assertTrue(Math.abs(only(rested.graph()).inventory().moles()[at(MEA + CO2)] - before) > 1, "the gas moves");
         }
-        assertTrue(notice(strong).contains("Monoethanolamine acid gas absorption strength extrapolated above 9 mol/kg of water"), notice(strong));
-        assertTrue(notice(hot).contains("Monoethanolamine acid gas absorption extrapolated above 423.15 K"), notice(hot));
-        assertFalse(notice(vessel(solution(MEA, .3, .2, 0, 400, 0, 50), 313.15, 1.5e5)).contains("absorption"));
+        for (var graph : List.of(strong, hot)) assertTrue(only(asked(graph, NOOP)).water().outside());
+        assertFalse(only(asked(vessel(solution(MEA, .3, .2, 0, 400, 0, 50), 313.15, 1.5e5), NOOP)).water().outside());
         // 50 wt% MDEA stands at 8.392 mol/kg, under the 8.4 of the data: a little less water passes it, and nothing jumps.
         double[] bound = new double[2];
         for (int k = 0; k < 2; k++) {
             double[] n = solution(MDEA, .5, .1, 0, 300, 0, 100); n[WATER] *= k == 0 ? 1 : .995;
             var graph = vessel(n, 313.15, 5e5);
-            assertEquals(k == 1, notice(graph).contains("strength extrapolated"), notice(graph));
+            assertEquals(k == 1, only(asked(graph, NOOP)).water().outside());
             bound[k] = only(rest(graph, MDEA).graph()).inventory().moles()[at(MDEA + CO2)];
         }
         assertEquals(bound[0], bound[1], 2e-3 * bound[0]);
-        // Gases without a fugacity do not settle: no answer, no exception, within the solves allowed.
-        var lost = new BoundGasBalance(AmineLaw.MEA, 1 / MASS[WATER], 5, 0, new double[] {1, 1}, new double[2], new double[2]);
-        assertFalse(lost.settle(313.15));
-        assertTrue(lost.solves() <= BoundGasBalance.MOST_SOLVES);
     }
 
     /** Too little water for the law: the vessel keeps its gas and its status says why. */
@@ -283,33 +280,36 @@ class BoundGasExchangeTest {
         for (double[] n : List.of(dry, drop)) {
             var graph = vessel(n, 313.15, 5e5);
             assertFalse(SoluteExchange.exchange(graph, MODEL, NOOP).converted());
-            assertTrue(SoluteExchange.pending(graph, MODEL).none(), "a certificate is not refused for what never moves");
+            assertTrue(SoluteExchange.pending(asked(graph, NOOP), MODEL).none(), "a certificate is not refused for what never moves");
         }
         assertEquals(DataRangeNotices.LITTLE_WATER, notice(vessel(dry, 313.15, 5e5)));
-        var little = new BoundGasBalance(AmineLaw.MEA, .001, 5, 0, new double[] {4, 0}, new double[] {1e5, 0}, new double[] {3, 0});
-        assertTrue(!little.settle(313.15) || little.littleWater(), "3 mol of gas on a thousandth of a mole of water");
     }
 
     /** A flash that has no answer leaves the vessel as it is, counted; only a cancelled solve goes through. */
     @Test void anExchangeWithoutAnAnswerIsSkippedAndCounted() {
-        var graph = vessel(solution(MEA, .3, .2, 0, 400, 0, 50), 313.15, 1.5e5); var plan = MODEL.tagModel().boundGas();
+        var graph = vessel(solution(MEA, .3, .2, 0, 400, 0, 50), 313.15, 1.5e5);
         countFromHere();
-        assertNull(SoluteExchange.boundGas(only(graph), MODEL, plan, () -> { throw new IllegalArgumentException("no answer"); }));
-        assertEquals(1, SolverDiagnostics.boundGasSkips.sum()); assertEquals(0, SolverDiagnostics.boundGasExchanges.sum());
+        assertNull(AqueousExchange.vessel(only(graph), MODEL, MODEL.tagModel(), () -> { throw new IllegalArgumentException("no answer"); }));
+        assertEquals(1, SolverDiagnostics.aqueousSkips.sum()); assertEquals(0, SolverDiagnostics.boundGasExchanges.sum());
+        // Loaded otherwise, the vessel shows itself off its balance; asked without an answer it is not due again before the next interval.
+        var fresh = vessel(solution(MEA, .3, 0, 0, 400, 0, 50), 313.15, 1.5e5);
+        assertFalse(SoluteExchange.pending(fresh, MODEL).none());
+        assertTrue(SoluteExchange.pending(asked(fresh, () -> { throw new IllegalArgumentException("no answer"); }), MODEL).none());
+        assertEquals(2, SolverDiagnostics.aqueousSkips.sum());
         assertThrows(java.util.concurrent.CancellationException.class,
-                () -> SoluteExchange.boundGas(only(graph), MODEL, plan, () -> { throw new java.util.concurrent.CancellationException(); }));
-        assertEquals(1, SolverDiagnostics.boundGasSkips.sum());
+                () -> AqueousExchange.vessel(only(graph), MODEL, MODEL.tagModel(), () -> { throw new java.util.concurrent.CancellationException(); }));
+        assertEquals(2, SolverDiagnostics.aqueousSkips.sum());
     }
 
-    /** The certificate's question reads amounts alone: gas all molecular, or all bound, is off any balance. */
-    @Test void pendingReadsAmountsAndNeverTheLaw() {
+    /** The certificate's question reads amounts and what the last interval asked: gas all molecular, or all bound, is off any balance. It solves nothing. */
+    @Test void pendingReadsAmountsAndSolvesNothing() {
         var fresh = vessel(solution(MEA, .3, 0, 0, 400, 0, 50), 313.15, 1.5e5); var rich = vessel(solution(MEA, .3, .45, 0, 0, 0, 40), 373.15, 1.5e5);
         var both = vessel(solution(MEA, .3, .2, 0, 400, 0, 50), 313.15, 1.5e5);
         countFromHere();
         assertEquals(List.of(1L), SoluteExchange.pending(fresh, MODEL).speciation());
         assertEquals(List.of(1L), SoluteExchange.pending(rich, MODEL).speciation());
         assertTrue(SoluteExchange.pending(both, MODEL).none(), "with both, the interval's own exchange and drift tell");
-        assertEquals(0, SolverDiagnostics.boundGasSolves.sum()); assertEquals(0, SolverDiagnostics.flashCalls.sum());
+        assertEquals(0, SolverDiagnostics.speciations.sum()); assertEquals(0, SolverDiagnostics.flashCalls.sum());
         SolverDiagnostics.ENABLED = false;
         for (var graph : List.of(fresh, rich)) assertTrue(SoluteExchange.pending(rest(graph, MEA).graph(), MODEL).none(), "and a vessel that has exchanged is not due");
     }
@@ -333,16 +333,6 @@ class BoundGasExchangeTest {
         assertEquals(.5, end.tags().total(chloride), 0); assertEquals(-.25, end.tags().total(account), 0);
     }
 
-    /** The anions of a strong acid hold amine back from the gas, so a solution with them stands under a higher fugacity and binds less. */
-    @Test void theWatersChlorideHoldsAmineBack() {
-        double amine = 5; double[] bound = new double[2];
-        for (int i = 0; i < 2; i++) {
-            var balance = new BoundGasBalance(AmineLaw.MEA, 1 / MASS[WATER], amine, i * .2 * amine, new double[] {100, 0}, new double[] {100, 0}, new double[2]);
-            assertTrue(balance.settle(313.15)); bound[i] = balance.bound(0);
-        }
-        assertTrue(bound[1] < bound[0] - .1 * amine, bound[1] + " of " + bound[0]);
-    }
-
     /** The vessel's chloride tag, kg of chlorine on the water, reaches the law as moles of anion. */
     @Test void aVesselsChlorideTagReachesTheLaw() {
         var node = only(vessel(solution(MEA, .3, .2, 0, 400, 0, 50), 313.15, 1.5e5)); var tags = MODEL.tagModel();
@@ -353,19 +343,19 @@ class BoundGasExchangeTest {
         assertFalse(SoluteExchange.exchange(graph, MODEL, NOOP).converted());
         var end = only(graph); double[] n = end.inventory().moles(); double water = SoluteExchange.freeWater(MODEL, end.state());
         double fugacity = n[at(CO2)] * SoluteExchange.fugacityPerMole(MODEL, end.state(), at(CO2)), amine = (n[at(MEA)] + n[at(MEA + CO2)]) / water;
-        var state = new AmineLaw.State(); double free = 0;
-        for (int i = 0; i < 60; i++) { AmineLaw.solve(AmineLaw.MEA, end.state().temperature(), amine, n[at(MEA + CO2)] / water + free, 0, 1000 / water, state); free = state.molality(AmineLaw.Species.CARBON_DIOXIDE); }
-        assertEquals(1, fugacity / state.carbonDioxidePascal, 1e-2);
-        AmineLaw.solve(AmineLaw.MEA, end.state().temperature(), amine, n[at(MEA + CO2)] / water + free, 0, state);
-        assertTrue(fugacity > 1.5 * state.carbonDioxidePascal, "without the anion the law would stand far lower");
+        var state = new OneAmine(MEA); double free = 0;
+        for (int i = 0; i < 60; i++) { state.solve(end.state().temperature(), amine, n[at(MEA + CO2)] / water + free, 0, 1000 / water); free = state.carbonDioxide(); }
+        assertEquals(1, fugacity / state.carbonDioxidePascal(), 1e-2);
+        state.solve(end.state().temperature(), amine, n[at(MEA + CO2)] / water + free, 0);
+        assertTrue(fugacity > 1.5 * state.carbonDioxidePascal(), "without the anion the law would stand far lower");
     }
 
-    /** Only a transfer that moves a bound compound is left alone: any other without solids must settle something, as before. */
+    /** Only a transfer that moves a bound compound is left alone: any other without solids must move a compound whose ions a tag counts. */
     @Test void aSoluteTransferThatSettlesNothingIsStillRefused() {
         var start = vessel(solution(MEA, .3, .2, 0, 400, 0, 50), 313.15, 1.5e5);
         var r = new PassiveIntervalSolver(MODEL).solve(rest(start, MEA).graph(), 5, PassiveIntervalSolver.Settings.defaults(), NOOP);
-        double[] moles = new double[MASS.length]; moles[at(CO2)] = 1;
-        var stray = new ConservativeTransport.BoundaryTransfer(1, moles, 0, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, 0, ConservativeTransport.BoundaryTransfer.Kind.SOLUTE);
+        double[] moles = new double[MASS.length]; moles[at("Nitrogen")] = 1;
+        var stray = new ConservativeTransport.BoundaryTransfer(1, moles, 0, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, 0, ConservativeTransport.BoundaryTransfer.Kind.AQUEOUS);
         assertFalse(SoluteExchange.binds(MODEL.tagModel(), stray));
         var boundaries = new ArrayList<>(r.boundaries()); boundaries.add(stray);
         var wrong = new PassiveIntervalSolver.Result(r.graph(), r.advancedSeconds(), r.averageMassFlows(), r.acceptedSubsteps(), r.rejectedSubsteps(), r.pumpWorkJoule(), boundaries,
@@ -383,9 +373,9 @@ class BoundGasExchangeTest {
         assertEquals(Set.of(MEA, CO2), closed(all, MEA, CO2), "nothing binds without water");
         assertEquals(Set.of("Water", MEA, MEA + CO2), closed(List.of(MEA, MEA + CO2), "Water", MEA + CO2), "only what the package lists");
         var plain = new HashSet<>(all); plain.removeIf(id -> id.contains("ethanolamine")); plain.add("Water");
-        var same = new HashSet<>(plain); BoundGasPlan.close(same, all);
+        var same = new HashSet<>(plain); WHOLE.catalog().aqueous().close(same, all);
         assertEquals(plain, same, "an island without an amine keeps its list");
         assertTrue(all.size() <= 64, "the whole package fits an island's list, so closing it never meets the limit: " + all.size());
     }
-    private static Set<String> closed(List<String> all, String... ids) { var set = new HashSet<>(Set.of(ids)); BoundGasPlan.close(set, all); return set; }
+    private static Set<String> closed(List<String> all, String... ids) { var set = new HashSet<>(Set.of(ids)); WHOLE.catalog().aqueous().close(set, all); return set; }
 }

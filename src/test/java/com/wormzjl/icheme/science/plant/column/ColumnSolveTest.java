@@ -164,15 +164,13 @@ class ColumnSolveTest {
         var products = new ArrayList<com.wormzjl.icheme.science.integrity.ColumnParts.Product>();
         for (int k = 0; k < table.products().size(); k++) {
             var p = table.products().get(k);
-            products.add(new com.wormzjl.icheme.science.integrity.ColumnParts.Product(com.wormzjl.icheme.science.integrity.ColumnParts.Stream.valueOf(p.port().name()), p.index(), split[k], p.temperature(), p.pressure(), null, null, k == sour ? acid : 0, 0, 0));
+            products.add(new com.wormzjl.icheme.science.integrity.ColumnParts.Product(com.wormzjl.icheme.science.integrity.ColumnParts.Stream.valueOf(p.port().name()), p.index(), split[k], p.temperature(), p.pressure(), null, null, com.wormzjl.icheme.science.aqueous.Waters.ions(k == sour ? acid : 0, 0, 0, 0)));
         }
         var inspection = solved.inspection();
         var topNode = inspection.nodes().get(1);
         double reflux = inspection.nodes().getFirst().liquidMolPerSecond();
-        var kwLaw = catalog.reactions().stream().map(com.wormzjl.icheme.science.reaction.Reaction::law).filter(l -> l instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation i && i.kind() == com.wormzjl.icheme.science.reaction.Reaction.Ionisation.Kind.WATER)
-                .map(l -> (com.wormzjl.icheme.science.reaction.Reaction.Ionisation) l).findFirst().orElseThrow();
         var parts = com.wormzjl.icheme.science.integrity.ColumnParts.read(standard, products, mw, new com.wormzjl.icheme.science.integrity.ColumnParts.Top(topNode.temperatureKelvin(), topNode.pressurePascal(), reflux),
-                Double.NaN, kwLaw::constant, com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties::saturationTemperatureKelvin);
+                Double.NaN, com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties::saturationTemperatureKelvin);
         double overhead = 0, overheadWater = 0, distillateOil = 0;
         for (var p : products) if (p.port() == com.wormzjl.icheme.science.integrity.ColumnParts.Stream.OFF_GAS || p.port() == com.wormzjl.icheme.science.integrity.ColumnParts.Stream.DISTILLATE || p.port() == com.wormzjl.icheme.science.integrity.ColumnParts.Stream.SOUR_WATER) for (int c = 0; c < p.moles().length; c++) { overhead += p.moles()[c]; if (c == water) overheadWater += p.moles()[c]; }
         double yw = overheadWater / (overhead + reflux), dew = com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties.saturationTemperatureKelvin(yw * topNode.pressurePascal());
@@ -404,6 +402,29 @@ class ColumnSolveTest {
         // The input holds its steam rows by stage: the feed tray's is found by its stage.
         var entered = feeds.stream().filter(f -> f.stageNumber() == design.feedStageNumber()).findFirst().orElseThrow(() -> new AssertionError(feeds.toString()));
         assertEquals(20, entered.molarFlowMolPerSecond(), 0);
+    }
+
+    /** A feed so wet that its water, a steam feed at the feed tray, and the sump's steam are together more than its oil solves as any other (T-501, batch 2026-12-25-amine-absorption). */
+    @Test void aFeedWithMoreWaterThanOilSolves() {
+        var catalog = com.wormzjl.icheme.science.material.TiaJuanaTestCatalog.catalog();
+        V3ColumnInput design = V3ColumnPresets.input(catalog.presets().column("tia_juana_nitrogen"), catalog);
+        var model = column(catalog, design);
+        double[] feed = feedOnTheNetwork(model, design);
+        double oil = java.util.Arrays.stream(feed).sum(), sump = design.steamFeeds().stream().mapToDouble(s -> s.molarFlowMolPerSecond()).sum();
+        int water = model.whole().components().indexOf(SplitTable.WATER);
+        feed[water] = 1.05 * oil - sump;
+        // The set points are per mole of feed, its water counted: the same draws, heat and steam as the design's.
+        double dry = oil / (oil + feed[water]);
+        var s0 = Setpoints.of(ColumnOperatingPoint.of(design));
+        java.util.function.UnaryOperator<double[]> perWetFeed = a -> java.util.Arrays.stream(a).map(x -> x * dry).toArray();
+        var set = new Setpoints(s0.designFeedRate(), s0.feedRate(), s0.condenserTemperature(), s0.refluxRatio(), s0.reboilerPerFeed() * dry,
+                perWetFeed.apply(s0.steamPerFeed()), perWetFeed.apply(s0.drawsPerFeed()), perWetFeed.apply(s0.pumparoundsPerFeed()), s0.solventFlow());
+        var steam = design.steamFeeds().stream().map(s -> new ColumnSolve.Steam(s.molarFlowMolPerSecond(), s.temperatureKelvin(), Double.NaN)).toList();
+        var outcome = ColumnSolve.run(new ColumnSolve.Job(DriftBands.Trigger.START, design, set, new ColumnSolve.Taken(feed, Double.NaN, steam), null),
+                model, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
+        var solved = assertInstanceOf(ColumnSolve.Solved.class, outcome, outcome::toString);
+        var input = solved.seed().input();
+        assertTrue(input.steamFeeds().stream().mapToDouble(s -> s.molarFlowMolPerSecond()).sum() > java.util.Arrays.stream(input.feedComponentMolarFlowsMolPerSecond()).sum(), "more steam than feed");
     }
 
     private static V3ColumnInput at(V3ColumnInput d, double topPressure) {
@@ -915,25 +936,57 @@ class ColumnSolveTest {
             return share <= .5 ? success : share < 1 || duties != asked ? drawn : early;
         };
         // The ladder at the set draws: fails before the draws stand at the asked duties, with them at half. The shares at the last duties that failed so.
-        var at = ColumnSolve.lowered(asked, List.of(), 1, () -> ColumnSolve.descend(asked, List.of(half), q -> draws.at(q, 1), (q, f) -> false, q -> null), draws);
+        var at = ColumnSolve.lowered(asked, List.of(), 1, false, () -> ColumnSolve.descend(asked, List.of(half), q -> draws.at(q, 1), (q, f) -> false, q -> null), draws, (solved, share) -> 1.2);
         assertSame(success, at.outcome());
-        assertEquals(List.of("-100@1.0", "-50@1.0", "-50@0.75", "-50@0.5"), solves);
+        assertEquals(List.of("-100@1.0", "-50@1.0", "-50@0.0", "-50@0.75", "-50@0.5"), solves);
         assertEquals(.5, at.draws());
         assertSame(half, at.duties());
         // Accepted, or failed before the draws stood: nothing more is asked.
         solves.clear();
-        assertEquals(1, ColumnSolve.lowered(asked, List.of(), 1, () -> new ColumnSolve.AtDuties(success, tenth, asked), draws).draws());
-        assertSame(early, ColumnSolve.lowered(asked, List.of(), 1, () -> new ColumnSolve.AtDuties(early, asked, null), draws).outcome());
+        assertEquals(1, ColumnSolve.lowered(asked, List.of(), 1, false, () -> new ColumnSolve.AtDuties(success, tenth, asked), draws, (solved, share) -> 1).draws());
+        assertSame(early, ColumnSolve.lowered(asked, List.of(), 1, false, () -> new ColumnSolve.AtDuties(early, asked, null), draws, (solved, share) -> 1).outcome());
         assertTrue(solves.isEmpty());
         // On a table at lowered draws: the set ones once, then its own.
-        at = ColumnSolve.lowered(asked, List.of(tenth), .5, () -> fail("not the whole ladder again"), draws);
+        at = ColumnSolve.lowered(asked, List.of(tenth), .5, false, () -> fail("not the whole ladder again"), draws, (solved, share) -> 1);
         assertEquals(List.of("-100@1.0", "-100@0.5"), solves);
         assertEquals(.5, at.draws());
         // Its own fails too: the shares below it.
         solves.clear();
-        at = ColumnSolve.lowered(asked, List.of(tenth), .6, () -> fail("not the whole ladder again"), draws);
-        assertEquals(List.of("-100@1.0", "-100@0.6", "-10@0.6", "-10@0.5"), solves);
+        at = ColumnSolve.lowered(asked, List.of(tenth), .6, false, () -> fail("not the whole ladder again"), draws, (solved, share) -> 1);
+        assertEquals(List.of("-100@1.0", "-100@0.6", "-10@0.6", "-10@0.0", "-10@0.5"), solves);
         assertSame(success, at.outcome());
+    }
+
+    /** The column without its draws says which shares are worth a solve, and is the answer where its draw trays are dry. */
+    @Test void theDrawLadderEndsAtNoDraws() {
+        double[] asked = {};
+        var success = solved();
+        var drawn = new V3ColumnOutcome.Failure(failure("cold/stages").code(), "a test's failure", failure("cold/stages").diagnostics(), .8);
+        // The supply; whether the column solves without draws; the largest share that solves; the share answered; the solves in order.
+        record Case(double supply, boolean undrawn, double most, double answer, List<Double> solves) {}
+        for (var c : List.of(new Case(.08, true, 0, 0, List.of(0.)), new Case(.4, true, .25, .25, List.of(0., .25)), new Case(.8, true, 0, 0, List.of(0., .5, .25, .1)),
+                new Case(.8, true, .25, .25, List.of(0., .5, .25)), new Case(.8, false, .25, .25, List.of(0., .1, .5, .25)), new Case(.2, false, .1, .1, List.of(0., .1)),
+                new Case(.8, false, 0, 1, List.of(0., .1)))) {
+            var solves = new ArrayList<Double>();
+            ColumnSolve.DrawSolve draws = (duties, share) -> {
+                solves.add(share);
+                return share == 0 ? c.undrawn ? success : drawn : share <= c.most ? success : drawn;
+            };
+            var at = ColumnSolve.lowered(asked, List.of(), 1, false, () -> new ColumnSolve.AtDuties(drawn, asked, asked), draws, (solved, share) -> c.supply);
+            assertEquals(c.answer, at.draws(), c.toString());
+            assertSame(c.answer < 1 ? success : drawn, at.outcome(), c.toString());
+            assertEquals(c.solves, solves, c.toString());
+            // A cold solve asks the column without draws first, once, and the set draws where they are under what its trays hold.
+            solves.clear();
+            var whole = new int[1];
+            at = ColumnSolve.lowered(asked, List.of(), 1, true, () -> { whole[0]++; return new ColumnSolve.AtDuties(drawn, asked, asked); }, draws, (solved, share) -> c.supply);
+            assertEquals(c.answer, at.draws(), c.toString());
+            assertEquals(c.solves, solves, c.toString());
+            assertEquals(c.undrawn ? 0 : 1, whole[0], c.toString());
+        }
+        ColumnSolve.DrawSolve draws = (duties, share) -> success;
+        var full = solved();
+        assertSame(full, ColumnSolve.lowered(asked, List.of(), 1, true, () -> new ColumnSolve.AtDuties(full, asked, null), draws, (solved, share) -> 1.6).outcome());
     }
 
     private static V3ColumnOutcome.Failure failure(String path) {

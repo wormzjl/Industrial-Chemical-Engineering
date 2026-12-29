@@ -3,10 +3,11 @@ package com.wormzjl.icheme.science.fluid.network;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.wormzjl.icheme.fluid.support.FluidTestSupport;
+import com.wormzjl.icheme.science.aqueous.AqueousLaw;
+import com.wormzjl.icheme.science.aqueous.AqueousState;
 import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
-import com.wormzjl.icheme.science.solute.Speciation;
 import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
 import java.util.List;
@@ -72,11 +73,12 @@ class SoluteExchangeTest {
     private double ionsEverywhere(PassiveNetwork.Reservoir node, String id) {
         double sum = 0; for (int c = 0; c < mw.length; c++) sum += ions(node, id, c); return sum;
     }
-    private static Speciation.Result solved(PassiveNetwork.Reservoir node) {
-        var plan = MODEL.tagModel().speciation();
-        var done = SoluteExchange.vessel(node, MODEL, MODEL.tagModel(), plan, NOOP);
+    /** The one answer of the vessel's water, with its pH. */
+    private static AqueousExchange.Answer solved(PassiveNetwork.Reservoir node) {
+        var state = node.state();
+        var done = AqueousExchange.answer(MODEL, MODEL.tagModel(), node.inventory().moles(), node.inventory().tags(), state, (kelvin, n) -> MODEL.flashTP(kelvin, state.pressure(), n, NOOP), FluidThermodynamics.State::internalEnergy, null);
         assertNotNull(done, "the vessel is set");
-        return done.solved();
+        return done;
     }
 
     // ---------------- 1: the reflux drum ----------------
@@ -94,16 +96,18 @@ class SoluteExchangeTest {
         var result = solved(node);
         double molality = before / kgWater, f = SoluteExchange.fugacityPerMole(MODEL, after.state(), acid);
         System.out.printf(Locale.ROOT, "WP4B2_DRUM %.6f mol/kg in %.1f kg of water at 313.15 K: pH %.3f, molecular share %.3e, F %.4e Pa/mol (stand-in 0.3 atm over the water's %.0f mol: %.4e), ions on water %.6e mol, counters speciations %d exchanges %d%n",
-                molality, kgWater, result.pH(), molecular / before, f, kgWater / mw[water], .3 * Speciation.ATMOSPHERE / (kgWater / mw[water]), ion, solves, exchanges);
+                molality, kgWater, result.pH(), molecular / before, f, kgWater / mw[water], .3 * AqueousLaw.ATMOSPHERE / (kgWater / mw[water]), ion, solves, exchanges);
         assertEquals(before, molecular + ion, 1e-12 * before, "chlorine exact");
         assertEquals(0, ionsEverywhere(after, "acid_chloride") - ion, 0, "every ion on the water carrier");
         assertTrue(molecular / before < 1e-3 && molecular / before > 1e-7, "a strong acid: the molecular share " + molecular / before);
         assertEquals(-Math.log10(molality), result.pH(), .05, "pH on molality, all ionised");
-        // The law's own molecular share at the drum's F, h and gamma: 1/(1 + K F W / (gamma^2 h)).
-        var law = MODEL.tagModel().speciation().entries().stream().filter(e -> e.compound() == acid).findFirst().orElseThrow().law();
-        double h = Math.pow(10, -result.pH()), g = Speciation.gamma(law.bromley().getAsDouble(), result.ionicStrength());
-        double a = law.constant(313.15) * f / Speciation.ATMOSPHERE * kgWater / (g * g * h);
-        assertEquals(1 / (1 + a), molecular / before, .02 / (1 + a), "the share the law gives at the restated state's F");
+        // The gas left stands at the law's pressure over a water with the ions alone.
+        var plan = MODEL.tagModel().aqueous(); int m = plan.masterOf("HydrogenChloride");
+        double[] totals = new double[plan.size()], capacities = new double[plan.size()];
+        java.util.Arrays.fill(capacities, AqueousLaw.IN_WATER); totals[m] = ion / kgWater;
+        var law = new AqueousState();
+        AqueousLaw.solve(plan, 313.15, totals, capacities, 0, 0, law);
+        assertEquals(1, molecular * f / law.pressure(m), .02, "the molecule at the law's fugacity");
         assertEquals(2, solves, "the first solve and the one again on the restated state (the share moved by nearly all of N)");
         assertEquals(1, exchanges);
         // A second interval's start: the same split, nothing booked, and no TP flash (SolverDiagnostics.flashCalls).
@@ -117,7 +121,7 @@ class SoluteExchangeTest {
         assertEquals(0, SolverDiagnostics.speciationExchanges.sum(), "no vessel set");
         assertEquals(0, SolverDiagnostics.flashCalls.sum(), "a steady vessel costs no flash");
         var b = r.boundaries().getFirst();
-        assertEquals(ConservativeTransport.BoundaryTransfer.Kind.SOLUTE, b.kind());
+        assertEquals(ConservativeTransport.BoundaryTransfer.Kind.AQUEOUS, b.kind());
         assertEquals(molecular - before, b.moles()[acid], 0);
     }
 
@@ -156,16 +160,11 @@ class SoluteExchangeTest {
         var after = only(SoluteExchange.exchange(graph(node), MODEL, NOOP));
         double total = node.inventory().moles()[ammonia], ammonium = ions(after, "ammonium", water);
         double f = SoluteExchange.fugacityPerMole(MODEL, node.state(), ammonia);
-        var base = MODEL.tagModel().speciation().entries().stream().filter(e -> e.compound() == ammonia).findFirst().orElseThrow().law();
-        // At ammonium = the free ammonia (b = 1): h = 1 / (K W F). The plan's 9.24 is at the record's stand-in solubility of
-        // 59.8 mol/(kg atm); the package's ammonia/water pair dissolves 1.43 times more (85 mol/(kg atm)), so 0.155 lower.
-        double expected = Math.log10(base.constant(298.15) * 1 * f / Speciation.ATMOSPHERE * (total - ammonium) / ammonium);
-        System.out.printf(Locale.ROOT, "WP4B2_AMMONIA pH %.3f (the law at the model's F %.3f; plan 9.24 at the stand-in), ammonium %.4f of the ammonia, F %.4e Pa/mol (stand-in %.4e), solubility %.1f mol/(kg atm)%n",
-                result.pH(), expected, ammonium / total, f, Speciation.ATMOSPHERE / 59.8, Speciation.ATMOSPHERE / f);
+        System.out.printf(Locale.ROOT, "WP4B2_AMMONIA pH %.3f, ammonium %.4f of the ammonia, F %.4e Pa/mol, solubility %.1f mol/(kg atm)%n", result.pH(), ammonium / total, f, AqueousLaw.ATMOSPHERE / f);
         assertEquals(.5, ammonium / total, .005, "ammonium half the ammonia");
         assertEquals(total, ammonium + after.inventory().moles()[ammonia], 1e-12 * total, "nitrogen exact");
-        assertEquals(expected, result.pH(), .02, "pH: the law at the model's F");
-        assertEquals(9.24 - Math.log10(Speciation.ATMOSPHERE / 59.8 / f), result.pH(), .02, "the plan's 9.24 moved by the pair's solubility");
+        // Ammonium as much as free ammonia: the ammonium's constant (Edwards 1978, 9.25 at 25 C) and its activity coefficient, 0.94.
+        assertEquals(9.27, result.pH(), .02, "pH: the constant's");
     }
 
     @Test void causticEqualToTheAcid() {
@@ -183,7 +182,7 @@ class SoluteExchangeTest {
 
     @Test void aModelWithoutTheVolatileKeepsEveryBit() {
         var model = FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Nitrogen", "crude_pc05"));
-        assertNull(model.tagModel().speciation(), "no acid or base listed: no plan");
+        assertNull(model.tagModel().aqueous(), "no acid or base listed: no plan");
         var state = drum(model, 313.15, 2e5, .3, .2, 0);
         var plain = new PassiveNetwork.Reservoir(1, 0, state);
         var mt = model.tagModel(); int t = -1;
@@ -195,10 +194,10 @@ class SoluteExchangeTest {
         assertSame(g, r.graph()); assertFalse(r.converted()); assertTrue(r.boundaries().isEmpty());
     }
 
-    /** WP4c fix-up: nothing is pending on an island without tags, nor on a wet drum whose ions sit on its water. */
+    /** WP4c fix-up: nothing is pending on an island without the chemistry, nor on a wet drum whose ions sit on its water. */
     @Test void nothingIsPendingWithoutTagsOrWithTheIonsOnTheWater() {
         var plain = graph(vessel(drum(MODEL, 313.15, 2e5, .3, .2, 1e-4)));
-        assertTrue(SoluteExchange.pending(plain, MODEL).none(), "a stock without tags (its defaults hold no account)");
+        assertEquals(List.of(1L), SoluteExchange.pending(plain, MODEL).speciation(), "hydrogen chloride all molecule over free water, in a stock without tags");
         var today = graph(new PassiveNetwork.Reservoir(1, 0, drum(TODAY, 313.15, 2e5, .3, .2, 0)));
         assertTrue(SoluteExchange.pending(today, TODAY).none(), "an island without either plan");
         var exchanged = SoluteExchange.exchange(plain, MODEL, NOOP).graph();
@@ -209,7 +208,7 @@ class SoluteExchangeTest {
     }
 
     @Test void anIslandOfTodayHasNoPlan() {
-        assertNull(TODAY.tagModel().speciation());
+        assertNull(TODAY.tagModel().aqueous());
         var g = graph(new PassiveNetwork.Reservoir(1, 0, drum(TODAY, 313.15, 2e5, .3, .2, 0)));
         countFromHere();
         var r = SoluteExchange.exchange(g, TODAY, NOOP);

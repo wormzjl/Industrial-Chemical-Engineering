@@ -21,6 +21,7 @@ import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PortPlan;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.plant.port.PortAccounts;
 import com.wormzjl.icheme.science.integrity.Metallurgy;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import net.minecraft.core.BlockPos;
@@ -331,7 +332,7 @@ class ColumnRunTest {
     @Test void aHorizonPassedBeforeItsDeadlineFiresWithACycleDueBehindIt() {
         var r=rig(0,null,false,false,true);var world=r.world();
         // The condenser's cooling-water island, certified, run to one tick short of its horizon; the ports' islands hold over
-        // the last 2000 ticks (a held island delivers nothing more: the cycle passes it), so only the water island is waited on.
+        // the last 6000 ticks (once no retry passes a held island the cycles run on past it), so only the water island is waited on.
         long wake=-1;Long water=null;
         while(world.ledger.onlineTick()<4_000_000) {
             water=world.registry.owner(r.waterSource());
@@ -339,7 +340,7 @@ class ColumnRunTest {
             long horizon=certified.map(IslandCoordinator.Certified::horizonTick).orElse(Long.MAX_VALUE);
             if(horizon==Long.MAX_VALUE){world.runTo(world.ledger.onlineTick()+100);continue;}
             if(horizon-world.ledger.onlineTick()<=1){wake=horizon;break;}
-            if(horizon-world.ledger.onlineTick()>2000){world.runTo(horizon-2000);continue;}
+            if(horizon-world.ledger.onlineTick()>6000){world.runTo(horizon-6000);continue;}
             world.failing.add(world.registry.owner(r.feed()));world.failing.add(world.registry.owner(r.product()));
             world.runTo(horizon-1);
         }
@@ -581,17 +582,37 @@ class ColumnRunTest {
             assertTrue(result.averageMassFlows()[e]<.995*pump.targetVolumeFlow()*drawn.mass()/drawn.volume(),"the valve meters less than the pump's set flow");
         }
     }
-    /** A hold tells nobody: an island whose job runs past the last wake and then holds books nothing, and a look a cycle later runs the overdue cycle (merge review, finding 14). */
-    @Test void heldPortsDoNotFreezeTheColumn() {
+    /**
+     * A hold is the simulator's, not the plant's: while its port islands are held and retried the column waits at their committed tick, as for
+     * a late job, so no feed reads zero; past one no retry passes ({@link IslandCoordinator#unsolvable}) it runs on, and says its feed is short. A hold tells nobody:
+     * an island whose job runs past the last wake and then holds books nothing, and a look a cycle later runs the overdue cycle (merge review, finding 14).
+     */
+    @Test void theColumnWaitsForAHeldPortAndRunsPastOneNoRetryPasses() {
         var r=rig(0);var world=r.world();long unit=r.unit();
         world.runTo(2000);
-        world.lag=700;world.failing.add(world.registry.owner(r.feed()));world.failing.add(world.registry.owner(r.product()));
-        world.runTo(5000);
+        long feed=world.registry.owner(r.feed()),product=world.registry.owner(r.product());
+        world.lag=150;world.failing.add(feed);world.failing.add(product);
+        world.runTo(3500);
         assertFalse(world.held.isEmpty(),"the islands held");
+        assertFalse(world.coordinator.unsolvable(feed),"still retried");
+        long waits=r.ops().run(unit).nextCycle;var taken=world.ledger.column(unit).totals().taken().moles();
+        assertTrue(waits<=PortAccounts.cycleAfter(world.coordinator.observe(feed).clock().committedTick()),"no cycle past the held feed's tick: "+waits);
+        world.runTo(4000);
+        assertEquals(waits,r.ops().run(unit).nextCycle,"it waits");
+        assertArrayEquals(taken,world.ledger.column(unit).totals().taken().moles(),"and books nothing");
+        assertFalse(r.ops().status(unit).startsWith("LIMITED: feed"),r.ops().status(unit));
+        untilUnsolvable(world,feed);untilUnsolvable(world,product);
+        world.runTo(world.ledger.onlineTick()+300);
+        assertTrue(r.ops().run(unit).nextCycle>world.ledger.onlineTick()-300,"the cycles it missed ran, in order");
         assertTrue(r.ops().status(unit).startsWith("LIMITED: feed"),r.ops().status(unit));
     }
+    /** Runs until no retry passes island {@code island}'s hold (six one-tick failures and their waits). */
+    private static void untilUnsolvable(EventPathWorld world,long island) {
+        for(long end=world.ledger.onlineTick()+12_000;!world.coordinator.unsolvable(island)&&world.ledger.onlineTick()<end;)world.tick();
+        assertTrue(world.coordinator.unsolvable(island),"the retries ran out: "+world.coordinator.observe(island).status());
+    }
     /**
-     * (n1) of batch 2026-11-24-test-world-desalter: a feed island held while the column's cycles run on past it by more than
+     * (n1) of batch 2026-11-24-test-world-desalter: a feed island no retry passes while the column's cycles run on past it by more than
      * {@link ColumnOperation#KEEP_TICKS} still reads the level of its slice start. Its plan for that slice is the one it read
      * before the cycles ran on, so a late job plans what a prompt one would have (the review world's feed valve read 0 kg/s
      * once the column pruned its level, run 58).
@@ -605,8 +626,10 @@ class ColumnRunTest {
         long start=world.coordinator.observe(owner).clock().committedTick();
         var slice=new IslandClock.Slice(start,start+20,1);
         double before=feedTarget(r,owner,slice);
+        // The column waits for it until no retry passes, and then runs on past it.
+        untilUnsolvable(world,owner);
         long cycle=r.ops().run(r.unit()).nextCycle;
-        world.runTo(2200+ColumnOperation.KEEP_TICKS+1000);
+        world.runTo(world.ledger.onlineTick()+ColumnOperation.KEEP_TICKS+1000);
         assertEquals(start,world.coordinator.observe(owner).clock().committedTick(),"the feed island is still held");
         assertTrue(r.ops().run(r.unit()).nextCycle>cycle+ColumnOperation.KEEP_TICKS,"the cycles ran on past it by more than the kept window");
         assertTrue(before>0,"the feed's plan before: "+before);
@@ -1272,7 +1295,7 @@ class ColumnRunTest {
         f.runTo(3000);
         var u=world.ledger.column(unit);var totals=u.totals();
         assertTrue(ops.last(unit).passing(),ops.status(unit));
-        assertTrue(ops.status(unit).startsWith("PASSING: the condenser would heat the overhead; the feed leaves as bottoms"),ops.status(unit));
+        assertTrue(ops.status(unit).startsWith("PASSING: the condenser would heat the overhead; the column runs as one stage"),ops.status(unit));
         assertTrue(EquipmentAlarm.column(ops.conditions(unit)).contains(EquipmentAlarm.UPSET),"a passing column makes no products");
         assertTrue(totals.taken().total()>40,"the column took its feed: "+totals.taken().total()+" mol");
         for(int i=0;i<m;i++)assertEquals(totals.taken().moles()[i],totals.produced().moles()[i],0,"component "+i+": every taken mole to the bottoms");
@@ -1378,7 +1401,7 @@ class ColumnRunTest {
                 }
 
                 @Override public V3ColumnInput design(ColumnUnit column) {
-                    return SavedEquipment.columnInput(structure(column));
+                    return com.wormzjl.icheme.science.plant.column.ColumnPoint.of(structure(column)).input();
                 }
 
                 @Override public ColumnComponents.Condenser condenser(ColumnUnit column) {
@@ -2182,6 +2205,23 @@ class ColumnRunTest {
         assertEquals(ProductDelivery.pressure(12_000,pump,1000),ProductDelivery.pressure(12_000,pump,Double.NaN),0,"no density: the design liquid");
         var vacuum=new FlowControl.Machine(new com.wormzjl.icheme.science.machine.VacuumPump(com.wormzjl.icheme.science.machine.VacuumPump.Type.LIQUID_RING_ONE_STAGE,.5,1450),1,true);
         assertEquals(com.wormzjl.icheme.science.machine.VacuumPump.MAXIMUM_DISCHARGE,ProductDelivery.pressure(10_000,vacuum,Double.NaN),0);
+    }
+    /**
+     * A column's bottoms stand under the liquid in its sump and skirt: a leg of its own density from the sump's normal level down to the outlet's cell. None with no liquid known, none where the
+     * outlet stands at that level, and none under a kettle, which the bottoms leave from.
+     */
+    @Test void theBottomsStandUnderTheLiquidInTheSkirt() {
+        var trays=com.wormzjl.icheme.science.equipment.ColumnTrays.simple(20,10);
+        var tall=com.wormzjl.icheme.science.equipment.EquipmentShape.column(2,trays,com.wormzjl.icheme.science.equipment.EquipmentShape.Heading.NORTH,10);
+        double level=tall.sumpLevel();
+        assertTrue(level>10,"a 10 m skirt: "+level);
+        assertEquals(620*9.80665*(level-.5),ProductDelivery.sumpHead(tall,0,620),1e-6);
+        assertEquals(620*9.80665*(level-3.5),ProductDelivery.sumpHead(tall,3,620),1e-6,"three blocks up");
+        assertEquals(0,ProductDelivery.sumpHead(tall,(int)Math.ceil(level),620),0,"at the level");
+        assertEquals(0,ProductDelivery.sumpHead(tall,0,Double.NaN),0,"no liquid yet");
+        var kettle=com.wormzjl.icheme.science.equipment.ColumnComponents.named("exchanger","standard",List.of(),false,true);
+        var boiled=com.wormzjl.icheme.science.equipment.EquipmentShape.column(2,trays.withComponents(kettle),com.wormzjl.icheme.science.equipment.EquipmentShape.Heading.NORTH,10);
+        assertEquals(0,ProductDelivery.sumpHead(boiled,0,620),0,"a kettle");
     }
     /**
      * D6 A of the Codex GUI/runtime review: n casings in parallel on one loop each book 1/n of the loop's modeled flow, so
@@ -2991,7 +3031,7 @@ class ColumnRunTest {
         var r=rig(0);var world=r.world();var ops=r.ops();long unit=r.unit();var model=world.model;int m=model.componentCount();
         var n2=EventPathWorld.nitrogen().composition();int gas=0;for(int i=1;i<m;i++)if(n2[i]>n2[gas])gas=i;
         var formulas=new double[m][5];formulas[gas]=new double[]{0,0,0,2,0};
-        var standards=com.wormzjl.icheme.science.integrity.CorrosionStandards.on(model.components(),model.molecularWeights(),formulas,new double[m],new double[m],new double[m]);
+        var standards=com.wormzjl.icheme.science.integrity.CorrosionStandards.on(model.components(),model.molecularWeights(),formulas,new double[m],new double[m],new double[m],com.wormzjl.icheme.science.aqueous.WaterReader.of(com.wormzjl.icheme.science.aqueous.AqueousRecords.NONE,model.components()));
         ops.wear(()->Integrity.Settings.DEFAULT,standards);
         world.runTo(3000);
         var u=world.ledger.column(unit);var run=ops.run(unit);var t=run.table;int k=t.product(Port.BOTTOMS,0);

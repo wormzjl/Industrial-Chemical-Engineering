@@ -82,6 +82,157 @@ class DoorUnitsTest {
         assertEquals("0.2150 bar", ColumnGlass.dropText(context(editor, SheetUnits.DEFAULT), 21_500));
     }
 
+    private static SheetEditor fed(java.util.Map<String, Double> amounts, java.util.function.Consumer<com.google.gson.JsonObject> change) {
+        var sample = SheetFixture.sample();
+        var column = sample.units().stream().filter(u -> u.id().equals("T-101")).findFirst().orElseThrow();
+        var feed = new Flowsheet.Stream("F", "F", null, new Flowsheet.End("T-101", "feed"), new Flowsheet.Feed(330, 8e5, amounts, List.of()));
+        var editor = SheetFixture.editor(new Flowsheet(sample.basis(), List.of(column), List.of(feed), sample.settings()));
+        var json = editor.unit("T-101").params().json().deepCopy();
+        change.accept(json);
+        editor.setParams("T-101", new com.wormzjl.icheme.science.flowsheet.Params(json), null);
+        return editor;
+    }
+
+    /** The door's Condensate keys (batch 2026-12-25-amine-absorption): one edit each, the reflux ratio kept for the way back. */
+    @Test
+    void theColumnDoorSetsItsCondensate() {
+        var editor = SheetFixture.editor(SheetFixture.sample());
+        var view = new Door.View();
+        double ratio = ColumnDoor.of(editor.unit("T-101").params()).reflux();
+        assertNotNull(field(ColumnDoors.door(context(editor, SheetUnits.DEFAULT), "T-101", view), "s6"));
+        ColumnDoors.door(context(editor, SheetUnits.DEFAULT), "T-101", view).actions().button("condensate:returned");
+        assertEquals(com.wormzjl.icheme.science.equipment.Condensate.RETURNED, ColumnDoor.of(editor.unit("T-101").params()).condensate());
+        var returned = ColumnDoors.door(context(editor, SheetUnits.DEFAULT), "T-101", view);
+        assertTrue(returned.columns().stream().allMatch(rows -> field(rows, "s6") == null), "no reflux ratio");
+        returned.actions().button("condensate:parted");
+        var back = ColumnDoor.of(editor.unit("T-101").params());
+        assertEquals(com.wormzjl.icheme.science.equipment.Condensate.PARTED, back.condensate());
+        assertEquals(ratio, back.reflux(), 0);
+    }
+
+    /** What the trays hold follows from the feed alone, and is said in words before any run, with what water trays do not take. */
+    @Test
+    void theDoorSaysWhatItsTraysHold() {
+        var view = new Door.View();
+        var solvent = java.util.Map.of("Water", 60.0, "Methyldiethanolamine", 8.0, "HydrogenSulfide", 1.0);
+        for (var c : List.of(java.util.Map.entry(java.util.Map.of("crude_pc08", 20.0, "Water", 1.0), "Oil"), java.util.Map.entry(java.util.Map.of("Water", 60.0, "Methane", 1.0), "Water"),
+                java.util.Map.entry(solvent, "Water with"))) {
+            var x = context(fed(c.getKey(), json -> {
+            }), SheetUnits.DEFAULT);
+            String said = words(ColumnDoors.door(x, "T-101", view).columns());
+            assertNotNull(said);
+            assertTrue(c.getValue().endsWith("with") ? said.startsWith(c.getValue()) : said.equals(c.getValue()), said);
+            assertEquals(!c.getValue().equals("Oil"), x.text("door.status.water_draws").equals(ColumnDoors.door(x, "T-101", view).status()), "the sample's draws: " + said);
+        }
+        // An amine that comes with more oil than water stays on oil trays, and the status line says what that means.
+        var carried = context(fed(java.util.Map.of("crude_pc08", 20.0, "Water", 6.0, "Methyldiethanolamine", .8), json -> {
+        }), SheetUnits.DEFAULT);
+        assertEquals("Oil", words(ColumnDoors.door(carried, "T-101", view).columns()));
+        assertEquals(carried.text("column.unserved"), ColumnDoors.door(carried, "T-101", view).status());
+        // Oil that returns all of its condensate has no way out for its steam.
+        var steamed = context(fed(java.util.Map.of("crude_pc08", 20.0), json -> {
+            json.addProperty(ColumnDoor.CONDENSATE, "RETURNED");
+            json.add("steam", com.google.gson.JsonParser.parseString("[{\"id\":\"9\",\"stage\":12,\"flow\":20,\"temperature\":450}]"));
+        }), SheetUnits.DEFAULT);
+        assertEquals(steamed.text("door.status.returned_steam"), ColumnDoors.door(steamed, "T-101", view).status());
+    }
+
+    private static @org.jetbrains.annotations.Nullable String words(List<List<Column.Row>> columns) {
+        for (var rows : columns) for (var row : rows) if (row instanceof Column.Group group) for (var in : group.rows()) if (in instanceof Column.Words words) return words.value();
+        return null;
+    }
+
+    /**
+     * The door without a condenser (batch 2026-12-25-amine-absorption): the Equipment page's None makes it an absorber, whose draws go, whose
+     * trays count from its top one and whose gas and solvent are its streams'; it saves with both streams there; a condenser comes back whole.
+     */
+    @Test
+    void theColumnDoorWithoutACondenserIsAnAbsorber() {
+        var c = com.wormzjl.icheme.science.plant.column.AbsorberTestCase.treater();
+        var sample = SheetFixture.sample();
+        var column = sample.units().stream().filter(u -> u.id().equals("T-101")).findFirst().orElseThrow();
+        var gas = new Flowsheet.Stream("G", "G", null, new Flowsheet.End("T-101", "feed"), new Flowsheet.Feed(c.gasKelvin(), 48e5, amounts(c.gas()), List.of()));
+        var lean = new Flowsheet.Stream("S", "S", null, new Flowsheet.End("T-101", "solvent"), new Flowsheet.Feed(c.solventKelvin(), 48e5, amounts(c.solvent()), List.of()));
+        var editor = SheetFixture.editor(new Flowsheet(sample.basis(), List.of(column), List.of(gas), sample.settings()));
+        var view = new Door.View();
+        view.tab = CalculatorColumn.Page.EQUIPMENT.ordinal();
+        int trays = ColumnDoor.of(column.params()).stages();
+        ColumnDoors.door(context(editor, SheetUnits.DEFAULT), "T-101", view).actions().button("condenser:none");
+        var door = ColumnDoor.of(editor.unit("T-101").params());
+        assertTrue(door.absorber());
+        assertFalse(editor.unit("T-101").params().json().has("draws"));
+        var x = context(editor, SheetUnits.DEFAULT);
+        assertNull(ColumnDoors.input(x, "T-101"), "no solvent yet: no design");
+        view.tab = CalculatorColumn.Page.COLUMN.ordinal();
+        var shown = ColumnDoors.door(x, "T-101", view);
+        assertEquals(Integer.toString(trays), shown.values().get("s2"), "the trays alone");
+        for (String gone : List.of("s4", "s5", "s6", "s3")) assertTrue(shown.columns().stream().allMatch(rows -> field(rows, gone) == null), gone);
+        shown.actions().entry("s2", "15");
+        shown.actions().entry("s7", "47");
+        shown.actions().entry("s9", "1");
+        assertEquals(15, ColumnDoor.of(editor.unit("T-101").params()).stages());
+
+        var both = SheetFixture.editor(new Flowsheet(sample.basis(), List.of(editor.unit("T-101")), List.of(gas, lean), sample.settings()));
+        x = context(both, SheetUnits.DEFAULT);
+        var design = ColumnDoors.input(x, "T-101");
+        assertNotNull(design);
+        assertTrue(design.absorber());
+        assertEquals(c.design().chemistry(), design.chemistry());
+        assertEquals(265, design.furtherFeeds().getFirst().componentMolarFlowsMolPerSecond().stream().mapToDouble(Double::doubleValue).sum(), 1);
+        for (var page : CalculatorColumn.Page.values()) {
+            view.tab = page.ordinal();
+            var at = ColumnDoors.door(x, "T-101", view);
+            assertFalse(at.status().contains("column."), at.status());
+        }
+        // Under ambient pressure it is refused, and the door says so before a run.
+        view.tab = CalculatorColumn.Page.COLUMN.ordinal();
+        ColumnDoors.door(x, "T-101", view).actions().entry("s7", "0.5");
+        x = context(both, SheetUnits.DEFAULT);
+        assertEquals(x.text("column.absorber_vacuum"), ColumnDoors.door(x, "T-101", view).status());
+        ColumnDoors.door(x, "T-101", view).actions().button("condenser:exchanger");
+        var back = ColumnDoor.of(both.unit("T-101").params());
+        assertFalse(back.absorber());
+        assertEquals(15, back.stages());
+    }
+
+    private static java.util.Map<String, Double> amounts(double[] moles) {
+        var out = new java.util.LinkedHashMap<String, Double>();
+        for (int i = 0; i < moles.length; i++) if (moles[i] > 0) out.put(SheetFixture.FLUIDS.axis().get(i), moles[i]);
+        return out;
+    }
+
+    /** Under vacuum with all of the condensate returned the door's Ejector key is off with its reason, and the status line says it until a vacuum pump is set (S33). */
+    @Test
+    void aReturnedCondensateUnderVacuumTakesAPump() {
+        var editor = SheetFixture.editor(SheetFixture.sample());
+        var json = editor.unit("T-101").params().json().deepCopy();
+        json.addProperty(ColumnDoor.CONDENSATE, "RETURNED");
+        json.addProperty("top_pressure", .5e5);
+        json.addProperty("reboiler_duty", 7.5e6);
+        json.remove("draws");
+        json.remove("steam");
+        editor.setParams("T-101", new com.wormzjl.icheme.science.flowsheet.Params(json), null);
+        var view = new Door.View();
+        view.tab = CalculatorColumn.Page.EQUIPMENT.ordinal();
+        var x = context(editor, SheetUnits.DEFAULT);
+        var door = ColumnDoors.door(x, "T-101", view);
+        assertEquals(x.text("door.status.returned_ejector"), door.status());
+        var keys = new java.util.HashMap<String, Column.Button>();
+        for (var rows : door.columns()) buttons(rows, keys);
+        assertFalse(keys.get("vacuum:ejector").active());
+        assertEquals(x.text("door.status.returned_ejector"), keys.get("vacuum:ejector").hint());
+        door.actions().button("vacuum:liquid_ring");
+        x = context(editor, SheetUnits.DEFAULT);
+        assertNotEquals(x.text("door.status.returned_ejector"), ColumnDoors.door(x, "T-101", view).status());
+    }
+
+    private static void buttons(List<Column.Row> rows, java.util.Map<String, Column.Button> into) {
+        for (var row : rows) {
+            if (row instanceof Column.Group group) buttons(group.rows(), into);
+            else if (row instanceof Column.Buttons keys) for (var key : keys.buttons()) into.put(key.key(), key);
+        }
+    }
+
     private static List<String> values(List<List<String>> pairs) {
         return pairs.stream().map(pair -> pair.get(1)).toList();
     }

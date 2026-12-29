@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.equipment;
 
+import com.wormzjl.icheme.science.plant.column.WaterTrays;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
 import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
@@ -41,7 +42,7 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
      * diameter and at least one tray, its draws, steam feeds and pumparounds lie on its trays, every nozzle finds a row by
      * its tray on a side of the shell (on the least skirt; the constructor checks its own again, {@link #misfit}), and a column
      * without reboiler duty is stripped by steam into its sump (the column solver refuses it otherwise: nothing boils up
-     * at the bottom).
+     * at the bottom). An input without a condenser is an absorber's, whatever condenser the choices name.
      *
      * @throws IllegalArgumentException with the reason, in words for the player
      */
@@ -58,10 +59,19 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
         if (trays.trays() != input.stageCount() || trays.draws().size() != input.sideDraws().size() || trays.steam().size() != input.steamFeeds().size()
                 || trays.pumparounds().size() != input.pumparounds().size())
             throw new IllegalArgumentException("a side draw, steam feed or pumparound lies outside the trays");
-        double duty = input.specifications().stream().filter(V3ColumnSpecification.ReboilerDuty.class::isInstance)
+        if (input.absorber()) {
+            if (ColumnOperatingPoint.beyond(input) != null) throw new IllegalArgumentException("a column with " + ColumnOperatingPoint.beyond(input) + " cannot be built");
+            if (ColumnComponents.ejectorRequired(input.topPressurePascal())) throw new IllegalArgumentException(ColumnComponents.ABSORBER_ALONE);
+        }
+        double duty = input.absorber() ? 0 : input.specifications().stream().filter(V3ColumnSpecification.ReboilerDuty.class::isInstance)
                 .mapToDouble(s -> ((V3ColumnSpecification.ReboilerDuty) s).watts()).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("the design has no reboiler duty"));
-        if (!ColumnComponents.kettleRequired(duty) && !V3SteamFeedSpec.hasSumpFeed(input))
+        var condensate = Condensate.of(input);
+        String refused = input.absorber() ? null : input.chemistry() == null ? condensate == Condensate.RETURNED && !input.steamFeeds().isEmpty() ? WaterTrays.NO_OUTLET : null
+                : WaterTrays.refuses(!input.sideDraws().isEmpty(), input.steamFeeds().stream().anyMatch(s -> s.stageNumber() <= input.stageCount()), V3SteamFeedSpec.hasSumpFeed(input) || ColumnComponents.kettleRequired(duty));
+        if (refused == null && condensate.refusesEjector(input.topPressurePascal(), choices.vacuum())) refused = WaterTrays.NO_EJECTOR;
+        if (refused != null) throw new IllegalArgumentException(refused);
+        if (!input.absorber() && !ColumnComponents.kettleRequired(duty) && !V3SteamFeedSpec.hasSumpFeed(input))
             throw new IllegalArgumentException("without reboiler duty the column needs stripping steam into its bottom tray");
         double diameter = builtDiameter(input.columnDiameterMetres());
         var layout = layout(trays, input, choices, duty);
@@ -77,7 +87,7 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
     }
 
     /**
-     * The trays a calculator input is built with, its components resolved, at any diameter: what {@link #of} builds before it
+     * The trays a calculator input is built with, its components resolved and its condensate where the input's goes, at any diameter: what {@link #of} builds before it
      * checks the shell. The sizing stage tries other diameters on it.
      */
     public static ColumnTrays layout(V3ColumnInput input, ColumnComponents.Choices choices) {
@@ -87,7 +97,10 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
     }
 
     private static ColumnTrays layout(ColumnTrays trays, V3ColumnInput input, ColumnComponents.Choices choices, double duty) {
-        return trays.withComponents(ColumnComponents.resolve(choices, input.topPressurePascal(), duty, trays.pumparounds().size())).withOperating(ColumnOperatingPoint.of(input));
+        // The condenser follows the input: the player's kind is kept for a column that has one.
+        if (input.absorber()) choices = choices.withCondenser(ColumnComponents.Condenser.NONE);
+        else if (choices.condenser() == ColumnComponents.Condenser.NONE) throw new IllegalArgumentException("a column without a condenser needs a solvent on its top tray: add one, or choose a condenser");
+        return trays.withComponents(ColumnComponents.resolve(choices.withCondensate(Condensate.of(input)), input.topPressurePascal(), duty, trays.pumparounds().size())).withOperating(ColumnOperatingPoint.of(input));
     }
 
     /**
@@ -99,7 +112,7 @@ public record ColumnDesign(ColumnTrays trays, double diameter) {
         if (missing.isEmpty()) return Optional.empty();
         var u = missing.getFirst();
         String where = u.turned() ? "by its tray on the " + SIDE_NAMES[u.side()] + " side it is turned to" : "by its tray on any side";
-        return Optional.of(nozzle(u) + " has no free row " + where + " of a " + (column.trays().trays() + 2) + "-tray column");
+        return Optional.of(nozzle(u) + " has no free row " + where + " of a " + column.trays().count() + "-tray column");
     }
 
     /** The sides a column's side nozzle faces, by {@link EquipmentShape#side} index, in words. */

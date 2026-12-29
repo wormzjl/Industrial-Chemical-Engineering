@@ -9,7 +9,7 @@ import java.util.Objects;
  * represent a state; leaving a data range is not one (owner rule of 2026-10-16: properties continue past their data and
  * a notice reports it). A hold is an {@link IllegalArgumentException}, so a Newton trial, a substep or an interval that
  * meets one is refused like any unevaluable state (owner decision D21, option C; the adaptation plan's A3 and B3): a
- * caller that knows the node a refusal belongs to attaches it with {@link #at}, a seed that meets one keeps its guess, a
+ * caller that knows the node a refusal belongs to attaches it with {@link #at}, a seed keeps its guess whatever refuses its flash, a
  * rejected substep counts it under its own {@link #reasonKey}, a failed interval carries it as its cause, and an island
  * whose fresh-solver retry meets the same hold ({@link #sameAs}) waits for a change to its network instead of retrying.
  * No split is fabricated and no phase set is answered with fewer phases.

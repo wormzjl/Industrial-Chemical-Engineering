@@ -126,6 +126,31 @@ class ColumnWireTest {
         }
     }
 
+    /** An absorber's request (batch 2026-12-25-amine-absorption): its one specification, its gas beside its solvent, and what foams the solvent. */
+    @Test
+    void wireRoundTripsAnAbsorberAndItsFoaming() throws Exception {
+        for (var c : List.of(com.wormzjl.icheme.science.plant.column.AbsorberTestCase.treater(), com.wormzjl.icheme.science.plant.column.AbsorberTestCase.oil())) {
+            var plain = c.design();
+            assertEquals(plain, wireRoundTrip(plain));
+            if (plain.chemistry() == null) continue;
+            var foamed = plain.withFoaming(new com.wormzjl.icheme.science.column.v3.V3Foaming(120, 4000, 900, 3, .9, true, java.util.Collections.nCopies(plain.stageCount(), 12.5), .4));
+            assertEquals(foamed, wireRoundTrip(foamed));
+        }
+        // A plain column ends in one 0, so a stored run keeps its bytes. A flag with nothing behind it, more feeds than the contract, a flag nobody knows.
+        for (int[] forged : new int[][] {{1}, {2}, {4}, {2, V3ColumnInput.MAX_FURTHER_FEEDS + 1}, {8}}) {
+            var buffer = buffer();
+            try {
+                writeInput(buffer, sideDrawInput(0));
+                assertEquals(0, buffer.getByte(buffer.writerIndex() - 1));
+                buffer.writerIndex(buffer.writerIndex() - 1);
+                for (int value : forged) buffer.writeByte(value);
+                assertInstanceOf(DecoderException.class, readWireFailure(buffer));
+            } finally {
+                buffer.release();
+            }
+        }
+    }
+
     @Test
     void fourPumparoundsAndExactZeroRefluxSurviveBothTransports() throws Exception {
         V3ColumnInput input = pumparoundInput(4, 0.0);
@@ -139,8 +164,8 @@ class ColumnWireTest {
         RegistryFriendlyByteBuf buffer = buffer();
         try {
             writeInput(buffer, pumparoundInput(0, 4.17));
-            // The trailing byte is the pumparound count varint; an out-of-contract count is refused before allocation.
-            buffer.setByte(buffer.writerIndex() - 1, V3ColumnInput.MAX_PUMPAROUNDS + 1);
+            // The pumparound count varint, then the byte of flags; an out-of-contract count is refused before allocation.
+            buffer.setByte(buffer.writerIndex() - 2, V3ColumnInput.MAX_PUMPAROUNDS + 1);
             assertInstanceOf(DecoderException.class, readWireFailure(buffer));
         } finally {
             buffer.release();
@@ -149,8 +174,8 @@ class ColumnWireTest {
         buffer = buffer();
         try {
             writeInput(buffer, pumparoundInput(1, 4.17));
-            // One entry trails as varint return, varint draw, eight duty bytes, varint split ordinal.
-            buffer.setDouble(buffer.writerIndex() - 9, Double.NaN);
+            // One entry trails as varint return, varint draw, eight duty bytes, varint split ordinal, before the byte of flags.
+            buffer.setDouble(buffer.writerIndex() - 10, Double.NaN);
             assertInstanceOf(DecoderException.class, readWireFailure(buffer));
         } finally {
             buffer.release();
@@ -159,7 +184,7 @@ class ColumnWireTest {
         buffer = buffer();
         try {
             writeInput(buffer, pumparoundInput(1, 4.17));
-            buffer.setByte(buffer.writerIndex() - 1, V3PumparoundSpec.Split.values().length);
+            buffer.setByte(buffer.writerIndex() - 2, V3PumparoundSpec.Split.values().length);
             assertInstanceOf(DecoderException.class, readWireFailure(buffer));
         } finally {
             buffer.release();
@@ -282,6 +307,39 @@ class ColumnWireTest {
             }
     }
 
+    /**
+     * A column in amine service crosses whole ({@code icheme-51}): its chemistry, its total reflux and its service; so does the
+     * request an idle condenser closed on, whose reflux is 0, and a sour water's with its two strong ions.
+     */
+    @Test
+    void aColumnInAmineServiceCrossesWithItsChemistryItsTotalRefluxAndItsService() {
+        var regenerator = com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.regenerator(com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.MEA, 30, .45, 0, 373.15, 16, 3, 2e5, 7.5e6)
+                .withChemistry(new com.wormzjl.icheme.science.column.v3.V3Chemistry(.02, 0));
+        var idle = new V3ColumnInput(regenerator.schemaVersion(), regenerator.packageId(), regenerator.assayId(), regenerator.componentBasis(), regenerator.feedComponentMolarFlowsMolPerSecond(), 373.15, 16, 3, 2e5, 700,
+                List.of(new V3ColumnSpecification.CondenserOutletTemperature(380), new V3ColumnSpecification.OrganicRefluxRatio(0), new V3ColumnSpecification.ReboilerDuty(7.5e6)), List.of()).withChemistry(regenerator.chemistry());
+        for (var input : List.of(regenerator, idle, com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.reference(3).withChemistry(new com.wormzjl.icheme.science.column.v3.V3Chemistry(.01, .02)))) {
+            RegistryFriendlyByteBuf buffer = buffer();
+            try {
+                ColumnWire.writeInput(buffer, input);
+                assertEquals(input, ColumnWire.readInput(buffer));
+                assertEquals(0, buffer.readableBytes());
+            } finally {
+                buffer.release();
+            }
+        }
+        RegistryFriendlyByteBuf buffer = buffer();
+        try {
+            for (var condensate : com.wormzjl.icheme.science.equipment.Condensate.values()) {
+                var choices = com.wormzjl.icheme.science.equipment.ColumnComponents.Choices.DEFAULT.withCondensate(condensate);
+                ColumnWire.writeChoices(buffer, choices);
+                assertEquals(choices, ColumnWire.readChoices(buffer));
+                assertEquals(0, buffer.readableBytes());
+            }
+        } finally {
+            buffer.release();
+        }
+    }
+
     /** A pumparound's cooler kind crosses with the choices (steam generation WP6, {@code icheme-41}): a kettle in steam service. */
     @Test
     void aPumparoundsKettleCoolerCrossesWithTheChoices() {
@@ -352,7 +410,9 @@ class ColumnWireTest {
         RegistryFriendlyByteBuf buffer = buffer();
         try {
             writeInput(buffer, sideDrawInput(0));
-            int index = buffer.writerIndex() - countsFromEnd;
+            // After the counts stands the flag of an amine solvent's chemistry.
+            // The byte of flags ends the input.
+            int index = buffer.writerIndex() - countsFromEnd - 1;
             assertEquals(0, buffer.getByte(index), () -> "expected the empty " + field + " count at this offset");
             buffer.setByte(index, forgedCount);
             Throwable cause = failure(() -> readInput(buffer));

@@ -35,6 +35,9 @@ public final class AssemblyWalker implements PortGraph {
         /** The bound equipment structure whose shell cell stands at {@code position}, or null. */
         @Nullable Shell shell(BlockPos position);
 
+        /** Whether a rack's bay at {@code position} has a line that joins what lies beyond its face {@code outward}. */
+        default boolean racked(BlockPos position, Direction outward) {return false;}
+
         /** A fitted exchanger nozzle's owned process tee, on its exposed face only. */
         default @Nullable FittedPort exchangerTie(BlockPos position, Direction outward) {return null;}
     }
@@ -296,6 +299,10 @@ public final class AssemblyWalker implements PortGraph {
                 // A structure meets a pipe only at a nozzle facing it.
                 var port = piece.pipe() ? port(shell, n, d.getOpposite()) : null;
                 if (port != null) out.add(new Next(n, d, new AtPort(port)));
+                continue;
+            }
+            if (piece.pipe() && ground.racked(n, d.getOpposite())) {
+                out.add(new Next(n, d, new Racked(n.asLong())));
                 continue;
             }
             var other = ground.piece(n);

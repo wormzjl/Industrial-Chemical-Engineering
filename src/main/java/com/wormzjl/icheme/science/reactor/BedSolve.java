@@ -254,8 +254,8 @@ public final class BedSolve {
     private record Klass(int record, Reaction.Catalytic law, int carrier, double amount, BedKinetics.Row row, double diameter, int product, double atomMass) {
     }
 
-    /** A cut's saturation: its record, the cut, the cut's mass (kg/s), its capacity (kg of hydrogen /s) and the share held at the inlet. */
-    private record Saturable(int record, Reaction.Catalytic law, int cut, double mass, double capacity, double held) {
+    /** A cut's saturation: its record, the cut, the cut's mass (kg/s), its capacity (kg of hydrogen /s), the share held at the inlet and its molecule. */
+    private record Saturable(int record, Reaction.Catalytic law, int cut, double mass, double capacity, double held, double diameter) {
     }
 
     /**
@@ -415,7 +415,7 @@ public final class BedSolve {
                 double[] wellKelvin = new double[wellCount];
                 java.util.Arrays.fill(wellKelvin, t);
                 zoneRows.add(new BedTable.Zone(BedTable.Entries.none(in.records().size(), mass.length), t, t, t, t, 0, wellKelvin, 0, 1,
-                        zoneEnthalpy, zoneHydrogen, hydrogenEnthalpy, slope > 0 ? perFeed / slope : 0));
+                        zoneEnthalpy, zoneHydrogen, hydrogenEnthalpy, slope > 0 ? perFeed / slope : 0, null));
                 continue;
             }
             var solvedZone = zone(in, laws, thermo, checkpoint, probes, z, pellet.get(), stream, phases, slope, notices);
@@ -429,7 +429,7 @@ public final class BedSolve {
             zoneActivity[z] = done.activity;
             zoneDrop[z] = done.drop;
             zoneRows.add(new BedTable.Zone(done.entries, phases.kelvin(), done.halfKelvin, done.outletKelvin, done.meanKelvin, feedMass > 0 ? done.heat / feedMass : 0,
-                    done.wellKelvin, done.drop, done.wetting, zoneEnthalpy, zoneHydrogen, hydrogenEnthalpy, done.slope > 0 ? perFeed / done.slope : 0));
+                    done.wellKelvin, done.drop, done.wetting, zoneEnthalpy, zoneHydrogen, hydrogenEnthalpy, done.slope > 0 ? perFeed / done.slope : 0, done.friction.kept()));
             if (done.pellet.limitKelvin() < done.hottest) notices.add(BedTable.Notice.EXCURSION);
             stream = done.outlet;
         }
@@ -493,6 +493,7 @@ public final class BedSolve {
         Wear.Conditions condition;
         List<Wear.MetalClass> classes = List.of();
         double activity, halfKelvin, outletKelvin, meanKelvin, heat, drop, wetting, slope, hottest, filled;
+        BedTable.Friction friction;
         double[] wellKelvin = new double[0];
         BedStream outlet;
     }
@@ -582,8 +583,9 @@ public final class BedSolve {
             gasMass += phases.gasMoles()[i] * mass[i];
             if (axis.cut(i)) cutMass += phases.liquidMoles()[i] * mass[i];
         }
-        var flow = BedHydraulics.of(liquidMass / area, gasMass / area, phases.liquidDensity(), phases.liquidViscosity(), phases.gasDensity(), phases.gasViscosity(),
-                BedHydraulics.SURFACE_TENSION, BedHydraulics.equivalentDiameter(pellet.length()), pellet.bedVoid());
+        done.friction = new BedTable.Friction(liquidMass / area, gasMass / area, phases.liquidDensity(), phases.liquidViscosity(), phases.gasDensity(), phases.gasViscosity(),
+                BedHydraulics.equivalentDiameter(pellet.length()), pellet.bedVoid(), done.filled, area);
+        var flow = done.friction.solved();
         done.drop = flow.pressureGradient() * done.filled;
         done.wetting = flow.wetting();
         double standard = thermo.standardDensity(phases.liquidMoles());
@@ -645,12 +647,14 @@ public final class BedSolve {
                 }
                 case SATURATION -> {
                     var saturation = law.saturation().orElseThrow();
+                    var row = BedKinetics.Row.of(law);
                     int taken = axis.tag(saturation.taken()), given = axis.tag(law.consumes().orElseThrow());
                     for (int c = 0; c < mass.length; c++) {
                         double m = stream.moles()[c] * mass[c], cap = cuts.saturable()[c] * m;
                         if (!(cap > 0)) continue;
                         double held = (taken < 0 ? 0 : stream.tags()[taken][c]) - (given < 0 ? 0 : stream.tags()[given][c]);
-                        saturables.add(new Saturable(r, law, c, m, cap, Math.max(0, held) / cap));
+                        double d = BedKinetics.diameter(row, mass[c], cuts.standardDensity()[c] > 0 ? cuts.standardDensity()[c] : standard);
+                        saturables.add(new Saturable(r, law, c, m, cap, Math.max(0, held) / cap, d));
                     }
                 }
                 case HYDROCRACKING -> {
@@ -676,7 +680,7 @@ public final class BedSolve {
                     if (!(referenceRate > 0)) continue;
                     for (int ck = 0; ck < nCuts; ck++) {
                         int c = cutIndex[ck];
-                        double m = stream.moles()[c] * mass[c];
+                        double m = BedCycle.crackable(laws, r, c, stream.moles()[c] * mass[c], stream.tags());
                         // a zone with no liquid cuts cracks nothing; a cut absent at the inlet (m 0) still cracks what the heavier cuts make of it
                         if (!(cutMass > 0)) continue;
                         double rate = StangelandKernel.stangelandRate(k.a(), cuts.boilingKelvin()[c]);
@@ -947,11 +951,11 @@ public final class BedSolve {
         private final List<Saturable> saturables;
         private final List<Crackable> crackables;
         private final double[] rateHydrogen;
-        private final double cutMass, wetting, nitrogenIn, ammoniaIn, nitrogenAtom, standard, liquidMass, spaceTime;
+        private final double cutMass, wetting, nitrogenIn, ammoniaIn, nitrogenAtom, standard, liquidMass, spaceTime, saturableShare;
         /** The records of the classes and of the saturations, and each one's of them. */
         private final List<Law> classLaws = new ArrayList<>(), saturationLaws = new ArrayList<>();
         private final int[] classLaw, saturationLaw;
-        private final DoubleUnaryOperator[] diffusivity;
+        private final DoubleUnaryOperator[] diffusivity, saturationDiffusivity;
         private final double[] intrinsic, saturationRate, saturationShare, saturationReference, liquidShare, ammoniaWeight;
         /** For the two last values of a class's state ({@code latest}: which of them it was asked for last): the share gone and {@code exp(-y)}. */
         private final long[] seen;
@@ -985,7 +989,14 @@ public final class BedSolve {
                 diffusivity[k] = pores.effective(klasses.get(k).diameter());
             }
             saturationLaw = new int[ns];
-            for (int k = 0; k < ns; k++) saturationLaw[k] = law(saturationLaws, in, saturables.get(k).law());
+            saturationDiffusivity = new DoubleUnaryOperator[ns];
+            double saturable = 0;
+            for (int k = 0; k < ns; k++) {
+                saturationLaw[k] = law(saturationLaws, in, saturables.get(k).law());
+                saturationDiffusivity[k] = pores.effective(saturables.get(k).diameter());
+                saturable += saturables.get(k).capacity();
+            }
+            saturableShare = cutMass > 0 ? saturable / cutMass : 0;
             intrinsic = new double[classLaws.size()];
             saturationRate = new double[saturationLaws.size()];
             saturationShare = new double[saturationLaws.size()];
@@ -996,7 +1007,7 @@ public final class BedSolve {
             }
             liquidShare = new double[nk + ns + crackables.size()];
             ammoniaWeight = new double[crackables.size()];
-            for (int k = 0; k < ammoniaWeight.length; k++) ammoniaWeight[k] = crackables.get(k).law().kernel().map(Reaction.Catalytic.Kernel::ammoniaWeight).orElse(0.0);
+            for (int k = 0; k < ammoniaWeight.length; k++) ammoniaWeight[k] = RateTerms.ammoniaWeight(crackables.get(k).law());
             spaceTime = standard > 0 && cutMass > 0 ? standard / (pellet.bulkDensity() * cutMass) : 0; // s of space time per kg of catalyst
             seen = new long[2 * nk];
             gone = new double[2 * nk];
@@ -1098,14 +1109,20 @@ public final class BedSolve {
             }
             for (int l = 0; l < saturationRate.length; l++) {
                 var law = saturationLaws.get(l);
+                var steps = law.law().saturation().orElseThrow();
                 double term = saturationReference[l] > 0 ? DeterministicMath.pow(c[0] / saturationReference[l], law.law().hydrogenOrder()) : 0;
-                saturationRate[l] = RateTerms.classRate(law.row(), kelvin, pellet.sites() / law.reference().sites(), pellet.direct(), pellet.hydrogenation(), term, term) * pores.sites() * wetting;
+                saturationRate[l] = RateTerms.classRate(law.row(), kelvin, pellet.sites() / law.reference().sites(), pellet.direct(), pellet.hydrogenation(), term, term) * pores.sites()
+                        * RateTerms.nitrogenInhibition(law.law().nitrogenConstant(), steps.ammoniaWeight(), nitrogenIn - d.nitrogen, ammoniaIn + d.ammonia, nitrogenAtom, cutMass, steps.aromaticsConstant() * saturableShare);
                 double fugacity = h.hasGas ? c[0] * Solubility.henry(Solubility.hydrogenLambda(kelvin, h.gravity), h.liquidDensity) : 0;
-                saturationShare[l] = RateTerms.saturationShare(law.law().saturation().orElseThrow(), kelvin, fugacity);
+                saturationShare[l] = RateTerms.saturationShare(steps, kelvin, fugacity);
             }
+            // the record's constant is on the oil's standard volume and the bed's; the pores see it on the liquid's volume and the catalyst's mass
+            double volume = standard / (pellet.bulkDensity() * h.liquidDensity);
             for (int k = 0; k < ns; k++) {
                 int l = saturationLaw[k];
-                out[nk + k] = saturationRate[l] * Math.max(0, saturationShare[l] - y[nk + k]) * spaceTime * liquidShare[nk + k];
+                var s = saturables.get(k);
+                out[nk + k] = !(volume > 0) ? 0 : BedKinetics.saturation(saturationLaws.get(l).law().saturation().orElseThrow(), saturationRate[l], volume, saturationShare[l], y[nk + k], pellet,
+                        saturationDiffusivity[k], liquid, s.diameter()) * spaceTime * liquidShare[nk + k];
             }
             if (crackables.isEmpty()) return;
             Reaction.Catalytic law = null;
@@ -1114,7 +1131,7 @@ public final class BedSolve {
                 var cr = crackables.get(k);
                 if (cr.law() != law) {
                     law = cr.law();
-                    inhibition = RateTerms.nitrogenInhibition(law.nitrogenConstant(), ammoniaWeight[k], nitrogenIn - d.nitrogen, ammoniaIn + d.ammonia, nitrogenAtom, cutMass);
+                    inhibition = RateTerms.nitrogenInhibition(law.nitrogenConstant(), ammoniaWeight[k], nitrogenIn - d.nitrogen, ammoniaIn + d.ammonia, nitrogenAtom, cutMass, 0);
                     arrhenius = RateTerms.arrhenius(law.activationJoulePerMole(), law.referenceKelvin(), kelvin);
                 }
                 double rate = law.constant() * cr.relative() * arrhenius * inhibition * pores.sites() * wetting;

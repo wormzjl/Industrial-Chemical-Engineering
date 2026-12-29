@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "id": "ethyl_mercaptan",
+  "revision": "ethyl_mercaptan-r1",
+  "type": "master",
+  "source": "Home: the tag ethyl_mercaptide. A far weaker acid than hydrogen sulfide: only a strong base holds it, and no compound with an amine is kept (batch 2026-12-25-amine-absorption, package W).",
+  "compound": "EthylMercaptan",
+  "henry": "ethyl_mercaptan_henry",
+  "ion_tag": "ethyl_mercaptide",
+  "absorption": {
+    "source": "Gives a base its proton, at once and in both directions. Its diffusivity in water is taken as carbon dioxide's (Versteeg et al. 1996).",
+    "reaction": "at_once",
+    "diffusivity_m2_per_s": [2.35e-6, -2119]
+  }
+}

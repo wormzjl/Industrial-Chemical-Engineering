@@ -70,14 +70,14 @@ class PortAccountsTest {
     @Test
     void anOverdrawIsReportedAndTheAccountStopsAtEmpty() {
         var overdrawn = new ArrayList<double[]>();
-        // 2.5 mol of A against 2 held: reported, A empties; B's negative entry gives nothing. 2.5 of 3 mol: 25 of 30 J.
+        // 2.5 mol of A against 2 held: reported, A empties; B's negative entry gives nothing. 2 of 3 mol left it: 20 of 30 J.
         var d = PortAccounts.debit(new Account(new double[] {2, 1}, 30), new double[] {2.5, -1}, (i, h, g) -> overdrawn.add(new double[] {i, h, g}));
         assertEquals(1, overdrawn.size());
         assertArrayEquals(new double[] {0, 2, 2.5}, overdrawn.get(0));
         assertArrayEquals(new double[] {0, 1}, d.account().moles());
         assertEquals(2.5, d.moles());
-        assertEquals(25, d.energy(), 1e-12);
-        assertEquals(5, d.account().energy(), 1e-12);
+        assertEquals(20, d.energy(), 1e-12);
+        assertEquals(10, d.account().energy(), 1e-12);
         assertEquals(0.5, d.clamped(), "the clamp made the 0.5 mol given beyond the 2 held");
     }
 

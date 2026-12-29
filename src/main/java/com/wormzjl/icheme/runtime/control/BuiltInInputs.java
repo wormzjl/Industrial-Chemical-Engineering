@@ -65,6 +65,10 @@ final class BuiltInInputs {
             for (var role : com.wormzjl.icheme.science.plant.column.Port.values()) {
                 // The ejector's motive steam is a line of its own to meter: only a column on an ejector has it.
                 if (role == com.wormzjl.icheme.science.plant.column.Port.MOTIVE) continue;
+                // An absorber has a solvent inlet, and no water or distillate; no other column has a solvent.
+                boolean absorber = shape.trays() != null && shape.trays().components() != null && shape.trays().components().absorber();
+                if (absorber ? role == com.wormzjl.icheme.science.plant.column.Port.SOUR_WATER || role == com.wormzjl.icheme.science.plant.column.Port.DISTILLATE
+                        : role == com.wormzjl.icheme.science.plant.column.Port.SOLVENT) continue;
                 int count =
                         role == com.wormzjl.icheme.science.plant.column.Port.STEAM
                                 ? counts.getOrDefault(EquipmentShape.Role.STEAM, 0)
@@ -420,8 +424,8 @@ final class BuiltInInputs {
     }
 
     /**
-     * A boiler channel's reading from its drum's published page {@code page} (null before its view exists), at online tick
-     * {@code tick}: the last cycle's values (the readings are the last publication's); a value the cycle has not given yet,
+     * A boiler channel's reading from its drum's published page {@code page} (null before its view exists), at tick
+     * {@code tick}, its last cycle's: that cycle's values (the readings are the last publication's); a value the cycle has not given yet,
      * or no page, reads 0 and unavailable. An alarm reads 1 while the last cycle raised it.
      */
     static Sensor.Reading boilerReading(ControlInput input, FluidView.Boiler page, long tick) {
@@ -487,7 +491,7 @@ final class BuiltInInputs {
 
     /**
      * A reactor channel's reading from its vessel's published page {@code page} (null before its view exists) and its facts
-     * {@code facts} (null: none), at online tick {@code tick}: the last cycle's values. A thermowell or a zone past the facts'
+     * {@code facts} (null: none), at tick {@code tick}, its last cycle's: that cycle's values. A thermowell or a zone past the facts'
      * count, a value the cycle has not given (the page's arrays are empty before the first cycle, and hold 0 where a value was
      * not finite), or no page reads 0 and unavailable. The inlet and outlet temperatures are the page's (the bed's inlet,
      * and the last zone's inlet plus its rise). An alarm reads 1 while the page's conditions or its table's notices name it, else 0.
@@ -537,8 +541,8 @@ final class BuiltInInputs {
     }
 
     /**
-     * An adsorber set channel's reading from its published page {@code page} (null before its view exists), at online tick
-     * {@code tick}: the bed cycle in force. No page, or no bed cycle yet, reads 0 and unavailable. An alarm reads 1 while the
+     * An adsorber set channel's reading from its published page {@code page} (null before its view exists), at tick
+     * {@code tick}, its last cycle's: the bed cycle in force. No page, or no bed cycle yet, reads 0 and unavailable. An alarm reads 1 while the
      * page's list names it, else 0.
      */
     static Sensor.Reading adsorberReading(ControlInput input, FluidView.Purifier page, long tick) {
@@ -600,9 +604,9 @@ final class BuiltInInputs {
         var quality = Instrument.Availability.UNAVAILABLE;
         if (input.role().startsWith("ALARM:")) {
             // A boiler's alarms (WP8): its drum's last publication; a reactor's: its vessel's; an adsorber set's: its own.
-            if (view != null && view.boiler() != null) return boilerReading(input, view.boiler(), world.onlineTick());
-            if (view != null && view.reactor() != null) return reactorReading(input, view.reactor(), reactorFacts(world, input.source()), world.onlineTick());
-            if (view != null && view.purifier() != null) return adsorberReading(input, view.purifier(), world.onlineTick());
+            if (view != null && view.boiler() != null) return boilerReading(input, view.boiler(), world.cycleTick(input.source()));
+            if (view != null && view.reactor() != null) return reactorReading(input, view.reactor(), reactorFacts(world, input.source()), world.cycleTick(input.source()));
+            if (view != null && view.purifier() != null) return adsorberReading(input, view.purifier(), world.cycleTick(input.source()));
             value = raised(input, world, binding) ? 1 : 0;
             tick = world.onlineTick();
             quality = Instrument.Availability.AVAILABLE;
@@ -719,11 +723,11 @@ final class BuiltInInputs {
                 }
             }
         } else if (input.role().startsWith(BOILER)) {
-            return boilerReading(input, view == null ? null : view.boiler(), world.onlineTick());
+            return boilerReading(input, view == null ? null : view.boiler(), world.cycleTick(input.source()));
         } else if (input.role().startsWith(REACTOR)) {
-            return reactorReading(input, view == null ? null : view.reactor(), reactorFacts(world, input.source()), world.onlineTick());
+            return reactorReading(input, view == null ? null : view.reactor(), reactorFacts(world, input.source()), world.cycleTick(input.source()));
         } else if (input.role().startsWith(ADSORBER)) {
-            return adsorberReading(input, view == null ? null : view.purifier(), world.onlineTick());
+            return adsorberReading(input, view == null ? null : view.purifier(), world.cycleTick(input.source()));
         } else if (input.role().startsWith(TOWER)) {
             var water = view == null || view.tower() == null ? null : view.tower().water();
             return towerReading(input, water == null || water.tds() == null ? Double.NaN : water.tds(), world.onlineTick());

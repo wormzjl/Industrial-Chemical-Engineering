@@ -35,23 +35,38 @@ public final class ControlConstraints {
      *
      * <p>An inlet port that asks for more than its line brings, beside another that would have to give the rest, stands open
      * with it ({@link #undersupplied}).</p>
+     *
+     * <p>The choice reads the graph alone, as if every other valve passed its set. Where a shut one or one short of its set does not, a valve named here may pass more than
+     * its own: it then regulates ({@link DeviceModes#overItsSet}).</p>
      */
     public static BitSet standing(PassiveNetwork graph){
         int edges=graph.pipes().size();var result=new BitSet(edges);var valves=flowValves(graph);
         if(valves.size()<2)return result;
         var basis=junctionBasis(graph);
-        var lines=lines(graph,valves,basis);
+        var order=order(graph,basis,lines(graph,valves,basis),result);result.or(undersupplied(graph,basis,order));
+        for(int e:order)if(!insert(basis,unit(edges,e)))result.set(e);
+        return result;
+    }
+    /**
+     * The flow the junction balances fix for connection {@code edge} where others carry the flows {@code set}, kg/s (NaN for one that
+     * is not set; its own is not read): NaN where they leave it free.
+     */
+    static double fixedFlow(PassiveNetwork graph,int edge,double[] set){
+        int edges=graph.pipes().size();var basis=junctionBasis(graph);double[] fixed=new double[edges];
+        for(int e=0;e<edges;e++)if(e!=edge&&!Double.isNaN(set[e]))fixed(basis,fixed,unit(edges,e),set[e]);
+        return fixed(basis,fixed,unit(edges,edge),0);
+    }
+    /** The regulator of each of {@code lines} on the balances {@code basis}, in the order their rows go in; the other valves of each line stand ({@code stands}, set here). */
+    private static List<Integer> order(PassiveNetwork graph,double[][] basis,List<Line> lines,BitSet stands){
         Comparator<Integer> lowest=Comparator.comparingDouble(e->target(graph,e));lowest=lowest.thenComparingInt(e->rank(graph,e)).thenComparingInt(e->e);
         var regulators=new ArrayList<Integer>();var ranks=new HashMap<Integer,Integer>();
         for(var line:lines){
             int regulator=Collections.min(line.valves(),lowest);regulators.add(regulator);
             ranks.put(regulator,line.valves().stream().mapToInt(e->rank(graph,e)).min().orElseThrow());
-            for(int e:line.valves())if(e!=regulator)result.set(e);
+            for(int e:line.valves())if(e!=regulator)stands.set(e);
         }
         regulators.sort(Comparator.<Integer>comparingInt(ranks::get).thenComparing(lowest));
-        var order=settled(graph,basis,regulators);result.or(undersupplied(graph,basis,order));
-        for(int e:order)if(!insert(basis,unit(edges,e)))result.set(e);
-        return result;
+        return settled(graph,basis,regulators);
     }
     /**
      * The inlets of {@code order} that stand open because less comes than they ask for (batch
@@ -145,11 +160,19 @@ public final class ControlConstraints {
      * The flow valves whose line ({@link #standing}'s grouping: the valves junction balances make one flow) is shut: its
      * lowest target is 0, so the line carries nothing (batch 2026-11-27-port-lines-and-desalter-unit, WP3). A standing
      * valve on a line that is not shut has a regulator with a target; started closed it leaves that regulator a dead end.
+     *
+     * <p>With them the valve whose line the others leave less than nothing (batch 2026-12-25-amine-absorption): what they let in is more than is let out, and it passes nothing
+     * back. The import of a gas main whose user is shut, beside three purges into the main, was opened at the start of every step, and closed again some ten passes later.</p>
      */
     static BitSet shutLines(PassiveNetwork graph){
         int edges=graph.pipes().size();var result=new BitSet(edges);var valves=flowValves(graph);
         if(valves.isEmpty())return result;
-        for(var line:lines(graph,valves,junctionBasis(graph)))
+        var basis=junctionBasis(graph);var lines=lines(graph,valves,basis);
+        if(valves.size()>1) {
+            var order=order(graph,basis,lines,new BitSet());
+            walk(graph,basis,order,new BitSet(),(e,target,implied,placed)->{if(implied<-1e-12)for(var line:lines)if(line.valves().contains(e))for(int own:line.valves())result.set(own);return false;});
+        }
+        for(var line:lines)
             if(line.valves().stream().mapToDouble(e->target(graph,e)).min().orElseThrow()==0)for(int e:line.valves())result.set(e);
         return result;
     }

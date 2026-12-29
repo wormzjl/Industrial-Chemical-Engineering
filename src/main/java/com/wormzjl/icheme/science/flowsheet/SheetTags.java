@@ -1,7 +1,10 @@
 package com.wormzjl.icheme.science.flowsheet;
 
+import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
+import com.wormzjl.icheme.science.fluid.network.AqueousExchange;
 import com.wormzjl.icheme.science.fluid.network.SoluteExchange;
-import com.wormzjl.icheme.science.fluid.network.SoluteExchange.Speciated;
+import com.wormzjl.icheme.science.fluid.solver.SparseNewton;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.plant.column.TagSplit;
 import com.wormzjl.icheme.science.plant.column.TopSplit;
 import com.wormzjl.icheme.science.solute.ContentProfile;
@@ -120,35 +123,58 @@ public final class SheetTags {
     }
 
     /**
-     * A sheet vessel's speciation (WP8b, plan 7.4, D15): the world's law ({@link SoluteExchange#speciate}, steps 1 to 7) on the
-     * held stream, where it states tags and holds free water, before its phases split. The temperature and the pressure stay;
-     * the fluid is restated on the new amounts with the same solids. A compound that became ions is mass on a tag now, which no
+     * A sheet vessel's water chemistry (WP8b, D15): the world's closure ({@link AqueousExchange#answer}) on the
+     * held stream, where it holds free water, before its phases split. Where only ions move, the temperature and the pressure stay and
+     * the fluid is restated on the new amounts with the same solids; where gas binds to an amine, or leaves it, the stream keeps its enthalpy and its
+     * temperature follows, as a vessel keeps its energy. A vessel asks again at each start; a sheet's drum has no next one, so the closure is asked of its
+     * own end until it moves nothing ({@link AqueousExchange.Approach}), and what leaves is at rest. Not at rest after {@link #MOST_ANSWERS} the last
+     * answer leaves, and where there is none (the law, a flash or the enthalpy's closure) the split it stands at, each with a notice of
+     * {@code unit}. A compound that became ions is mass on a tag now, which no
      * stream's {@code mass} counts, so the fluid's mass and enthalpy it lost are booked on {@code report} as leaving the sheet
      * there ({@link Report#leaves}; a gain, as with a debt settled, is a negative leaving): the run's mass and energy balances
-     * close over the unit. The pH of the free water is the reading {@code ph} (NaN where nothing was solved). A stream with no
-     * tags is returned as it is, with no reading.
+     * close over the unit. The pH of the free water is the reading {@code ph} (NaN where nothing was solved).
      */
-    public static FlowStream speciate(FlowThermo thermo, FlowStream held, Report report) {
-        var tags = held.tags();
-        if (tags == null || held.empty()) return held;
-        var model = thermo.model();
-        var tagModel = thermo.tagModel();
-        var plan = tagModel.speciation();
-        var state = held.state();
-        Speciated speciated = null;
-        if (plan != null && state != null && SoluteExchange.freeWater(model, state) > 0)
-            speciated = SoluteExchange.speciate(model, tagModel, plan, held.amounts(), tags, state,
-                    amounts -> model.flashTP(state.temperature(), state.pressure(), amounts, thermo.checkpoint()).withSolids(state.solids()));
-        if (speciated == null) {
-            report.reading(PH, Double.NaN);
+    public static FlowStream speciate(FlowThermo thermo, String unit, FlowStream held, Report report) {
+        if (held.empty() || held.state() == null || thermo.tagModel().aqueous() == null) return held;
+        var out = held;
+        double pH = Double.NaN;
+        var approach = new AqueousExchange.Approach();
+        try {
+            for (int answers = 0; SoluteExchange.freeWater(thermo.model(), out.state()) > 0; answers++) {
+                var from = out;
+                var state = from.state();
+                var answer = AqueousExchange.answer(thermo.model(), thermo.tagModel(), from.amounts(), from.tags(), state,
+                        (kelvin, amounts) -> thermo.model().flashTP(kelvin, state.pressure(), amounts, thermo.checkpoint()).withSolids(state.solids()), FluidThermodynamics.State::enthalpy, approach);
+                if (answer == null) {
+                    if (approach.refused()) report.note(Note.warning(unit, "aqueous.no_answer"));
+                    break;
+                }
+                if (answers == MOST_ANSWERS) {
+                    report.note(Note.warning(unit, "aqueous.unsettled"));
+                    break;
+                }
+                var after = answer.kg() == null ? from.tags() : thermo.tagModel().set(answer.kg());
+                var restated = answer.state();
+                out = restated != null ? new FlowStream(restated.temperature(), restated.pressure(), answer.amounts(), restated.enthalpy(), restated.mass(), restated, after)
+                        : thermo.atEnthalpy(from.pressure(), from.enthalpy() + answer.energy(), answer.amounts(), from.temperature(), from.solids(), after);
+                pH = answer.pH();
+            }
+        } catch (SparseNewton.Nonconvergence | IllegalArgumentException | FlowsheetFailure unanswered) {
+            // As a world's vessel: the drum keeps the split it has.
+            SolverDiagnostics.count(SolverDiagnostics.aqueousSkips);
+            report.note(Note.warning(unit, "aqueous.no_answer"));
+        }
+        if (out == held) {
+            if (held.tags() != null) report.reading(PH, Double.NaN);
             return held;
         }
-        var restated = speciated.restated();
-        var out = new FlowStream(restated.temperature(), restated.pressure(), speciated.amounts(), restated.enthalpy(), restated.mass(), restated, tagModel.set(speciated.kg()));
         report.leaves(held.mass() - out.mass(), held.enthalpy() - out.enthalpy());
-        report.reading(PH, speciated.solved().pH());
+        report.reading(PH, pH);
         return out;
     }
+
+    /** The most answers of the water chemistry a drum takes ({@link #speciate}). */
+    static final int MOST_ANSWERS = 40;
 
     /** The reading of a unit's free-water pH (WP8b): a vessel's, a kettle's or a column's sour water. */
     public static final String PH = "ph";
@@ -198,7 +224,73 @@ public final class SheetTags {
      * {@code pooled} null, or no speciation in the model, this is {@link #split}.
      */
     public static List<FlowStream> top(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report) {
-        var plan = pooled == null ? null : thermo.tagModel().speciation();
+        var plan = pooled == null ? null : thermo.tagModel().aqueous();
+        return top(thermo, pooled, products, report, plan);
+    }
+
+    /**
+     * The products of a column whose trays held water, each gas whole in them: the share {@code table}'s solve gives of what each liquid one holds of a compound
+     * becomes its ion, a tag on that product's water, and the fluid's mass and enthalpy it takes, at the running column's own price, are booked as
+     * leaving, as a receiver's are; {@code table} is null without a flow. The strong ions and what else is dissolved go down with the water of the bottoms, the
+     * rest by {@link #split}. Where nothing came stated and no ion is made, nothing is stated: a stated zero would read as softened water ({@code SheetMetallurgy#hardness}).
+     *
+     * @param rows    each product's row in {@code table}, -1 for one it does not have
+     * @param bottoms the place of the bottoms among {@code products}
+     */
+    public static List<FlowStream> water(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report, com.wormzjl.icheme.science.plant.column.@Nullable SplitTable table, int[] rows, int bottoms) {
+        var model = thermo.tagModel();
+        if (products.get(bottoms).empty() || model.tagCount() == 0) return split(thermo, pooled, products, bottoms);
+        int water = thermo.water(), carriers = thermo.axis().size();
+        double[][] kg = pooled == null ? new double[model.tagCount()][carriers] : pooled.kg();
+        double[][][] ions = new double[products.size()][kg.length][carriers];
+        double[] salts = com.wormzjl.icheme.science.plant.column.WaterTrays.stays(model, kg);
+        for (int t = 0; t < kg.length; t++) ions[bottoms][t][water] = salts[t];
+        var plan = model.aqueous();
+        var moved = new ArrayList<>(products);
+        for (int k = 0; k < rows.length && table != null && plan != null; k++) {
+            var held = products.get(k);
+            if (rows[k] < 0 || held.empty() || table.products().get(rows[k]).port() == com.wormzjl.icheme.science.plant.column.Port.OFF_GAS) continue;
+            double[] left = held.amounts(), ionised = table.solvent().ions(rows[k], left);
+            double less = 0;
+            for (int m : plan.tagged()) {
+                int c = plan.compound(m);
+                double x = plan.strong(m) ? 0 : ionised[c];
+                if (!(x > 0)) continue;
+                left[c] -= x;
+                less += x * table.solvent().leaving(rows[k], c);
+                ions[k][plan.tag(m)][water] += x * plan.molarMass(m);
+            }
+            if (!Arrays.equals(left, held.amounts())) {
+                var restated = thermo.atEnthalpy(held.pressure(), held.enthalpy() - less, left, held.temperature(), held.solids());
+                report.leaves(held.mass() - restated.mass(), held.enthalpy() - restated.enthalpy());
+                moved.set(k, restated);
+            }
+        }
+        var out = new ArrayList<>(split(thermo, pooled == null ? null : model.set(kg), moved, bottoms));
+        for (int k = 0; k < ions.length; k++) {
+            if (Arrays.stream(ions[k]).allMatch(row -> row[water] == 0)) continue;
+            var tags = out.get(k).tags();
+            out.set(k, out.get(k).withTags(tags == null ? model.set(ions[k]) : tags.plus(model.set(ions[k]))));
+        }
+        return out;
+    }
+
+    /**
+     * An absorber's two products, its treated gas and its bottoms, after its trays: what is dissolved goes down with the solvent
+     * where that holds water ({@link com.wormzjl.icheme.science.plant.column.WaterTrays#stays}), the rest by {@link #split}.
+     */
+    public static List<FlowStream> contact(FlowThermo thermo, @Nullable TagSet pooled, FlowStream gas, FlowStream bottoms) {
+        var outlets = List.of(gas, bottoms);
+        if (pooled == null || !(bottoms.amountsView()[thermo.water()] > 0)) return split(thermo, pooled, outlets, 1);
+        var model = thermo.tagModel();
+        double[][] kg = pooled.kg(), rows = new double[kg.length][pooled.carriers()];
+        double[] salts = com.wormzjl.icheme.science.plant.column.WaterTrays.stays(model, kg);
+        for (int t = 0; t < rows.length; t++) rows[t][pooled.carriers() - 1] = salts[t];
+        var out = split(thermo, model.set(kg), outlets, 1);
+        return List.of(out.get(0), out.get(1).withTags(out.get(1).tags().plus(model.set(rows))));
+    }
+
+    private static List<FlowStream> top(FlowThermo thermo, @Nullable TagSet pooled, List<FlowStream> products, Report report, com.wormzjl.icheme.science.aqueous.@Nullable AqueousPlan plan) {
         if (plan == null) return split(thermo, pooled, products, BOTTOMS);
         var model = thermo.tagModel();
         int n = products.size(), carriers = pooled.carriers();
@@ -214,16 +306,16 @@ public final class SheetTags {
         var phases = new double[][]{gas < 0 ? null : moles[gas], liquid < 0 ? null : moles[liquid], sour < 0 ? null : moles[sour]};
         var vapour = new boolean[]{true, false, false};
         var result = TopSplit.splitWith(plan, pooled.kg(), pooledMoles, moles, alone -> lone(moles, alone), gas, liquid, sour, kelvin,
-                compound -> SoluteExchange.fugacityPerMole(thermo.model(), kelvin, pascal, compound, phases, vapour), thermo.molarMass(plan.waterComponent()));
+                compound -> SoluteExchange.fugacityPerMole(thermo.model(), kelvin, pascal, compound, phases, vapour), thermo.molarMass(plan.water()));
         var moved = new ArrayList<FlowStream>(n);
         double mass = 0, enthalpy = 0;
         for (int k = 0; k < n; k++) {
             var product = products.get(k);
             boolean changed = false;
             var amounts = moles[k].clone();
-            for (int e = 0; e < plan.entries().size(); e++) {
-                if (result.change()[k][e] == 0) continue;
-                amounts[plan.entries().get(e).compound()] = result.after()[k][e];
+            for (int c = 0; c < carriers; c++) {
+                if (result.change()[k][c] == 0) continue;
+                amounts[c] = result.after()[k][c];
                 changed = true;
             }
             if (!changed) { moved.add(product); continue; }

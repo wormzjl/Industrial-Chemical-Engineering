@@ -66,7 +66,7 @@ class ExchangeAtWallVolumeTest {
         var after = exchanged.node(); var s = after.state(); var inventory = after.inventory();
         double total = Arrays.stream(inventory.moles()).sum();
         System.out.printf(Locale.ROOT, "EXCHANGE_AT_WALL liquid-full: %.4f mol after; booked %.6e J; state T=%.4f K P=%.6e Pa V=%.12f m3, %d phase(s)%n",
-                total, exchanged.boundary().totalEnergyJoule(), s.temperature(), s.pressure(), s.volume(), phases(s));
+                total, exchanged.boundaries().getFirst().totalEnergyJoule(), s.temperature(), s.pressure(), s.volume(), phases(s));
         assertEquals(1674.7975, total, 1e-3, "the seed's moles after its crack");
         assertEquals(wall, s.volume(), 1e-9 * wall, "the stated volume is the wall's");
         assertEquals(inventory.internalEnergy(), s.internalEnergy(), 1e-12 * Math.abs(inventory.internalEnergy()), "the state's energy is the inventory's");

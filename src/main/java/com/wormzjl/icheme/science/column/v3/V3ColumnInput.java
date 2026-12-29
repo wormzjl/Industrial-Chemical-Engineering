@@ -23,7 +23,7 @@ import java.util.Objects;
  * A positive value needs steam and a drum that decants (the {@code FREE_WATER} regime). It is an input of the solve
  * only: no wire or saved format carries it.</p>
  *
- * <p>{@code chemistry} asks for the liquid chemistry of an amine ({@link V3Chemistry}); null, the default of every shorter
+ * <p>{@code chemistry} asks for water trays, with these strong ions ({@link V3Chemistry}); null, the default of every shorter
  * constructor, is a column on its package's own model. No wire or saved format carries it.</p>
  *
  * <p>{@code furtherFeeds} are the process feeds beside the first, which the feed fields state ({@link V3FeedSpec}); none is
@@ -219,8 +219,8 @@ public record V3ColumnInput(
         return foaming == null || !absorber() || !foaming.condensingOil().isEmpty();
     }
 
-    /** The number notices give a node: the condenser is tray 1, and an absorber, which has none, counts from its top tray. */
-    int trayNumber(int node) {
+    /** The number a player reads for a node: the condenser is tray 1, and an absorber, which has none, counts from its top tray. */
+    public int trayNumber(int node) {
         return absorber() ? Math.max(1, node) : node + 1;
     }
 
@@ -358,6 +358,11 @@ public record V3ColumnInput(
                 : copy().refluxFreeWater(molPerSecond).build();
     }
 
+    /** The same request at {@code pascal} on its top. */
+    public V3ColumnInput withTopPressure(double pascal) {
+        return pascal == topPressurePascal ? this : copy().topPressure(pascal).build();
+    }
+
     /** The same request on {@code chemistry}; null for its package's own model. */
     public V3ColumnInput withChemistry(V3Chemistry chemistry) {
         return Objects.equals(chemistry, this.chemistry) ? this : copy().chemistry(chemistry).build();
@@ -366,6 +371,23 @@ public record V3ColumnInput(
     /** The same request with {@code feeds} beside its first process feed. */
     public V3ColumnInput withFurtherFeeds(List<V3FeedSpec> feeds) {
         return copy().furtherFeeds(feeds).build();
+    }
+
+    /**
+     * The request a column on water trays solves: its steam rows as process feeds of water, since its water stands on the axis. A
+     * request for oil trays as it is.
+     */
+    public V3ColumnInput withSteamOnAxis() {
+        if (steamFeeds.isEmpty() || chemistry == null) return this;
+        int water = componentBasis.componentIds().indexOf(V3ColumnProblemResolver.WATER);
+        if (water < 0) throw new IllegalArgumentException("V3 steam on the axis needs " + V3ColumnProblemResolver.WATER + " among the components");
+        List<V3FeedSpec> feeds = new ArrayList<>(furtherFeeds);
+        for (V3SteamFeedSpec steam : steamFeeds) {
+            double[] flows = new double[componentBasis.componentCount()];
+            flows[water] = steam.molarFlowMolPerSecond();
+            feeds.add(new V3FeedSpec(steam.stageNumber(), steam.temperatureKelvin(), flows));
+        }
+        return copy().steamFeeds(List.of()).furtherFeeds(feeds).build();
     }
 
     /** The same request with these efficiencies on its trays; null for equilibrium trays. */

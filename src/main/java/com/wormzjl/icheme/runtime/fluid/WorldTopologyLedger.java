@@ -11,7 +11,11 @@ import java.util.*;
 /** Persistent physical identities and timestamped edits, separate from loaded block-entity bindings. Owned by the server thread. */
 public final class WorldTopologyLedger {
     public static final int MAXIMUM_EVENTS=4096;
-    public record Registration(PhysicalFluidTopology.Device device,FluidDeviceSpec spec,long revision) {
+    /** {@code charge}: what the vessel this registration places is placed holding ({@link StartingCharge}), until it is applied; null for every other. */
+    public record Registration(PhysicalFluidTopology.Device device,FluidDeviceSpec spec,long revision,@org.jetbrains.annotations.Nullable StartingCharge charge) {
+        public Registration(PhysicalFluidTopology.Device device,FluidDeviceSpec spec,long revision){this(device,spec,revision,null);}
+        /** This registration as the registry holds it: a placing's charge is the vessel's from its application on, and never given again. */
+        Registration placed(){return charge==null?this:new Registration(device,spec,revision);}
         public Registration {Objects.requireNonNull(device);Objects.requireNonNull(spec);if(revision<0)throw new IllegalArgumentException("Negative device revision");}
     }
     /** A null replacement removes that identity. Movement uses removal plus a new identity. */
@@ -252,7 +256,23 @@ public final class WorldTopologyLedger {
                            MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,
                            Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts,Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores,Map<Long,Double> health,Builds builds,Map<Long,StillUnit> stills,Map<Long,ConverterUnit> converters,
                            Map<Long,IntegrityFacts> integrity,Map<Long,DesalterUnit> desalters,Map<Long,BufferUnit> buffers,Map<Long,BoilerUnit> boilers,Map<Long,TowerUnit> towers,
-                           Map<Long,ReactorUnit> reactors,Map<Long,PurifierUnit> purifiers) {
+                           Map<Long,ReactorUnit> reactors,Map<Long,PurifierUnit> purifiers,Map<Long,StorageUnit> storages,Map<Long,CheckUnit> checks) {
+        /** These facts with nothing standing in a check valve (batch 2026-12-25-amine-absorption). */
+        public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,
+                        MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,
+                        Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts,Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores,Map<Long,Double> health,Builds builds,Map<Long,StillUnit> stills,Map<Long,ConverterUnit> converters,
+                        Map<Long,IntegrityFacts> integrity,Map<Long,DesalterUnit> desalters,Map<Long,BufferUnit> buffers,Map<Long,BoilerUnit> boilers,Map<Long,TowerUnit> towers,
+                        Map<Long,ReactorUnit> reactors,Map<Long,PurifierUnit> purifiers,Map<Long,StorageUnit> storages) {
+            this(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity,desalters,buffers,boilers,towers,reactors,purifiers,storages,Map.of());
+        }
+        /** These facts with no storage tank unit (batch 2026-12-25-amine-absorption). */
+        public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,
+                        MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,
+                        Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts,Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores,Map<Long,Double> health,Builds builds,Map<Long,StillUnit> stills,Map<Long,ConverterUnit> converters,
+                        Map<Long,IntegrityFacts> integrity,Map<Long,DesalterUnit> desalters,Map<Long,BufferUnit> buffers,Map<Long,BoilerUnit> boilers,Map<Long,TowerUnit> towers,
+                        Map<Long,ReactorUnit> reactors,Map<Long,PurifierUnit> purifiers) {
+            this(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity,desalters,buffers,boilers,towers,reactors,purifiers,Map.of());
+        }
         /** These facts with no reactor and no purifier unit (batch 2026-12-11-catalyst-trickle-bed, W2.8). */
         public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,
                         MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,
@@ -307,17 +327,17 @@ public final class WorldTopologyLedger {
                 if(changed==null)changed=new HashMap<>(active);
                 changed.put(r.device().id(),new Registration(r.device().withHeat(heat.withTransit(joule)),r.spec(),r.revision()));
             }
-            return changed==null?this:new Snapshot(onlineTick,nextIdentity,changed,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity,desalters,buffers,boilers,towers,reactors,purifiers);
+            return changed==null?this:new Snapshot(onlineTick,nextIdentity,changed,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity,desalters,buffers,boilers,towers,reactors,purifiers,storages,checks);
         }
         /** These facts on {@code basis}, which holds the same compounds ({@link FluidBasis#sameAs}): a load names the current package. */
         public Snapshot withBasis(FluidBasis basis){
             if(!this.basis.sameAs(basis))throw new IllegalArgumentException("Another basis needs a restatement, not a new name");
             // Every unit and store goes along (batch 2026-11-09-batch-distiller: the shaft units, stores and pump health were left behind).
-            return new Snapshot(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity,desalters,buffers,boilers,towers,reactors,purifiers);
+            return new Snapshot(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity,desalters,buffers,boilers,towers,reactors,purifiers,storages,checks);
         }
         public Snapshot {
             FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.topologySnapshots);
-            recoveries=Map.copyOf(recoveries);columns=Map.copyOf(columns);shafts=Map.copyOf(shafts);stores=Map.copyOf(stores);health=Map.copyOf(health);stills=Map.copyOf(stills);converters=Map.copyOf(converters);integrity=Map.copyOf(integrity);desalters=Map.copyOf(desalters);buffers=Map.copyOf(buffers);boilers=Map.copyOf(boilers);towers=Map.copyOf(towers);reactors=Map.copyOf(reactors);purifiers=Map.copyOf(purifiers);if(recoveries.size()>MAXIMUM_EVENTS)throw new IllegalArgumentException("Recovery queue is full");
+            recoveries=Map.copyOf(recoveries);columns=Map.copyOf(columns);shafts=Map.copyOf(shafts);stores=Map.copyOf(stores);health=Map.copyOf(health);stills=Map.copyOf(stills);converters=Map.copyOf(converters);integrity=Map.copyOf(integrity);desalters=Map.copyOf(desalters);buffers=Map.copyOf(buffers);boilers=Map.copyOf(boilers);towers=Map.copyOf(towers);reactors=Map.copyOf(reactors);purifiers=Map.copyOf(purifiers);storages=Map.copyOf(storages);checks=Map.copyOf(checks);if(recoveries.size()>MAXIMUM_EVENTS)throw new IllegalArgumentException("Recovery queue is full");
             if(onlineTick<0||nextIdentity<1||events.size()>MAXIMUM_EVENTS)throw new IllegalArgumentException("Invalid world topology snapshot");
             active=Map.copyOf(active);events=List.copyOf(events);Objects.requireNonNull(constructed);Objects.requireNonNull(destroyed);Objects.requireNonNull(restated);
             Objects.requireNonNull(basis);int count=basis.components().size();
@@ -334,7 +354,7 @@ public final class WorldTopologyLedger {
             for(var entry:columns.entrySet()) {
                 var unit=entry.getValue();
                 if(entry.getKey()!=unit.id()||unit.id()>=nextIdentity||active.containsKey(unit.id())||unit.totals().taken().moles().length!=count)throw new IllegalArgumentException("Invalid column unit identity");
-                for(var s:unit.stations())if(s.account().moles().length!=count||s.tags()!=null&&!s.tags().on(count))throw new IllegalArgumentException("Column account axis mismatch");
+                for(var s:unit.stations())if(s.account().moles().length!=count||s.tags()!=null&&!s.tags().on(count)||s.owed()!=null&&s.owed().account().moles().length!=count)throw new IllegalArgumentException("Column account axis mismatch");
             }
             for(var r:active.values())if(r.device.suspended()&&!columns.containsKey(r.device.suspendedBy()))throw new IllegalArgumentException("Device "+r.device.id()+" is held by no column");
             // A shaft unit (W3): an identity of its own, beside the devices and the column units; one part per cell.
@@ -364,6 +384,10 @@ public final class WorldTopologyLedger {
             for(var e:reactors.entrySet()){var u=e.getValue();if(e.getKey()!=u.id()||u.id()>=nextIdentity||desalters.containsKey(u.id())||boilers.containsKey(u.id())||u.accounts().getFirst().account().moles().length!=count)throw new IllegalArgumentException("Invalid reactor unit "+e.getKey());}
             // A gas purifier unit (batch 2026-12-23-test-world-hydroprocessing, PG): keyed by its vessel's identity, on the basis, no other unit's.
             for(var e:purifiers.entrySet()){var u=e.getValue();if(e.getKey()!=u.id()||u.id()>=nextIdentity||desalters.containsKey(u.id())||boilers.containsKey(u.id())||reactors.containsKey(u.id())||u.accounts().getFirst().account().moles().length!=count)throw new IllegalArgumentException("Invalid purifier unit "+e.getKey());}
+            // A storage tank's unit (batch 2026-12-25-amine-absorption): keyed by its vessel's identity, on the basis, no other unit's.
+            for(var e:storages.entrySet()){var u=e.getValue();if(e.getKey()!=u.id()||u.id()>=nextIdentity||desalters.containsKey(u.id())||boilers.containsKey(u.id())||reactors.containsKey(u.id())||purifiers.containsKey(u.id())||u.contents().account().moles().length!=count)throw new IllegalArgumentException("Invalid storage unit "+e.getKey());}
+            // A check valve's stock: keyed by its pipe's identity, on the basis.
+            for(var e:checks.entrySet()){var u=e.getValue();if(e.getKey()!=u.id()||u.id()>=nextIdentity||u.stock().account().moles().length!=count)throw new IllegalArgumentException("Invalid check valve "+e.getKey());}
             // A substation's buffer unit (batch 2026-12-01-control-system, brief 18): an identity of its own, beside the devices,
             // the column and shaft units; one unit per origin.
             var bufferCells=new HashSet<PhysicalFluidTopology.Position>();
@@ -444,6 +468,10 @@ public final class WorldTopologyLedger {
     private final LinkedHashMap<Long,ReactorUnit> reactors=new LinkedHashMap<>();
     // The gas purifier units (batch 2026-12-23-test-world-hydroprocessing, PG), by their vessels' identities.
     private final LinkedHashMap<Long,PurifierUnit> purifiers=new LinkedHashMap<>();
+    // The storage tanks' units (batch 2026-12-25-amine-absorption), by their vessels' identities.
+    private final LinkedHashMap<Long,StorageUnit> storages=new LinkedHashMap<>();
+    // The check valves with what stands in them (batch 2026-12-25-amine-absorption), by their pipes' identities.
+    private final LinkedHashMap<Long,CheckUnit> checks=new LinkedHashMap<>();
     // The substations' buffer units (batch 2026-12-01-control-system, brief 18), by identity, and each origin to its identity.
     private final LinkedHashMap<Long,BufferUnit> buffers=new LinkedHashMap<>();
     // The units' read-only live views (batch 2026-12-23-codebase-optimization: read at every decision point, no copy). A
@@ -454,6 +482,8 @@ public final class WorldTopologyLedger {
     private final Map<Long,BoilerUnit> boilersView=Collections.unmodifiableMap(boilers);
     private final Map<Long,ReactorUnit> reactorsView=Collections.unmodifiableMap(reactors);
     private final Map<Long,PurifierUnit> purifiersView=Collections.unmodifiableMap(purifiers);
+    private final Map<Long,StorageUnit> storagesView=Collections.unmodifiableMap(storages);
+    private final Map<Long,CheckUnit> checksView=Collections.unmodifiableMap(checks);
     private final HashMap<PhysicalFluidTopology.Position,Long> bufferAt=new HashMap<>();
     private final Map<Long,Registration> activeView=Collections.unmodifiableMap(active),latestView=Collections.unmodifiableMap(latest);
     private final List<Event> eventsView=Collections.unmodifiableList(events);
@@ -474,7 +504,7 @@ public final class WorldTopologyLedger {
         latest.putAll(active);latestAt.putAll(activeAt);
         // Every queued event must apply to the registry before it, in order, as when it was queued.
         for(var event:restored.events){check(latest,latestAt,event.edits);apply(latest,latestAt,event.edits);events.add(event);}
-        recoveries.putAll(restored.recoveries);columns.putAll(restored.columns);shafts.putAll(restored.shafts);for(var u:shafts.values())shaftAt.put(u.position(),u.id());stores=restored.stores;health=restored.health;integrity=restored.integrity;stills.putAll(restored.stills);converters.putAll(restored.converters);desalters.putAll(restored.desalters);boilers.putAll(restored.boilers);towers.putAll(restored.towers);reactors.putAll(restored.reactors);purifiers.putAll(restored.purifiers);
+        recoveries.putAll(restored.recoveries);columns.putAll(restored.columns);shafts.putAll(restored.shafts);for(var u:shafts.values())shaftAt.put(u.position(),u.id());stores=restored.stores;health=restored.health;integrity=restored.integrity;stills.putAll(restored.stills);converters.putAll(restored.converters);desalters.putAll(restored.desalters);boilers.putAll(restored.boilers);towers.putAll(restored.towers);reactors.putAll(restored.reactors);purifiers.putAll(restored.purifiers);storages.putAll(restored.storages);checks.putAll(restored.checks);
         buffers.putAll(restored.buffers);for(var u:buffers.values())bufferAt.put(u.position(),u.id());
         paints.putAll(restored.builds.paints());structures.putAll(restored.builds.structures());racks.putAll(restored.builds.racks());names.putAll(restored.builds.names());ruptures.putAll(restored.builds.ruptures());builds=restored.builds;
         shared=restored;sharedVersion=version;
@@ -484,8 +514,8 @@ public final class WorldTopologyLedger {
     public Snapshot snapshot() {
         owned();
         if(builds==null)builds=new Builds(paints,structures,racks,names,ruptures);
-        if(sharedVersion!=version){shared=new Snapshot(onlineTick,nextIdentity,Map.copyOf(active),List.copyOf(events),constructed,destroyed,basis,Map.copyOf(recoveries),restated,Map.copyOf(columns),Map.copyOf(shafts),stores,health,builds,Map.copyOf(stills),Map.copyOf(converters),integrity,Map.copyOf(desalters),Map.copyOf(buffers),Map.copyOf(boilers),Map.copyOf(towers),Map.copyOf(reactors),Map.copyOf(purifiers));sharedVersion=version;}
-        else if(shared.onlineTick!=onlineTick||shared.builds!=builds)shared=new Snapshot(onlineTick,shared.nextIdentity,shared.active,shared.events,shared.constructed,shared.destroyed,shared.basis,shared.recoveries,shared.restated,shared.columns,shared.shafts,shared.stores,shared.health,builds,shared.stills,shared.converters,shared.integrity,shared.desalters,shared.buffers,shared.boilers,shared.towers,shared.reactors,shared.purifiers);
+        if(sharedVersion!=version){shared=new Snapshot(onlineTick,nextIdentity,Map.copyOf(active),List.copyOf(events),constructed,destroyed,basis,Map.copyOf(recoveries),restated,Map.copyOf(columns),Map.copyOf(shafts),stores,health,builds,Map.copyOf(stills),Map.copyOf(converters),integrity,Map.copyOf(desalters),Map.copyOf(buffers),Map.copyOf(boilers),Map.copyOf(towers),Map.copyOf(reactors),Map.copyOf(purifiers),Map.copyOf(storages),Map.copyOf(checks));sharedVersion=version;}
+        else if(shared.onlineTick!=onlineTick||shared.builds!=builds)shared=new Snapshot(onlineTick,shared.nextIdentity,shared.active,shared.events,shared.constructed,shared.destroyed,shared.basis,shared.recoveries,shared.restated,shared.columns,shared.shafts,shared.stores,shared.health,builds,shared.stills,shared.converters,shared.integrity,shared.desalters,shared.buffers,shared.boilers,shared.towers,shared.reactors,shared.purifiers,shared.storages,shared.checks);
         return shared;
     }
     Set<Long> rupturesAt(PhysicalFluidTopology.Position pos){owned();return ruptures.getOrDefault(pos,Set.of());}
@@ -564,7 +594,7 @@ public final class WorldTopologyLedger {
     /** The device at a position once every queued event applies, or null. */
     public Registration latestAt(PhysicalFluidTopology.Position position){owned();Long id=latestAt.get(position);return id==null?null:latest.get(id);}
     /** Whether a queued event places, edits or removes this identity. */
-    public boolean pending(long id){owned();return latest.get(id)!=active.get(id);}
+    public boolean pending(long id){owned();var last=latest.get(id);var applied=active.get(id);return last!=applied&&(last==null||applied==null||last.revision!=applied.revision);}
     /** Whether a queued event names this identity: unlike {@link #pending}, also one placed and removed again, which leaves the two registries alike. The queue is walked. */
     public boolean queued(long id) {
         owned();for(var event:events)for(var edit:event.edits)if(edit.id==id)return true;
@@ -646,15 +676,21 @@ public final class WorldTopologyLedger {
      * destroyed (a total holds no negative moles); the energy is signed on the constructed side and the tag kilograms on the
      * destroyed side, so a closure of stock, accounts and destroyed less constructed holds for moles, energy and each tag.
      */
-    public void converted(double[] made,double joule,Map<String,Double> consumed) {
+    public void converted(double[] made,double joule,Map<String,Double> consumed){converted(made,joule,consumed,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY);}
+    /** {@link #converted(double[], double, Map)} with inert solids made ({@code gained}, constructed) and taken up ({@code lost}, destroyed): a storage tank's salts. */
+    public void converted(double[] made,double joule,Map<String,Double> consumed,com.wormzjl.icheme.science.fluid.state.SolidInventory gained,com.wormzjl.icheme.science.fluid.state.SolidInventory lost) {
         owned();if(made.length!=constructed.moles().length||!Double.isFinite(joule))throw new IllegalArgumentException("Invalid conversion");
         var plus=constructed.moles();var minus=destroyed.moles();boolean any=joule!=0;
         for(int c=0;c<made.length;c++){double n=made[c];if(!Double.isFinite(n))throw new IllegalArgumentException("Invalid conversion");if(n>0)plus[c]+=n;else if(n<0)minus[c]-=n;any|=n!=0;}
         var tags=new TreeMap<>(destroyed.tagMasses());
         for(var e:consumed.entrySet()){if(!Double.isFinite(e.getValue()))throw new IllegalArgumentException("Invalid conversion");if(e.getValue()!=0){tags.merge(e.getKey(),e.getValue(),Double::sum);any=true;}}
-        if(!any)return;
-        constructed=new MaterialTotal(plus,constructed.totalEnergy()+joule,constructed.solidMasses(),constructed.tagMasses());
-        destroyed=new MaterialTotal(minus,destroyed.totalEnergy(),destroyed.solidMasses(),tags);version++;
+        if(!any&&gained.empty()&&lost.empty())return;
+        constructed=new MaterialTotal(plus,constructed.totalEnergy()+joule,solidsPlus(constructed.solidMasses(),gained),constructed.tagMasses());
+        destroyed=new MaterialTotal(minus,destroyed.totalEnergy(),solidsPlus(destroyed.solidMasses(),lost),tags);version++;
+    }
+    private static Map<String,Double> solidsPlus(Map<String,Double> masses,com.wormzjl.icheme.science.fluid.state.SolidInventory solids) {
+        if(solids.empty())return masses;
+        var out=new TreeMap<>(masses);for(var p:solids.populations())out.merge(p.material().id()+"@"+p.size().metres(),p.massKg(),Double::sum);return out;
     }
     /** The column units (batch 2026-10-28-column-operation): a copy, by identity. */
     public Map<Long,ColumnUnit> columns(){owned();return columnsView;}
@@ -664,14 +700,14 @@ public final class WorldTopologyLedger {
     public void column(ColumnUnit unit) {
         owned();if(unit.id()>=nextIdentity||active.containsKey(unit.id())||latest.containsKey(unit.id()))throw new IllegalArgumentException("Invalid column unit identity");
         int count=basis.components().size();
-        for(var s:unit.stations())if(s.account().moles().length!=count||s.tags()!=null&&!s.tags().on(count))throw new IllegalArgumentException("Column account axis mismatch");
+        for(var s:unit.stations())if(s.account().moles().length!=count||s.tags()!=null&&!s.tags().on(count)||s.owed()!=null&&s.owed().account().moles().length!=count)throw new IllegalArgumentException("Column account axis mismatch");
         columns.put(unit.id(),unit);version++;
     }
     /**
      * A column unit dismantled with its column: its accounts leave the world, booked as destroyed material (plan section 12),
      * as a removed vessel's contents are, their tags by tag id (WP7a; an account's debt with its sign). Its totals go with it.
      * A station that holds moles with no tags stated is refused: its owner states them first ({@code ColumnOperation.explicit}),
-     * so no default profile is dropped.
+     * so no default profile is dropped. What a station owes leaves with it: less destroyed, or made where the column held too little.
      */
     public void removeColumn(long id) {
         owned();var unit=columns.get(id);if(unit==null)return;
@@ -681,8 +717,11 @@ public final class WorldTopologyLedger {
         for(var s:unit.stations()) {
             var n=s.account().moles();for(int c=0;c<n.length;c++)moles[c]+=n[c];energy+=s.account().energy();
             for(var p:s.solids().populations())solids.merge(p.material().id()+"@"+p.size().metres(),p.massKg(),Double::sum);
-            bookTags(tags,s.tags());
+            bookTags(tags,s.tags(),1);
+            if(s.owed()!=null){var o=s.owed().account().moles();for(int c=0;c<o.length;c++)moles[c]-=o[c];energy-=s.owed().account().energy();bookTags(tags,s.owed().tags(),-1);}
         }
+        var made=new double[moles.length];boolean any=false;for(int c=0;c<moles.length;c++)if(moles[c]<0){made[c]=-moles[c];moles[c]=0;any=true;}
+        if(any){var n=constructed.moles();for(int c=0;c<n.length;c++)n[c]+=made[c];constructed=new MaterialTotal(n,constructed.totalEnergy(),constructed.solidMasses(),constructed.tagMasses());}
         destroyed=new MaterialTotal(moles,energy,solids,tags);version++;
     }
     /** The cut desalters' accounts (batch 2026-11-24-test-world-desalter): a copy, by their vessels' identities. */
@@ -739,8 +778,10 @@ public final class WorldTopologyLedger {
         constructed=new MaterialTotal(plus,constructed.totalEnergy(),constructed.solidMasses(),constructed.tagMasses());version++;
     }
     /** The destroyed totals with {@code holdings} and {@code moreTags} (kg by tag id) added. */
-    private MaterialTotal destroyedPlus(List<DesalterUnit.Held> holdings,Map<String,Double> moreTags) {
-        var moles=destroyed.moles();double energy=destroyed.totalEnergy();var solids=new TreeMap<>(destroyed.solidMasses());var tags=new TreeMap<>(destroyed.tagMasses());
+    private MaterialTotal destroyedPlus(List<DesalterUnit.Held> holdings,Map<String,Double> moreTags){return plus(destroyed,holdings,moreTags);}
+    /** {@code total} with {@code holdings} and {@code moreTags} (kg by tag id) added. */
+    private MaterialTotal plus(MaterialTotal total,List<DesalterUnit.Held> holdings,Map<String,Double> moreTags) {
+        var moles=total.moles();double energy=total.totalEnergy();var solids=new TreeMap<>(total.solidMasses());var tags=new TreeMap<>(total.tagMasses());
         for(var h:holdings) {
             var n=h.account().moles();for(int c=0;c<n.length;c++)moles[c]+=n[c];energy+=h.account().energy();
             for(var p:h.solids().populations())solids.merge(p.material().id()+"@"+p.size().metres(),p.massKg(),Double::sum);
@@ -794,6 +835,41 @@ public final class WorldTopologyLedger {
         owned();var unit=purifiers.remove(id);if(unit==null)return;
         destroyed=destroyedPlus(unit.holdings(),Map.of());version++;
     }
+    /** The storage tanks' units (batch 2026-12-25-amine-absorption): a view, by their vessels' identities. */
+    public Map<Long,StorageUnit> storages(){owned();return storagesView;}
+    /** Tank {@code id}'s unit, or null (nothing booked yet). */
+    public StorageUnit storage(long id){owned();return storages.get(id);}
+    /** Installs or replaces a tank's unit, keyed by its vessel's identity, on the basis. */
+    public void storage(StorageUnit unit) {
+        owned();if(unit.id()>=nextIdentity)throw new IllegalArgumentException("Invalid storage identity "+unit.id());
+        if(unit.contents().account().moles().length!=basis.components().size())throw new IllegalArgumentException("Storage contents axis mismatch");
+        storages.put(unit.id(),unit);version++;
+    }
+    /** A tank gone from the registry: its contents leave the world, booked as destroyed, as a desalter's are. */
+    public void removeStorage(long id) {
+        owned();var unit=storages.remove(id);if(unit==null)return;
+        destroyed=destroyedPlus(unit.holdings(),Map.of());version++;
+    }
+    /** The check valves with their stock (batch 2026-12-25-amine-absorption): a view, by their pipes' identities. */
+    public Map<Long,CheckUnit> checks(){owned();return checksView;}
+    /** Valve {@code id} with its stock, or null (nothing booked yet). */
+    public CheckUnit check(long id){owned();return checks.get(id);}
+    /** Installs or replaces a check valve's stock, keyed by its pipe's identity, on the basis. */
+    public void check(CheckUnit unit) {
+        owned();if(unit.id()>=nextIdentity)throw new IllegalArgumentException("Invalid check valve identity "+unit.id());
+        if(unit.stock().account().moles().length!=basis.components().size())throw new IllegalArgumentException("Check valve stock axis mismatch");
+        checks.put(unit.id(),unit);version++;
+    }
+    /** A check valve taken off or broken: its stock leaves the world, booked as destroyed, as a removed unit's is. */
+    public void removeCheck(long id) {
+        owned();var unit=checks.remove(id);if(unit==null)return;
+        destroyed=destroyedPlus(unit.holdings(),Map.of());version++;
+    }
+    /** What a tank is placed holding ({@link StartingCharge}): its contents, whole, booked as constructed. */
+    public void minted(DesalterUnit.Held held) {
+        owned();if(held.account().moles().length!=basis.components().size())throw new IllegalArgumentException("Placed holding axis mismatch");
+        constructed=plus(constructed,List.of(held),Map.of());version++;
+    }
     /** A tower gone from the registry, or no longer a tower: its accounts leave the world, booked as destroyed, as a desalter's are. */
     public void removeTower(long id) {
         owned();var unit=towers.remove(id);if(unit==null)return;
@@ -811,7 +887,7 @@ public final class WorldTopologyLedger {
      */
     public Map<String,Double> accountTags(com.wormzjl.icheme.science.solute.TagModel axis) {
         owned();var out=new TreeMap<String,Double>();
-        for(var u:columns.values())for(var s:u.stations())account(out,s.tags(),s.account(),axis);
+        for(var u:columns.values())for(var s:u.stations()){account(out,s.tags(),s.account(),axis);if(s.owed()!=null)bookTags(out,s.owed().tags(),-1);}
         for(var u:desalters.values())for(var h:u.holdings())account(out,h.tags(),h.account(),axis);
         // The boiler units' accounts and contents, and each one's scale as hardness (steam generation batch, WP3).
         for(var u:boilers.values()){for(var h:u.holdings())account(out,h.tags(),h.account(),axis);if(u.scaleKg()>0)out.merge(BoilerCut.SCALE_TAG,u.scaleKg(),Double::sum);}
@@ -821,6 +897,10 @@ public final class WorldTopologyLedger {
         for(var u:reactors.values())for(var h:u.holdings())account(out,h.tags(),h.account(),axis);
         // The gas purifiers' accounts.
         for(var u:purifiers.values())for(var h:u.holdings())account(out,h.tags(),h.account(),axis);
+        // The storage tanks' contents.
+        for(var u:storages.values())for(var h:u.holdings())account(out,h.tags(),h.account(),axis);
+        // What stands in the check valves.
+        for(var u:checks.values())for(var h:u.holdings())account(out,h.tags(),h.account(),axis);
         for(var u:stills.values()){account(out,u.headTags(),u.head(),axis);account(out,u.ventingTags(),u.venting(),axis);}
         return out;
     }
@@ -830,9 +910,10 @@ public final class WorldTopologyLedger {
         var kg=axis.defaults(account.moles()).kg();
         for(int q=0;q<kg.length;q++){double sum=0;for(double x:kg[q])sum+=x;if(sum!=0)into.merge(axis.tags().get(q).id(),sum,Double::sum);}
     }
-    private static void bookTags(Map<String,Double> into,AccountTags tags) {
+    private static void bookTags(Map<String,Double> into,AccountTags tags){bookTags(into,tags,1);}
+    private static void bookTags(Map<String,Double> into,AccountTags tags,int sign) {
         if(tags==null)return;
-        for(var e:tags.byId().entrySet()){double kg=0;for(double x:e.getValue())kg+=x;if(kg!=0)into.merge(e.getKey(),kg,Double::sum);}
+        for(var e:tags.byId().entrySet()){double kg=0;for(double x:e.getValue())kg+=sign*x;if(kg!=0)into.merge(e.getKey(),kg,Double::sum);}
     }
     /**
      * The shaft units (W3), by identity: a read-only live view (M-09), so a caller that keeps it sees later writes, and a
@@ -961,7 +1042,7 @@ public final class WorldTopologyLedger {
     private static void apply(Map<Long,Registration> records,Map<PhysicalFluidTopology.Position,Long> at,List<Edit> edits) {
         for(var edit:edits) {
             var previous=records.get(edit.id);if(previous!=null)for(var cell:previous.device.cells())if(Objects.equals(at.get(cell),edit.id))at.remove(cell);
-            if(edit.replacement==null)records.remove(edit.id);else{records.put(edit.id,edit.replacement);for(var cell:edit.replacement.device.cells())at.put(cell,edit.id);}
+            if(edit.replacement==null)records.remove(edit.id);else{records.put(edit.id,edit.replacement.placed());for(var cell:edit.replacement.device.cells())at.put(cell,edit.id);}
         }
     }
     private static void check(Map<Long,Registration> records,Map<PhysicalFluidTopology.Position,Long> at,List<Edit> edits){new Overlay(records,at).check(edits);}

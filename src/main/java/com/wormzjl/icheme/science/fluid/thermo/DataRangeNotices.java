@@ -19,8 +19,9 @@ public final class DataRangeNotices {
     public static final String STATUS_MARKER = "; outside data range: ";
 
     /** The notices that are a sentence and no range left; a screen shows them in its own language. */
-    public static final String LITTLE_WATER = "too little water for the amine to take up acid gas",
-            SECOND_AMINE = "only the larger of two amines takes up acid gas";
+    public static final String LITTLE_WATER = "too little water for the amine to take up acid gas";
+    /** The law of a node's water stood outside its data where the engine solved it ({@code WaterReadings.Reading}). */
+    public static final String WATER_CHEMISTRY = "the water's chemistry is extrapolated outside its data";
 
     /** One data range left: {@code what} was extrapolated below or above {@code bound} ({@code unit}) at network node {@code node};
      * a sentence ({@link #say}) has no unit and stands as {@code what} alone. */

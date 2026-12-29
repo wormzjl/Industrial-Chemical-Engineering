@@ -80,17 +80,30 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 
 ## Contracts
 
-**Amine service** ([column-operation.md](column-operation.md)). `ColumnOperation` puts the refusal's unboiled table in force
+**Water trays** ([column-operation.md](column-operation.md)). `ColumnOperation` puts the refusal's unboiled table in force
 while the run has no solved one (`solved`, `unboiled`); the first solved table then moves the ports as a first table does. A
 cycle books the bound compounds it took apart and bound again through `WorldTopologyLedger.converted`, at no energy of
-their own (`rebound`). Set points are per mole of the network's feed, its gas bound. No column in a game is in this
-service yet: `SavedEquipment` rebuilds a design without its chemistry.
-- `save` stores no table of this service, so a reload asks a START solve and its accounts stand. The rest of the state (levels,
-  credits, probes) goes with the table.
-- `Run.anion` is the feed's strong acid per mole of amine, read from the feed account's tags each cycle; the job carries it
-  (`ColumnSolve.Taken.strongAnion`).
-- In the split of the tags, strong acids whole and every other dissolved tag on the water, but a weak ion, go to the
-  bottoms' water; `TopSplit` gets the weak entries alone (`SolventService.weak`), none in a passing cycle.
+their own (`rebound`). Set points are per mole of the network's feed, its gas bound.
+- `save` stores the table with its solvent part (state format 59), so a reload runs on it. The feed's lagged numbers are not saved.
+- The outlets of a column with a solvent take the last credit's flow while the level stands within the deadband (`credited`), so a
+  steady loop's lines rest; a crude column's outlets ask as before.
+- **An absorber's gas** is no account of the unit. The column holds one registered closed vessel, its gas space (`ColumnUnit.vessel`, a fact; `ColumnStarts` gives its size, the shell's gas volume): the gas
+  nozzle is its bulk end, the treated gas's its vapour end, and the two valves at them are the player's.
+  - Each dispatch the unit puts a `GasContact` on that node (`ContactLaw`, from the last cycle's gas and the set solvent): the share of each compound that stays in the gas, what the solvent gives it, the energy of
+    a mole taken. `ContactExchange` applies it to the gas that arrives in a step, in the Newton's rows and in the booking alike. What was caught is booked `CONTACT`, the liquid that came or condensed `DRAIN`.
+  - `cycle` takes what was caught since the last one and the set solvent to `ColumnCycle.contact`. What the gas is about to strip of the
+    liquid (dissolved gas, water) stays behind, in the gas inlet's account (`Step.stays`: `STRIP_CYCLES` 2 cycles of it, at the gas that comes or the design's), and `caught` takes it from there,
+    that compound alone; of a gas that comes faster, from the solvent's account. Nothing but the rich solvent's own line takes from the bottoms' account during a slice: its plan counts on all of it.
+  - The solve is made at the gas space's pressure. The solvent inlet and the bottoms stand as far off the pressure they were placed at as the gas space off the design's, in steps of 0.2 bar (`follows`, `FOLLOW_PASCAL`).
+  - Limits: a gas space that is empty passes its first step's gas untreated; amine vapour stays in the solvent where the gas's island does not carry the compound. An absorber without a gas space (an older save) stands
+    until it is stopped and started again.
+- The feed's strong ions are read from its account's tags each cycle; the job carries them (`ColumnSolve.Taken`).
+- In the split of the tags, every dissolved tag that is no gas's ion goes to the bottoms' water: chloride, caustic, salts. `TopSplit` is an
+  oil column's and gets nothing here.
+- **Ions.** Before the step, the ions the feed station held by the tick join its available account as their gases, at their
+  dissolved enthalpy in the solved feed. After it, those of the share taken move from the station's tags to its moles, and the bottoms give
+  back the table's ionised share, at the molecule's dissolved enthalpy in them (`Solvent.leaving`), as tags on their water; both are booked (`converted`). A passing cycle gives back the
+  ions it took at the price they came at.
 - The bottom's site gets the solvent (`BottomSite.Solvent`) and the reboiler's kettles' hold-up (`kettlePools`: each kettle
   partnered with a side of the reboiler), for the amine's thermal loss ([solutes-reactions.md](solutes-reactions.md)).
 
@@ -118,6 +131,8 @@ service yet: `SavedEquipment` rebuilds a design without its chemistry.
   Water), the feed inlet the compounds of its design's feed as the last start read them (`Run.designCompounds`, memory
   only). `grow(submit)` queues one registration edit per port whose island lacks one of them (an outlet's account, or a
   start's feed island that does not carry the design's feed), so the island recompiles with it on the engine's schedule.
+  Until then an outlet gives what the list carries of its account, at that share of its rate; the rest waits in the account at
+  its own enthalpy (`waiting`: the table's price), and a booking debits only the part the list carries.
 - Ports at their stage pressure: a run's first table (`firstTable`) gives each port its stage pressure on the table's
   drop shared over the trays, interval = `flood.drop(1)` / (stages − 1) (`PortConditions.pressure`); a port more than
   `MOVE_PASCAL` (1 Pa) off its registered pressure waits in `Run.moves` (memory only: a run restored with its table
@@ -144,8 +159,8 @@ a product or a utility side after one cycle plus how late its island is. The bat
 (`Stills.FENCE_TICKS`).
 
 - A cycle at tick t waits until each inlet's island is through t, and each outlet's and the water side's through
-  t − fence, that is t (`portsThrough`; `IslandCoordinator.through` is true for a committed, held, parked or suspended island, and
-  with no island; a certified island is materialised to the tick asked, not to the moment the cycle looks, so its replay
+  t − fence, that is t (`portsThrough`; `IslandCoordinator.through` is true for a committed, parked or suspended island, for one whose hold no retry passes, and
+  with no island; a held island that is still retried is late, and the cycle waits; a certified island is materialised to the tick asked, not to the moment the cycle looks, so its replay
   is dated by the cycle's tick however late the other ports' jobs complete). It sees an arrival only up to t: `available` is the account less later arrivals, and a
   span across t is shared by time.
 - A slice starting at s reads a port's level as of s − fence (`Level` logs) and waits (`ready`) until the run has
@@ -177,7 +192,7 @@ a product or a utility side after one cycle plus how late its island is. The bat
 
 **A cycle** (`cycle`): the set points in force are the accepted ones (`running`: the table's reference set points at the
 unit's feed rate, or a control loop's plan below it, `feedRate`; the requested ones before any table). Room in each
-product is the design feed rate × `bufferSeconds()` × its share per feed, less its account and what the outlet gave
+product is the design feed rate × `bufferSeconds(unit, port)` × its share per feed, less its account and what the outlet gave
 after the fence (`Gift`, `givenSince`): the account as of the cycle's tick, since an outlet slice that crossed the tick
 has booked past it. An outlet that holds more than a new table's buffer keeps the buffer it had (`capacity`,
 `Run.capacities`, memory only) until it has given the rest: a receiver does not shrink when the column makes less of its
@@ -196,7 +211,7 @@ finds no crystal; a set-point solve that finds one is refused as `SETPOINT_REFUS
 
 **Plans** (`plans`, at an island's dispatch):
 
-- Inlet (`inletPlan`): rate from the level as of the fence, aiming to keep `inletAimSeconds()` of the set rate:
+- Inlet (`inletPlan`): rate from the level as of the fence, aiming to keep `inletAimSeconds(unit, port)` of the set rate, 6 cycles (`INLET_AIM_CYCLES`):
   gain = clamp(1 + (aim − held)/aim, 0, 2), target = rate × gain × molar mass (`inletTarget`); a target under
   `LEAST_CYCLES` (a thousandth) of the design feed at that molar mass is no stream and plans 0, so a full account's valve
   closes instead of regulating a vanishing target (at a fence of 0 the gain only approaches 0). A level loop on the feed
@@ -231,7 +246,10 @@ debited energy goes to the condenser's total, owed to the cooling water if the p
 table's `waterBelow` as of the fence, else to the air, in the totals alone. The water's share is in its transit at once,
 dated at the first cycle not yet run at or after the slice's end (`owe`, booked): that cycle waits for
 every outlet through its tick and a water slice at or after it waits for the cycle, so no read of it follows when the
-outlet's job completed. An overdraw logs `column status=OVERDRAWN`.
+outlet's job completed. An overdraw logs `column status=OVERDRAWN`. What a line
+took beyond the account, moles, energy and tags, is a fact of the station (`ColumnUnit.Owed`), and the next cycle's make pays
+it before it joins the account (`repay`); the gas space's is the gas inlet's, paid by what the gas brings. So what the column
+holds less what it owes, and what its lines gave and took, always close. A column dismantled books what it held less what it owed.
 Tags book with the moles: an inlet's account takes the tag pass's bookings at its port node, an outlet's is debited
 what its plan carried (`PortPlan.tags`, the account's tags per mole). An island whose pass did not run (no node held
 tags) books its moles' default tags. The cycle splits the feed's tags with `TagSplit`: a bound or acid-gas tag and
@@ -242,13 +260,17 @@ times their holdup weight (`TagModel.cutWeights`, `TagModel.spread`), so each cu
 weights. A credit carries
 the tags and solids it gave.
 
-Before `TagSplit`, on a world model whose tag axis has a speciation plan (`TagModel.speciation`), the acid and base gases
-take the top (`TopSplit`): inside the column there is no free water, so each entry's total `N` (the compound the
-cycle took plus its ion tag's kg over its molar mass, signed) leaves at the top, and in the receiver the speciation law
-(`Speciation.solve`, no caustic) splits it on the cycle's `SOUR_WATER` water at that product's temperature: the ions on
+Before `TagSplit`, on a world model with a water chemistry (`TagModel.aqueous`), the acid and base gases
+take the top (`TopSplit`): inside the column there is no free water, so each compound's total `N` (the compound the
+cycle took plus its ion tag's kg over its molar mass, signed) leaves at the top, and in the receiver the water chemistry
+(`AqueousLaw.solve`, no caustic) splits it on the cycle's `SOUR_WATER` water at that product's temperature: the ions on
 the sour water's water carrier, the molecular part whole to `OFF_GAS`, else `DISTILLATE`, else the compound's own row.
 `F` is `SoluteExchange.fugacityPerMole` over the cycle's off gas (as a vapour), distillate and sour water (as liquids).
-`N ≤ 0` (a debt) leaves the compound at 0 and the debt at the feed. The entries' rows never reach `TagSplit`. The
+A weak acid (hydrogen sulfide, carbon dioxide) that the products hold keeps the column's own split instead: its molecule dissolves in the
+distillate and the draws as well as in the water, so only what the receiver's water takes can ionise. The ions come from
+the overhead products' part, and what stays molecular keeps the shares the column gave it.
+An amine in the sour water binds its part of them there; in an amine column the strong acid is the solvent's salt and takes no part.
+`N ≤ 0` (a debt) leaves the compound at 0 and the debt at the feed. The ion tags' rows never reach `TagSplit`. The
 products are the step's with the compounds moved, priced at each product's own row of `r.enthalpy` (its enthalpy per mass
 times the molar mass); `step` is not run again (the move is parts per billion of a product in `ColumnTagsTest`). The
 conversion is booked in the ledger (`WorldTopologyLedger.converted`): the compound made on the constructed side
@@ -278,7 +300,7 @@ bottoms product's energy before it is credited. The hydrolysis's acid then leave
 `Run.residence` and `Run.conversions` keep the last cycle's, memory only.
 
 The column is one wall, read at its spots from the cycle's own feed, products and tags after the top's split
-(`ColumnParts`: the feed as it entered, the bottom, each side draw, the top at the probes' readings, the condenser at the
+(`ColumnParts`: the feed as it entered, a sour water's ions as ions, the bottom, each side draw, the top at the probes' readings, the condenser at the
 sour water's): the largest spot's rate is `Run.wallRate`, lost on `wallLoss`; the trip and notices name no spot:
 [integrity.md](integrity.md#columns).
 
@@ -291,8 +313,9 @@ sour water's): the largest spot's rate is `Run.wallRate`, lost on `wallLoss`; th
   for the outcome (`applied`). This is why results do not depend on the worker.
 - A failed solve keeps the old table with the text `the <trigger> solve failed (<reason>), the table of N s ago kept`
   (before any table: `Refusal.FIRST_SOLVE`, NOT READY). A refused SETPOINT solve gives SETPOINT_REFUSED and keeps the
-  accepted set points until Apply (`edited`) or a move away; in amine service, one that puts an unboiled table in force stands as a
-  refused state. Any other refused solve stores the state as `Refused`, which ends as its bands are left or, where the reboiler
+  accepted set points until Apply (`edited`) or a move away; on water trays, one that puts an unboiled table in force stands as a
+  refused state. Any other refused solve stores the state it was asked of (`Asked`: the reference, the compounds held, and beside them the strong ions and the foam's
+  factor) as `Refused`, which ends as the state taken is no longer `same` or, where the reboiler
   did not boil the solvent (`Refused.unboiled`), as the feed boils; a
   refused STEAM_RATIO solve sets rule A. A transient failure (`Failed.transientFailure`: deadline, worker failure,
   shutdown) is asked once more after `TRANSIENT_WAIT`. A solve that gives a product the column has no nozzle for is
@@ -417,7 +440,9 @@ nothing books.
 
 **Time factor.** A cycle is `CYCLE_TICKS` online ticks and advances `cycleSeconds()` of process time; every per-cycle
 rate divides by it. The windows are counts of cycles, so they answer in the same play time at any factor
-(`inletAimSeconds()`, `bufferSeconds()`, `condenserHoldSeconds()`).
+(`inletAimSeconds(unit, port)`, `bufferSeconds(unit, port)`, `condenserHoldSeconds()`). A product's buffer is its receiver's level, 24 cycles
+(`BUFFER_CYCLES`), and its outlet aims at half of it. An absorber's gas has neither: it goes by in the network. A make under
+`LEAST_CYCLES` of the design's counts as none, and its outlet gives what the account holds over a cycle (`giveRate`).
 
 **Instruments.** `ColumnSolve.Solved` carries the accepted `V3ColumnInspection` to the apply tick; `ColumnOperation`
 reduces it to `ColumnUnit.Probes` (top, bottom and reflux pressure and temperature, internal mass-per-feed
@@ -453,7 +478,7 @@ view after the event commits. [Wired control and FE power](wired-control-power.m
   Facts schema 37: each station's tags after its solids, absent = null (`schema-37/`).
 - Each port's levels and credits are kept back to its island's committed tick less the fence (`readFrom`), not only to
   the cycle's: a held island's late job reads its port's log as a prompt one would have.
-- **State** (`FluidFacts.topologyState`, `columnState`, on the world list): each running unit's `ColumnUnit.State` (none in amine service) after
+- **State** (`FluidFacts.topologyState`, `columnState`, on the world list): each running unit's `ColumnUnit.State` after
   the queued events (table, enthalpies, `tableTick`, `applied`, `solvedCondenser`, levels and credits, the water and air
   fields, the probes, the `Flood` record, `pumparoundDraw`, the reference's pumparound duties; from format 54 each
   credit's solids and tags after its product, and the table's sump after its pumparounds' draw temperatures). A state that does not validate is dropped and that unit
@@ -487,7 +512,7 @@ view after the event commits. [Wired control and FE power](wired-control-power.m
 | Tags in the accounts: closure, products, defaults, reloads, removal | `ColumnOperation`, `TagSplit`, `PortAccounts` | `ColumnTagsTest`, `TagSplitTest` |
 | The column's bottom as a reaction site: hydrolysis, cores, coke and its deposit, the cracking, the sump's residence | `BottomSite`, `SiteReaction.crack`, `SplitTable.Sump`, `ColumnOperation` | `BottomSiteTest`, `ColumnTagsTest` (`theBottomHydrolysesTheChlorideAndMakesCoresInTheSump`, `aHotLongSumpCokesAndItsDepositFoulsTheTrays`, `withoutAnOffGasTheCrackedGasStaysInTheBottoms`) |
 | The acid and base gases at the top: the sour water's ions and pH, the off gas, a total condenser, the ledger's conversion | `ColumnOperation`, `TopSplit`, `WorldTopologyLedger.converted` | `TopSplitTest`, `ColumnTagsTest` (`aColumnGivesItsAcidToTheTopAndTheSourWaterHoldsItAsIons`, `withTwiceTheAmmoniaTheSourWaterIsBasicAndHalfTheAmmoniaLeavesAsGas`, `withoutASourWaterAllTheAcidIsItsGasInTheDistillate`) |
-| Amine service in the plant: a cold loop, the boiling limit, refusals, reloads, the three amines, salts, ammonia, the hot hold-up's loss | `ColumnOperation`, `SolventService` | `AmineColumnRunTest` |
+| An amine in the plant: a cold loop, the boiling limit, refusals, reloads, the three amines, salts, ammonia, the hot hold-up's loss | `ColumnOperation`, `WaterTrays` | `AmineColumnRunTest` |
 | Fresh solves with unloaded equipment | `SavedEquipment`, `ColumnOperation` | `ColumnRunTest` (`aColdReloadAsksForAFreshSolveFromTheRegistryOrAnOlderSavedShell`, `aLegacyShapeMissIsReadAgainWhenItsChunkLoads`) |
 | A boundary line's regulation | `PortPlan`, `PassiveStepSolver.ports` | `RegulatingValveHoldTest` ([fluid-step.md](fluid-step.md)) |
 | Probes, the live drop | `ColumnUnit.Probes`, `drop` | `ColumnProbeTest` (`theLiveDropIsTheSolvedOneAtTheTablesFeedAndItsDryPartGoesWithTheSquare`) |

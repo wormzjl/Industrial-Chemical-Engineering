@@ -8,6 +8,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.Condensate;
 import com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -299,31 +300,60 @@ public final class CalculatorColumn {
      * What the Column page reads: the draft conflict; whether the draft takes edits; the temperature, pressure and molar flow
      * units (bar and kmol/h on the column block; the display keys' units on the simulator's door); the selected
      * connection and its index; a pumparound's cooling spread over its trays (else at its return tray); whether a draw,
-     * a pumparound and a steam feed can be added.
+     * a pumparound and a steam feed can be added; where the condensate goes; whether the trays hold water by what comes to them,
+     * null while nothing does, and what they hold in words; and whether it is an absorber, which has no condenser and no reboiler
+     * (batch 2026-12-25-amine-absorption).
      */
     public record ColumnInput(boolean conflict, boolean editable, String unit, String pressure, String flow, Connection selected, int index, boolean spread, boolean addDraw,
-                              boolean addPa, boolean addSteam) {
+                              boolean addPa, boolean addSteam, Condensate condensate, @Nullable Boolean water, String trays, boolean absorber) {
+        /** A column with a condenser. */
+        public ColumnInput(boolean conflict, boolean editable, String unit, String pressure, String flow, Connection selected, int index, boolean spread, boolean addDraw,
+                           boolean addPa, boolean addSteam, Condensate condensate, @Nullable Boolean water, String trays) {
+            this(conflict, editable, unit, pressure, flow, selected, index, spread, addDraw, addPa, addSteam, condensate, water, trays, false);
+        }
+
+        /** A column whose condensate a reflux ratio parts, with nothing coming to it yet. */
+        public ColumnInput(boolean conflict, boolean editable, String unit, String pressure, String flow, Connection selected, int index, boolean spread, boolean addDraw,
+                           boolean addPa, boolean addSteam) {
+            this(conflict, editable, unit, pressure, flow, selected, index, spread, addDraw, addPa, addSteam, Condensate.PARTED, null, "—", false);
+        }
     }
 
     /**
-     * The Column page, after the prototype: at the left Column (trays, diameter, top pressure) and Feed (flow,
-     * temperature, tray); at the right Condenser (outlet, reflux ratio), Reboiler (duty), Add (draw, pumparound, steam at
+     * The Column page, after the prototype: at the left Column (trays, diameter, top pressure), Feed (flow,
+     * temperature, tray) and Trays (what they hold, a reading, last for its lines follow the feed); at the right Condenser (its condensate, outlet, reflux ratio), Reboiler (duty), Add (draw, pumparound, steam at
      * the selected tray) and the connection selected on the drawing (a draw's flow and tray; a pumparound's cooling, draw
      * and return trays and where its cooling goes; a steam feed's flow, tray and temperature), with Remove. Fields are
-     * keyed by the draft's keys; buttons {@code add:draw}, {@code add:pa}, {@code add:steam}, {@code split:uniform},
-     * {@code split:return}, {@code remove}.
+     * keyed by the draft's keys; a column that returns all of its condensate has no reflux ratio to set, and one whose trays hold water no draw. Buttons
+     * {@code condensate:parted}, {@code condensate:returned}, {@code add:draw}, {@code add:pa}, {@code add:steam}, {@code split:uniform},
+     * {@code split:return}, {@code remove}. An absorber has the Column and Trays groups alone: no condenser, reboiler, draw, pumparound or
+     * steam; its gas and its solvent come down their streams.
      */
     public static Rows column(ColumnInput in, HeatControlColumn.Texts t) {
         var left = new ArrayList<Column.Row>();
         if (in.conflict()) left.add(draft(t));
-        left.add(group("column", t, field("s2", "trays", "", "tray_count", t), field("s9", "diameter", "m", "diameter", t),
-                field("s7", "top_pressure", in.pressure(), "top_pressure", t)));
+        left.add(group("column", t, field("s2", "trays", "", in.absorber() ? "tray_count_absorber" : "tray_count", t), field("s9", "diameter", "m", "diameter", t),
+                field("s7", "top_pressure", in.pressure(), in.absorber() ? "top_pressure_absorber" : "top_pressure", t)));
+        var trays = group("trays", t, new Column.Words(t.get(KEY + "trays_hold"), in.trays(), t.get(KEY + "trays_hold.hint")));
+        if (in.absorber()) {
+            left.add(trays);
+            return new Rows(left, List.of());
+        }
         left.add(feedGroup(in.unit(), in.flow(), t));
+        left.add(trays);
+        boolean water = Boolean.TRUE.equals(in.water());
         var right = new ArrayList<Column.Row>();
-        right.add(group("condenser", t, field("s4", "outlet", in.unit(), "top_temperature", t), field("s6", "reflux", "", "reflux", t)));
+        var keys = new ArrayList<Column.Button>();
+        for (var condensate : Condensate.values()) {
+            String name = condensate.name().toLowerCase(Locale.ROOT);
+            keys.add(position("condensate:" + name, t.get(KEY + "condensate." + name), in.condensate() == condensate, in.editable(), t.get(KEY + "condensate." + name + ".hint")));
+        }
+        var condenser = new ArrayList<Column.Row>(List.of(new Column.Buttons(keys), field("s4", "outlet", in.unit(), "top_temperature", t)));
+        if (in.condensate() == Condensate.PARTED) condenser.add(field("s6", "reflux", "", "reflux", t));
+        right.add(group("condenser", t, condenser.toArray(Column.Row[]::new)));
         right.add(group("reboiler", t, field("s5", "duty", "MW", "duty", t)));
-        right.add(group("add", t, new Column.Buttons(List.of(button("add:draw", "add_draw", in.addDraw(), t, "add_draw"), button("add:pa", "add_pa", in.addPa(), t, "add_pa"))),
-                new Column.Buttons(List.of(button("add:steam", "add_steam", in.addSteam(), t, "add_steam")))));
+        right.add(group("add", t, new Column.Buttons(List.of(button("add:draw", "add_draw", in.addDraw() && !water, t, water ? "no_draw" : "add_draw"), button("add:pa", "add_pa", in.addPa(), t, "add_pa"))),
+                new Column.Buttons(List.of(button("add:steam", "add_steam", in.addSteam(), t, water ? "add_steam_water" : "add_steam")))));
         int i = in.index();
         switch (in.selected()) {
             case DRAW -> right.add(new Column.Group(t.get(KEY + "group.draw", i + 1), t.get(KEY + "group.draw.hint"), List.of(
@@ -356,7 +386,7 @@ public final class CalculatorColumn {
 
     /**
      * What the Results page reads: the draft conflict; the view and the profile shown; the product streams' names and
-     * the one shown; the tray shown (a node, from 0) of {@code trays} interior trays, -1 before a draft.
+     * the one shown; the tray shown (its number less 1) of {@code trays} interior trays, -1 before a draft.
      */
     public record ResultsInput(boolean conflict, View view, Metric metric, List<String> streams, int stream, int tray, int trays) {
         public ResultsInput {
@@ -421,10 +451,10 @@ public final class CalculatorColumn {
 
     /**
      * The Equipment page: Condenser (air cooler, exchanger, or air then water, and its banks or shells; the water trim's
-     * shells after an air cooler), the Kettle's shells where the design has one, and each pumparound's cooler shells;
+     * shells after an air cooler; or none, an absorber), the Kettle's shells where the design has one, and each pumparound's cooler shells;
      * latched selectors in place of the cycle buttons, counts stepped; Design (Save design). The pumps' duties and the
      * design's state stand on the glass. Buttons {@code condenser:air_cooler}, {@code condenser:exchanger},
-     * {@code condenser:air_then_water}, {@code save_design}; settings {@code units/condenser}, {@code units/trim},
+     * {@code condenser:air_then_water}, {@code condenser:none}, {@code save_design}; settings {@code units/condenser}, {@code units/trim},
      * {@code units/kettle}, {@code units/pa<i>}.
      */
     public static Rows equipment(EquipmentInput in, HeatControlColumn.Texts t) {
@@ -435,8 +465,9 @@ public final class CalculatorColumn {
                 position("condenser:air_cooler", t.get(KEY + "condenser.air_cooler"), in.condenser() == Condenser.AIR_COOLER, true, null),
                 position("condenser:exchanger", t.get(KEY + "condenser.exchanger"), in.condenser() == Condenser.EXCHANGER, true, null),
                 position("condenser:air_then_water", t.get(KEY + "condenser.air_then_water"), in.condenser() == Condenser.AIR_THEN_WATER, true, null))));
+        condenser.add(new Column.Buttons(List.of(position("condenser:none", t.get(KEY + "condenser.none"), in.condenser() == Condenser.NONE, true, t.get(KEY + "condenser.none.hint")))));
         // The condenser's own count is an air cooler's banks; an air-then-water condenser's water trim counts its shells after it.
-        condenser.add(units("condenser", in.condenser() == Condenser.EXCHANGER ? "units.shells" : "units.banks", in.units().condenser(), t));
+        if (in.condenser() != Condenser.NONE) condenser.add(units("condenser", in.condenser() == Condenser.EXCHANGER ? "units.shells" : "units.banks", in.units().condenser(), t));
         if (in.condenser() == Condenser.AIR_THEN_WATER) condenser.add(units("trim", "units.trim_shells", in.units().trim(), t));
         rows.add(new Column.Group(t.get(KEY + "component_condenser"), t.get(KEY + "condenser.hint"), condenser));
         if (in.kettle()) rows.add(new Column.Group(t.get(KEY + "component_kettle"), t.get(KEY + "units.hint"), List.of(units("kettle", "units.shells", in.units().kettle(), t))));
@@ -518,10 +549,29 @@ public final class CalculatorColumn {
 
     /**
      * What the drawing shows: the interior trays; the feed's node; the side draws, pumparounds and steam feeds; the
-     * node and the connection selected; each node's temperature as a share of the column's span (null before a result).
+     * node and the connection selected; each node's temperature as a share of the column's span (null before a result); whether it is an
+     * absorber: its trays alone, counted from the top one, its solvent in above them and its gas under them.
      */
     public record DrawingInput(int trays, int feed, List<Mark> draws, List<Mark> pumparounds, List<Mark> steams, int node, Connection selected, int index,
-                               double @Nullable [] shares) {
+                               double @Nullable [] shares, boolean absorber) {
+        /** A column with a condenser. */
+        public DrawingInput(int trays, int feed, List<Mark> draws, List<Mark> pumparounds, List<Mark> steams, int node, Connection selected, int index, double @Nullable [] shares) {
+            this(trays, feed, draws, pumparounds, steams, node, selected, index, shares, false);
+        }
+
+        /** The first node drawn as a tray, the last, and what a player calls one. */
+        int first() {
+            return absorber ? 1 : 0;
+        }
+
+        int last() {
+            return absorber ? trays : trays + 1;
+        }
+
+        int number(int node) {
+            return absorber ? node : node + 1;
+        }
+
         public DrawingInput {
             draws = List.copyOf(draws);
             pumparounds = List.copyOf(pumparounds);
@@ -577,8 +627,9 @@ public final class CalculatorColumn {
         int top = box.y() - offset;
         var hits = new ArrayList<Hit>();
         var d = new Drawing(in, box, axis, pitch, height, top, List.of());
-        String feed = t.get(KEY + "feed_icon");
-        hits.add(new Hit(new Rect(box.x() + 3, d.y(in.feed()) - 13, Math.min(125, m.width(feed) + 8), 13), "feed", t.get(KEY + "feed_icon.hint")));
+        String feed = t.get(KEY + (in.absorber() ? "gas_icon" : "feed_icon"));
+        hits.add(new Hit(new Rect(box.x() + 3, d.y(in.feed()) - 13, Math.min(125, m.width(feed) + 8), 13), "feed", t.get(KEY + (in.absorber() ? "gas_icon.hint" : "feed_icon.hint"))));
+        if (in.absorber()) hits.add(new Hit(new Rect(box.x() + 3, d.y(0) - 13, m.width(t.get(KEY + "solvent_icon")) + 8, 13), "feed", t.get(KEY + "solvent_icon.hint")));
         for (var w : in.draws())
             hits.add(new Hit(new Rect(axis + 25, d.y(w.node()) - 11, Math.max(16, m.width(t.get(KEY + "draw_icon", w.index() + 1)) + 4), 13), "draw:" + w.index(),
                     t.get(KEY + "draw_icon.hint", w.index() + 1, w.node() + 1)));
@@ -592,7 +643,7 @@ public final class CalculatorColumn {
                     t.get(KEY + "steam_icon.hint", s.index() + 1, s.node() + 1)));
         }
         int shellTop = d.y(0) - 12, shellBottom = d.y(n + 1) + 12, half = Math.max(1, pitch / 2);
-        for (int node = 0; node < n + 2; node++) {
+        for (int node = in.first(); node <= in.last(); node++) {
             int y = d.y(node), hy = node == 0 ? shellTop : y - half;
             int hh = node == 0 ? y + pitch - half - shellTop : node == n + 1 ? shellBottom - hy : Math.max(3, pitch);
             hits.add(new Hit(new Rect(axis - 24, hy, 49, hh), "tray:" + node, tray.apply(node)));
@@ -616,19 +667,23 @@ public final class CalculatorColumn {
         var in = d.in();
         int x = d.axis(), n = in.trays();
         ColumnDiagram.shell(c, x, d.y(0) - 12, d.y(n + 1) + 12, Palette.PANEL, Palette.LINE);
-        for (int node = 0; node < n + 2; node++) {
+        for (int node = in.first(); node <= in.last(); node++) {
             int y = d.y(node);
             ColumnDiagram.tray(c, x, y, in.shares() == null ? Palette.MUTED : temperatureColour(in.shares()[node]));
             if (node == in.node()) c.outline(x - 23, y - 2, 47, 5, Palette.TEXT);
-            if (node == 0 || node == n + 1 || (node + 1) % 5 == 0 && node <= n - 2) {
-                int ly = node == 0 ? y - 9 : node == n + 1 ? y + 2 : y - 4;
+            if (node == in.first() || node == in.last() || in.number(node) % 5 == 0 && node <= in.last() - 3) {
+                int ly = node == in.first() ? y - 9 : node == in.last() ? y + 2 : y - 4;
                 c.fill(x - 8, ly - 1, x + 14, ly + 9, Palette.PANEL);
-                c.text(Integer.toString(node + 1), x - 7, ly, Palette.MUTED);
+                c.text(Integer.toString(in.number(node)), x - 7, ly, Palette.MUTED);
             }
+        }
+        if (in.absorber()) {
+            ColumnDiagram.feed(c, x, d.box().x() + 3, d.y(0), Palette.WARN);
+            c.text(t.get(KEY + "solvent_icon"), d.box().x() + 3, d.y(0) - 11, Palette.WARN);
         }
         int fy = d.y(in.feed());
         ColumnDiagram.feed(c, x, d.box().x() + 3, fy, Palette.ACCENT);
-        c.text(t.get(KEY + "feed_icon"), d.box().x() + 3, fy - 11, Palette.ACCENT);
+        c.text(t.get(KEY + (in.absorber() ? "gas_icon" : "feed_icon")), d.box().x() + 3, fy - 11, Palette.ACCENT);
         var m = c.measure();
         for (var w : in.draws()) {
             int y = d.y(w.node());
@@ -763,6 +818,11 @@ public final class CalculatorColumn {
      * numbered at the first, the last and every fifth, 0 and the largest drop under it as {@code label} writes it.
      */
     public static void drops(Canvas c, Rect plot, double[] drops, java.util.function.DoubleFunction<String> label) {
+        drops(c, plot, drops, label, 1);
+    }
+
+    /** The same with node i called tray i + {@code above}: 0 where no condenser is tray 1. */
+    public static void drops(Canvas c, Rect plot, double[] drops, java.util.function.DoubleFunction<String> label, int above) {
         int n = drops.length - 2, x = plot.x(), y = plot.y(), w = plot.w(), h = plot.h();
         if (n < 2 || h < 16) return;
         double max = 0.001;
@@ -777,8 +837,9 @@ public final class CalculatorColumn {
             for (int i = 2; i <= n; i++) {
                 int py = y + (i - 2) * h / (n - 1), next = y + (i - 1) * h / (n - 1);
                 c.fill(x, py, x + (int) Math.round(drops[i] / top * w), Math.max(py + 1, next - 1), Palette.ACCENT);
-                if (i == 2 || i == n || (i + 1) % 5 == 0 && py - numbered >= PITCH && last - py >= PITCH) {
-                    c.text(Integer.toString(i + 1), x - 4 - m.width(Integer.toString(i + 1)), py, Palette.MUTED);
+                String number = Integer.toString(i + above);
+                if (i == 2 || i == n || (i + above) % 5 == 0 && py - numbered >= PITCH && last - py >= PITCH) {
+                    c.text(number, x - 4 - m.width(number), py, Palette.MUTED);
                     numbered = py;
                 }
             }

@@ -204,9 +204,15 @@ class StreamFlowBasisTest {
         assertEquals(1, view.phase, "the aqueous phase key is selected");
         var wide = out.glass().slots(new Rect(0, 0, 400, 100)).get(1);
         assertEquals("Aqueous phase", wide.text());
-        var narrow = out.glass().slots(new Rect(0, 0, 240, 100)).get(1);
-        assertEquals("Aqueous", narrow.text());
-        assertEquals("Aqueous phase", narrow.hint());
+        assertEquals("Aqueous phase", out.glass().slots(new Rect(0, 0, 240, 100)).get(1).text(), "each key as wide as its text");
+        // On a narrower glass the short name in the one row, on the narrowest two keys a row; the whole name in the hover.
+        for (int width : new int[] {180, 140}) {
+            var slots = out.glass().slots(new Rect(0, 0, width, 100));
+            assertEquals("Aqueous", slots.get(1).text());
+            assertEquals("Aqueous phase", slots.get(1).hint());
+            assertEquals(width == 180, slots.get(2).rect().y() == slots.get(0).rect().y(), "one row at " + width);
+            for (var slot : slots) assertTrue(SheetFixture.M.width(slot.text()) + 6 <= slot.rect().w() && slot.rect().inside(new Rect(0, 0, width, 100)), slot.text());
+        }
         assertTrue(view.press("phase/2"));
         StreamDoors.door(x, "OUT", view);
         assertEquals(2, view.phase, "the player's pick stays");

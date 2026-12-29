@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "ammonium",
+  "revision": "ammonium-r2",
+  "type": "species",
+  "source": "Ammonia's cation. Size: Kielland, J. Am. Chem. Soc. 59 (1937) 1675-1678. Range: the solutions of Edwards, Maurer, Newman and Prausnitz (AIChE J. 24 (1978) 966-976) that the law was checked on end at 9 mol of ammonia per kg.",
+  "masters": {
+    "ammonia": 1
+  },
+  "protons": -1,
+  "water": 0,
+  "charge": 1,
+  "ion_size_angstrom": 2.5,
+  "pair_range_mol_per_kg": 10,
+  "constants": {
+    "ammonia_base": 1,
+    "water_product": -1
+  }
+}

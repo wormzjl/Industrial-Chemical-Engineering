@@ -128,18 +128,13 @@ class SaltEntryEngineTest {
         for (var b : r.tagBoundaries()) if (b.nodeId() == id && b.kind() == BoundaryTransfer.Kind.EXCHANGE && b.direction() == direction) kg = kg == null ? b.kg() : kg.plus(b.kg());
         PipeTransfer.Stream stream = null;
         for (var t : r.pipeTransfers()) if (t.pipeId() == pipe) stream = t.forward();
-        var rows = stream.phaseMoles(); var mw = MODEL.molecularWeights();
-        double oil = 0, aqueous = 0; for (int c = 0; c < mw.length; c++) { oil += rows[0][c]; aqueous += rows[1][c]; }
-        return StockContents.of(AXIS, new StockContents.Stock(kg, stream.componentMoles(), oil, aqueous, rows[1][WATER] * mw[WATER], 1e-14));
+        var rows = stream.phaseMoles();
+        return StockContents.of(AXIS, new StockContents.Stock(kg, stream.componentMoles(), rows[0], rows[1], Double.NaN));
     }
     /** The feed's contents, as the page reads a stock: its tags over its moles, its oil liquid and its free water. */
     private static StockContents.Reading feed(PassiveNetwork graph) {
-        var node = graph.reservoirs().get(index(graph, FEED)); var state = node.state(); var mw = MODEL.molecularWeights();
-        int oil = state.slot(FluidThermodynamics.OIL), aq = state.slot(FluidThermodynamics.AQUEOUS);
-        double oilMoles = 0, aqMoles = 0;
-        for (int c = 0; c < mw.length; c++) { if (oil >= 0) oilMoles += state.amountsView(oil)[c]; if (aq >= 0) aqMoles += state.amountsView(aq)[c]; }
-        return StockContents.of(AXIS, new StockContents.Stock(node.inventory().tags(), node.inventory().moles(), oilMoles, aqMoles,
-                aq < 0 ? 0 : state.amountsView(aq)[WATER] * mw[WATER], 1e-14));
+        var node = graph.reservoirs().get(index(graph, FEED)); var state = node.state();
+        return StockContents.of(AXIS, new StockContents.Stock(node.inventory().tags(), node.inventory().moles(), state.liquidAmountsView(), state.aqueousAmountsView(), Double.NaN));
     }
     /** A tag's kg on the oil carriers booked at {@code id} in {@code direction}. */
     private static double oilTag(PassiveIntervalSolver.Result r, long id, int direction, int t) {

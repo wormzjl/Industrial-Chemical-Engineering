@@ -12,7 +12,7 @@ Sources: four readers and a critic on `21b58edf3` (the rigs, the column world, t
 3. **Safe on no reading.** `DRIVE_RUN` and the fuel valve fail to 0, not to their last value.
 4. **No live reading at the build.** A flow limit compares the magnitude, `Max(x, −x)`, so the meter's direction does not matter.
 5. **The device's own page holds its running set** (flow, temperature, level), also where a program takes it over later. A valve in a cascade stands wide until its temperature reads.
-6. **No controller writes a fired heater's set** (owner, 2026-12-02). Each heater has one set: H-301 335 °C, H-401 306, H-501 310, H-502 460, H-503 350.
+6. **No controller writes a fired heater's set** (owner, 2026-12-02). Each heater has one set: H-301 335 °C, H-401 306, H-501 310, H-502 405 (460 before hydrogen sulfide ionised in the wash water, 2026-12-26), H-503 350.
 7. **A program that starts or stops something carries an alarm** with a text that says what it did. One that only sets a flow (a cascade, a ratio, a make-up) has none: the station's board says when a drum or a bed is off.
 8. Everything is cabled. Supplies stand open from the build.
 
@@ -37,7 +37,7 @@ H-301, H-401, H-501 and H-503 need no fuel trip: their fire follows the coil's f
 | Loop | Change |
 |---|---|
 | Make-up hydrogen (3) | on from the build; the most it gives is what the scripts filled with: 0.6 and 4 kg/s; U-500's gives 4.5 (52 m/s in its line) and stands wide until D-501 reads. U-500's counts K-502's lack of flow as it counts K-501's; more than K-502's set is no surplus, because its meter also reads what leaves the same line for the treating loop. |
-| Levels of the let-down valves | on; D-301, D-302 25 %; D-401, D-403, D-405 25 %; D-402 2.5 % (at 10 % its 1.66 l/s of oil took 9,500 ticks to fill it, *measured*), D-404 10 %; D-501 5 % and D-502 to D-504 10 %, half a minute to a minute of oil each: at 10 % D-501 took 600 ticks to fill and kept the first oil's nitrogen, which stops R-502's cracking (*measured*). The loop shuts under its set, so it is also the seal against gas. |
+| Levels of the let-down valves | on; D-301, D-302 25 %; D-401, D-403, D-405 25 %; D-402 2.5 % (at 10 % its 1.66 l/s of oil took 9,500 ticks to fill it, *measured*), D-404 10 %; D-501 to D-504 10 %, half a minute to a minute and a half of oil each. D-501 stood at 5 % until 2026-12-26, to pass the first oil's nitrogen on sooner; there a sixth of the wash water left with its oil and took ammonia to R-502 (*measured*). The loop shuts under its set, so it is also the seal against gas. |
 | Column feed on D-302, D-504 | on; the column started at the build; its set feed is the design's and the loop only lowers it |
 | E-401's bypass (cascade) | on; the valve's own set 24.6 kg/s; the outer loop gives at least 10 kg/s. Shut to 0.77 it once sent the feed in 60 °C too hot (*measured*, fault 45). |
 | E-501, E-503, E-505's legs (cascades) | on; the valves' own sets 6, 16 and 18 kg/s, wide. E-503's outer loop gives at least 8 kg/s: R-502 heats its own oil there, and without the floor its bed stood at 340 °C for 3,000 ticks (*measured*). A leg that never shuts collects no water. |

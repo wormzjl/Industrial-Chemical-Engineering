@@ -53,7 +53,7 @@ public final class SheetReactions {
 
     /**
      * The catalog's records of {@code site} a sheet holds back (see the class): the cracking law, the threshold deposit (surface
-     * coking), the equilibrium salt and an amine's loss (a sheet has no amine service). Each gives a reacting unit a conversion reading of 0, so its page can say the record is
+     * coking), the equilibrium salt and an amine's loss (the running column's alone). Each gives a reacting unit a conversion reading of 0, so its page can say the record is
      * not on a sheet.
      */
     public static List<Reaction> heldBack(FlowThermo thermo, Reaction.Site site) {

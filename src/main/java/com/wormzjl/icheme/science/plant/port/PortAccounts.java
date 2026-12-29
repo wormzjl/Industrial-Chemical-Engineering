@@ -249,14 +249,14 @@ public final class PortAccounts {
 
     /**
      * Debits {@code account} by {@code given} (mol by component on the account's list; a negative entry gives nothing):
-     * exactly what the island booked, component by component, never below 0, and the account's energy by the same share of
-     * its moles, at most all, by {@link #take}: the moles its clamp made are the debit's {@code clamped}.
+     * exactly what the island booked, component by component, never below 0, and the account's energy by the share of its moles that
+     * left it, by {@link #take}: the moles given beyond what it held are the debit's {@code clamped}, and no energy of the account's.
      */
     public static Debit debit(Account account,double[] given,Overdrawn overdrawn) {
         var held=account.moles();double before=account.total(),moles=0;
         for(double g:given)moles+=Math.max(0,g);
         double clamped=take(held,given,overdrawn);
-        double share=before>0?Math.min(1,moles/before):0,debited=share*account.energy();
+        double share=before>0?Math.min(1,(moles-clamped)/before):0,debited=share*account.energy();
         return new Debit(new Account(held,account.energy()-debited),moles,debited,clamped);
     }
 

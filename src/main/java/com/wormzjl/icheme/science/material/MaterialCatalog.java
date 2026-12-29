@@ -3,6 +3,7 @@ package com.wormzjl.icheme.science.material;
 import com.google.gson.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import com.wormzjl.icheme.science.aqueous.AqueousRecords;
 import com.wormzjl.icheme.science.reaction.Reaction;
 import com.wormzjl.icheme.science.solute.ContentProfile;
 import com.wormzjl.icheme.science.solute.TagKind;
@@ -378,8 +379,17 @@ public final class MaterialCatalog {
     public List<Reaction> catalyticReactions(){return reactions.stream().filter(r->r.law() instanceof Reaction.Catalytic).toList();}
     /** The reactions a catalyst bed runs, in {@link #reactions}' order: the {@link #catalyticReactions} and the oil's thermal cracking. */
     public List<Reaction> bedReactions(){return reactions.stream().filter(r->r.sites().contains(Reaction.Site.CATALYST_BED)).toList();}
-    /** The speciation records ({@link Reaction.Ionisation}, WP4b-1), sorted by id. */
-    public List<Reaction> ionisations(){return reactions.stream().filter(r->r.law() instanceof Reaction.Ionisation).toList();}
+    /** The records of the water chemistry (kind {@code aqueous}, batch 2026-12-25-amine-absorption): acids, bases and their ions. In no identity, as the tags. */
+    private final AqueousRecords aqueous;
+    public AqueousRecords aqueous(){return aqueous;}
+    private final Map<List<String>, java.util.Optional<com.wormzjl.icheme.science.aqueous.AqueousPlan>> aqueousPlans = new java.util.concurrent.ConcurrentHashMap<>();
+    /**
+     * What the water of a column can hold whose model lists {@code compounds}, on every tag of the catalog; null where it lists no
+     * water or nothing the chemistry reads. Compiled once a list.
+     */
+    public com.wormzjl.icheme.science.aqueous.AqueousPlan aqueousPlan(List<String> compounds) {
+        return aqueousPlans.computeIfAbsent(List.copyOf(compounds), list -> java.util.Optional.ofNullable(com.wormzjl.icheme.science.aqueous.AqueousPlan.on(aqueous, list, tags))).orElse(null);
+    }
     /** The salts' equilibrium records ({@link Reaction.Equilibrium}, WP4d-1), sorted by id. */
     public List<Reaction> equilibria(){return reactions.stream().filter(r->r.law() instanceof Reaction.Equilibrium).toList();}
     /** The transformation record {@code id}, empty when the catalog has none. */
@@ -460,7 +470,8 @@ public final class MaterialCatalog {
             Map<String, Flammability> flammability, Map<String, Hazard> hazards, Map<String, Corrosion> corrosion, Map<String, Content> contents, SolidMaterialCatalog solids,
             List<TagKind> tags, List<Reaction> reactions, SolidFuelCatalog fuels, Records records, Map<String, Definition> definitions, GroupData groupData, DerivedPairs.Cache derivedPairs,
             Map<String, IdealGasThermo> idealGas, Map<String, Map<String, Double>> idealGasElements, com.wormzjl.icheme.science.catalyst.CatalystCatalog catalysts,
-            com.wormzjl.icheme.science.adsorption.AdsorbentCatalog adsorbents, Map<String, Double> formations) {
+            com.wormzjl.icheme.science.adsorption.AdsorbentCatalog adsorbents, Map<String, Double> formations, AqueousRecords aqueous) {
+        this.aqueous = Objects.requireNonNull(aqueous);
         this.catalysts = Objects.requireNonNull(catalysts); this.adsorbents = Objects.requireNonNull(adsorbents);
         this.formations = Map.copyOf(formations);
         this.idealGas = Map.copyOf(idealGas); this.idealGasElements = Map.copyOf(idealGasElements);
@@ -489,7 +500,7 @@ public final class MaterialCatalog {
     /** This catalog with its packages, liquid-mixture corrections and definitions replaced; a view, never published. */
     private MaterialCatalog derived(Map<String, Package> packages, Map<String, LiquidMixtureCorrection> liquidMixtures, Map<String, Definition> definitions) {
         return new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,presets,
-                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,fuels,records,definitions,groupData,derivedPairs,idealGas,idealGasElements,catalysts,adsorbents,formations);
+                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,fuels,records,definitions,groupData,derivedPairs,idealGas,idealGasElements,catalysts,adsorbents,formations,aqueous);
     }
     public Package requirePackage(String id) {
         Package p = packages.get(id);
@@ -752,7 +763,7 @@ public final class MaterialCatalog {
                 String path = entry.getKey(); int start = path.indexOf("materials/");
                 if (start < 0) throw new IllegalArgumentException("Expected materials resource path");
                 String kind = path.substring(start + 10).split("/")[0];
-                if (!Set.of("components","properties","interactions","methods","packages","assays","water","transport","presets","networks","solids","fuels","spine","crystals","group_interactions","solutes","reactions","catalyst_supports","catalyst_phases","catalyst_designs","adsorbents","adsorption_processes").contains(kind))
+                if (!Set.of("components","properties","interactions","methods","packages","assays","water","transport","presets","networks","solids","fuels","spine","crystals","group_interactions","solutes","reactions","aqueous","catalyst_supports","catalyst_phases","catalyst_designs","adsorbents","adsorption_processes").contains(kind))
                     throw new IllegalArgumentException("Unknown record kind: " + kind + (kind.equals("bases") ? " (a package names its compounds and may extend another package)" : ""));
                 String id = text(o, "id");
                 if (!kind.equals("components") && !id.matches("[a-z][a-z0-9_.:-]{0,127}"))
@@ -848,14 +859,14 @@ public final class MaterialCatalog {
         });
         for (var alias : aliases.entrySet()) if (names.containsKey(alias.getKey()))
             throw error(origins.get(group(groups,"components").get(alias.getValue())), new IllegalArgumentException("aliases: "+alias.getKey()+" is itself a component id"));
-        // The speciation records' volatiles, once the components are known (WP4b-1); a refusal points at the record.
-        var ionised=new HashMap<String,String>();
-        for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkIonisation(reactionsById.get(text(o,"id")),names.keySet(),ionised));
-        // The salts' equilibria against the speciation records (WP4d-1); a refusal points at the record.
-        for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkEquilibrium(reactionsById.get(text(o,"id")),reactions));
+        // The water chemistry, read by its own class; then its compounds and tags, once both are known.
+        var aqueous=AqueousRecords.parse(resources);
+        aqueous.check(names.keySet(),tagsById);
+        // The salts' equilibria against the water chemistry (WP4d-1); a refusal points at the record.
+        for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkEquilibrium(reactionsById.get(text(o,"id")),aqueous));
         // The compounds' accounts (WPK-2) against the components and the other accounts; a refusal points at the record.
         var accounted=new HashMap<String,String>();
-        for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkAccount(reactionsById.get(text(o,"id")),names.keySet(),reactions,accounted));
+        for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkAccount(reactionsById.get(text(o,"id")),names.keySet(),reactions,accounted,aqueous));
         // The cracking law's compounds (T1) against the components; a refusal points at the record.
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkCracking(reactionsById.get(text(o,"id")),names.keySet()));
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkDegradation(reactionsById.get(text(o,"id")),names.keySet()));
@@ -1036,7 +1047,7 @@ public final class MaterialCatalog {
         if(packages.isEmpty()) throw new IllegalArgumentException("Material catalog has no packages");
         var result=new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,MaterialPresets.read(group(groups,"presets"),group(groups,"networks"),origins,packages,names.keySet()),fluidData,
                 propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,SolidFuelCatalog.parse(resources),records,definitions,
-                new GroupData(groupCounts,henry,activityTables,homomorphs),new DerivedPairs.Cache(),idealGas,gasElements,catalysts,adsorbents,formations);
+                new GroupData(groupCounts,henry,activityTables,homomorphs),new DerivedPairs.Cache(),idealGas,gasElements,catalysts,adsorbents,formations,aqueous);
         // The column's check of each column preset runs above this layer, before a catalog is published
         // (V3ColumnPresets.validate, called by the reload listener; codebase review C2, F5).
         for(var row:group(groups,"networks").values())checked(origins,row,()->{
@@ -1324,8 +1335,6 @@ public final class MaterialCatalog {
     static Reaction readReaction(JsonObject o,Map<String,TagKind> tags,SolidMaterialCatalog solids) {
         String id=text(o,"id");
         if(!id.matches(Reaction.ID_PATTERN))throw new IllegalArgumentException("id: expected "+Reaction.ID_PATTERN+", got "+id);
-        // The speciation law (WP4b-1) uses and makes no tag: its compound and ion are named in its law block.
-        boolean ionisation=o.has("law")&&o.get("law").isJsonObject()&&object(o,"law").has("type")&&text(object(o,"law"),"type").equals("ionisation");
         // A step of the combustion mechanism (CK-1) names its species in its law, and no tag either.
         boolean kinetic=o.has("law")&&o.get("law").isJsonObject()&&object(o,"law").has("type")&&text(object(o,"law"),"type").equals("kinetic");
         // The thermal cracking law (T1) names its compounds in its law, and no tag either.
@@ -1337,8 +1346,6 @@ public final class MaterialCatalog {
         var uses=new ArrayList<Reaction.Use>();
         var usesArray=array(o,"uses");
         if(degradation&&!usesArray.isEmpty())throw new IllegalArgumentException("uses: a degradation record uses no tags");
-        if(ionisation&&!usesArray.isEmpty())throw new IllegalArgumentException("uses: an ionisation record uses no tags");
-        if(ionisation&&!array(o,"makes").isEmpty())throw new IllegalArgumentException("makes: an ionisation record makes no tags");
         if(kinetic&&!usesArray.isEmpty())throw new IllegalArgumentException("uses: a kinetic record uses no tags");
         if(kinetic&&!array(o,"makes").isEmpty())throw new IllegalArgumentException("makes: a kinetic record makes no tags");
         if(cracking&&!usesArray.isEmpty())throw new IllegalArgumentException("uses: a cracking record uses no tags");
@@ -1352,7 +1359,7 @@ public final class MaterialCatalog {
                 uses.add(new Reaction.Use(reactionTag(tags,text(u,"tag")),number(u,"ratio")));
             } catch (RuntimeException invalid) { throw new IllegalArgumentException("uses["+k+"]."+invalid.getMessage(),invalid); }
         }
-        if(uses.isEmpty()&&!ionisation&&!kinetic&&!cracking&&!catalytic&&!degradation)throw new IllegalArgumentException("uses: at least one used tag");
+        if(uses.isEmpty()&&!kinetic&&!cracking&&!catalytic&&!degradation)throw new IllegalArgumentException("uses: at least one used tag");
         var makes=new ArrayList<Reaction.Make>();
         var makesArray=array(o,"makes");
         var first=uses.isEmpty()?null:tags.get(uses.getFirst().tag());
@@ -1398,7 +1405,6 @@ public final class MaterialCatalog {
                 }
                 case "threshold_deposit"->new Reaction.ThresholdDeposit(number(l,"deposition"),number(l,"reynolds_exponent"),number(l,"prandtl_exponent"),number(l,"activation_kelvin"),number(l,"removal_per_pascal"),
                         number(l,"reference_bore_metres"),number(l,"factor_reference"),number(l,"factor_minimum"),number(l,"factor_maximum"),number(l,"fitted_process_hours"));
-                case "ionisation"->readIonisation(l,tags);
                 case "equilibrium"->{
                     for(var key:l.keySet())if(!List.of("type","intercept","slope_kelvin","salt_molar_mass_kg_per_mol","salt_density_kg_per_m3","solubility_kg_per_kg_water","solid").contains(key))
                         throw new IllegalArgumentException(key+": unknown field");
@@ -1439,7 +1445,7 @@ public final class MaterialCatalog {
                     yield new Reaction.Degradation(text(l,"amine"),number(l,"rate_per_second"),number(l,"reference_kelvin"),number(l,"activation_kelvin"),
                             l.has("loading_cap")?number(l,"loading_cap"):Double.POSITIVE_INFINITY,(int)order);
                 }
-                default->throw new IllegalArgumentException("type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium, account, kinetic, cracking, catalytic or degradation, got "+type);
+                default->throw new IllegalArgumentException("type: expected first_order, transfer, threshold_deposit, equilibrium, account, kinetic, cracking, catalytic or degradation, got "+type);
             };
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("law."+invalid.getMessage(),invalid); }
         // A salt's equilibrium (WP4d-1): two used tags, one mole of each per mole of salt, and no product tag; that both are
@@ -1489,59 +1495,19 @@ public final class MaterialCatalog {
         return heat;
     }
     /**
-     * An {@code ionisation} law block (WP4b-1): its kind, its volatile (checked against the components once they are read,
-     * {@link #checkIonisation}) and its ion, a tag of the axis whose charge fits the kind (an anion for an acid, a cation
-     * for a base), its constant, slope and reference, {@code strong}, and an acid's optional Bromley B.
-     */
-    private static Reaction.Ionisation readIonisation(JsonObject l,Map<String,TagKind> tags) {
-        String name=text(l,"kind");
-        var kind=switch(name){
-            case "acid"->Reaction.Ionisation.Kind.ACID;
-            case "base"->Reaction.Ionisation.Kind.BASE;
-            case "water"->Reaction.Ionisation.Kind.WATER;
-            default->throw new IllegalArgumentException("kind: expected acid, base or water, got "+name);
-        };
-        String volatileId=l.has("volatile")?text(l,"volatile"):null,ion=null;
-        if(l.has("ion")) {
-            ion=text(l,"ion");
-            if(!tags.containsKey(ion))throw new IllegalArgumentException("ion: unknown tag "+ion+", not a solutes record");
-            var charge=tags.get(ion).ion();
-            if(kind==Reaction.Ionisation.Kind.ACID&&charge!=TagKind.Ion.ANION)throw new IllegalArgumentException("ion: an acid's ion is an anion, and "+ion+" is "+charge.name().toLowerCase(java.util.Locale.ROOT));
-            if(kind==Reaction.Ionisation.Kind.BASE&&charge!=TagKind.Ion.CATION)throw new IllegalArgumentException("ion: a base's ion is a cation, and "+ion+" is "+charge.name().toLowerCase(java.util.Locale.ROOT));
-        }
-        var bromley=l.has("bromley")?java.util.OptionalDouble.of(number(l,"bromley")):java.util.OptionalDouble.empty();
-        return new Reaction.Ionisation(kind,volatileId,ion,number(l,"constant_at_reference"),number(l,"reference_kelvin"),number(l,"slope_kelvin"),bool(l,"strong"),bromley);
-    }
-    /**
-     * The speciation records against the components (WP4b-1): each acid's or base's volatile is a compound of the catalog, at
-     * most one record names a volatile, and at most one is water's own product. A refusal names the record and the field.
-     */
-    static void checkIonisation(Reaction r,Set<String> components,Map<String,String> seen) {
-        if(!(r.law() instanceof Reaction.Ionisation law))return;
-        // Water's own product is keyed by a name no compound id can take (ids start with a letter).
-        String key=law.kind()==Reaction.Ionisation.Kind.WATER?"#water":law.volatileId();
-        if(law.kind()!=Reaction.Ionisation.Kind.WATER&&!components.contains(key))throw new IllegalArgumentException("law.volatile: unknown compound "+key);
-        var before=seen.putIfAbsent(key,r.id());
-        if(before!=null)throw new IllegalArgumentException(law.kind()==Reaction.Ionisation.Kind.WATER?"law.kind: a second water record, after "+before
-                :"law.volatile: "+key+" already has the record "+before);
-    }
-    /**
-     * An equilibrium record against the catalog's speciation records (WP4d-1): each used tag is an account, the ion of an
-     * acid's or a base's {@code ionisation} record, and the two are one base's and one acid's. A refusal names the field.
-     */
-    /**
      * An account record against the components and the other records (WPK-2): its compound is a component, no other
      * account names it, and its tag is no acid's or base's ion (those are the ionising compounds' accounts) nor another
      * account record's. A refusal names the field.
      */
-    static void checkAccount(Reaction r,Set<String> components,List<Reaction> reactions,Map<String,String> seen) {
+    static void checkAccount(Reaction r,Set<String> components,List<Reaction> reactions,Map<String,String> seen,AqueousRecords aqueous) {
         if(!(r.law() instanceof Reaction.Account law))return;
         if(!components.contains(law.compound()))throw new IllegalArgumentException("law.compound: unknown compound "+law.compound());
         var before=seen.putIfAbsent(law.compound(),r.id());
         if(before!=null)throw new IllegalArgumentException("law.compound: "+law.compound()+" already has the account "+before);
         String tag=r.uses().getFirst().tag();
+        var ion=aqueous.ofTag(tag);
+        if(ion!=null)throw new IllegalArgumentException("uses[0].tag: "+tag+" is the ion of "+ion.id()+", an ionising compound's account");
         for(var other:reactions) {
-            if(other.law() instanceof Reaction.Ionisation ion&&tag.equals(ion.ion()))throw new IllegalArgumentException("uses[0].tag: "+tag+" is the ion of "+other.id()+", an ionising compound's account");
             if(other!=r&&other.law() instanceof Reaction.Account&&tag.equals(other.uses().getFirst().tag()))throw new IllegalArgumentException("uses[0].tag: "+tag+" is already the account of "+other.id());
         }
     }
@@ -1624,10 +1590,12 @@ public final class MaterialCatalog {
         if(l.has("saturation")) {
             var t=object(l,"saturation");
             try {
-                for(var key:t.keySet())if(!List.of("power","heat_joule_per_mole_hydrogen","half_kelvin","half_fugacity_pascal","reference_hydrogen_pascal","taken").contains(key))
+                for(var key:t.keySet())if(!List.of("power","heat_joule_per_mole_hydrogen","half_kelvin","half_fugacity_pascal","reference_hydrogen_pascal","taken",
+                        "first_step_share","later_steps_rate","ammonia_weight","aromatics_constant").contains(key))
                     throw new IllegalArgumentException(key+": unknown field");
                 saturation=Optional.of(new Reaction.Catalytic.Saturation(number(t,"power"),number(t,"heat_joule_per_mole_hydrogen"),number(t,"half_kelvin"),
-                        number(t,"half_fugacity_pascal"),number(t,"reference_hydrogen_pascal"),reactionTag(tags,text(t,"taken"))));
+                        number(t,"half_fugacity_pascal"),number(t,"reference_hydrogen_pascal"),reactionTag(tags,text(t,"taken")),
+                        number(t,"first_step_share"),number(t,"later_steps_rate"),number(t,"ammonia_weight"),number(t,"aromatics_constant")));
             } catch (RuntimeException invalid) { String m=invalid.getMessage();throw new IllegalArgumentException(m!=null&&m.startsWith("saturation.")?m:"saturation."+m,invalid); }
         }
         Optional<Reaction.Catalytic.Kernel> kernel=Optional.empty();
@@ -1770,16 +1738,16 @@ public final class MaterialCatalog {
                 throw new IllegalArgumentException(label+": the elements do not balance, "+e.getKey()+" "+e.getValue()+" per mole");
         }
     }
-    static void checkEquilibrium(Reaction r,List<Reaction> reactions) {
+    /** An equilibrium record against the water chemistry (WP4d-1): its two used tags count the ions of one base and one acid. A refusal names the field. */
+    static void checkEquilibrium(Reaction r,AqueousRecords aqueous) {
         if(!(r.law() instanceof Reaction.Equilibrium))return;
-        var kinds=new ArrayList<Reaction.Ionisation.Kind>();
+        int bases=0;
         for(int k=0;k<r.uses().size();k++) {
-            String tag=r.uses().get(k).tag();Reaction.Ionisation.Kind kind=null;
-            for(var other:reactions)if(other.law() instanceof Reaction.Ionisation law&&law.kind()!=Reaction.Ionisation.Kind.WATER&&tag.equals(law.ion()))kind=law.kind();
-            if(kind==null)throw new IllegalArgumentException("uses["+k+"].tag: "+tag+" is no account, the ion of no acid's or base's ionisation record");
-            kinds.add(kind);
+            String tag=r.uses().get(k).tag();var master=aqueous.ofTag(tag);
+            if(master==null)throw new IllegalArgumentException("uses["+k+"].tag: "+tag+" is no account, the ion of no acid or base of the water chemistry");
+            if(aqueous.base(master))bases++;
         }
-        if(!kinds.contains(Reaction.Ionisation.Kind.ACID)||!kinds.contains(Reaction.Ionisation.Kind.BASE))
+        if(bases!=1)
             throw new IllegalArgumentException("uses: an equilibrium record uses one base's ion and one acid's, got "+r.uses().get(0).tag()+" and "+r.uses().get(1).tag());
     }
     private static String reactionTag(Map<String,TagKind> tags,String tag) {
@@ -2612,12 +2580,29 @@ public final class MaterialCatalog {
         private final Map<String,ViscosityCorrelation> conditional;
         /** Each record's {@code type@revision} and the compounds it holds an entry for. */
         private final Map<String,Set<String>> revisions;
-        private FluidData(Map<String,VolumeReference> volumes,Map<String,ViscosityCorrelation> conditional,Map<String,Set<String>> revisions) {
+        private final DiffusionVolumes diffusion;
+        private FluidData(Map<String,VolumeReference> volumes,Map<String,ViscosityCorrelation> conditional,Map<String,Set<String>> revisions,DiffusionVolumes diffusion) {
+            this.diffusion=diffusion;
             this.volumes=Map.copyOf(volumes);this.conditional=Map.copyOf(conditional);
             var held=new TreeMap<String,Set<String>>();revisions.forEach((token,ids)->held.put(token,Set.copyOf(ids)));this.revisions=Collections.unmodifiableMap(held);
         }
         public Map<String,VolumeReference> volumeReferences(){return volumes;}
         public Map<String,ViscosityCorrelation> conditionalLiquidViscosities(){return conditional;}
+        /** Diffusion volumes in a gas, cm3/mol: of whole molecules by compound, and of atoms for the rest. A tray's gas film reads them; no fluid's identity does. */
+        public record DiffusionVolumes(Map<String,Double> molecules,Map<String,Double> atoms) {
+            private static final double METHYLENE_KG_PER_MOL=0.014027;
+            public DiffusionVolumes{molecules=Map.copyOf(molecules);atoms=Map.copyOf(atoms);}
+            /** Of {@code component}: its molecule's, else its {@code elements}' (null for one without a formula), else that of as many CH2 groups as its molar mass holds. */
+            public double of(String component,Map<String,Double> elements,double kilogramsPerMole) {
+                Double molecule=molecules.get(component);
+                if(molecule!=null)return molecule;
+                if(elements==null||!atoms.keySet().containsAll(elements.keySet()))return kilogramsPerMole/METHYLENE_KG_PER_MOL*(atoms.get("C")+2*atoms.get("H"));
+                double volume=0;
+                for(String element:elements.keySet().stream().sorted().toList())volume+=elements.get(element)*atoms.get(element);
+                return volume;
+            }
+        }
+        public DiffusionVolumes diffusionVolumes(){if(diffusion==null)throw new IllegalStateException("The catalog has no gas diffusion volumes");return diffusion;}
         /**
          * The declared revisions of the fluid reference records that hold an entry for one of {@code compounds},
          * {@code type@revision} in sorted order: a record for other compounds moves nothing on them.
@@ -2626,9 +2611,16 @@ public final class MaterialCatalog {
             return String.join(",",revisions.entrySet().stream().filter(e->e.getValue().stream().anyMatch(compounds::contains)).map(Map.Entry::getKey).toList());
         }
         static FluidData read(Map<String,JsonObject> records,Map<JsonObject,String> origins,Set<String> components) {
-            var volumes=new HashMap<String,VolumeReference>();var curves=new HashMap<String,ViscosityCorrelation>();var revisions=new HashMap<String,Set<String>>();
+            var volumes=new HashMap<String,VolumeReference>();var curves=new HashMap<String,ViscosityCorrelation>();var revisions=new HashMap<String,Set<String>>();DiffusionVolumes diffusion=null;
             for(var row:records.values())try {
                 String type=text(row,"type"),revision=text(row,"revision"),source=text(row,"source");
+                if(type.equals("gas_diffusion_volumes")) {
+                    if(diffusion!=null)throw new IllegalArgumentException("type: a second record of gas diffusion volumes");
+                    diffusion=new DiffusionVolumes(volumes(row,"molecules"),volumes(row,"atoms"));
+                    for(String id:diffusion.molecules().keySet())if(!components.contains(id))throw new IllegalArgumentException("molecules: unknown "+id);
+                    for(String atom:List.of("C","H"))if(!diffusion.atoms().containsKey(atom))throw new IllegalArgumentException("atoms: "+atom+" is missing");
+                    continue;
+                }
                 var held=revisions.computeIfAbsent(type+"@"+token(revision,"revision"),unused->new HashSet<>());
                 if(type.equals("liquid_volume_reference_points")) {
                     for(var entry:array(row,"points")) {
@@ -2652,8 +2644,9 @@ public final class MaterialCatalog {
                     }
                 } else throw new IllegalArgumentException("type: unsupported fluid reference record "+type);
             } catch(RuntimeException invalid) {throw new IllegalArgumentException(origins.get(row)+": "+invalid.getMessage(),invalid);}
-            return new FluidData(volumes,curves,revisions);
+            return new FluidData(volumes,curves,revisions,diffusion);
         }
+        private static Map<String,Double> volumes(JsonObject row,String key){var out=new HashMap<String,Double>();var held=object(row,key);for(String id:held.keySet())out.put(id,positive(held,id));return out;}
         private static String component(JsonObject row,Set<String> components){String id=text(row,"component");if(!components.contains(id))throw new IllegalArgumentException("component: unknown "+id);return id;}
     }
     /** Liquid render tint, independent of thermodynamic and optical properties. */

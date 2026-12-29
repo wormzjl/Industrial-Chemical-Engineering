@@ -44,6 +44,37 @@ class ColumnBlueprintTest {
                 blueprint.links().stream().map(Link::name).toList());
     }
 
+    /** All of the condensate returned (batch 2026-12-25-amine-absorption): any drum, the condensate all back to the column, two products. */
+    @Test
+    void aReturnedCondensateLeavesTwoProducts() {
+        var c = new ColumnComponents(Condenser.EXCHANGER, Pump.STANDARD, List.of(), false, true).withCondensate(com.wormzjl.icheme.science.equipment.Condensate.RETURNED);
+        var blueprint = ColumnBlueprint.of(trays(c, List.of(), List.of(), List.of()));
+        assertEquals(List.of(COLUMN, CONDENSER, RECEIVER, OFFGAS_VALVE, REFLUX_PUMP, REFLUX_VALVE, FEED_VALVE, REBOILER, BOTTOMS_VALVE), blueprint.slots());
+        assertEquals(List.of("overhead", "condensate", "offgas", "reflux", "feed", "reboiler", "vapour_return", "bottoms"), blueprint.links().stream().map(Link::name).toList());
+        assertFalse(((UnitForm) link(blueprint, "condensate").steps().getFirst().form()).lyingWithBoot());
+        assertEquals(List.of(OFFGAS_VALVE, BOTTOMS_VALVE), blueprint.links().stream().filter(l -> l.finish() instanceof Outside && !l.upstream()).map(Link::owner).toList());
+        assertEquals(new ToPort(new PortSpec(COLUMN, Role.REFLUX, 0)), link(blueprint, "reflux").finish());
+    }
+
+    /** An absorber (shape fields 22): the four boundary valves on the column's own four nozzles, and nothing on its top. */
+    @Test
+    void anAbsorberHasItsFourValvesAlone() {
+        for (var condensate : com.wormzjl.icheme.science.equipment.Condensate.values()) {
+            var trays = trays(new ColumnComponents(Condenser.NONE, Pump.STANDARD, List.of(), false, false).withCondensate(condensate), List.of(), List.of(), List.of());
+            trays = new ColumnTrays(20, 21, trays.draws(), trays.steam(), trays.pumparounds(), trays.components());
+            var blueprint = ColumnBlueprint.of(trays);
+            assertEquals(List.of(COLUMN, FEED_VALVE, SOLVENT_VALVE, OFFGAS_VALVE, BOTTOMS_VALVE), blueprint.slots());
+            assertEquals(List.of("feed", "solvent", "offgas", "bottoms"), blueprint.links().stream().map(Link::name).toList());
+            assertEquals(List.of(true, true, false, false), blueprint.links().stream().map(Link::upstream).toList());
+            var column = EquipmentShape.column(2, trays, EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(2));
+            var nozzles = new HashSet<PortSpec>();
+            for (var nozzle : column.nozzles()) nozzles.add(new PortSpec(COLUMN, nozzle.role(), 0));
+            assertEquals(Set.of(new PortSpec(COLUMN, Role.FEED, 0), new PortSpec(COLUMN, Role.REFLUX, 0), new PortSpec(COLUMN, Role.VAPOUR_OUTLET, 0), new PortSpec(COLUMN, Role.BOTTOMS, 0)), nozzles);
+            assertEquals(nozzles, columnPorts(blueprint));
+            assertEquals(List.of(), ColumnDesign.misfit(column).stream().toList());
+        }
+    }
+
     /**
      * A vacuum top held by a vacuum pump (batch 2026-11-10-vacuum-pump, owner V5): no ejector; the pump of the design's type on the
      * receiver's vapour outlet before the offgas valve, and a pump of the reflux pump's kind on the boot's water before its valve.

@@ -79,7 +79,7 @@ pilot_cryogenic tp 95.0 K 2000000.0 Pa N2/CH4/C2H6/CO2 0.3/0.0/0.7/0.0 fluid | k
 pilot_cryogenic ph of tp 95.0 K 2000000.0 Pa N2/CH4/C2H6/CO2 0.3/0.0/0.7/0.0 fluid | kernel=448 derivatives=37 tm=bfd1598adab56c79
 pilot_cryogenic uv of tp 95.0 K 2000000.0 Pa N2/CH4/C2H6/CO2 0.3/0.0/0.7/0.0 fluid | kernel=8903 derivatives=821 tm=bfd1598adab61087
 pilot_cryogenic tp 150.0 K 4640000.0 Pa N2/CH4/C2H6/CO2 0.67/0.33/0.0/0.0 fluid | kernel=140 derivatives=42 tm=beb30bd93886dbdb
-pilot_cryogenic tp 150.0 K 4690000.0 Pa N2/CH4/C2H6/CO2 0.67/0.33/0.0/0.0 fluid | kernel=735 derivatives=671 tm=0
+pilot_cryogenic tp 150.0 K 4690000.0 Pa N2/CH4/C2H6/CO2 0.67/0.33/0.0/0.0 fluid | kernel=460 derivatives=396 tm=0
 pilot_cryogenic tp 131.19 K 5100000.0 Pa N2 fluid | kernel=3 derivatives=0 tm=0
 pilot_cryogenic tp 121.19 K 2700000.0 Pa N2 fluid | kernel=5 derivatives=0 tm=3f68825ed58661ac
 pilot_cryogenic tp 141.33504 K 5942650.0 Pa N2 fluid | kernel=3 derivatives=0 tm=0
@@ -380,9 +380,9 @@ refinery+water tp 298.15 K 101325.0 Pa EtOH/H2O 0.3/0.7 fluid | kernel=72 deriva
 refinery+water ph of tp 298.15 K 101325.0 Pa EtOH/H2O 0.3/0.7 fluid | kernel=292 derivatives=16 tm=0
 refinery+water uv of tp 298.15 K 101325.0 Pa EtOH/H2O 0.3/0.7 fluid | kernel=891 derivatives=50 tm=0
 refinery+water tp 360.0 K 101325.0 Pa EtOH/H2O 0.3/0.7 fluid | kernel=130 derivatives=4 tm=bfc0281ac34eee8e
-refinery+water tp 330.0 K 100000.0 Pa NH3/H2O 0.2/0.8 fluid | kernel=112 derivatives=1 tm=bfddab21db67d132
-refinery+water ph of tp 330.0 K 100000.0 Pa NH3/H2O 0.2/0.8 fluid | kernel=796 derivatives=22 tm=bfddab21db67d03b
-refinery+water uv of tp 330.0 K 100000.0 Pa NH3/H2O 0.2/0.8 fluid | kernel=3614 derivatives=65 tm=bfddab21db686f1d
+refinery+water tp 330.0 K 100000.0 Pa NH3/H2O 0.2/0.8 fluid | kernel=120 derivatives=1 tm=bfe812704beee474
+refinery+water ph of tp 330.0 K 100000.0 Pa NH3/H2O 0.2/0.8 fluid | kernel=770 derivatives=19 tm=bfe812704befa4e8
+refinery+water uv of tp 330.0 K 100000.0 Pa NH3/H2O 0.2/0.8 fluid | kernel=2300 derivatives=32 tm=bfe812704beee480
 refinery+water tp 200.0 K 2000000.0 Pa CO2/CH4 0.3/0.7 fluid | kernel=76 derivatives=9 tm=bfec857f7b60c7af
 refinery+water tp 200.0 K 2000000.0 Pa CO2/CH4 0.3/0.7 crystals | kernel=127 derivatives=22 tm=0
 refinery+water ph of tp 200.0 K 2000000.0 Pa CO2/CH4 0.3/0.7 crystals | kernel=1496 derivatives=212 tm=0

@@ -33,8 +33,24 @@ final class ControlOutputs {
         boolean served = device != null && (device.heat() != null || device.control() instanceof FlowControl.Mover);
         var master = hosts.columnMaster(host);
         long unit = world.columnLoop(host, master);
-        return channels(host, device, refluxes, unit != 0,
+        var out = channels(host, device, refluxes, unit != 0,
                 served && world.controlReserved(host), device != null && world.shafts().unitOf(host), sets(world, record, hosts.unitRecord(host, record), master, unit));
+        var column = master != null ? world.column(master) : null;
+        long own = column != null ? column.id() : unit;
+        return own == 0 ? out : inService(out, world.columnOverhead(own));
+    }
+
+    /**
+     * What of {@code out} a column with {@code overhead} offers: one that returns all of its condensate has no reflux ratio to set. An
+     * absorber has no set of its own to offer: its gas inlet takes what its line gives, and a loop on its solvent works a valve in
+     * the solvent's line.
+     */
+    static List<ControlOutput> inService(List<ControlOutput> out, com.wormzjl.icheme.science.equipment.Overhead overhead) {
+        return switch (overhead) {
+            case REFLUX_RATIO -> out;
+            case RETURNS_ALL -> out.stream().filter(o -> o.kind() != ControlOutput.Kind.COLUMN_REFLUX).toList();
+            case NONE -> out.stream().filter(o -> o.kind() != ControlOutput.Kind.COLUMN_REFLUX && o.kind() != ControlOutput.Kind.COLUMN_CONDENSER && o.kind() != ControlOutput.Kind.COLUMN_FEED).toList();
+        };
     }
 
     /**
@@ -213,8 +229,8 @@ final class ControlOutputs {
      * The handle settings {@code s} mean, by the branches {@code ControlLaw} takes and in its order: a column loop's feed
      * ({@code unit} its column unit, 0 for none); then on the output's {@code device} an automated shutoff valve's switch; a
      * still's firing (action INLET) or reflux (OUTLET); a diverter's outlet; on a temperature sensor, the heat side's outlet it
-     * reads; a control valve by the sensor's kind and the settings' unit (FLOW: volume in m3/s, else mass; PRESSURE; LEVEL:
-     * volume). Null where the law answers with a status instead (no heat outlet for that sensor, no control valve, a sensor
+     * reads; a control valve by the sensor's kind and the settings' unit (FLOW: volume in m3/s, else mass; PRESSURE: the inlet pressure, or
+     * with action INLET mass; LEVEL: volume). Null where the law answers with a status instead (no heat outlet for that sensor, no control valve, a sensor
      * a valve does not regulate on).
      */
     static ControlOutput resolve(ControlSettings s, ControlInput sensor, PhysicalFluidTopology.Device device, long unit) {
@@ -240,7 +256,8 @@ final class ControlOutputs {
         return switch (sensor.kind()) {
             case FLOW -> ControlOutput.of(host, s.unit() == Sensor.Unit.CUBIC_METRE_PER_SECOND
                     ? ControlOutput.Kind.VALVE_VOLUME_FLOW : ControlOutput.Kind.VALVE_MASS_FLOW);
-            case PRESSURE -> ControlOutput.of(host, ControlOutput.Kind.VALVE_PRESSURE);
+            // A valve that lets gas out holds the pressure before it; one that lets gas in passes the flow that holds the sensor's (HoldLaws).
+            case PRESSURE -> ControlOutput.of(host, s.action() == ControlSettings.Action.INLET ? ControlOutput.Kind.VALVE_MASS_FLOW : ControlOutput.Kind.VALVE_PRESSURE);
             case LEVEL -> ControlOutput.of(host, ControlOutput.Kind.VALVE_VOLUME_FLOW);
             default -> null;
         };

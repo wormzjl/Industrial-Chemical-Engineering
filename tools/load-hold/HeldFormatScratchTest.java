@@ -18,13 +18,13 @@ import org.junit.jupiter.api.Test;
 /**
  * SCRATCH (batch 2026-12-25-pressure-swing-adsorption, W2): never committed under {@code src/test}. It writes the hold-gate
  * captures ({@code src/test/resources/fluid/held/<name>/}) again at this build's state format, where the format step changed
- * nothing a capture holds (58 to 60: an adsorber set's cycle state, and no capture has a set). Each unit's format number, one
+ * nothing a capture holds (62 to 63: the check valves' cycle states end the topology, and no capture has one). Each unit's format number, one
  * byte before the state's length, is stepped; the units' digests, the core's {@code StateFormat} and its manifest follow. It
  * asserts that nothing else changes and that the capture loads {@code EXACT}. A step that changes an island's or another
  * captured unit's state cannot be written this way. Output: {@code tmp/held-format/<name>/}.
  */
 class HeldFormatScratchTest {
-    static final int FROM=58,TO=FluidCheckpointCodec.VERSION;
+    static final int FROM=62,TO=FluidCheckpointCodec.VERSION;
     static final Path IN=Path.of("src/test/resources/fluid/held"),OUT=Path.of("tmp/held-format");
 
     @Test void run() throws Exception {

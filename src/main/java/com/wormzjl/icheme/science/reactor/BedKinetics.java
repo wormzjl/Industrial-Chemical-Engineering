@@ -123,6 +123,19 @@ public final class BedKinetics {
         return RateTerms.classRate(law, liquid.kelvin, pellet.sites() / reference.sites(), pellet.direct(), pellet.hydrogenation(), term, term) * pores.sites();
     }
 
+    /**
+     * The rate of a cut's saturated share, 1/s of the unit {@code constant} has: {@code constant} on the oil's standard volume and the zone's sites, {@code volume} what carries
+     * it to m³/(kg s) of the liquid, as the sulfur classes' constants. The first {@link Reaction.Catalytic.Saturation#firstStepShare} of the capacity runs toward the equilibrium
+     * {@code share} at that constant, and the whole share toward it at {@link Reaction.Catalytic.Saturation#laterStepsRate} of it; each step diffuses at its own constant. One
+     * expression, continuous in the share {@code held}: at the first step's end only its slope changes. No step runs back.
+     */
+    static double saturation(Reaction.Catalytic.Saturation law, double constant, double volume, double share, double held, Pellet pellet, DoubleUnaryOperator effective, Liquid liquid, double diameter) {
+        double first = Math.max(0, Math.min(share, law.firstStepShare()) - held), all = Math.max(0, share - held), rate = 0;
+        if (first > 0) rate += constant(constant * volume, pellet, effective, liquid, diameter) * first;
+        if (all > 0) rate += constant(constant * volume * law.laterStepsRate(), pellet, effective, liquid, diameter) * all;
+        return rate / volume;
+    }
+
     /** {@link #first}'s acting constant from its {@code intrinsic} one, for a molecule of {@code diameter} (m) whose effective diffusivity is {@code effective}. */
     static double constant(double intrinsic, Pellet pellet, DoubleUnaryOperator effective, Liquid liquid, double diameter) {
         return intrinsic * PoreDiffusion.effectiveness(pellet, intrinsic, effective.applyAsDouble(PoreDiffusion.bulk(liquid.kelvin, liquid.viscosity, diameter))) * liquid.wetting;

@@ -64,7 +64,7 @@ final class StartSeeds {
             // This is only a trial guess and a basis. The accumulation equations still start from the exact original inventory.
             var n=PhaseLayout.totalAmounts(state);double total=Arrays.stream(n).sum();boolean changed=false;
             for(int i=0;i<count;i++)if(available[i]&&n[i]==0){n[i]=total*1e-12;changed=true;}
-            try{seeds.add(changed?arrivingInVessel(graph,nodeIndex,ConservativeTransport.repartition(model,state,n,node.inventory().rigid()),flows,dt):state);}
+            try{seeds.add(changed?arrivingInVessel(graph,nodeIndex,ConservativeTransport.repartition(model,state,n,node.inventory().rigid()),flows,dt,checkpoint):state);}
             catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold hold){throw hold.at(graph.reservoirs().get(nodeIndex).id());}
         }
         return arrivingPhases(graph,seeds,modes,boundaryClosed,dt,checkpoint);
@@ -79,13 +79,15 @@ final class StartSeeds {
      * gas boils). W3b deleted the steam the gas took beside arriving free water (Dalton at the free water's vapour
      * pressure): water is a component of the gas, and the layout seeds an empty slot's share at the equilibrium ratio
      * ({@link PhaseLayout#encode}).
+     *
+     * <p>A phase that the vessel takes up does not enter ({@link #takesUp}).
      */
-    private FluidThermodynamics.State arrivingInVessel(PassiveNetwork graph,int nodeIndex,FluidThermodynamics.State seed,double[] flows,double dt) {
+    private FluidThermodynamics.State arrivingInVessel(PassiveNetwork graph,int nodeIndex,FluidThermodynamics.State seed,double[] flows,double dt,Runnable checkpoint) {
         double[][] slots={seed.vaporAmounts(),seed.liquidAmounts(),seed.aqueousAmounts()};int n=slots[0].length;boolean added=false;
         for(int edge=0;edge<flows.length;edge++) {
             var pipe=graph.pipes().get(edge);double flow=flows[edge];
             if(!(Math.abs(flow)>0)||(flow>=0?pipe.second():pipe.first())!=nodeIndex||!boundaryAllowed(graph,pipe,flow))continue;
-            var stream=PortStreams.endStream(model,graph.reservoirs().get(flow>=0?pipe.first():pipe.second()).state(),pipe.drawPort(flow),pipe.volume());
+            var stream=PortStreams.endStream(model,graph.reservoirs().get(flow>=0?pipe.first():pipe.second()).state(),PortEnd.drawn(graph,pipe,flow));
             if(stream==null)continue;
             // The stream is per kilogram of fluid; the start flows are the law's, delivered at their saturation ({@link #transported}).
             double mass=Math.min(seed.mass()*.25,dt*Math.abs(transported(graph,pipe,flow)));
@@ -98,8 +100,19 @@ final class StartSeeds {
             }
         }
         if(!added)return seed;
+        if(takesUp(seed,slots,checkpoint))return seed;
         try{return model.adoptingState(seed.temperature(),seed.pressure(),slots[0],slots[1],slots[2],null).withSolidState(seed.solids(),seed.solidMoments());}
         catch(IllegalArgumentException refused){return seed;}
+    }
+    /**
+     * Whether what {@code seed} holds takes up all that {@code slots} add to it: at its temperature and pressure the two together stand in the phases it has (batch
+     * 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md, section 22). A flash drum of 20 m3 of gas got a little wash water with its oil; laid out with water of its own, every
+     * step's first three to five passes had no root, and shut valves on the way, until the drum was solved without it. A mixture the flash refuses enters as it comes.
+     */
+    private boolean takesUp(FluidThermodynamics.State seed,double[][] slots,Runnable checkpoint) {
+        var all=slots[0].clone();for(int c=0;c<all.length;c++)all[c]+=slots[1][c]+slots[2][c];
+        try{return (FluidThermodynamics.phaseBits(model.flashTP(seed.temperature(),seed.pressure(),all,checkpoint))&~FluidThermodynamics.phaseBits(seed))==0;}
+        catch(IllegalArgumentException refused){return false;}
     }
     /** A liquid slot of {@code slots} (vapour, liquid, aqueous) that holds nothing, -1 where both hold some. */
     private static int freeLiquidSlot(double[][] slots) {
@@ -178,6 +191,25 @@ final class StartSeeds {
         return arrivingPhases(graph,seeds,flows,null,false,balanced,modes,boundaryClosed,dt,checkpoint);
     }
     /**
+     * {@code seeds} with the placeholders that a pump which starts in this step reaches at what it lifts, for a pass that failed from the flows {@code start}; null
+     * where none is. A placeholder takes what a converged pass brings it, but the pass that held a sour water line's fittings as the gas they were built on had no
+     * unknown for the water: it had no answer at any step size, and the pump's start held a network of three hundred connections (batch
+     * 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 21). A pump whose own suction is still a placeholder has nothing to lift, and fills no line:
+     * what stands ahead of it comes there by itself or not at all ({@code StillLineWorldTest}).
+     */
+    @Nullable Seeded startedPumps(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] start,List<FlowControl.Mode> modes,boolean[] boundaryClosed,double dt,Runnable checkpoint) {
+        if(graph.reservoirs().stream().noneMatch(node->node.junction()&&node.inventory().placeholder()))return null;
+        var flows=start;
+        for(int e=0;e<start.length;e++) {
+            var pipe=graph.pipes().get(e);if(flows[e]!=0||boundaryClosed[e]||modes.get(e)==FlowControl.Mode.CLOSED||!(pipe.control() instanceof FlowControl.Mover))continue;
+            var suction=graph.reservoirs().get(pipe.first());if(suction.junction()&&suction.inventory().placeholder())continue;
+            flows=changedFlows(graph,seeds,flows,e,modes,boundaryClosed);
+        }
+        if(flows==start)return null;
+        var filled=arrivingPhases(graph,seeds,flows,null,true,modes,boundaryClosed,dt,checkpoint);
+        return filled.graph()==null?null:filled;
+    }
+    /**
      * {@code start} with connection {@code changed}, which the change left open, at the flow its new mode states: a
      * regulating flow valve its target, and one opened from no flow its own law at its ends' pressures in {@code seeds} ({@link PassiveStepSolver#lawFlow}:
      * a flow valve carried shut whose new target opens it first stands VALVE_OPEN, and the fitting behind it was laid out as
@@ -189,7 +221,7 @@ final class StartSeeds {
     private double[] changedFlows(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] start,int changed,List<FlowControl.Mode> modes,boolean[] boundaryClosed) {
         double[] flows=start.clone();var pipe=graph.pipes().get(changed);var mode=modes.get(changed);
         if(mode==FlowControl.Mode.VALVE_REGULATING&&pipe.control() instanceof FlowControl.Valve valve&&!valve.pressureControl())
-            flows[changed]=solver.lines.target(changed,valve,PortStreams.endDensity(model,seeds.get(pipe.first()),pipe.firstPort(),pipe.volume()));
+            flows[changed]=solver.lines.target(changed,valve,PortStreams.endDensity(model,seeds.get(pipe.first()),PortEnd.first(graph,pipe)));
         else if(start[changed]==0) {
             var a=graph.reservoirs().get(pipe.first());var b=graph.reservoirs().get(pipe.second());
             double own=solver.lawFlow(graph,pipe,PortStreams.endPressure(model,a,pipe.firstPort(),seeds.get(pipe.first())),PortStreams.endPressure(model,b,pipe.secondPort(),seeds.get(pipe.second())));
@@ -237,6 +269,8 @@ final class StartSeeds {
         // The nodes to look at: every one once, and again where its own state or one it receives has changed since. What a node
         // is laid out for reads nothing else that moves in these rounds.
         boolean[] stale=new boolean[nodes];Arrays.fill(stale,true);
+        // Per connection end, the stream its heat side's curve was sampled on: of what comes in, not of what the fitting held (PassiveStepSolver.delivered).
+        var sampled=new FluidThermodynamics.State[flows.length][2];
         for(int round=0;round<=nodes;round++) {
             boolean changed=false;
             for(int j=0;j<nodes;j++) {
@@ -248,7 +282,7 @@ final class StartSeeds {
                 // line behind a pump that starts in the step) while the pass's own flows fill it.
                 if(node.inventory().placeholder()) {
                     if(!guess[j])continue;
-                    var taken=taken(graph,j,current.get(j),current,laid,flows,draws,guess,dt,checkpoint);if(taken==null)continue;
+                    var taken=taken(graph,j,current.get(j),current,laid,flows,draws,guess,sampled,dt,checkpoint);if(taken==null)continue;
                     if(laid==null)laid=new ArrayList<>(graph.reservoirs());
                     if(result==null)result=new ArrayList<>(seeds);
                     laid.set(j,taken);result.set(j,taken.state());guess[j]=false;changed=true;moved(graph,flows,j,stale);continue;
@@ -256,16 +290,18 @@ final class StartSeeds {
                 boolean empty=holdsNoFluidVessel(node);if(!(node.junction()&&!node.fixed()&&!vesselsOnly||empty))continue;
                 var seed=current.get(j);
                 if(empty&&!dry(node,seed))continue;
-                double[] n=node.inventory().moles().clone();double heldMass=solver.molarMass(n),mass=heldMass,weighted=heldMass*node.state().temperature(),heat=0;boolean arrives=false;
+                // A fitting whose liquid stands is laid out for what arrives alone, as its rows mix it ({@link PhaseActiveSet#full}).
+                boolean aside=!empty&&ConservativeTransport.Emptying.stands(solver.emptyings,j);
+                double[] n=node.inventory().moles().clone();if(aside)Arrays.fill(n,0);double heldMass=solver.molarMass(n),mass=heldMass,weighted=heldMass*node.state().temperature(),heat=0;boolean arrives=false;
                 for(int edge=0;edge<flows.length;edge++) {
                     var pipe=graph.pipes().get(edge);double flow=flows[edge];
                     if(!(Math.abs(flow)>0)||(flow>=0?pipe.second():pipe.first())!=j||!boundaryAllowed(graph,pipe,flow))continue;
                     // A placeholder holds the ambient, never a fluid (D55): it sends nothing until it has taken what reaches it.
-                    int donor=flow>=0?pipe.first():pipe.second();if(guess[donor])continue;var stream=current.get(donor);var port=pipe.drawPort(flow);
+                    int donor=flow>=0?pipe.first():pipe.second();if(guess[donor])continue;var stream=current.get(donor);var end=PortEnd.drawn(graph,pipe,flow);
                     var rates=draws==null?null:draws[edge];var drawn=rates==null?null:PortStreams.drawnStream(model,rates,stream,graph.reservoirs().get(donor).state());
-                    double rate=Math.abs(transported(graph,pipe,flow)),delivered=dt*rate,streamMass=drawn!=null?1:PortStreams.endMass(model,stream,port,pipe.volume());double[] moles=drawn!=null?drawn:PortStreams.endMoles(model,stream,port,pipe.volume());
+                    double rate=Math.abs(transported(graph,pipe,flow)),delivered=dt*rate,streamMass=drawn!=null?1:PortStreams.endMass(model,stream,end);double[] moles=drawn!=null?drawn:PortStreams.endMoles(model,stream,end);
                     for(int c=0;c<n.length;c++)n[c]+=delivered*moles[c]/streamMass;
-                    var through=solver.delivered(graph,pipe,drawn!=null?drawn[n.length]:PortStreams.endSpecificEnthalpy(model,stream,port,pipe.volume()),stream.temperature(),Math.copySign(rate,flow),checkpoint);
+                    var through=drawn==null?solver.delivered(graph,pipe,stream,sampled[edge],Math.copySign(rate,flow),Double.NaN,checkpoint):solver.delivered(graph,pipe,drawn[n.length],stream.temperature(),Math.copySign(rate,flow),checkpoint);
                     mass+=delivered;weighted+=delivered*through[1];arrives=true;
                     heat+=delivered*through[0];
                 }
@@ -273,7 +309,7 @@ final class StartSeeds {
                     if(!arrives||!(mass>0))continue;
                     FluidThermodynamics.State delivered;
                     try{delivered=model.folded(model.flashTP(weighted/mass,PhaseLayout.AMBIENT_PRESSURE,n,checkpoint),false);}
-                    catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){continue;}
+                    catch(IllegalArgumentException refused){continue;}
                     // What arrives may itself be nothing at the bag's resolution: the vessel then stays dry.
                     if(PhaseLayout.bagVolume(delivered,node.inventory().wallCapacity())<=HOLDS_NOTHING*node.inventory().volume())continue;
                     var own=emptyBagSplit(node,weighted/mass,n,heat,checkpoint);
@@ -282,10 +318,10 @@ final class StartSeeds {
                     result.set(j,held.empty()?arrived:arrived.withSolids(held));changed=true;moved(graph,flows,j,stale);continue;
                 }
                 // Where nothing arrives the mixture is the stock alone, which the seed must hold as well.
-                if(!(heldMass>0))continue;
+                if(!(heldMass>0)&&!(aside&&arrives))continue;
                 // The stock as the junction's rows mix it (D46): the buffer's amounts and its energy field (enthalpy form), fluid only.
                 var buffer=node.inventory();var at=node.state();
-                double stock=buffer.internalEnergy()-buffer.solids().moments().enthalpy(at.temperature(),at.pressure());
+                double stock=aside?0:buffer.internalEnergy()-buffer.solids().moments().enthalpy(at.temperature(),at.pressure());
                 double scale=seed.mass()/mass,enthalpy=(stock+heat)*scale;
                 for(int c=0;c<n.length;c++)n[c]*=scale;
                 // A cold solve's seed is the balance's upwind mixture (balanceStart), right for a junction the step flushes. One
@@ -296,13 +332,17 @@ final class StartSeeds {
                 if(!stocked&&!solver.phaseRefused(node.id())&&near(seed,n,seed.mass(),enthalpy))continue;
                 FluidThermodynamics.State engine;
                 try{var split=model.equilibriumPH(weighted/mass,seed.pressure(),enthalpy,n,checkpoint);engine=split!=null?split:model.flashTP(weighted/mass,seed.pressure(),n,checkpoint);}
-                catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){continue;}
-                if(!stocked&&laidOutFor(phaseCode(model.folded(engine,true)),phaseCode(seed)))continue;
+                catch(IllegalArgumentException refused){continue;}
+                // A seed this call has put here itself follows its mixture until that stands: it was mixed of what its donors held in the round before. A tee that two streams
+                // of oily gas reach was mixed while the later one still stood as the gas of its stock, had its phases by that, and stayed 75 K too cold for the pass
+                // (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 14).
+                boolean given=seed==seeds.get(j);
+                if(!stocked&&given&&laidOutFor(phaseCode(model.folded(engine,true)),phaseCode(seed)))continue;
                 // The engine's answer is the start of the junction's own split, not its verdict (D26): its rows decide the phase.
                 var own=StepPhaseRules.junctionSplit(model,n,enthalpy,solver.molarMass(n),seed.pressure(),engine,checkpoint);
                 if(own==null)continue;
                 var mixture=model.folded(own,true);
-                if(!stocked&&laidOutFor(phaseCode(mixture),phaseCode(seed)))continue;
+                if(!stocked&&given&&laidOutFor(phaseCode(mixture),phaseCode(seed)))continue;
                 if(result==null)result=new ArrayList<>(seeds);
                 result.set(j,mixture.withSolidState(seed.solids(),seed.solidMoments()));changed=true;moved(graph,flows,j,stale);
             }
@@ -382,7 +422,7 @@ final class StartSeeds {
      * the split fails.
      */
     private PassiveNetwork.Reservoir taken(PassiveNetwork graph,int j,FluidThermodynamics.State seed,List<FluidThermodynamics.State> current,List<PassiveNetwork.Reservoir> laid,
-                                           double[] flows,double[][] draws,boolean[] guess,double dt,Runnable checkpoint) {
+                                           double[] flows,double[][] draws,boolean[] guess,FluidThermodynamics.State[][] sampled,double dt,Runnable checkpoint) {
         var node=graph.reservoirs().get(j);double[] n=new double[node.inventory().moles().length];double mass=0,weighted=0,enthalpy=0;
         for(int edge=0;edge<flows.length;edge++) {
             var pipe=graph.pipes().get(edge);double flow=flows[edge];
@@ -393,13 +433,13 @@ final class StartSeeds {
             // took; a vessel that held no fluid at the step's start sends nothing.
             var start=graph.reservoirs().get(donor);boolean takenHere=laid!=null&&laid.get(donor)!=start;
             if(!takenHere&&holdsNoFluidVessel(start))continue;
-            var stream=takenHere?current.get(donor):start.state();var port=pipe.drawPort(flow);
+            var stream=takenHere?current.get(donor):start.state();var end=PortEnd.drawn(graph,pipe,flow);
             var rates=draws==null?null:draws[edge];var drawn=rates==null?null:PortStreams.drawnStream(model,rates,stream,graph.reservoirs().get(donor).state());
-            double rate=Math.abs(transported(graph,pipe,flow)),delivered=dt*rate,streamMass=drawn!=null?1:PortStreams.endMass(model,stream,port,pipe.volume());
-            double[] moles=drawn!=null?drawn:PortStreams.endMoles(model,stream,port,pipe.volume());
+            double rate=Math.abs(transported(graph,pipe,flow)),delivered=dt*rate,streamMass=drawn!=null?1:PortStreams.endMass(model,stream,end);
+            double[] moles=drawn!=null?drawn:PortStreams.endMoles(model,stream,end);
             if(!(delivered>0)||!(streamMass>0))continue;
             for(int c=0;c<n.length;c++)n[c]+=delivered*moles[c]/streamMass;
-            var through=solver.delivered(graph,pipe,drawn!=null?drawn[n.length]:PortStreams.endSpecificEnthalpy(model,stream,port,pipe.volume()),stream.temperature(),Math.copySign(rate,flow),checkpoint);
+            var through=drawn==null?solver.delivered(graph,pipe,stream,sampled[edge],Math.copySign(rate,flow),Double.NaN,checkpoint):solver.delivered(graph,pipe,drawn[n.length],stream.temperature(),Math.copySign(rate,flow),checkpoint);
             mass+=delivered;weighted+=delivered*through[1];enthalpy+=delivered*through[0];
         }
         if(!(mass>0))return null;
@@ -408,7 +448,7 @@ final class StartSeeds {
         double temperature=weighted/mass,h=enthalpy/mass;
         FluidThermodynamics.State engine;
         try{var split=model.equilibriumPH(temperature,seed.pressure(),h,n,checkpoint);engine=split!=null?split:model.flashTP(temperature,seed.pressure(),n,checkpoint);}
-        catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){return null;}
+        catch(IllegalArgumentException refused){return null;}
         var own=StepPhaseRules.junctionSplit(model,n,h,solver.molarMass(n),seed.pressure(),engine,checkpoint);
         var state=model.folded(own!=null?own:engine,true);
         return new PassiveNetwork.Reservoir(node.id(),node.elevation(),state,node.kind());
@@ -451,7 +491,7 @@ final class StartSeeds {
     /**
      * The connection flows and actuator heads a pass with this active set starts from, the whole of
      * {@link StepEquations#buildInitial}'s edge half; it lives here because {@link OneWayClosures#closeIllegalStarts} reads it before the
-     * equations exist. {@code seeds} may be {@code null} before this solve has any, which only a regulating valve reads.
+     * equations exist. {@code seeds} may be {@code null} before this solve has any, which only a regulating valve and a mover's start rise read.
      * {@code passStart}: what the pass before handed this one ({@link PassStart}); {@link PassStart#NONE} for every start
      * point but a pass's own.
      */
@@ -476,17 +516,18 @@ final class StartSeeds {
                 if(modes.get(i)==FlowControl.Mode.VALVE_REGULATING&&pipe.control() instanceof FlowControl.Valve valve&&valve.pressureControl()) {
                     double predictedDrop=a.state().pressure()-(seeds==null?a.state():seeds.get(pipe.first())).pressure();
                     if(predictedDrop>0)flows[i]*=Math.clamp((a.state().pressure()-valve.targetPressure())/predictedDrop,0,1);
-                    double rho=PortStreams.endDensity(model,a.state(),pipe.firstPort(),pipe.volume());
-                    double column=PortStreams.columnDensity(model,a.state(),pipe.firstPort(),pipe.volume());
+                    double rho=PortStreams.endDensity(model,a.state(),PortEnd.first(graph,pipe));
+                    double column=PortStreams.columnDensity(model,a.state(),PortEnd.first(graph,pipe));
                     heads[i]=(PortStreams.columnEndPressure(model,a,pipe.firstPort(),a.state(),column)-PortStreams.columnEndPressure(model,b,pipe.secondPort(),b.state(),column)
                             -column*GRAVITY*(b.elevation()-a.elevation())
-                            -pipe.pressureDrop(flows[i],rho,solver.endViscosity(pipe.first(),a.state(),pipe.firstPort(),pipe.volume())))/1e5;
+                            -pipe.pressureDrop(flows[i],rho,solver.endViscosity(pipe.first(),a.state(),PortEnd.first(graph,pipe))))/1e5;
                 }
                 continue;
             }
-            if(!warmFlow)continue;
             // Decision D54: a dry end gives nothing, so an estimate out of one starts at rest (A190's rule for a carried flow).
-            flows[i]=outOfDryEnd(graph,pipe,estimate[i])?0:estimate[i];
+            if(warmFlow)flows[i]=outOfDryEnd(graph,pipe,estimate[i])?0:estimate[i];
+            // A mover on its law starts on it ({@link FlowControl.Mover#startRise}): the flows and the pressures of this start stand on its rise.
+            if(seeds!=null&&modes.get(i)==FlowControl.Mode.MOVER_LAW){heads[i]=solver.startRise(graph,i,flows[i],seeds.get(pipe.first()))/1e5;headSet[i]=true;}
         }
         if(passStart.flashRestated()!=null&&seeds!=null)restateFlashFlows(graph,modes,boundaryClosed,seeds,flows,passStart.flashRestated());
         if(!hasSolids(graph)&&graph.pipes().stream().noneMatch(pipe->pipe.filter()!=null))return;
@@ -500,12 +541,12 @@ final class StartSeeds {
                 for(int edge:nodeEdges[node]) {
                     if(!known[edge]){if(missing>=0){usable=false;break;}missing=edge;continue;}
                     var pipe=graph.pipes().get(edge);double q=flows[edge];boolean receiving=node==(q>=0?pipe.second():pipe.first());
-                    double factor=receiving&&pipe.filter()!=null?1-PortStreams.solidShare(model,graph.reservoirs().get(q>=0?pipe.first():pipe.second()).state(),pipe.drawPort(q),pipe.volume()):1;
+                    double factor=receiving&&pipe.filter()!=null?1-PortStreams.solidShare(model,graph.reservoirs().get(q>=0?pipe.first():pipe.second()).state(),PortEnd.drawn(graph,pipe,q)):1;
                     net+=receiving?Math.abs(q)*factor:-Math.abs(q);
                 }
                 if(!usable||missing<0)continue;
                 var pipe=graph.pipes().get(missing);double q=pipe.first()==node?net:-net;
-                if(node==(q>=0?pipe.second():pipe.first())&&pipe.filter()!=null){var donor=graph.reservoirs().get(q>=0?pipe.first():pipe.second()).state();q/=Math.max(1e-12,1-PortStreams.solidShare(model,donor,pipe.drawPort(q),pipe.volume()));}
+                if(node==(q>=0?pipe.second():pipe.first())&&pipe.filter()!=null){var donor=graph.reservoirs().get(q>=0?pipe.first():pipe.second()).state();q/=Math.max(1e-12,1-PortStreams.solidShare(model,donor,PortEnd.drawn(graph,pipe,q)));}
                 if(boundaryAllowed(graph,pipe,q)){flows[missing]=q;known[missing]=true;changed=true;}
             }
             if(!changed)break;
@@ -516,7 +557,7 @@ final class StartSeeds {
     private double transported(PassiveNetwork graph,PassiveNetwork.Pipe pipe,double lawFlow) {
         if(pipe.control() instanceof FlowControl.Mover)return lawFlow;
         var donor=graph.reservoirs().get(lawFlow>=0?pipe.first():pipe.second()).state();
-        return saturated(lawFlow,solver.massFlowLimit(pipe,donor,pipe.drawPort(lawFlow)));
+        return saturated(lawFlow,solver.massFlowLimit(pipe,donor,PortEnd.drawn(graph,pipe,lawFlow)));
     }
     /** The vapour bit of {@link FluidThermodynamics#phaseBits}. */
     private static final int VAPOUR_BITS=2;
@@ -615,7 +656,7 @@ final class StartSeeds {
     FluidThermodynamics.State flashAt(double[] n,FluidThermodynamics.State seed,double p,FluidThermodynamics.State start,int added,Runnable checkpoint) {
         FluidThermodynamics.State own;
         try{own=StepPhaseRules.junctionSplit(model,n,seed.enthalpy(),seed.mass(),p,start,checkpoint);}
-        catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){return null;}
+        catch(IllegalArgumentException refused){return null;}
         if(own==null)return null;
         var folded=model.folded(own.withSolidState(seed.solids(),seed.solidMoments()),true);
         return (FluidThermodynamics.phaseBits(folded)&added)==added?folded:null;

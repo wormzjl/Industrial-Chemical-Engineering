@@ -38,10 +38,18 @@ import java.util.List;
  * steam port takes the ejector tile's rule ({@link EjectorUnit#motive}). The steam condenses with the overhead and
  * leaves as free water at the water product's temperature, and the heat it gives up joins the condenser's duty. V3 solves the column
  * at its own pressures, so the products stay at them: the ejector moves no product's pressure.
+ *
+ * <p>Where the feed's flash gives the trays water (batch 2026-12-25-amine-absorption, {@code WaterTrays}) the feed's reading, the solve and its products
+ * are the running column's ({@code SolventColumn}), each product in the phase the column gave it. A condensate that all goes back
+ * ({@link ColumnDoor#condensate}) leaves the off gas and the bottoms alone.
+ *
+ * <p>Without a condenser the column is an absorber ({@link AbsorberBlockSolve}): a second inlet, {@code solvent}, and no side.
  */
 public final class ColumnUnit implements UnitModel {
     /** The column's ports; a draw's, a steam row's and a pumparound's carry their row's id after their prefix. */
-    public static final String FEED = "feed", OVERHEAD = "overhead", DISTILLATE = "distillate", WATER = "water", BOTTOMS = "bottoms", DRAW = "draw/", STEAM = "steam/", PUMPAROUND = "pa/";
+    public static final String FEED = "feed", SOLVENT = "solvent", OVERHEAD = "overhead", DISTILLATE = "distillate", WATER = "water", BOTTOMS = "bottoms", DRAW = "draw/", STEAM = "steam/", PUMPAROUND = "pa/";
+    /** A gas that ionises in the bottoms, by its compound: kg of it per kg of their water, in all its forms. */
+    public static final String STRIPPED = "stripped/";
     public static final String CONDENSER_IN = "condenser_in", CONDENSER_OUT = "condenser_out", REBOILER_IN = "reboiler_in", REBOILER_OUT = "reboiler_out";
     static final String MOTIVE = "motive";
     /** The passages of the condenser's and the kettle's sheet sides, by the door's drops. */
@@ -87,15 +95,22 @@ public final class ColumnUnit implements UnitModel {
         return PUMPAROUND + pumparound.id() + "/out";
     }
 
+    /** The outlets of {@code door}'s products but its draws: one that returns all of its condensate gives no distillate and no sour water. */
+    static List<String> products(ColumnDoor door) {
+        return door.overhead().parts() ? List.of(OVERHEAD, DISTILLATE, WATER, BOTTOMS) : List.of(OVERHEAD, BOTTOMS);
+    }
+
     @Override public List<Port> ports(Params params) {
         var door = ColumnDoor.of(params);
-        var ports = new ArrayList<>(List.of(Port.in(FEED), Port.out(OVERHEAD), Port.out(DISTILLATE), Port.out(WATER), Port.out(BOTTOMS)));
+        var ports = new ArrayList<>(List.of(Port.in(FEED)));
+        if (door.absorber()) ports.add(Port.in(SOLVENT));
+        for (String port : products(door)) ports.add(Port.out(port));
         if (door.condenser().waterCooled()) ports.addAll(List.of(Port.utilityIn(CONDENSER_IN), Port.out(CONDENSER_OUT)));
         if (ColumnComponents.kettleRequired(door.reboilerDuty())) ports.addAll(List.of(Port.utilityIn(REBOILER_IN), Port.out(REBOILER_OUT)));
         for (var pumparound : door.pumparounds()) ports.addAll(List.of(Port.utilityIn(pumparoundIn(pumparound)), Port.out(pumparoundOut(pumparound))));
         for (var steam : door.steam()) ports.add(Port.utilityIn(steamPort(steam)));
         for (var draw : door.draws()) ports.add(Port.out(drawPort(draw)));
-        if (ColumnComponents.ejectorRequired(door.topPressure()) && !door.ejector().vacuum().pump()) ports.add(Port.optionalIn(MOTIVE));
+        if (!door.absorber() && ColumnComponents.ejectorRequired(door.topPressure()) && !door.ejector().vacuum().pump()) ports.add(Port.optionalIn(MOTIVE));
         return ports;
     }
 
@@ -114,6 +129,7 @@ public final class ColumnUnit implements UnitModel {
 
     @Override public List<Calculation> calculations(WiredUnit u) {
         var door = ColumnDoor.of(u.params());
+        if (door.absorber()) return List.of(new AbsorberBlockSolve(u, door).calculation());
         var solve = new ColumnBlockSolve(u, door);
         var calculations = new ArrayList<Calculation>();
         calculations.add(solve.calculation());

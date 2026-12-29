@@ -6,12 +6,14 @@ import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.runtime.fluid.ProductDelivery;
 import com.wormzjl.icheme.runtime.fluid.SavedEquipment;
+import com.wormzjl.icheme.runtime.fluid.StartingCharge;
 import com.wormzjl.icheme.science.assembly.Blueprint.Slot;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
+import com.wormzjl.icheme.science.plant.column.ColumnPoint;
 import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.plant.column.PortConditions;
 import com.wormzjl.icheme.science.plant.column.Refusal;
-import com.wormzjl.icheme.science.plant.column.Setpoints;
+import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.equipment.NozzlePorts;
@@ -20,8 +22,10 @@ import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.Positions;
 import java.util.ArrayList;
+import java.util.function.DoubleFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A column's Start from its assembly (batch 2026-10-28-column-operation, plan 4.1 and 4.2): the request the fluid world
@@ -46,18 +50,37 @@ public final class ColumnStarts {
             case "draw_valve" -> Port.DRAW;
             case "bottoms_valve" -> Port.BOTTOMS;
             case "motive_valve" -> Port.MOTIVE;
+            case "solvent_valve" -> Port.SOLVENT;
             default -> null;
         };
     }
 
-    /** The Start of the column at {@code origin}. */
-    public static Built build(ServerLevel level, FluidWorldAuthority world, BlockPos origin) {
+    /**
+     * The gas space of an absorber (batch 2026-12-25-amine-absorption, {@code ABSORBER_GAS_SIDE_PLAN.md}): its shell over the sump's normal level, m³, and the height between its two gas
+     * nozzles, m. Null for a column whose top vapour it makes itself, whose gas leaves a receiver.
+     */
+    private static FluidWorldAuthority.@Nullable GasSpace gasSpace(EquipmentShape shape, java.util.List<FluidWorldAuthority.PortSpot> spots, DoubleFunction<StartingCharge> charge) {
+        if (!shape.trays().absorber()) return null;
+        FluidWorldAuthority.PortSpot gas = null, top = null;
+        for (var s : spots) {
+            if (s.port() == Port.FEED && s.index() == 0) gas = s;
+            if (s.port() == Port.OFF_GAS && s.index() == 0) top = s;
+        }
+        if (gas == null || top == null) return null;
+        double d = shape.diameter(), volume = Math.PI / 4 * d * d * shape.trays().tangentLength(d) - ColumnTrays.sumpVolume(d);
+        return new FluidWorldAuthority.GasSpace(volume, Math.max(1, top.cell().y() - gas.cell().y()), charge.apply(volume));
+    }
+
+    /** The Start of the column at {@code origin}; {@code charge}: what an absorber's gas space of so many m³ is first placed holding, null for nothing. */
+    public static Built build(ServerLevel level, FluidWorldAuthority world, BlockPos origin, DoubleFunction<StartingCharge> charge) {
         var master = Positions.of(level, origin);
         var shape = SavedEquipment.at(world, master);
         if (shape == null || !AssemblyService.designed(shape)) return refused(Refusal.NO_DESIGN.text());
         var trays = shape.trays();
         var point = trays.operating();
         if (point == null) return refused(Refusal.NO_SAVED_POINT.text());
+        var asked = ColumnPoint.of(shape);
+        if (asked.refusal() != null) return refused(asked.refusal());
         var entry = AssemblyStore.of(level).entry(origin.asLong());
         if (entry == null || entry.status() != Status.COMPLETE || entry.report() == null) return refused(Refusal.INCOMPLETE.text());
         String dimension = master.dimension();
@@ -129,8 +152,8 @@ public final class ColumnStarts {
         // The pumps' movers (W5): the reflux pump's, each pumparound pump's and each product pump's, a casing's or an in-line pump's.
         var members = new ColumnUnit.Members(fans, lifted.reflux(), lifted.pumparounds(), lifted.products());
         // The column's material of construction (WP8 of batch 2026-11-16-fouling-corrosion): its unit's wall corrodes and wears as it.
-        return new Built(new FluidWorldAuthority.ColumnStart(master, Setpoints.of(point), nozzles, spots, condenser, air, reboiler, pumparounds, members,
-                shape.material()), null);
+        return new Built(new FluidWorldAuthority.ColumnStart(master, asked.setpoints(), nozzles, spots, condenser, air, reboiler, pumparounds, members,
+                shape.material(), gasSpace(shape, spots, charge)), null);
     }
 
     /** Adds the pump of product {@code port} number {@code index} to {@code products}, where the report places one. */

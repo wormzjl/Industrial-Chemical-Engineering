@@ -145,6 +145,18 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     /** The compounds an outlet's island carries whatever the unit holds. */
     abstract Collection<String> always();
 
+    /** Told what outlet {@code p} gave ({@code out}), its account already less it. */
+    void given(UnitPorts.Port<N> p, Contents out) {
+    }
+
+    /**
+     * Whether island {@code island} at one of the unit's ports has booked all its cycle at {@code tick} waits for
+     * ({@link IslandCoordinator#through}): a held network that is still retried is waited for.
+     */
+    boolean through(long island, long tick) {
+        return coordinator.through(island, tick);
+    }
+
     /** Told where an island stood as it booked {@code moved} at its ports. */
     void arriving(PassiveNetwork graph, List<Transfer> moved) {
     }
@@ -358,6 +370,11 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
             return new PortPlan(node.id(), node.id(), Double.isFinite(target) ? Math.max(0, target) : 0, 0, null).at(inletPressure(p, r, node));
         }
         if (!kind.cut().test(r)) return PortAccounts.idle(node, node.id());
+        return gives(island, node, p, start, seconds);
+    }
+
+    /** Outlet {@code p}'s plan over {@code seconds} from {@code start}: what its unit's law gives of its account. */
+    PortPlan gives(long island, PassiveNetwork.Reservoir node, UnitPorts.Port<N> p, long start, double seconds) {
         return give(island, node, p.unit(), asOf(p.unit(), p.nozzle(), start), made(p, start), () -> carried(island, p, start), seconds, outflow(p, start), true);
     }
 
@@ -465,6 +482,7 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         // The saved state's logs follow every booking, not only the cycle's save: a save between two cycles carries what the
         // islands booked since the last one, which the account already holds.
         ledger.put.accept(u.with(p.nozzle(), s.held()).withLogs(logs(p.unit())));
+        if (s.out() != null) given(p, s.out());
     }
 
     // ---------------- the decisions ----------------
@@ -488,8 +506,8 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     /**
      * Drops the entries of {@code p}'s log no plan can ask for again: a cycle runs once every port has booked through its tick,
      * so every later plan reads the accounts as of the last cycle or after it, and their rates over the window before that. A
-     * line at rest plans nothing, so what it last planned says nothing of what may go. A held line's cycles do not wait for it, and
-     * its retry plans from where it stands: its entries stay as far back as that, {@link #HELD_TICKS} at most.
+     * line at rest plans nothing, so what it last planned says nothing of what may go. The cycles run on past a line stopped for good
+     * ({@link IslandCoordinator#through}), and its retry plans from where it stands: its entries stay as far back as that, {@link #HELD_TICKS} at most.
      */
     final void prune(UnitPorts.Port<N> p) {
         var log = logs.get(p);
@@ -499,6 +517,24 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         long read = next - CYCLE_TICKS, held = island == null ? Long.MAX_VALUE : coordinator.heldFrom(island);
         if (held < read) read = Math.max(PortAccounts.cycleAfter(held) - CYCLE_TICKS, read - HELD_TICKS);
         PortAccounts.keep(log, E::end, read - RATE_TICKS);
+    }
+
+    /** Whether every port island of {@code unit} has booked through {@code tick} (inlets and outlets alike: a fence of 0). */
+    final boolean portsThrough(long unit, long tick) {
+        for (var n : kind.nozzles()) {
+            Long island = owner.apply(kind.identity(unit, n, true));
+            if (island != null && !through(island, tick)) return false;
+        }
+        return true;
+    }
+
+    /** Whether a network at one of unit {@code unit}'s ports is held: what the unit reads may stand with it. */
+    final boolean fedByHeld(long unit) {
+        for (var n : kind.nozzles()) {
+            Long island = owner.apply(kind.identity(unit, n, true));
+            if (island != null && coordinator.held(island)) return true;
+        }
+        return false;
     }
 
     /** A unit no longer registered as one leaves with its accounts and contents, booked as destroyed. */

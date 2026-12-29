@@ -512,7 +512,9 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
                 if(mine!=null) {
                     var jobTags=held==null?null:PortAccounts.tagsOnIsland(water.components(),axis,held,water.tagModel());
                     var inventory=new PassiveNetwork.Inventory(volume,mine,energy,solids,spec.levelHeight(),false,geometry,null,null,false).withTags(jobTags);
-                    integrity.unitBooked(r.unit,new PassiveNetwork.Reservoir(r.unit,reg.device().position().y(),row,PassiveNetwork.NodeKind.RESERVOIR,inventory),water,tick,metal);
+                    // The cycle made this water, and reads it once.
+                    var drum=new PassiveNetwork.Reservoir(r.unit,reg.device().position().y(),row,PassiveNetwork.NodeKind.RESERVOIR,inventory);
+                    integrity.unitBooked(r.unit,drum.withPH(com.wormzjl.icheme.science.fluid.network.WaterReadings.of(drum,water)),water,tick,metal);
                 }
             }
         }

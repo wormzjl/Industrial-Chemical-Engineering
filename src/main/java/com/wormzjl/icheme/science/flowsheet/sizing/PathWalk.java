@@ -73,7 +73,7 @@ final class PathWalk {
         return switch (unit.type()) {
             // A boiler drum's steam and blowdown (a shell boiler's, a steam kettle's shell) start at the run's outlet streams'
             // pressure: the drum's outlet, its set less the outlet's loss (batch 2026-12-11-boiler-one-pressure).
-            case "pump", "compressor", "steam_turbine", "drum", "desalter", com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE, com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.TYPE, "storage_tank", "shell_boiler" -> unit.id();
+            case "pump", "compressor", "steam_turbine", "drum", "desalter", com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE, "storage_tank", "shell_boiler" -> unit.id();
             // A trickle bed holds its outlet at its set (batch 2026-12-11-catalyst-trickle-bed, S1.4): its effluent starts a path.
             case com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE -> unit.id();
             case "kettle" -> port.equals("tube_out") ? null : unit.id();
@@ -155,11 +155,9 @@ final class PathWalk {
                     if (!outlet.getKey().equals("in")) walk(walk, outlet.getValue(), new ArrayList<>(steps), new java.util.HashSet<>(seen), sized, paths);
             }
             case "drum", "desalter" -> end(walk, id, params.text("pressure_mode", "inlet").equals("set") ? params.number("pressure") / 1e5 : null, steps, null, paths);
-            // A purifier's feed must reach the product's set pressure and its drop; with none set it takes what comes.
+            // An adsorber set's feed must reach the product's set pressure and its drop; with none set it takes what comes.
             case com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE -> end(walk, id, params.text("pressure_mode", "inlet").equals("set")
                     ? (params.number("pressure") + com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.PRESSURE_DROP) / 1e5 : null, steps, null, paths);
-            case com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.TYPE -> end(walk, id, params.text("pressure_mode", "inlet").equals("set")
-                    ? (params.number("pressure") + com.wormzjl.icheme.science.purifier.GasPurifier.PRESSURE_DROP) / 1e5 : null, steps, null, paths);
             // A trickle bed's inlets end their paths (S1.4): each must reach the outlet's set and the bed's drop below the point it
             // enters, the run's; the feed and the hydrogen enter at the top, a quench at its distributor.
             case com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE -> end(walk, id, reactorInlet(unit, port), steps, null, paths);
@@ -228,7 +226,7 @@ final class PathWalk {
             }
         }
         var block = blocks.get(id);
-        Integer stage = port.equals(ColumnUnit.FEED) ? (Integer) door.feedStage() : null;
+        Integer stage = port.equals(ColumnUnit.FEED) ? (Integer) door.feedStage() : port.equals(ColumnUnit.SOLVENT) ? (Integer) 1 : null;
         for (var row : door.steam()) if (port.equals(ColumnUnit.steamPort(row))) stage = row.stage();
         Double tray = block == null || stage == null ? null : block.inspection().nodes().get(stage).pressurePascal() / 1e5;
         end(walk, id, tray, steps, null, paths);

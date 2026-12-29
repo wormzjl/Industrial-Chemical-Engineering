@@ -95,11 +95,6 @@ public final class SelectionColumn {
             }
             // The adsorber set (batch 2026-12-25-pressure-swing-adsorption, S1).
             case com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE -> rows.addAll(AdsorberDoor.panel(x, read));
-            // The placeholder gas purifier (batch 2026-12-23-test-world-hydroprocessing, PG): the hydrogen sulfide it takes out.
-            case "adsorber" -> {
-                rows.add(Door.meter(x.text("door.sulfide_in"), read.of(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.SULFIDE_IN, 1e-6, 0), "ppm"));
-                rows.add(Door.meter(x.text("door.sulfide_out"), read.of(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.SULFIDE_OUT, 1e-6, 0), "ppm"));
-            }
             // A trickle bed (batch 2026-12-11-catalyst-trickle-bed, S1.4): the product's sulfur and the hydrogen it took.
             case "trickle_bed" -> {
                 rows.add(Door.meter(x.text("door.sulfur_out"), read.of(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.SULFUR_OUT, 1e-6, 1), "mg/kg"));
@@ -110,8 +105,18 @@ public final class SelectionColumn {
                 rows.add(Door.meter(x.text("door.pressure"), read.pressure(u), u.pressure().symbol()));
             }
             case "column" -> {
-                rows.add(Door.meter(x.text("door.condenser"), read.of("condenser", 1e6, 2), "MW"));
+                // An absorber has neither. What a solvent leaves with, or what a stripped water still holds, stands where a run read it.
+                var door = com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor.of(unit.params());
+                if (!door.absorber()) {
+                    rows.add(Door.meter(x.text("door.condenser"), read.of("condenser", 1e6, 2), "MW"));
                 rows.add(Door.meter(x.text("door.reboiler"), read.of("reboiler", 1e6, 2), "MW"));
+                }
+                String loading = read.of("loading", 1, 3);
+                if (!loading.isEmpty()) rows.add(Door.meter(x.text("door.loading"), loading, "mol/mol"));
+                for (String gas : x.fluids().axis()) {
+                    String said = read.of(com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit.STRIPPED + gas, 1e-6, 1);
+                    if (!said.isEmpty()) rows.add(Door.meter(x.text("door.stripped", x.fluids().names().apply(gas)), said, "mg/kg"));
+                }
             }
             default -> {
             }

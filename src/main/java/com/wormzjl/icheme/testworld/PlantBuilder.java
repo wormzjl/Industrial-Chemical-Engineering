@@ -15,14 +15,19 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.runtime.fluid.HeatUnit;
 import com.wormzjl.icheme.science.equipment.Paint;
+import com.wormzjl.icheme.science.equipment.PipeRoute;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
+import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
+import com.wormzjl.icheme.world.level.block.PipeAnchor;
+import com.wormzjl.icheme.world.level.block.PipeRackBlock;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.PipeRackBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -70,6 +75,7 @@ import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.CreativePowerBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
 import com.wormzjl.icheme.science.equipment.design.UnitRatings;
+import com.wormzjl.icheme.science.integrity.Metallurgy;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -109,17 +115,21 @@ public final class PlantBuilder {
     private final @Nullable LinePaint pipePaint;
     /** What each of the plant's lines carries, by its name: its colour ({@link #finish}). Null for a name it does not know. */
     Function<String, Service> services;
-    public final List<Vessel> structures = new ArrayList<>();
-    public final LinkedHashSet<BlockPos> devices = new LinkedHashSet<>();
-    public final Set<BlockPos> reserved = new HashSet<>();
+    public final List<Vessel> structures;
+    public final LinkedHashSet<BlockPos> devices;
+    public final Set<BlockPos> reserved;
     /** The units' service spaces ({@link #keep}): no line runs through them, though one may run beside them. */
-    public final Set<BlockPos> kept = new HashSet<>();
-    public final Map<BlockPos, Direction> valves = new LinkedHashMap<>();
+    public final Set<BlockPos> kept;
+    public final Map<BlockPos, Direction> valves;
     /**
      * Each bend a route makes costs as many pipes as this: 0, the shortest line of any shape (the plants' own); above 0, the
      * line with the fewest bends among the short ones, so a line runs straight where it can.
      */
     public int bendCost;
+    /** What the plant's vessels and units are made of; null, each as its shape says. */
+    public @Nullable Metallurgy material;
+    /** The data cables by what they carry ({@link YardKit#cable}). */
+    final Map<String, YardKit.Cabling> cables;
     public Vessel column, drum;
     public BlockPos offgasEnd;
     /** An exchanger plant's bypass valve and the bypass pipe before it (W8). */
@@ -143,6 +153,45 @@ public final class PlantBuilder {
         high = base.offset(above);
         this.equipmentPaint = equipmentPaint;
         this.pipePaint = pipePaint;
+        structures = new ArrayList<>();
+        devices = new LinkedHashSet<>();
+        reserved = new HashSet<>();
+        kept = new HashSet<>();
+        valves = new LinkedHashMap<>();
+        cables = new LinkedHashMap<>();
+        plinths = new ArrayList<>();
+        racked = new HashSet<>();
+        lanes = new HashMap<>();
+        crossings = new ArrayList<>();
+    }
+
+    /** The same plant from a base {@code offset} away, for a second column of a unit: its box and all that stands in it are {@code plant}'s, its column, its receiver and its valves its own. */
+    private PlantBuilder(PlantBuilder plant, BlockPos offset, Function<String, Service> services) {
+        level = plant.level;
+        world = plant.world;
+        base = plant.base.offset(offset);
+        low = plant.low;
+        high = plant.high;
+        equipmentPaint = plant.equipmentPaint;
+        pipePaint = plant.pipePaint;
+        structures = plant.structures;
+        devices = plant.devices;
+        reserved = plant.reserved;
+        kept = plant.kept;
+        valves = new LinkedHashMap<>();
+        cables = plant.cables;
+        plinths = plant.plinths;
+        racked = plant.racked;
+        lanes = plant.lanes;
+        crossings = plant.crossings;
+        bendCost = plant.bendCost;
+        material = plant.material;
+        this.services = services;
+    }
+
+    /** This plant from the base {@code offset} away, where another of its columns stands; {@code services}: what that column's lines carry, by their names. */
+    PlantBuilder beside(BlockPos offset, Function<String, Service> services) {
+        return new PlantBuilder(this, offset, services);
     }
 
     /** Holds the plant's chunks loaded while it is built and checked: a claim of the test world's ledger ({@link ForcedChunks}). */
@@ -249,8 +298,13 @@ public final class PlantBuilder {
      */
     public Vessel motor(Vessel pump) {
         var duty = pump.shape().duty();
-        double shaft = 1000 * 9.81 * duty.flow() / 3600 * duty.head() / .6;
-        return motor(pump, com.wormzjl.icheme.science.machine.Motor.ratingFor(2 * shaft) / 1000, duty.poles() == 0 ? 2 : duty.poles(), duty.baseSpeed());
+        return motor(pump, motorKilowatts(pump.shape()), duty.poles() == 0 ? 2 : duty.poles(), duty.baseSpeed());
+    }
+
+    /** What {@link #motor(Vessel)} rates {@code pump}'s motor at, kW. */
+    static double motorKilowatts(EquipmentShape pump) {
+        double shaft = 1000 * 9.81 * pump.duty().flow() / 3600 * pump.duty().head() / .6;
+        return com.wormzjl.icheme.science.machine.Motor.ratingFor(2 * shaft) / 1000;
     }
 
     /**
@@ -320,7 +374,7 @@ public final class PlantBuilder {
     }
 
     /** The plain blocks the plant placed under its units ({@link #plinth}): removed with it. */
-    private final List<BlockPos> plinths = new ArrayList<>();
+    private final List<BlockPos> plinths;
 
     /**
      * A plinth of smooth stone under {@code vessel}, from the plant's floor up to its lowest cells: a block under each cell of
@@ -354,9 +408,15 @@ public final class PlantBuilder {
      * from is refused, for the reactor would register without its sets.
      */
     public Vessel place(EquipmentShape shape, com.wormzjl.icheme.science.reactor.@Nullable ReactorDesign design, int dx, int dy, int dz) {
+        return place(shape, design, null, dx, dy, dz);
+    }
+
+    /** {@link #place(EquipmentShape, com.wormzjl.icheme.science.reactor.ReactorDesign, int, int, int)}, a drum or a storage tank built holding {@code charge} (null: empty). */
+    public Vessel place(EquipmentShape shape, com.wormzjl.icheme.science.reactor.@Nullable ReactorDesign design, com.wormzjl.icheme.runtime.fluid.@Nullable StartingCharge charge, int dx, int dy, int dz) {
         if (design != null && !com.wormzjl.icheme.science.equipment.ReactorLayout.builds(design, shape)) throw new IllegalArgumentException("The shape is not the reactor design's");
         var origin = base.offset(dx, dy, dz);
-        EquipmentStructure.place(level, origin, shape, equipmentPaint.apply(shape.kind()), com.wormzjl.icheme.science.equipment.DeviceName.NONE, Integer.MAX_VALUE, null, design);
+        if (material != null) shape = shape.withMaterial(material);
+        EquipmentStructure.place(level, origin, shape, equipmentPaint.apply(shape.kind()), com.wormzjl.icheme.science.equipment.DeviceName.NONE, Integer.MAX_VALUE, null, design, charge);
         var vessel = new Vessel(origin, shape);
         structures.add(vessel);
         for (var p : ShapeRasterizer.ports(shape)) reserved.add(origin.offset(p.cell().x() + p.dx(), p.cell().y() + p.dy(), p.cell().z() + p.dz()));
@@ -473,6 +533,146 @@ public final class PlantBuilder {
         return "";
     }
 
+    /** The cells where a line runs in a rack or meets one: no valve, meter or tee stands there. */
+    public final Set<BlockPos> racked;
+    /** The lane each line takes in the rack bays it runs through: the registry's lane number by the line's name and the bay. */
+    private final Map<String, Map<BlockPos, Integer>> lanes;
+
+    /** A line's cells in its stream's order and, for each, the lane option it takes in a rack's bay ({@link com.wormzjl.icheme.science.equipment.RackGeometry}), -1 for a pipe block. */
+    public record Way(List<BlockPos> cells, List<Integer> options) {
+        public Way {
+            cells = List.copyOf(cells);
+            options = List.copyOf(options);
+            if (cells.isEmpty() || cells.size() != options.size()) throw new IllegalArgumentException("A way of " + cells.size() + " cells and " + options.size() + " options");
+        }
+
+        /** Pipe blocks alone. */
+        static Way of(List<BlockPos> cells) {
+            return new Way(cells, Collections.nCopies(cells.size(), -1));
+        }
+    }
+
+    /** Sets the bays and legs of {@code rack}, each block as a player's hand sets it. */
+    void rack(PipeRack rack) {
+        for (var at : rack.bays()) bay(at);
+    }
+
+    /** The bays set for lines that cross a rack between two tiers to their lanes, in the order they were set. */
+    private final List<BlockPos> crossings;
+
+    int crossings() {
+        return crossings.size();
+    }
+
+    /** Takes away the bays set for crossing lines since there were {@code kept} of them: no line lies in one. */
+    void uncross(int kept) {
+        var since = crossings.subList(kept, crossings.size());
+        for (var at : since) level.removeBlock(at, false);
+        plinths.removeAll(since);
+        since.clear();
+    }
+
+    /** Sets a rack's bay at {@code at}; whether none stood there. */
+    private boolean bay(BlockPos at) {
+        var state = level.getBlockState(at);
+        if (state.is(ModBlocks.PIPE_RACK.get())) return false;
+        if (!state.isAir() || reserved.contains(at)) throw new IllegalStateException("No room for a rack at " + at.subtract(base).toShortString() + " from the base");
+        level.setBlock(at, ModBlocks.PIPE_RACK.get().defaultBlockState(), Block.UPDATE_ALL);
+        plinths.add(at.immutable());
+        return true;
+    }
+
+    /**
+     * The way of a line of bore {@code bore}, m, from {@code from} to {@code to} by the racks {@code racks} in turn, on each under its name of {@code names} there. Between the racks, and from and to its ends, it goes
+     * as {@link #path} takes it, no pipe over the height it meets the rack at. The rack's lanes, and the bays it crosses in, are taken for it.
+     */
+    Way ride(BlockPos from, BlockPos to, Set<BlockPos> joins, double bore, List<PipeRack> racks, List<String> names) {
+        if (racks.isEmpty() || racks.size() != names.size()) throw new IllegalArgumentException(racks.size() + " racks and " + names.size() + " names");
+        IllegalStateException first = null;
+        try {
+            for (int turn = 1; ; turn++) {
+                var taken = new ArrayList<PipeRack.Run>();
+                int bays = crossings.size();
+                var own = new ArrayList<BlockPos>();
+                // Where the way to a station, or from it, is blocked the line takes the next one.
+                var way = new BlockPos[1];
+                try {
+                    return ride(from, to, joins, bore, racks, names, taken, way, own);
+                } catch (IllegalStateException none) {
+                    for (int k = 0; k < taken.size(); k++) racks.get(k).release(taken.get(k));
+                    uncross(bays);
+                    if (first == null) first = none;
+                    else if (first != none) first.addSuppressed(none);
+                    if (taken.isEmpty() || turn == STATIONS) throw first;
+                    var rack = racks.get(taken.size() - 1);
+                    if (!rack.shun(Math.clamp(rack.station(way[0]), rack.first, rack.last))) throw first;
+                } finally {
+                    own.forEach(kept::remove);
+                }
+            }
+        } finally {
+            racks.forEach(PipeRack::laid);
+        }
+    }
+
+    /** How many stations a line tries. */
+    private static final int STATIONS = 16;
+
+    private Way ride(BlockPos from, BlockPos to, Set<BlockPos> joins, double bore, List<PipeRack> racks, List<String> names, List<PipeRack.Run> taken, BlockPos[] tried, List<BlockPos> own) {
+        var cells = new ArrayList<BlockPos>();
+        var options = new ArrayList<Integer>();
+        var at = from;
+        for (int k = 0; k < racks.size(); k++) {
+            var rack = racks.get(k);
+            // Off this rack towards the next one, or towards the line's end.
+            var run = rack.ride(names.get(k), bore, at, k + 1 < racks.size() ? racks.get(k + 1).nearest(at) : to);
+            taken.add(run);
+            // The pipes beside the rack: a search takes its own two ends as free.
+            for (var beside : List.of(run.after(), run.before())) {
+                tried[0] = beside;
+                if (!beside.equals(from) && !beside.equals(to) && (devices.contains(beside) || reserved.contains(beside) || kept.contains(beside) || !level.getBlockState(beside).isAir()))
+                    throw new IllegalStateException("The place beside the rack is taken at " + beside.toShortString() + by(beside));
+            }
+            for (int i = 0; i < run.cells().size(); i++) {
+                var cell = run.cells().get(i);
+                if (rack.station(cell) != rack.station(run.before())) tried[0] = run.after();
+                if (run.options().get(i) != PipeRack.PLAIN) {
+                    if (bay(cell)) crossings.add(cell.immutable());
+                } else if (!level.getBlockState(cell).isAir() || devices.contains(cell) || reserved.contains(cell) || kept.contains(cell)) throw new IllegalStateException("The way under the rack is taken at " + cell.toShortString() + by(cell));
+            }
+            // The line's other pipes keep out of its own way across.
+            for (int i = 0; i < run.cells().size(); i++) if (run.options().get(i) == PipeRack.PLAIN && kept.add(run.cells().get(i))) own.add(run.cells().get(i));
+            tried[0] = run.before();
+            var path = path(at, run.before(), k == 0 ? joins : Set.of(), true, Math.max(at.getY(), run.before().getY()));
+            plain(cells, options, path);
+            // And off what is found of it already.
+            for (var cell : path) if (kept.add(cell)) own.add(cell);
+            cells.addAll(run.cells());
+            options.addAll(run.options());
+            at = run.after();
+        }
+        tried[0] = at;
+        plain(cells, options, path(at, to, joins, true, Math.max(at.getY(), to.getY())));
+        if (new HashSet<>(cells).size() != cells.size()) throw new IllegalStateException("A line by the rack crosses itself");
+        return new Way(cells, options);
+    }
+
+    /** What takes the place {@code at}, for a refusal. */
+    private String by(BlockPos at) {
+        return !level.getBlockState(at).isAir() ? ", " + level.getBlockState(at).getBlock().getDescriptionId() : devices.contains(at) ? ", a line on its way" : reserved.contains(at) ? ", reserved" : ", kept clear";
+    }
+
+    private static void plain(List<BlockPos> cells, List<Integer> options, List<BlockPos> path) {
+        cells.addAll(path);
+        for (int i = 0; i < path.size(); i++) options.add(-1);
+    }
+
+    /** The registry's place of the pipe of {@code line} in the cell {@code at}: its lane where that is a rack's bay. */
+    public PhysicalFluidTopology.Position position(String line, BlockPos at) {
+        int lane = lanes.getOrDefault(line, Map.of()).getOrDefault(at, 0);
+        return lane == 0 ? position(at) : new PhysicalFluidTopology.Position(level.dimension().location().toString(), at.getX(), at.getY(), at.getZ(), lane);
+    }
+
     /** The positions a new block may stand beside. */
     public static Set<BlockPos> around(BlockPos... positions) {
         return new HashSet<>(List.of(positions));
@@ -547,10 +747,15 @@ public final class PlantBuilder {
 
     /** The cells of {@link #route(BlockPos, BlockPos, Set)}, no pipe placed; {@code laid}: of a line {@link #lay} is to lay, whose cells in {@code joins} may stand beside other lines. */
     public List<BlockPos> path(BlockPos from, BlockPos to, Set<BlockPos> joins, boolean laid) {
+        return path(from, to, joins, laid, Integer.MAX_VALUE);
+    }
+
+    /** The same, no cell over the height {@code top}. */
+    public List<BlockPos> path(BlockPos from, BlockPos to, Set<BlockPos> joins, boolean laid, int top) {
         var allowed = new HashSet<BlockPos>(joins);
         allowed.add(from);
         allowed.add(to);
-        var search = new RouteSearch(this, from, to, allowed, laid);
+        var search = new RouteSearch(this, from, to, allowed, laid, top);
         return bendCost > 0 ? search.leastCost(bendCost) : search.shortest();
     }
 
@@ -565,12 +770,30 @@ public final class PlantBuilder {
      * nozzle's cell, a boundary block, or a pipe, which makes a tee and takes the joint too. It is painted as the line {@code line}.
      */
     public void lay(String line, List<BlockPos> cells, BlockPos before, BlockPos after, double bore) {
+        lay(line, Way.of(cells), before, after, bore);
+    }
+
+    /** The same along {@code way}: in a rack's bay the line is a lane there, registered with the others and kept by the bay. */
+    public void lay(String line, Way way, BlockPos before, BlockPos after, double bore) {
+        var cells = way.cells();
+        boolean racks = way.options().stream().anyMatch(option -> option >= 0);
+        if (racks) fits(line, way, before, after, bore);
         var laid = new ArrayList<FluidWorldAuthority.Laid>();
+        var bays = new ArrayList<PipeRackBlockEntity.Lane>();
         for (int i = 0; i < cells.size(); i++) {
             var at = cells.get(i);
             var last = toward(at, i == 0 ? before : cells.get(i - 1));
             var next = toward(at, i == cells.size() - 1 ? after : cells.get(i + 1));
-            laid.add(new FluidWorldAuthority.Laid(position(at), PhysicalFluidTopology.Direction.valueOf(next.name()), 1 << last.ordinal() | 1 << next.ordinal(), 0, 0));
+            int joints = 1 << last.ordinal() | 1 << next.ordinal(), option = way.options().get(i);
+            if (option < 0) {
+                bays.add(null);
+                laid.add(new FluidWorldAuthority.Laid(position(at), PhysicalFluidTopology.Direction.valueOf(next.name()), joints, 0, 0));
+                continue;
+            }
+            var lane = new PipeRackBlockEntity.Lane(0, option, RackGeometry.width(PipeSizes.drawn(bore)), joints, joints, bore);
+            lanes.computeIfAbsent(line, name -> new HashMap<>()).put(at.immutable(), option + 1);
+            bays.add(lane);
+            laid.add(new FluidWorldAuthority.Laid(position(line, at), PhysicalFluidTopology.Direction.values()[lane.facing()], joints, lane.width(), bay(at, line).points(lane)));
         }
         var hosts = new HashMap<Long, Integer>();
         var tees = new ArrayList<BlockPos>();
@@ -587,6 +810,15 @@ public final class PlantBuilder {
         // Registered already: the blocks bind to what the registry holds.
         FluidDeviceBlock.quietly(() -> {
             for (int i = 0; i < cells.size(); i++) {
+                var lane = bays.get(i);
+                if (lane != null) {
+                    var bay = bay(cells.get(i), line);
+                    long id = records.get(i).device().id();
+                    world.rackFrame(id, PipeRackBlock.frame(bay.getBlockState()));
+                    int primary = finish == null ? Paint.BARE : finish.primary(), secondary = finish == null ? Paint.BARE : finish.secondary();
+                    bay.addLane(new PipeRackBlockEntity.Lane(id, lane.option(), lane.width(), lane.arms(), lane.joints(), bore, primary, secondary));
+                    continue;
+                }
                 var state = ModBlocks.FLUID_PIPE.get().defaultBlockState().setValue(FluidDeviceBlock.FACING, Direction.valueOf(laid.get(i).facing().name()));
                 level.setBlock(cells.get(i), state, flags);
                 if (!(level.getBlockEntity(cells.get(i)) instanceof FluidDeviceBlockEntity pipe)) throw new IllegalStateException("No pipe at " + cells.get(i).toShortString());
@@ -594,8 +826,29 @@ public final class PlantBuilder {
                 devices.add(cells.get(i).immutable());
             }
         });
+        // As the laying tool does: the lanes take their registered joints, then the pipes draw to the lanes' places, then the lanes to the pipes.
+        if (racks) for (var at : cells) if (level.getBlockEntity(at) instanceof PipeRackBlockEntity bay) bay.refresh(false);
         for (var at : cells) if (level.getBlockEntity(at) instanceof FluidDeviceBlockEntity pipe) pipe.refreshGeometry(bore, true);
+        if (racks) for (var at : cells) if (level.getBlockEntity(at) instanceof PipeRackBlockEntity bay) bay.refresh(true);
+        for (int i = 0; i < cells.size(); i++) if (way.options().get(i) >= 0) for (int k = Math.max(0, i - 1); k <= Math.min(cells.size() - 1, i + 1); k++) racked.add(cells.get(k).immutable());
         for (var at : tees) if (level.getBlockEntity(at) instanceof FluidDeviceBlockEntity pipe) pipe.refreshGeometry(pipe.bore(), true);
+    }
+
+    private PipeRackBlockEntity bay(BlockPos at, String line) {
+        if (level.getBlockEntity(at) instanceof PipeRackBlockEntity bay) return bay;
+        throw new IllegalStateException(line + " has no rack at " + at.subtract(base).toShortString() + " from the base");
+    }
+
+    /** Asks the laying tool's own rules of {@code way} ({@link PipeRoute#blocked}): each cell free or a bay with room for the lane, each lane met where it lies. The tool's limit on a line's length is a player's, not this. */
+    private void fits(String line, Way way, BlockPos before, BlockPos after, double bore) {
+        var cells = way.cells().stream().map(PipeAnchor::cell).toList();
+        int in = toward(way.cells().getFirst(), before).ordinal(), out = toward(way.cells().getLast(), after).ordinal();
+        var start = new PipeRoute.End(cells.getFirst(), in);
+        var end = new PipeRoute.End(cells.getLast(), out);
+        var refused = PipeRoute.check(cells, way.options(), start, end, cells.size());
+        if (refused != null) throw new IllegalStateException(line + " by the rack: " + refused);
+        int blocked = PipeRoute.blocked(cells, way.options(), start, in ^ 1, end, PipeSizes.outside(bore), PipeAnchor.space(level));
+        if (blocked >= 0) throw new IllegalStateException(line + " by the rack is blocked at " + way.cells().get(blocked).subtract(base).toShortString() + " from the base");
     }
 
     /** The way from {@code at} to the cell {@code to} beside it. */
@@ -634,6 +887,17 @@ public final class PlantBuilder {
         return a.equals(b);
     }
 
+    /** The reflux valve of a column that returns all of its condensate: on the line's first straight pipe, its outlet along the stream. */
+    public void refluxValve(List<BlockPos> path) {
+        for (int i = 1; i < path.size() - 1; i++)
+            if (straight(path, i)) {
+                var step = path.get(i + 1).subtract(path.get(i));
+                valves.put(path.get(i), Direction.fromDelta(step.getX(), step.getY(), step.getZ()));
+                return;
+            }
+        throw new IllegalStateException("No straight pipe for the reflux valve");
+    }
+
     /** The reflux line's tee: a branch square to the line, a valve on it and a tank; the reflux valve after the tee. */
     public void tee(List<BlockPos> path) {
         for (int t = 2; t < path.size() - 3; t++) {
@@ -669,6 +933,15 @@ public final class PlantBuilder {
             throw new IllegalStateException("The valve at " + at.toShortString() + " did not install");
     }
 
+    /** A check valve on the pipe at {@code at}, which lets nothing back from {@code outlet}, as the fitting item installs one. */
+    public void installCheck(BlockPos at, Direction outlet) {
+        var state = level.getBlockState(at).setValue(FluidDeviceBlock.FACING, outlet).setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.CHECK);
+        level.setBlock(at, FluidDeviceBlock.connectedState(state, level, at), Block.UPDATE_ALL);
+        long id = world.at(position(at)).orElseThrow(() -> new IllegalStateException("No pipe at " + at.toShortString())).device().id();
+        if (!world.installPipeValve(id, PhysicalFluidTopology.Direction.valueOf(outlet.name()), PhysicalFluidTopology.Cutoff.CHECK))
+            throw new IllegalStateException("The check valve at " + at.toShortString() + " did not install");
+    }
+
     /** An automated shutoff valve on the pipe at {@code at}, its outlet {@code outlet}, as the fitting item installs one. */
     public void installShutoff(BlockPos at, Direction outlet) {
         var state = level.getBlockState(at).setValue(FluidDeviceBlock.FACING, outlet).setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.ACTUATED);
@@ -698,7 +971,10 @@ public final class PlantBuilder {
 
     /** The slots not in place, for a failure's message. */
     public String faults() {
-        var entry = entry();
+        return faults(entry());
+    }
+
+    static String faults(AssemblyStore.@Nullable Entry entry) {
         if (entry == null || entry.report() == null) return "no report: " + entry;
         var out = new StringBuilder();
         for (var s : entry.report().slots())
@@ -839,6 +1115,8 @@ public final class PlantBuilder {
     public static void place(PlantBuilder plant, DataBus.Cable cable, Block block) {
         var level = plant.level;
         var at = cable.site().cell();
+        var there = level.getBlockState(at);
+        if (!there.isAir() && !there.is(block)) throw new IllegalStateException("A cable of " + cable.geometry().medium() + " would replace " + there.getBlock() + " at " + at.toShortString());
         level.setBlock(at, block.defaultBlockState(), Block.UPDATE_ALL);
         if (!(level.getBlockEntity(at) instanceof ConduitBlockEntity conduit)) throw new IllegalStateException("No cable at " + at.toShortString());
         conduit.configure(cable);

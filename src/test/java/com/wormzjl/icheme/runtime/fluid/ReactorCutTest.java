@@ -43,6 +43,34 @@ class ReactorCutTest {
         throw new AssertionError("no node for " + n);
     }
 
+    /**
+     * A bed on oil, then on nothing, then on oil again (batch 2026-12-25-amine-absorption): at rest its inlets come down to the outlet's pressure, for nothing flows that
+     * could lose any, so a supply at half the drop it ran on starts the line again by itself. While the inlets kept the drop, that supply stood under them for good.
+     */
+    @Test
+    void aBedThatTakesNothingHasNoDropAndItsLineStartsAgain() {
+        var rig = ReactorWorldClosureTest.rig(true, 600);
+        var w = rig.w();
+        w.runTo(3000);
+        feed(rig, 8);
+        w.runTo(w.ledger.onlineTick() + 20L * ReactorOperation.CYCLE_TICKS);
+        double ran = step(w, rig.id(), ReactorCut.Nozzle.FEED);
+        assertTrue(ran > 2 * ReactorCut.STEP, "the inlets stand on the bed's drop: " + ran);
+        ReactorWorldClosureTest.shut(rig, -2);
+        ReactorWorldClosureTest.shut(rig, 2);
+        w.runTo(w.ledger.onlineTick() + 6L * ReactorOperation.CYCLE_TICKS);
+        // The quench still runs, some grams a second through the lower bed.
+        for (var n : List.of(ReactorCut.Nozzle.FEED, ReactorCut.Nozzle.HYDROGEN)) assertEquals(0, step(w, rig.id(), n), 100, n + " of the bed at rest");
+        double outlet = w.registry.registrations().get(rig.id()).spec().reactor().outletSet();
+        var source = w.registry.registrations().get(rig.feedSource());
+        var low = new FluidDeviceSpec(1, source.spec().temperature(), outlet + ran / 2, source.spec().composition()).withContents(source.spec().contents());
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(rig.feedSource(), new WorldTopologyLedger.Registration(source.device(), low, source.revision() + 1))), w.ledger.nextIdentity(), null);
+        feed(rig, 5);
+        w.runTo(w.ledger.onlineTick() + 8L * ReactorOperation.CYCLE_TICKS);
+        assertTrue(rig.cuts().operation().shown(rig.id()).feedKilogramsPerSecond() > .5, "oil again: " + rig.cuts().operation().shown(rig.id()).feedKilogramsPerSecond());
+        assertTrue(w.held.isEmpty(), "no held island: " + w.held);
+    }
+
     /** A log's bookings with their arrays' values. */
     private static List<String> text(List<ReactorUnit.Entry> log) {
         return log.stream().map(e -> e.nozzle() + " " + e.start() + " " + e.end() + " " + e.arrival() + " " + e.mass() + " " + java.util.Arrays.toString(e.moles()) + " " + e.energy() + " " + e.solids()
@@ -253,7 +281,10 @@ class ReactorCutTest {
             System.out.println("REACTOR_RAMP feed=" + .5 * k + " flow=" + shown.feedKilogramsPerSecond() + " drop=" + drop + " step=" + step);
         }
         assertTrue(steps.size() >= 3, "the ramp crosses several steps: " + steps);
-        for (int i = 1; i < steps.size(); i++) assertTrue(steps.get(i) > steps.get(i - 1), "the step only rises on a rising ramp: " + steps);
+        // Once: from 7 kg/s on the bed's drop itself falls a little, 109 to 105 kPa, for more oil dissolves and takes up more of the same hydrogen.
+        int peak = steps.indexOf(java.util.Collections.max(steps));
+        assertTrue(peak >= 3 && steps.getLast() > .9 * steps.get(peak), "the step rises on a rising ramp: " + steps);
+        for (int i = 1; i < steps.size(); i++) assertEquals(i <= peak, steps.get(i) > steps.get(i - 1), "the step goes with the drop, never back and forth: " + steps);
         for (int k = 15; k >= 4; k--) {
             feed(rig, .5 * k);
             // The feed's line starts from the facts' pressure after its valve's edit; from its first cycle on the three move as one.

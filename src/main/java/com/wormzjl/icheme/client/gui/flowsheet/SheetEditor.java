@@ -249,8 +249,8 @@ public final class SheetEditor {
                 p.addProperty("drop", 0);
                 heat(p);
             }
-            // The adsorber set (batch 2026-12-25-pressure-swing-adsorption, S1) and the placeholder gas purifier: the product at the feed's pressure less the drop. No adsorbent: the player picks one.
-            case "adsorber", com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE -> {
+            // The adsorber set (batch 2026-12-25-pressure-swing-adsorption, S1): the product at the feed's pressure less the drop. No adsorbent: the player picks one.
+            case com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.TYPE -> {
                 p.addProperty("pressure_mode", "inlet");
                 p.addProperty("pressure", 50e5);
             }

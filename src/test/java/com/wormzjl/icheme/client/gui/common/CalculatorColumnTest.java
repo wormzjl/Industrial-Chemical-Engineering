@@ -85,7 +85,11 @@ class CalculatorColumnTest {
                 for (var c : Connection.values())
                     for (var unit : UNITS)
                         for (var units : List.of(List.of("bar", "kmol/h"), List.of("kPa", "kmol/min")))
-                            out.add(new ColumnInput(conflict, editable, unit, units.get(0), units.get(1), c, c == Connection.STEAM ? 1 : 3, editable, editable, !editable, editable));
+                            for (var condensate : com.wormzjl.icheme.science.equipment.Condensate.values())
+                                for (var trays : java.util.Arrays.asList(null, "Oil", "Water with methyldiethanolamine, ammonia, carbon dioxide, hydrogen sulfide"))
+                                    for (boolean absorber : new boolean[]{false, true})
+                                        out.add(new ColumnInput(conflict, editable, unit, units.get(0), units.get(1), c, c == Connection.STEAM ? 1 : 3, editable, editable, !editable, editable, condensate,
+                                                trays == null ? null : (Boolean) trays.startsWith("Water"), trays == null ? "—" : trays, absorber));
         return out;
     }
 
@@ -333,6 +337,7 @@ class CalculatorColumnTest {
         for (int width : widths())
             for (int height : HEIGHTS)
                 for (var in : columnInputs()) {
+                    if (in.absorber() || in.condensate() != com.wormzjl.icheme.science.equipment.Condensate.PARTED) continue;
                     String at = width + " by " + height + " " + in;
                     var rows = CalculatorColumn.column(in, t);
                     var areas = CalculatorColumn.door(width, height, rows.two());
@@ -368,15 +373,33 @@ class CalculatorColumnTest {
         var none = CalculatorColumn.column(new ColumnInput(false, true, "°C", "bar", "kmol/h", Connection.NONE, 0, true, true, true, true), t);
         assertTrue(none.two());
         assertEquals(List.of("s2", "s9", "s7", "s0", "s1", "s3"), keys(none.left()));
-        assertEquals(List.of("s4", "s6", "s5", "add:draw", "add:pa", "add:steam"), keys(none.right()));
+        assertEquals(List.of("condensate:parted", "condensate:returned", "s4", "s6", "s5", "add:draw", "add:pa", "add:steam"), keys(none.right()));
         assertEquals(List.of(none.left(), none.right()), none.at(464));
         assertEquals(List.of(none.all()), none.at(463));
+        // All of the condensate goes back (batch 2026-12-25-amine-absorption): no ratio to set.
+        var returned = CalculatorColumn.column(new ColumnInput(false, true, "°C", "bar", "kmol/h", Connection.NONE, 0, true, true, true, true, com.wormzjl.icheme.science.equipment.Condensate.RETURNED, true, "Water with ammonia"), t);
+        assertEquals(List.of("condensate:parted", "condensate:returned", "s4", "s5", "add:draw", "add:pa", "add:steam"), keys(returned.right()));
+        var keys = buttons(returned.right());
+        assertTrue(keys.get("condensate:returned").latched() && keys.get("condensate:parted").active() && !keys.get("condensate:parted").latched());
+        // Water on the trays, whatever comes back: no draw, live steam into the sump. Oil takes both.
+        assertFalse(keys.get("add:draw").active());
+        assertTrue(keys.get("add:pa").active() && keys.get("add:steam").active());
+        assertEquals(t.get("column.no_draw.hint"), keys.get("add:draw").hint());
+        assertEquals(t.get("column.add_steam_water.hint"), keys.get("add:steam").hint());
+        assertTrue(buttons(CalculatorColumn.column(new ColumnInput(false, true, "°C", "bar", "kmol/h", Connection.NONE, 0, true, true, true, true, com.wormzjl.icheme.science.equipment.Condensate.RETURNED, false, "Oil"), t).right()).get("add:draw").active());
+        // What the trays hold is a reading, the last of its side.
+        assertEquals(new Column.Words(t.get("column.trays_hold"), "Water with ammonia", t.get("column.trays_hold.hint")), ((Column.Group) returned.left().getLast()).rows().getFirst());
+        // An absorber has no condenser, reboiler, draw, pumparound or steam: its shell, and what its trays hold.
+        var absorber = CalculatorColumn.column(new ColumnInput(false, true, "°C", "bar", "kmol/h", Connection.NONE, 0, true, true, true, true, com.wormzjl.icheme.science.equipment.Condensate.PARTED, true, "Water with methyldiethanolamine", true), t);
+        assertEquals(List.of("s2", "s9", "s7"), keys(absorber.left()));
+        assertEquals("Water with methyldiethanolamine", ((Column.Words) ((Column.Group) absorber.left().getLast()).rows().getFirst()).value());
+        assertTrue(absorber.right().isEmpty());
         var conflict = CalculatorColumn.column(new ColumnInput(true, true, "°C", "bar", "kmol/h", Connection.NONE, 0, true, true, true, true), t);
         assertEquals(List.of("use_server", "keep_draft"), keys(conflict.left()).subList(0, 2));
-        assertEquals(List.of("s4", "s6", "s5", "add:draw", "add:pa", "add:steam", "d2rate", "d2stage", "remove"),
+        assertEquals(List.of("condensate:parted", "condensate:returned", "s4", "s6", "s5", "add:draw", "add:pa", "add:steam", "d2rate", "d2stage", "remove"),
                 keys(CalculatorColumn.column(new ColumnInput(false, true, "°C", "bar", "kmol/h", Connection.DRAW, 2, true, true, true, true), t).right()));
         var pa = CalculatorColumn.column(new ColumnInput(false, true, "°C", "bar", "kmol/h", Connection.PA, 1, true, false, true, false), t);
-        assertEquals(List.of("c1duty", "c1draw", "c1return", "split:uniform", "split:return", "remove"), keys(pa.right()).subList(6, 12));
+        assertEquals(List.of("c1duty", "c1draw", "c1return", "split:uniform", "split:return", "remove"), keys(pa.right()).subList(8, 14));
         var split = buttons(pa.right());
         assertTrue(split.get("split:uniform").latched() && !split.get("split:uniform").active() && split.get("split:return").active() && !split.get("split:return").latched());
         assertFalse(split.get("add:draw").active() || split.get("add:steam").active());
@@ -385,7 +408,7 @@ class CalculatorColumnTest {
         var readOnly = buttons(CalculatorColumn.column(new ColumnInput(false, false, "°C", "bar", "kmol/h", Connection.STEAM, 1, false, false, false, false), t).right());
         assertFalse(readOnly.get("remove").active() || readOnly.get("add:draw").active());
         assertEquals(List.of("t1rate", "t1stage", "t1T", "remove"),
-                keys(CalculatorColumn.column(new ColumnInput(false, true, "°C", "bar", "kmol/h", Connection.STEAM, 1, true, true, true, true), t).right()).subList(6, 10));
+                keys(CalculatorColumn.column(new ColumnInput(false, true, "°C", "bar", "kmol/h", Connection.STEAM, 1, true, true, true, true), t).right()).subList(8, 12));
 
         var feed = CalculatorColumn.feed(false, true, "K", t);
         assertFalse(feed.two());
@@ -409,7 +432,7 @@ class CalculatorColumnTest {
 
         // W8 (D43): the design names no pump kind, so no pump keys and no Reflux pump group; the pumps' duties stand on the glass.
         var equipment = CalculatorColumn.equipment(new EquipmentInput(false, Condenser.EXCHANGER, 2, false), t);
-        assertEquals(List.of("condenser:air_cooler", "condenser:exchanger", "condenser:air_then_water", "units/condenser", "units/condenser-", "units/condenser+",
+        assertEquals(List.of("condenser:air_cooler", "condenser:exchanger", "condenser:air_then_water", "condenser:none", "units/condenser", "units/condenser-", "units/condenser+",
                 "units/pa0", "units/pa0-", "units/pa0+", "units/pa1", "units/pa1-", "units/pa1+", "save_design"), keys(equipment.right()));
         assertTrue(equipment.right().stream().noneMatch(r -> r instanceof Column.Group g && g.title().equals(t.get("column.component_reflux_pump"))), "no Reflux pump group");
         var chosen = buttons(equipment.right());
@@ -437,6 +460,10 @@ class CalculatorColumnTest {
         assertEquals(List.of("2", "3"), trimmed.values().stream().map(Column.Setting::value).toList());
         assertTrue(buttons(trimPage).get("condenser:air_then_water").latched());
         assertFalse(buttons(trimPage).get("condenser:air_cooler").latched());
+
+        var bare = CalculatorColumn.equipment(new EquipmentInput(false, Condenser.NONE, 0, true), t).right();
+        assertEquals(List.of("condenser:air_cooler", "condenser:exchanger", "condenser:air_then_water", "condenser:none", "save_design"), keys(bare), "no count of condensers");
+        assertTrue(buttons(bare).get("condenser:none").latched());
 
         assertEquals(List.of("save_json", "back"), keys(CalculatorColumn.presets(false, true, t).right()));
         assertEquals(List.of("back", "refresh", "open_folder"), keys(CalculatorColumn.presets(false, false, t).right()));
@@ -478,7 +505,7 @@ class CalculatorColumnTest {
         var t = texts();
         for (int width : new int[]{320, 463, 464, 600, 767, 960}) {
             var groups = new LinkedHashMap<String, List<Rows>>();
-            for (var in : columnInputs()) groups.computeIfAbsent("column " + in.conflict() + " " + in.selected(), k -> new ArrayList<>()).add(CalculatorColumn.column(in, t));
+            for (var in : columnInputs()) groups.computeIfAbsent("column " + in.conflict() + " " + in.selected() + " " + in.condensate() + " " + in.water() + " " + in.absorber(), k -> new ArrayList<>()).add(CalculatorColumn.column(in, t));
             for (boolean conflict : new boolean[]{false, true})
                 for (var v : View.values()) {
                     var list = new ArrayList<Rows>();
@@ -496,7 +523,7 @@ class CalculatorColumnTest {
                     for (boolean trim : new boolean[]{false, true}) {
                         var list = new ArrayList<Rows>();
                         for (var in : equipmentInputs())
-                            if (in.conflict() == conflict && in.pumparounds() == 4 && in.kettle() == kettle && (in.condenser() == Condenser.AIR_THEN_WATER) == trim) {
+                            if (in.conflict() == conflict && in.pumparounds() == 4 && in.kettle() == kettle && in.condenser() != Condenser.NONE && (in.condenser() == Condenser.AIR_THEN_WATER) == trim) {
                                 list.add(CalculatorColumn.equipment(in, t));
                                 list.add(CalculatorColumn.equipment(new EquipmentInput(conflict, in.condenser(), in.pumparounds(), in.saves(), ColumnComponents.Units.ONE.fit(4), kettle), t));
                             }

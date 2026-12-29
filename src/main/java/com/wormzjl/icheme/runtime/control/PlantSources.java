@@ -7,6 +7,7 @@ import com.wormzjl.icheme.runtime.fluid.DesalterCut;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.IslandCoordinator;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.runtime.fluid.StorageCut;
 import com.wormzjl.icheme.runtime.fluid.TowerCut;
 import com.wormzjl.icheme.runtime.fluid.UnitPorts;
 import com.wormzjl.icheme.science.assembly.AssemblyReport;
@@ -244,6 +245,8 @@ final class PlantSources {
                     nodes.add(BoilerCut.identity(device, nozzle, true));
                 if (record.device().reliefPort() != null) nodes.add(UnitPorts.reliefPort(device));
             }
+            // A storage tank's: each line on it is a network of its own.
+            if (StorageCut.cut(record)) for (var nozzle : StorageCut.Nozzle.values()) nodes.add(StorageCut.identity(device, nozzle, true));
             if (TowerCut.tower(record)) {
                 var unit = world.powerTopology().tower(device);
                 if (unit != null) {
@@ -255,8 +258,20 @@ final class PlantSources {
         return nodes;
     }
 
-    /** A cut unit's port node read for the sheet: its unit, and the role of the nozzle its line meets (null: inside the unit, at no nozzle). */
-    record UnitPort(long unit, EquipmentShape.@Nullable Role role) {}
+    /** A cut unit's port node read for the sheet: its unit, and the role of the nozzle its line meets (null: inside the unit, at no nozzle), the {@code ordinal}-th of its role, from 1. */
+    record UnitPort(long unit, EquipmentShape.@Nullable Role role, int ordinal) {
+        UnitPort(long unit, EquipmentShape.@Nullable Role role) {
+            this(unit, role, 1);
+        }
+    }
+
+    /** Node {@code id}, storage tank {@code unit}'s port, by its nozzle: a tank has several of a role. */
+    static @Nullable UnitPort storagePort(long id, long unit) {
+        for (var nozzle : StorageCut.Nozzle.values())
+            if (StorageCut.identity(unit, nozzle, true) == id)
+                return new UnitPort(unit, nozzle == StorageCut.Nozzle.OVERFLOW ? EquipmentShape.Role.OVERFLOW : nozzle.inlet() ? EquipmentShape.Role.FEED : EquipmentShape.Role.LIQUID_OUTLET, nozzle.index() + 1);
+        return null;
+    }
 
     /**
      * Node {@code id} read as a cut unit's port (batch 2026-12-12-dcs-boiler-lines): a boiler's ({@code boiler} says which units
@@ -396,9 +411,10 @@ final class PlantSources {
                 continue;
             }
             // A cut unit's line ends at a port node of its own: on the unit's tile at its nozzle's port.
-            var unit = unitPort(id, d -> BoilerCut.cut(registrations.get(d)), d -> com.wormzjl.icheme.runtime.fluid.ReactorCut.cut(registrations.get(d)), d -> towerPort(world, d));
+            long owner = UnitPorts.device(id);
+            var unit = owner > 0 && StorageCut.cut(registrations.get(owner)) ? storagePort(id, owner) : unitPort(id, d -> BoilerCut.cut(registrations.get(d)), d -> com.wormzjl.icheme.runtime.fluid.ReactorCut.cut(registrations.get(d)), d -> towerPort(world, d));
             if (unit != null) {
-                nodes.add(unitNode(id, unit, tileOf, (tile, role) -> port(tiles.get(tile), unit.unit(), role, 1)));
+                nodes.add(unitNode(id, unit, tileOf, (tile, role) -> port(tiles.get(tile), unit.unit(), role, unit.ordinal())));
                 continue;
             }
             var record = id > 0 ? world.registrations().get(id) : null;

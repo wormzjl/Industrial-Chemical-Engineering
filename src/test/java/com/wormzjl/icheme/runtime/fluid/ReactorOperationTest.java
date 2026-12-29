@@ -50,11 +50,11 @@ class ReactorOperationTest {
                 for (var z : t.zones())
                     zones.add(new com.wormzjl.icheme.science.reactor.BedTable.Zone(new com.wormzjl.icheme.science.reactor.BedTable.Entries(z.entries().mask(), new double[0],
                             z.entries().kelvin(), z.entries().kernel(), z.entries().thermal()), z.inletKelvin(), z.halfKelvin(), z.outletKelvin(), z.meanKelvin(), z.heatPerKilogram(), z.wellKelvin(),
-                            z.pressureDrop(), z.wetting(), z.inletEnthalpyPerFeed(), z.inletHydrogenPerFeed(), z.hydrogenMolarEnthalpy(), z.inletCapacityPerFeed()));
+                            z.pressureDrop(), z.wetting(), z.inletEnthalpyPerFeed(), z.inletHydrogenPerFeed(), z.hydrogenMolarEnthalpy(), z.inletCapacityPerFeed(), z.friction()));
                 var broken = new com.wormzjl.icheme.science.reactor.BedTable(t.axis(), t.records(), t.reference(), zones, t.notices(), t.laws());
                 outcome = new com.wormzjl.icheme.science.reactor.BedSolve.Solved(broken, s.passes(), s.conditions(), s.classes(), s.readings());
             }
-            done.accept(new ReactorOperation.Answer(outcome, answer.wall()));
+            done.accept(new ReactorOperation.Answer(outcome, answer.wall(), answer.pH()));
         }));
         rig.w().runTo(3000);
         assertNotNull(op.table(rig.id()), "the first table is in force");
@@ -216,11 +216,11 @@ class ReactorOperationTest {
     }
 
     /**
-     * Feed and hydrogen shut (review FR-03): the first cycle that takes neither reads no thermowell and no bed temperature, so the
-     * stopped bed is cold, and it loads once its quench is shut too, at its outlet set.
+     * Feed and hydrogen shut (review FR-03): the thermowells stand in the catalyst, so the cycles that take neither go on reading the bed as the last
+     * one left it, and an interlock on them keeps its signal. The stopped bed loads once its quench is shut too, at its outlet set.
      */
     @Test
-    void aStoppedBedReadsNoTemperature() {
+    void aStoppedBedKeepsItsLastTemperature() {
         var rig = rig(true, 150);
         var w = rig.w();
         var op = rig.cuts().operation();
@@ -229,12 +229,16 @@ class ReactorOperationTest {
         shut(rig, -2);
         shut(rig, 2);
         int cycles = 0;
-        while (op.shown(rig.id()).feedKilogramsPerSecond() + op.shown(rig.id()).hydrogenKilogramsPerSecond() > 0 && cycles++ < 100)
+        double[] last = null;
+        while (op.shown(rig.id()).feedKilogramsPerSecond() + op.shown(rig.id()).hydrogenKilogramsPerSecond() > 0 && cycles++ < 100) {
+            last = op.shown(rig.id()).readings().wellKelvin();
             w.runTo(w.ledger.onlineTick() + ReactorOperation.CYCLE_TICKS);
+        }
         var shown = op.shown(rig.id());
         System.out.println("REACTOR_STOP cycles " + cycles + " quench " + shown.quenchKilogramsPerSecond()[0] + " " + shown.notices());
         assertEquals(0, shown.feedKilogramsPerSecond() + shown.hydrogenKilogramsPerSecond(), "nothing enters the bed's top");
-        assertNull(shown.readings(), "a bed with nothing through it reads no temperature");
+        assertArrayEquals(last, shown.readings().wellKelvin(), "the wells read the bed as it was left");
+        assertEquals(0, shown.readings().pressureDrop(), "nothing passes, nothing drops");
         assertTrue(shown.quenchKilogramsPerSecond()[0] > 0 && shown.intake(), "the quench left open still runs, and is shown");
         var catalyst = new ReactorCatalyst(() -> w.ledger, w.reactors::unit, op::shown, id -> { });
         assertTrue(catalyst.running(rig.id()), "the quench runs");
@@ -480,7 +484,7 @@ class ReactorOperationTest {
         int[] asked = {0};
         op.solves((unit, model, inputs, done) -> {
             asked[0]++;
-            done.accept(new ReactorOperation.Answer(new com.wormzjl.icheme.science.reactor.BedSolve.Refused("the test's refusal"), null));
+            done.accept(new ReactorOperation.Answer(new com.wormzjl.icheme.science.reactor.BedSolve.Refused("the test's refusal")));
             return true;
         });
         var x = w.registry.registrations().get(rig.id()).spec().reactor();

@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * the wear case's steps of the bed's one state and the law check's constants, at a relative 1e-9 (the fixture is JavaScript's {@code Math}; this code is
  * {@code DeterministicMath}). The fixture is a byte-for-byte copy of {@code tools/catalyst-law/catalyst-law.json}.
  */
-class CatalystLawFixtureTest {
+public final class CatalystLawFixtureTest {
     /** The copy of the law check's fixture in this class's resource folder. */
     static final String FIXTURE = "catalyst-law.json";
     private static final JsonObject LAW = read();
@@ -50,7 +50,7 @@ class CatalystLawFixtureTest {
                 d.has("typeII") ? CatalystDesign.Preparation.CHELATED : CatalystDesign.Preparation.STANDARD, Optional.empty(),
                 CatalystDesign.Delivery.OXIDE, CatalystDesign.Texture.FINISHED));
     }
-    static Pellet pellet(String name) { return Pellet.of(design(name, CASES.getAsJsonObject("pellets").getAsJsonObject(name).getAsJsonObject("design")), CATALOG); }
+    public static Pellet pellet(String name) { return Pellet.of(design(name, CASES.getAsJsonObject("pellets").getAsJsonObject(name).getAsJsonObject("design")), CATALOG); }
 
     private static void samePellet(JsonObject out, Pellet p, String name) {
         near(d(out, "S"), p.surface() / 1000, name + " S");

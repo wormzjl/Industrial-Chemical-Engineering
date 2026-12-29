@@ -1,5 +1,5 @@
 {
-  "parent": "icheme:tutorial/hydrotreating/regenerate",
+  "parent": "icheme:tutorial/gas_treating/waste",
   "display": {
     "icon": {
       "id": "icheme:field_guide",

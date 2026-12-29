@@ -39,6 +39,34 @@ class EquipmentShapeCompatTest {
 
     private static final ColumnOperatingPoint.DesignHydraulics HYDRAULICS = new ColumnOperatingPoint.DesignHydraulics(3, 12_450, .74, 15);
 
+    /** The sour water plan's reference stripper as a built column. */
+    static EquipmentShape sourWaterColumn() {
+        var design = ColumnDesign.of(com.wormzjl.icheme.science.column.v3.V3SourWaterTestInputs.reference(3).withColumnDiameter(2),
+                new ColumnComponents.Choices(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of()));
+        return EquipmentShape.column(2, design.trays(), Heading.NORTH, EquipmentShape.minimumSkirt(2));
+    }
+
+    /** The amine plan's regenerator as a built column. */
+    static EquipmentShape amineColumn() {
+        var input = com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.regenerator(com.wormzjl.icheme.science.column.v3.V3AmineTestInputs.MEA, 30, .45, 0, 373.15, 16, 3, 2e5, 7.5e6).withColumnDiameter(3);
+        var design = ColumnDesign.of(input, new ColumnComponents.Choices(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of()));
+        return EquipmentShape.column(3, design.trays(), Heading.NORTH, EquipmentShape.minimumSkirt(3));
+    }
+
+    /** Two absorbers as built: the hydrotreater's amine absorber and one on a lean oil. */
+    static List<EquipmentShape> absorbers() {
+        var shapes = new ArrayList<EquipmentShape>();
+        var amine = new ColumnOperatingPoint("icheme:refinery", "icheme:absorber", List.of("Hydrogen", "HydrogenSulfide", "Methyldiethanolamine", "Water"), List.of(262.0, 1.528, 0.0, .65), 318.15,
+                47e5, 700, 0, 0, 0, List.of(), List.of(), List.of(), HYDRAULICS, new ColumnOperatingPoint.Solvent(List.of(0.0, .0255, 5.1, 41.2), 323.15));
+        var oil = new ColumnOperatingPoint("icheme:refinery", "icheme:absorber", List.of("Methane", "Propane", "crude_pc03"), List.of(90.0, 10.0, 0.0), 303.15,
+                19e5, 700, 0, 0, 0, List.of(), List.of(), List.of(), null, new ColumnOperatingPoint.Solvent(List.of(0.0, 0.0, 50.0), 303.15));
+        for (var point : List.of(amine, oil)) {
+            var components = new ColumnComponents(ColumnComponents.Condenser.NONE, ColumnComponents.Pump.STANDARD, List.of(), false, false);
+            shapes.add(EquipmentShape.column(1, new ColumnTrays(15, 16, List.of(), List.of(), List.of(), components).withOperating(point), Heading.EAST, EquipmentShape.minimumSkirt(1)));
+        }
+        return shapes;
+    }
+
     /** One shape of every kind at its default size, and a lying drum. */
     static List<EquipmentShape> everyKind() {
         var shapes = new ArrayList<EquipmentShape>();
@@ -125,6 +153,11 @@ class EquipmentShapeCompatTest {
         double boiler = UnitDesign.of(Kind.SHELL_BOILER).startSize();int shell = UnitDesign.of(Kind.SHELL_BOILER).defaultLength(boiler);
         shapes.add(EquipmentShape.unit(Kind.SHELL_BOILER, boiler, shell, Heading.EAST, 0).withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));
         shapes.add(EquipmentShape.unit(Kind.SHELL_BOILER, boiler, shell, Heading.SOUTH, 0).withBoilerHeater(EquipmentShape.BoilerHeater.ELECTRIC));
+        // Shape fields 22 (batch 2026-12-25-amine-absorption): a column in amine service, with the operating point it runs at.
+        shapes.add(amineColumn());
+        shapes.add(sourWaterColumn());
+        // Shape fields 22 (package A2): a column without a condenser, its solvent beside its gas.
+        shapes.addAll(absorbers());
         // Shape fields 21 (batch 2026-12-12-reactor-shape-fields, W1): a 3 m trickle bed of three stated zones whose top
         // distributor only redistributes, with stated thermowells.
         shapes.add(statedReactor());
@@ -627,6 +660,36 @@ class EquipmentShapeCompatTest {
     }
 
     /**
+     * Where a column's condensate goes (shape fields 22): saved by name only where all of it is returned, so a design keeps the image it had
+     * before the field and one saved without it reads parted with no repair; a name this build does not have reads
+     * parted and is named. The operating point's own list says what the trays hold.
+     */
+    @Test
+    void aColumnsCondensateReadsByNameAndAnUnknownOneIsParted() {
+        var built = amineColumn();
+        assertEquals(Condensate.RETURNED, built.trays().components().condensate());
+        var tag = saved(built);
+        assertEquals("RETURNED", tag.getCompound("Components").getString("Condensate"), "saved by name");
+        var same = EquipmentShellBlockEntity.readShape(tag);
+        assertEquals(built, same.shape());
+        assertEquals(List.of(), same.repairs());
+        assertEquals(com.wormzjl.icheme.science.column.v3.V3Chemistry.WATER, same.shape().trays().operating().input(same.shape().trays(), 3).chemistry());
+        assertFalse(saved(everyKind().stream().filter(s -> s.trays() != null && s.trays().components() != null && s.trays().components().condensate() == Condensate.PARTED).findFirst().orElseThrow())
+                .getCompound("Components").contains("Condensate"), "a parted one writes no field");
+        var older = tag.copy();
+        older.getCompound("Components").remove("Condensate");
+        var read = EquipmentShellBlockEntity.readShape(older);
+        assertEquals(List.of(), read.repairs());
+        assertEquals(Condensate.PARTED, read.shape().trays().components().condensate(), "a design saved before it: parted");
+        var unknown = tag.copy();
+        unknown.getCompound("Components").putString("Condensate", "BRINE");
+        read = EquipmentShellBlockEntity.readShape(unknown);
+        assertEquals(List.of("condensate BRINE -> PARTED"), read.repairs());
+        assertEquals(Condensate.PARTED, read.shape().trays().components().condensate());
+        assertNotNull(read.shape().trays().operating(), "the rest of the design is kept");
+    }
+
+    /**
      * What holds a vacuum top (shape fields 12): saved by name only where it is not the ejector, so a design saved before it reads
      * the ejector; a name this build does not have never makes the reader throw.
      */
@@ -1017,9 +1080,10 @@ class EquipmentShapeCompatTest {
      * column's member counts; 7: a column's water trim count and its air-then-water condenser; 8: a machine's design
      * point; 11: a batch still's options; 12: what holds a column's vacuum top; 13: the material of construction; 14: a
      * drum's demister; 15: a column's clean hydraulic reference; 16: designer specifications by assembly slot; 19: a
-     * desalter's operating pressure; 20: a kettle's service; 21: a trickle bed's stated zones, thermowells and quench mask).
+     * desalter's operating pressure; 20: a kettle's service; 21: a trickle bed's stated zones, thermowells and quench mask;
+     * 22: a column's service).
      */
-    private static final int SHAPE_FIELDS = 21;
+    private static final int SHAPE_FIELDS = 22;
 
 
     /**
@@ -1034,7 +1098,7 @@ class EquipmentShapeCompatTest {
             var written = Path.of("build/compat/equipment/shapes-" + SHAPE_FIELDS + ".snbt");Files.createDirectories(written.getParent());
             var lines = new ArrayList<String>();
             for (var shape : everyKind()) {
-                var entry = new CompoundTag();entry.put("Saved", saved(shape));entry.putString("Expected", shape.toString().replace(", quenchMask=7]", "]").replace(", thermowells=[]]", "]").replace(", zoneHeights=[]]", "]").replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]"));lines.add(entry.toString());
+                var entry = new CompoundTag();entry.put("Saved", saved(shape));entry.putString("Expected", shape.toString().replace(", solvent=null]", "]").replace(", quenchMask=7]", "]").replace(", thermowells=[]]", "]").replace(", zoneHeights=[]]", "]").replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]"));lines.add(entry.toString());
             }
             Files.write(written, lines, StandardCharsets.UTF_8);
             fail("No corpus file of shape fields " + SHAPE_FIELDS + ": copy " + written.toAbsolutePath() + " to " + current);
@@ -1052,7 +1116,7 @@ class EquipmentShapeCompatTest {
                     // Shape fields 19: a shape with no operating pressure prints as it did before the field; shape fields 20: so
                     // does a shape in its default service; shape fields 21: so does a shape with no stated zones, thermowells or
                     // quench mask, each stripped on its own.
-                    String expected = entry.getString("Expected"), shown = read.shape().toString().replace(", quenchMask=7]", "]").replace(", thermowells=[]]", "]").replace(", zoneHeights=[]]", "]").replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]");
+                    String expected = entry.getString("Expected"), shown = read.shape().toString().replace(", solvent=null]", "]").replace(", quenchMask=7]", "]").replace(", thermowells=[]]", "]").replace(", zoneHeights=[]]", "]").replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]");
                     // A machine whose saved design point gives other sizes now reads at them, its design point kept (batch
                     // 2026-12-04-test-world-pump-control, owner D1 "re-derive size"): the 125 mm discharge takes the pump of
                     // 120 m³/h saved at 0.15 m. The repair is named and only the sizes differ from what was saved.

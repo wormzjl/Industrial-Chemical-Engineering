@@ -56,6 +56,8 @@ final class ProgramRun {
 
     static final String CONTROLLING = "CONTROLLING", MISSING_DEVICE = "MISSING DEVICE", OUTPUT_RESERVED = "OUTPUT RESERVED",
             NO_DATA_LINK = "NO DATA LINK", NO_SUCH_HANDLE = "NO SUCH HANDLE", NOT_SAME_PROCESS = "NOT SAME PROCESS",
+            // A drive on a pressure more than two unit boundaries from it (CHECK_VALVE_CUT_PLAN.md section 15); ControlColumns names it too.
+            TOO_MANY_BOUNDARIES = "TOO MANY UNIT BOUNDARIES",
             UNIT_UNAVAILABLE = "UNIT UNAVAILABLE",
             SELECT_FLOW_OR_LEVEL = "SELECT FLOW OR LEVEL", INVALID_SETTINGS = "INVALID SETTINGS", NO_SIGNAL = "NO SIGNAL",
             // A native answer behind a select that needs the valve pipe's density to reach the hold's unit, with none there.
@@ -96,6 +98,11 @@ final class ProgramRun {
 
         /** The action the topology gives a valve {@code host} on a sensor at {@code sensorHost}, or null. */
         ControlSettings.Action action(long sensorHost, long host);
+
+        /** The same for a pressure read at {@code sensorSource}, by the gas joined to it ({@code GasPocket}): asked where the lines alone do not tell, as in a loop or at a pipe. Null where that does not either. */
+        default ControlSettings.Action gasAction(long sensorSource, long host) {
+            return null;
+        }
 
         /** The engine's law of a native pair keyed {@code key}, on {@code settings}. */
         Scan.Regulator nativeLaw(UUID key, ControlSettings settings, ControlInput sensor, Sensor.Reading reading, ControlOutput output,
@@ -256,8 +263,22 @@ final class ProgramRun {
     }
 
     /**
+     * The tick box {@code panel}'s program counts time by at online tick {@code now}: the oldest tick among the readings its tags
+     * read, {@code now} where it reads none. A control acts once on a reading: while a network's committed tick stands (it is held,
+     * or its solve runs long), so do the timers, ramps, totalizers and searches of the programs that read it. A tag without a good
+     * reading counts for nothing (a meter that never read, a thermometer in a line that stands still).
+     */
+    static long clock(Plant plant, UUID panel, ProgramFacts facts, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings, long now) {
+        long oldest = now;
+        for (var block : facts.program().blocks())
+            if (block instanceof Block.Tag tag && read(plant, panel, sensors, readings, tag.tag(), tag.dimension()).good())
+                oldest = Math.min(oldest, readings.get(tag.tag()).tick());
+        return oldest;
+    }
+
+    /**
      * Box {@code panel}'s program {@code facts} (revision {@code revision}, compiled as {@code compiled}) at one scan, which
-     * covers {@code seconds} of process time (brief 4: those since the box's last scan, 0 at its first).
+     * covers {@code seconds} of process time (brief 4: those its readings moved on since the box's last scan, {@link #clock}; 0 at its first).
      */
     static Result run(Plant plant, UUID panel, long revision, ProgramFacts facts, ProgramCompiler.Compiled compiled,
                       Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings, Scan.Memory memory, double seconds) {
@@ -484,6 +505,7 @@ final class ProgramRun {
             case STILL_FIRING -> ControlSettings.Action.INLET;
             case VALVE_MASS_FLOW, VALVE_VOLUME_FLOW, VALVE_PRESSURE -> {
                 var topology = plant.action(sensor.key().host(), host);
+                if (topology == null && sensor.kind() == Sensor.Kind.PRESSURE) topology = plant.gasAction(sensor.source(), host);
                 yield topology != null ? topology : ControlSettings.Action.OUTLET;
             }
             default -> ControlSettings.Action.OUTLET;
@@ -493,7 +515,10 @@ final class ProgramRun {
         // A level's law answers its valve's volume flow; the same valve's mass-flow handle takes it in kg/s (nativeHold).
         boolean levelOnMass = sensor.kind() == Sensor.Kind.LEVEL && output.kind() == ControlOutput.Kind.VALVE_MASS_FLOW
                 && ControlOutput.of(host, ControlOutput.Kind.VALVE_VOLUME_FLOW).equals(resolved);
-        return output.equals(resolved) || levelOnMass
+        // A pressure's law on a valve that lets gas in answers a mass flow, which the valve takes on any of its handles; a select compares it only as that.
+        boolean filling = sensor.kind() == Sensor.Kind.PRESSURE && action == ControlSettings.Action.INLET && straight && valveSetPoint(output.kind())
+                && ControlOutput.of(host, ControlOutput.Kind.VALVE_MASS_FLOW).equals(resolved);
+        return output.equals(resolved) || levelOnMass || filling
                 ? new Pair(tag, sensor, reading, unit, output, device, column, action, straight, !straight || levelOnMass) : null;
     }
 

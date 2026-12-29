@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "methyl_mercaptan_acid",
+  "revision": "methyl_mercaptan_acid-r1",
+  "type": "constant",
+  "source": "Tsonopoulos, Coulson and Inman, J. Chem. Eng. Data 21 (1976) 190-193, Table II, footnote d: methyl mercaptan, the paper's own estimate, \"approximate\": the temperature form of ethyl mercaptan with the one constant D = -29.36 from values at room temperature. Printed as pKa = A/T + B log10 T + D with A = 2896.14 and B = 12.1231, mol/kg; here a = -ln(10) A, b = -B, c = -ln(10) D.",
+  "a": -6668.6088,
+  "b": -12.1231,
+  "c": 67.603898,
+  "scale": 1,
+  "source_minimum_kelvin": 298.15,
+  "source_maximum_kelvin": 423.15
+}

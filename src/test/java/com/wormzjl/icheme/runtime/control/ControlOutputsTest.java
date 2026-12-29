@@ -162,6 +162,12 @@ class ControlOutputsTest {
         assertEquals(List.of(ControlOutput.Kind.COLUMN_FEED, ControlOutput.Kind.COLUMN_CONDENSER, ControlOutput.Kind.COLUMN_REFLUX,
                         ControlOutput.Kind.COLUMN_REBOILER),
                 kinds(ControlOutputs.channels(HOST, null, false, true, false, false, new ControlOutputs.Sets(reboiled, false, false))));
+        // A regenerator returns all of its condensate (batch 2026-12-25-amine-absorption): no ratio to set.
+        assertEquals(List.of(ControlOutput.Kind.COLUMN_FEED, ControlOutput.Kind.COLUMN_CONDENSER, ControlOutput.Kind.COLUMN_REBOILER),
+                kinds(ControlOutputs.inService(ControlOutputs.channels(HOST, null, false, true, false, false, new ControlOutputs.Sets(reboiled, false, false)), com.wormzjl.icheme.science.equipment.Overhead.RETURNS_ALL)));
+        // An absorber offers none: its gas has no set, and its solvent's loop works a valve in that line.
+        assertEquals(List.of(), kinds(ControlOutputs.inService(ControlOutputs.channels(HOST, null, false, true, false, false,
+                new ControlOutputs.Sets(com.wormzjl.icheme.science.plant.column.Setpoints.absorber(10, 3), false, false)), com.wormzjl.icheme.science.equipment.Overhead.NONE)));
         assertEquals(List.of(), kinds(ControlOutputs.channels(HOST, null, false, false, false, false, new ControlOutputs.Sets(reboiled, false, false))),
                 "no column loop output: none");
         assertEquals(List.of(ControlOutput.Kind.COLUMN_FEED), kinds(ControlOutputs.channels(HOST, null, false, true, false, false, ControlOutputs.Sets.NONE)),
@@ -299,6 +305,8 @@ class ControlOutputsTest {
         assertEquals(ControlOutput.Kind.VALVE_VOLUME_FLOW, resolve(settings(Sensor.Unit.CUBIC_METRE_PER_SECOND, ControlSettings.Action.OUTLET), flow, CONTROL_VALVE, 0));
         assertEquals(ControlOutput.Kind.VALVE_PRESSURE, resolve(settings(Sensor.Unit.ABSOLUTE_PASCAL, ControlSettings.Action.OUTLET),
                 input(Sensor.Kind.PRESSURE, 40, "MOVER:INLET"), CONTROL_VALVE, 0));
+        assertEquals(ControlOutput.Kind.VALVE_MASS_FLOW, resolve(settings(Sensor.Unit.ABSOLUTE_PASCAL, ControlSettings.Action.INLET),
+                input(Sensor.Kind.PRESSURE, 40, "MOVER:INLET"), CONTROL_VALVE, 0), "a valve that lets gas in passes a flow");
         assertEquals(ControlOutput.Kind.VALVE_VOLUME_FLOW, resolve(settings(Sensor.Unit.METRE, ControlSettings.Action.INLET),
                 input(Sensor.Kind.LEVEL, 40, "LEVEL"), CONTROL_VALVE, 0), "a level loop plans a volume flow");
         assertNull(resolve(settings(Sensor.Unit.REVOLUTIONS_PER_MINUTE, ControlSettings.Action.OUTLET),

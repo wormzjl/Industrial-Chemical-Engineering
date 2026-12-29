@@ -224,9 +224,7 @@ public enum Limit {
     /** The boot's settling number, on the water flow: under 1 the water leaves with oil in it. */
     DRUM_SETTLE_OIL(SHOULD, least(1), "", "World: `Separation`"),
 
-    // ---- Adsorber sets (batch 2026-12-23-test-world-hydroprocessing, PG) ----
-    /** The gas at design flow over one open bed: a figure for the placeholder purifier, not a law. */
-    ADSORBER_SPEED(SHOULD, most(.1), "m/s", "This plan: placeholder"),
+    // ---- Adsorber sets ----
     /** A pressure swing set's gas speed over a bed on feed as a share of the speed that lifts the pellets (batch 2026-12-25-pressure-swing-adsorption, S1). */
     ADSORBER_LIFT(SHOULD, most(com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit.LIFTING_SHARE), "", "Pressure swing adsorption plan, section 9: 60 % of the bed's lifting speed"),
 

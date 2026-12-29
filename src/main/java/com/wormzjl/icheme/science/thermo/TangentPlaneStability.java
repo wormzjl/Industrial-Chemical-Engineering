@@ -36,6 +36,8 @@ public final class TangentPlaneStability {
     private static final int MOST_SIBLINGS = 2;
     /** Roundoff allowance on the decrease test of a Newton step, relative to {@code 1 + |tm|}. */
     private static final double DECREASE_ALLOWANCE = 1.0e-12;
+    /** The first shift of an indefinite Hessian's diagonal, whose entries are near 1, and the factor to the next. */
+    private static final double FIRST_SHIFT = 1.0e-6, SHIFT_FACTOR = 4.0;
 
     public enum Verdict { STABLE, UNSTABLE, UNRESOLVED }
 
@@ -408,7 +410,7 @@ public final class TangentPlaneStability {
             }
             boolean advanced = false;
             if (newton && p.differentiable) {
-                double moved = newtonStep(w);
+                double moved = newtonStep(w, iterations >= Settings.DEFAULT.maximumIterations());
                 advanced = moved >= 0.0;
                 // Only an undamped step measures the distance to the solution.
                 newtonConverged = advanced && w.fullStep && moved < settings.convergenceTolerance();
@@ -475,10 +477,16 @@ public final class TangentPlaneStability {
      * One damped Newton step on {@code alpha = 2 sqrt(W)} from the current point, whose composition derivatives are formed
      * here: only the points a step starts from need them (its mixing sums are mostly still in the kernel's workspace).
      *
+     * <p>{@code shifted}: a trial past the ordinary budget adds to an indefinite Hessian's diagonal the least of a row of
+     * shifts that makes it positive definite. Such a trial stands at a saddle of {@code tm}: the gradient is almost zero
+     * there, so substitution leaves it by 1e-13 of {@code tm} a step, and 1,000 steps ended nowhere (batch
+     * 2026-12-25-amine-absorption: the water-rich trial of U-400's cooled hydrogen, {@code tm} 0.887, at one temperature
+     * and not 0.01 K beside it). The shifted step still descends, and is largest along the negative curvature.</p>
+     *
      * @return the largest change of any {@code ln W_i} when a step was accepted, or {@code -1} when the Hessian
      *         is not positive definite or no halving decreased {@code tm}
      */
-    private double newtonStep(Workspace w) {
+    private double newtonStep(Workspace w, boolean shifted) {
         Point p = w.current;
         PengRobinsonKernel.Derivatives derivatives = w.derivatives;
         kernel.evaluateDerivatives(w.temperature, w.pressure, p.amounts, p.root, w.mixture, derivatives);
@@ -502,7 +510,15 @@ public final class TangentPlaneStability {
                 h[a * m + b] = a == b ? 1.0 + 0.5 * p.gradient[i] + coupling : coupling;
             }
         }
-        if (!SmallDenseSolve.cholesky(h, m)) return -1.0;
+        if (shifted) System.arraycopy(h, 0, w.unshifted, 0, m * m);
+        boolean definite = SmallDenseSolve.cholesky(h, m);
+        boolean newton = definite;
+        for (double shift = FIRST_SHIFT; shifted && !definite && shift < 1.0e3; shift *= SHIFT_FACTOR) {
+            System.arraycopy(w.unshifted, 0, h, 0, m * m);
+            for (int a = 0; a < m; a++) h[a * m + a] += shift;
+            definite = SmallDenseSolve.cholesky(h, m);
+        }
+        if (!definite) return -1.0;
         SmallDenseSolve.solveCholesky(h, m, w.step);
         double length = 1.0;
         for (int attempt = 0; attempt <= LINE_SEARCH_HALVINGS; attempt++, length *= 0.5) {
@@ -521,7 +537,7 @@ public final class TangentPlaneStability {
                     int i = w.present[a];
                     moved = Math.max(moved, Math.abs(c.logAmounts[i] - p.logAmounts[i]));
                 }
-                w.fullStep = attempt == 0;
+                w.fullStep = attempt == 0 && newton;
                 w.accept();
                 return moved;
             }
@@ -686,6 +702,8 @@ public final class TangentPlaneStability {
         /** {@code sqrt} of each present component's mole fraction in the point a Hessian is built at. */
         private final double[] roots;
         private final double[] hessian;
+        /** The Hessian before a shift, which its factor overwrites. */
+        private final double[] unshifted;
         private final int[] present;
         private int presentCount;
         private Point current;
@@ -724,6 +742,7 @@ public final class TangentPlaneStability {
             alpha = new double[count];
             roots = new double[count];
             hessian = new double[count * count];
+            unshifted = new double[count * count];
             present = new int[count];
             current = new Point(kernel, count);
             candidate = new Point(kernel, count);

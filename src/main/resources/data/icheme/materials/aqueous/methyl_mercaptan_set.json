@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "methyl_mercaptan_set",
+  "revision": "methyl_mercaptan_set-r1",
+  "type": "pair_terms",
+  "source": "Methyl mercaptan's constants, used without pair terms: no source has them. Range: that of the ionisation's constant, Tsonopoulos, Coulson and Inman, J. Chem. Eng. Data 21 (1976) 190-193, Table II.",
+  "masters": [
+    "methyl_mercaptan"
+  ],
+  "minimum_kelvin": 298.15,
+  "maximum_kelvin": 423.15,
+  "pairs_kg_per_kmol": []
+}

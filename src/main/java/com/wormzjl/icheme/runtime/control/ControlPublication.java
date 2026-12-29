@@ -34,6 +34,8 @@ final class ControlPublication {
     private final Map<UUID, Published> published = new HashMap<>();
     private final Map<UUID, DcsDisplay> displays = new HashMap<>();
     private final Map<UUID, String> status = new HashMap<>();
+    /** A level loop's last decision, null without one. */
+    private final java.util.function.Function<UUID, ControlService.LevelDecision> levels;
     /** Each box program's block outputs at its last scan ({@code ControlLaw#values}), null before its first. */
     private final java.util.function.Function<UUID, Map<String, com.wormzjl.icheme.science.control.Signal[]>> values;
     /** The write in force on a handle ({@code ControlLaw#inForce}), for a faceplate's Output (brief 10). */
@@ -50,6 +52,7 @@ final class ControlPublication {
 
     ControlPublication(FluidWorldAuthority world, ControlFacts facts, ControlHosts hosts,
                        java.util.function.Function<UUID, Map<String, com.wormzjl.icheme.science.control.Signal[]>> values,
+                       java.util.function.Function<UUID, ControlService.LevelDecision> levels,
                        java.util.function.Function<ControlOutput, ProgramRun.Put> inForce, TrendStore trends, ControlAlarms alarms,
                        java.util.function.LongFunction<Long> owners) {
         this.alarms = alarms;
@@ -58,6 +61,7 @@ final class ControlPublication {
         this.facts = facts;
         this.hosts = hosts;
         this.values = values;
+        this.levels = levels;
         this.inForce = inForce;
         this.trends = trends;
     }
@@ -710,6 +714,11 @@ final class ControlPublication {
         return out;
     }
 
+    /** Marks reading row {@code row} of input {@code s} {@code stale} where its network is held: its value is the last committed interval's. */
+    private void stale(CompoundTag row, ControlInput s) {
+        if (world.readingHeld(s.source() > 0 ? s.source() : s.host())) row.putBoolean("stale", true);
+    }
+
     /** A reading's row (brief 10): {@code instance}, {@code id}, {@code name}, {@code kind}, {@code unit}, its value and quality where it reads, {@code on}. */
     private CompoundTag tagRow(ControlInput s, Map<UUID, Sensor.Reading> readings) {
         var tag = new CompoundTag();
@@ -725,6 +734,7 @@ final class ControlPublication {
             tag.putString("quality", r.availability().name());
             // The instrument's span where it has one (a level's height): a console's value draws its bar (brief B).
             if (r.span() > 0) tag.putDouble("span", r.span());
+            stale(tag, s);
         }
         var location = new CompoundTag();
         sensorLocation(location, s);
@@ -847,6 +857,10 @@ final class ControlPublication {
                 var resolved = shaft != null ? ControlOutputs.drive(settings, sensor, shaft) : ControlOutputs.resolve(settings, sensor,
                         registration == null ? null : registration.device(), world.columnLoop(settings.output(), hosts.columnMaster(settings.output())));
                 if (resolved != null) row.putString("handle", resolved.kind().name());
+                // Whether check valves stand between the two: the page says when the loop acts.
+                if (resolved != null && sensor != null && world.controlAcross(sensor.source(), actuator(resolved))) row.putBoolean("across", true);
+                var decided = settings.enabled() ? levels.apply(p.id()) : null;
+                if (decided != null && decided.lacking()) row.putBoolean("lacking", true);
                 resolvedHandle = resolved;
             }
             if (p.program() != null) {
@@ -926,6 +940,8 @@ final class ControlPublication {
                         return built.with(PlantBubbles.of(built, instruments, listed, world::pipeIds));
                     });
             root.put("plant", cache.saved());
+            // Whether a network of the plant drawn is held: what it shows stands since the network's last interval.
+            root.putBoolean("held", reached.stream().anyMatch(world::readingHeld));
             // What the cached sheet does not hold, each publication: the movers' state words and the structures' names.
             root.put("tileWords", PlantSources.words(world, hosts, sheet));
             // Who holds each handle of every drawn host (brief 14, 6.4), so a replay reads the picked equipment's from the cache.
@@ -956,6 +972,8 @@ final class ControlPublication {
                     row.putDouble("value", r.value());
                     row.putString("unit", r.unit().name());
                     row.putString("quality", r.availability().name());
+                    var input = sensors.get(r.instance());
+                    if (input != null) stale(row, input);
                 }
                 values.add(row);
             }
@@ -978,6 +996,7 @@ final class ControlPublication {
             in.putDouble("secondary", r.secondary());
             in.putDouble("span", r.span());
             in.putString("quality", r.availability().name());
+            stale(in, s);
             in.putString("unit", r.unit().name());
             if (r.secondaryUnit().isPresent())
                 in.putString("secondUnit", r.secondaryUnit().get().name());
@@ -985,6 +1004,19 @@ final class ControlPublication {
         if (s.physical() == null && !BuiltInInputs.volumeAvailable(s))
             in.remove("secondUnit");
         return in;
+    }
+
+    /** The device in a network that a loop on handle {@code output} moves: a drive's casing, a column's feed valve, else the host; 0 for a handle whose law asks for no one process. */
+    private long actuator(ControlOutput output) {
+        return switch (output.kind()) {
+            case VALVE_MASS_FLOW, VALVE_VOLUME_FLOW, VALVE_PRESSURE, MOVER_FLOW -> output.host();
+            case DRIVE_FLOW, DRIVE_PRESSURE -> {
+                var machine = world.shafts().machine(output.host());
+                yield machine == null ? 0 : machine.fluid();
+            }
+            case COLUMN_FEED -> world.columnFeedValve(world.columnLoop(output.host(), hosts.columnMaster(output.host())));
+            default -> 0;
+        };
     }
 
     /** The row of output host {@code host}, labelled {@code label}: its handles and who holds each. */

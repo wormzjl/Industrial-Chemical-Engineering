@@ -273,6 +273,14 @@ public final class V3PengRobinsonThermo implements V3ColumnProperties, V3ThermoD
         session.wilsonK(temperatureKelvin, pressurePascal, output);
     }
 
+    /** The ratios the feed flash starts from ({@link V3FeedFlash}). */
+    @Override
+    public double[] wilsonRatios(double temperatureKelvin, double pressurePascal, V3ThermoWorkspace workspace) {
+        double[] ratios = new double[componentBasis().componentCount()];
+        wilsonK(temperatureKelvin, pressurePascal, ratios, workspace);
+        return ratios;
+    }
+
     double logFugacityCoefficient(Root phase, int component, V3ThermoWorkspace workspace) {
         requireWorkspace(workspace);
         return workspace.prSession.logFugacityCoefficient(phase, component);

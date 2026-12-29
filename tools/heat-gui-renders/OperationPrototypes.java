@@ -124,16 +124,14 @@ final class OperationPrototypes {
         var tags = axis.tags();
         var names = model.components();
         var moles = new double[names.size()];
-        double oil = 0;
         for (var f : fractions) {
             int c = names.indexOf(f.component());
             moles[c] = 1000 * f.moleFraction();
-            if (c != tags.water()) oil += moles[c];
         }
         var crude = new com.wormzjl.icheme.science.flowsheet.Flowsheet.Crude("medium_crude", Map.of(), new com.google.gson.JsonObject(),
                 salted ? Map.of("salt", 91e-6 * (1 - .1667), "hydrolysable_chloride", 91e-6 * .1667) : Map.of());
         var set = com.wormzjl.icheme.science.flowsheet.SheetTags.crude(tags, names, crude, moles);
-        var stock = new com.wormzjl.icheme.science.solute.StockContents.Stock(set, moles, oil, 0, 0, Double.NaN);
+        var stock = new com.wormzjl.icheme.science.solute.StockContents.Stock(set, moles, moles, null, Double.NaN);
         var reading = com.wormzjl.icheme.science.solute.StockContents.of(axis, stock);
         var carriers = new ArrayList<OperationView.Carrier>();
         for (var c : com.wormzjl.icheme.science.solute.StockContents.carriers(axis, stock)) {
@@ -252,6 +250,20 @@ final class OperationPrototypes {
         return new OperationView.Stream(port, index, rate, rate * kgPerMole, target, target * kgPerMole, temperature, pressure, fill);
     }
 
+    /** An absorber on a hydrotreater's loop gas (batch 2026-12-25-amine-absorption): short of solvent and foaming. */
+    static OperationView absorber() {
+        var streams = List.of(stream(Port.FEED, 0, 265, Double.NaN, .00224, 318.15, 48e5, .4), stream(Port.SOLVENT, 0, 41.7, 46.3, .0291, 323.15, 48e5, .5),
+                stream(Port.OFF_GAS, 0, 263.6, Double.NaN, .00208, 325.2, 47e5, .4), stream(Port.BOTTOMS, 0, 43.1, Double.NaN, .0294, 319.2, 47.1e5, .6));
+        var conditions = List.of(new Condition.Active(Condition.SOLVENT_SHORT, .9, -1, "90 % of the set solvent is there"),
+                new Condition.Active(Condition.HIGH_LOAD, .87, 15, "tray 15 at 87 % of flood"), new Condition.Active(Condition.FOAMING, .8, -1, "foaming: 80 % of the clean trays' capacity"));
+        var bottoms = List.of(new OperationView.Fraction("Water", .885, .698), new OperationView.Fraction("Methyldiethanolamine", .080, .240),
+                new OperationView.Fraction("MethyldiethanolamineHydrogenSulfide", .034, .061), new OperationView.Fraction("HydrogenSulfide", .001, .001));
+        return new OperationView(OperationView.Phase.RUNNING, conditions, 1, null, "RUNNING", true, true, Setpoints.absorber(265, 1.35), null, streams, List.of(),
+                new OperationView.Solve(DriftBands.Trigger.SOLVENT_RATIO, OperationView.Solve.Route.WARM, 45), new OperationView.Trays(7_070, .87, 7_070, .167, 15, 15),
+                new OperationView.Wear(0, .97, .04, Metallurgy.CARBON_STEEL), List.of(new OperationView.Composition(OperationView.CompositionKind.BOTTOMS, 0, bottoms)), null, null)
+                .withWater(true);
+    }
+
     private static OperationView outletLimited() {
         var base = crude(1, 3, 1);
         var condition = new Condition.Active(Condition.PRODUCT_FULL, base.alpha(), 2, "", new PortIndex(Port.DISTILLATE, 0));
@@ -320,7 +332,7 @@ final class OperationPrototypes {
     private static void door(GuiPrototypes.Door d, OperationView view, Page page, boolean settings, boolean pending,
                              OperationColumn.Units units, InformationDetail detail, Group group, Map<StreamKey, CompositionPhase> selections) {
         var t = GuiPrototypes.DIALOG;
-        d.title(t.get(AssemblyColumn.KEY + "title"));
+        d.title(t.get(AssemblyColumn.KEY + (view.setpoints().absorber() ? "title_absorber" : "title")));
         var tabs = AssemblyColumn.tabs(true, true, t);
         var tabSlots = AssemblyColumn.tabSlots(d.w);
         for (int i = 0; i < tabs.size(); i++) {

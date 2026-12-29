@@ -69,7 +69,7 @@ public interface PortGraph {
     }
 
     /** Where a run ends. */
-    sealed interface End permits AtPort, Junction, Terminal, OpenEnd, NotLoaded, Unconnected {
+    sealed interface End permits AtPort, Junction, Terminal, Racked, OpenEnd, NotLoaded, Unconnected {
     }
 
     /** At a unit's port. */
@@ -82,6 +82,10 @@ public interface PortGraph {
 
     /** At a one-block tank, a generator or a void: outside the assembly. */
     record Terminal(long position) implements End {
+    }
+
+    /** At a pipe rack the line goes on over: beyond its boundary valve it has left the assembly there. An assembly's own lines run in pipe blocks. */
+    record Racked(long position) implements End {
     }
 
     /** At a pipe that ends with nothing beyond it. */

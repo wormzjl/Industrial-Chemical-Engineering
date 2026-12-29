@@ -51,6 +51,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * void. What the engine reads is compared with the bed solved on the same streams as the sheet solves it. Tables are solved at once.
  */
 final class HydroReactorWorldTest {
+    /** The rounds a column's bottoms take to their rest: the resins, of which a bed turns the least, go round some 70 % at a time. */
+    private static final int ROUNDS = 25;
     private static final int Y = 64;
     private static final FluidThermodynamics MODEL = FluidTestSupport.networkModel();
 
@@ -75,10 +77,20 @@ final class HydroReactorWorldTest {
             return new Bench(name, design, new Supply(at(feed.stream(), oil), feed.bore()), new Supply(at(hydrogen.stream(), gas), hydrogen.bore()), quench, effluentBore, voidPressure, sulfurLimit);
         }
 
-        /** This bench on the oil {@code before}'s bed leaves on {@code states}: its own flow and compounds, each with what that bed leaves on it. */
-        Bench after(Bench before, List<CatalystState> states) {
+        /**
+         * This bench on the bottoms of a column that takes its own oil and {@code before}'s, on {@code states} and on {@code beforeStates}: its own flow and compounds,
+         * each with what it holds on the two beds' oils together.
+         */
+        Bench recycled(Bench before, List<CatalystState> beforeStates, List<CatalystState> states) {
             var oil = feed.stream();
-            return new Bench(name, design, new Supply(oil.withTags(carried(oil, cycle(before, states).effluent())), feed.bore()), hydrogen, quench, effluentBore, voidPressure, sulfurLimit);
+            var fed = cycle(before, beforeStates).effluent();
+            var bench = this;
+            var both = fed;
+            for (int round = 0; round < ROUNDS; round++) {
+                if (round > 0) both = fed.plus(cycle(bench, states).effluent());
+                bench = new Bench(name, design, new Supply(oil.withTags(carried(oil, both)), feed.bore()), hydrogen, quench, effluentBore, voidPressure, sulfurLimit);
+            }
+            return bench;
         }
     }
 
@@ -91,10 +103,10 @@ final class HydroReactorWorldTest {
         return bench(HydroUnit.REACTOR, HydroUnit.reactor(), HydroUnit.simulatorCase(), HydroUnit.SIZED, List.of(HydroUnit.CHARGE, HydroUnit.HYDROGEN, HydroUnit.QUENCH, HydroUnit.EFFLUENT), 10e-6, null);
     }
 
-    /** R-401 on the settled U-400 sheet. */
+    /** R-401 on the settled U-400 sheet: it takes the metals and, fresh, half the sulfur; R-402 takes the rest. */
     private static Bench residue() throws Exception {
         return bench(HydroResidueUnit.REACTOR, HydroResidueUnit.reactor(), HydroResidueUnit.simulatorCase(), HydroResidueUnit.SIZED,
-                List.of(HydroResidueUnit.CHARGE, HydroResidueUnit.HYDROGEN, HydroResidueUnit.QUENCH, HydroResidueUnit.EFFLUENT), 1500e-6, null);
+                List.of(HydroResidueUnit.CHARGE, HydroResidueUnit.HYDROGEN, HydroResidueUnit.QUENCH, HydroResidueUnit.BETWEEN), 19000e-6, null);
     }
 
     /** R-501 on the settled U-500 sheet. */
@@ -103,26 +115,26 @@ final class HydroReactorWorldTest {
                 List.of(HydroCrackerUnit.CHARGE, HydroCrackerUnit.TREATER_HYDROGEN, HydroCrackerUnit.TREATER_QUENCH, HydroCrackerUnit.TREATED), 50e-6, null);
     }
 
-    /** R-502 on the settled U-500 sheet, its oil with what {@code treater}'s bed leaves in it. */
+    /** R-502 on the settled U-500 sheet, on T-501's bottoms with what {@code treater}'s bed leaves in it. */
     private static Bench cracker(Bench treater) throws Exception {
         return bench(HydroCrackerUnit.CRACKER, HydroCrackerUnit.cracker(), HydroCrackerUnit.simulatorCase(), HydroCrackerUnit.SIZED,
-                List.of(HydroCrackerUnit.CLEAN_CHARGE, HydroCrackerUnit.CRACKER_HYDROGEN, HydroCrackerUnit.CRACKER_QUENCH, HydroCrackerUnit.CRACKED), 50e-6, treater);
+                List.of(HydroCrackerUnit.RECYCLE_CHARGE, HydroCrackerUnit.CRACKER_HYDROGEN, HydroCrackerUnit.CRACKER_QUENCH, HydroCrackerUnit.CRACKED), 50e-6, treater);
     }
 
     /**
      * Reactor {@code name} on the stored run of its unit's sheet.
      *
      * @param lines  the sheet's feed, hydrogen, quench and effluent
-     * @param before the reactor whose oil it takes, null where it takes the unit's own feed: a stored sheet keeps no contents, so each cut
+     * @param before the reactor whose oil joins this one's in the column it is fed from, null where it takes the unit's own feed: a stored sheet keeps no contents, so each cut
      *               carries what that reactor's bed leaves on it, not its own default
      */
     private static Bench bench(String name, ReactorDesign design, byte[] simulatorCase, HydroUnit.Sized sized, List<String> lines, double sulfurLimit, Bench before) throws Exception {
         var body = SheetBody.unpack(simulatorCase);
         var run = SimulatorResults.read(body.results(), FlowsheetFile.read(body.sheet()), MODEL).run();
         var feed = run.streams().get(lines.get(0));
-        if (before != null) feed = feed.withTags(carried(feed, cycle(before, fresh(before)).effluent()));
         var bench = new Bench(name, design, new Supply(feed, sized.bore(lines.get(0))), gas(run.streams().get(lines.get(1)), sized.bore(lines.get(1))),
                 gas(run.streams().get(lines.get(2)), sized.bore(lines.get(2))), sized.bore(lines.get(3)), design.sets().outletPascal() - 1e5, sulfurLimit);
+        if (before != null) bench = bench.recycled(before, fresh(before), fresh(bench));
         // The bed below, solved apart, is the sheet's: it reads what the stored run reads.
         var fresh = sheet(bench, fresh(bench));
         var stored = run.reports().get(name).readings();
@@ -164,6 +176,11 @@ final class HydroReactorWorldTest {
     }
 
     private static BedSolve.Solved solve(Bench bench, List<CatalystState> states, double hours) {
+        return solve(bench, states, hours, 1);
+    }
+
+    /** The bed's table on {@code flow} times every stream it takes. */
+    private static BedSolve.Solved solve(Bench bench, List<CatalystState> states, double hours, double flow) {
         var catalog = EventPathWorld.CATALOG;
         var thermo = new EngineBedThermo(MODEL);
         var axis = thermo.axis(MODEL.tagModel().tags());
@@ -171,9 +188,9 @@ final class HydroReactorWorldTest {
         var quench = bed(bench.quench().stream());
         double held = quench.mass(axis.molarMass());
         var takes = new ArrayList<BedStream>();
-        for (double set : design.sets().quenchKilogramsPerSecond()) takes.add(quench.times(set / held));
+        for (double set : design.sets().quenchKilogramsPerSecond()) takes.add(quench.times(flow * set / held));
         return assertInstanceOf(BedSolve.Solved.class, BedSolve.solve(new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog.catalysts()), catalog.bedReactions(), axis,
-                BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), states, bed(bench.feed().stream()), bed(bench.hydrogen().stream()), takes, hours), thermo, () -> {
+                BedSolve.Cuts.of(catalog, catalog.presets().network().packageId(), axis), states, bed(bench.feed().stream()).times(flow), bed(bench.hydrogen().stream()).times(flow), takes, hours), thermo, () -> {
         }));
     }
 
@@ -205,6 +222,40 @@ final class HydroReactorWorldTest {
             return new BedLife.Solved(solved.passes(), solved.conditions(), solved.classes(), solved.readings());
         });
     }
+
+    /** What the bed takes on {@code oil} times its feed and {@code gas} times its hydrogen and quench, kg/s. */
+    private static BedTable.Intake intake(Bench bench, double oil, double gas) {
+        double[] quench = bench.filled().sets().quenchKilogramsPerSecond().clone();
+        for (int k = 0; k < quench.length; k++) quench[k] *= gas;
+        return new BedTable.Intake(oil * bench.feed().stream().mass(), gas * bench.hydrogen().stream().mass(), quench);
+    }
+
+    /**
+     * Its run proves that a table gives its bed's pressure drop at other flows by the bed's own law ({@link BedTable#dropBelow(int, BedTable.Intake, BedTable.Intake)}):
+     * its own number at its own flows, a fresh table's within {@link #DROP_BAND} at half and at double them, under it on gas alone, and none with nothing taken.
+     */
+    @Test
+    void aBedsDropFollowsItsFlowsAsAFreshTableSays() throws Exception {
+        for (var bench : List.of(residue(), treater())) {
+            var states = fresh(bench);
+            var table = solve(bench, states, BedLife.AGE_STEP_HOURS).table();
+            var solved = intake(bench, 1, 1);
+            double own = table.dropBelow(-1);
+            assertEquals(own, table.dropBelow(-1, solved, solved), 1e-9 * own, bench.name() + ": its own flows");
+            for (double flow : new double[] {.5, 2}) {
+                double law = table.dropBelow(-1, solved, intake(bench, flow, flow)), fresh = solve(bench, states, BedLife.AGE_STEP_HOURS, flow).table().dropBelow(-1);
+                System.out.println("BED_DROP " + bench.name() + " flow=" + flow + " law=" + law + " fresh=" + fresh + " own=" + own);
+                assertEquals(fresh, law, DROP_BAND * fresh, bench.name() + " at " + flow + " times its flows");
+            }
+            double gas = table.dropBelow(-1, solved, intake(bench, 0, 1));
+            System.out.println("BED_DROP " + bench.name() + " gas alone=" + gas);
+            assertTrue(gas > 0 && gas < own, bench.name() + " on gas alone: " + gas);
+            assertEquals(0, table.dropBelow(-1, solved, intake(bench, 0, 0)), bench.name() + ": nothing taken");
+        }
+    }
+
+    /** What a fresh table differs by: at another flow the bed converts another share, so its lower zones are not as warm. */
+    private static final double DROP_BAND = .05;
 
     // ---- The rig ----
 
@@ -460,24 +511,25 @@ final class HydroReactorWorldTest {
         kept(proven(cracker, fresh(cracker), "R-502 fresh"), "R-502");
     }
 
-    /** R-401 on 500 h old catalyst, its oil as hot as the sheet then sets it. */
+    /** R-401 on 1,000 h old catalyst, its oil as hot as the sheet then sets it. */
     @Test
     void theResidueReactorHoldsItsProductOnCokedCatalyst() throws Exception {
         var bench = residue();
         var states = aged(bench, HydroResidueUnit.COKED_HOURS);
-        proven(bench.heated(HydroResidueUnit.COKED_INLET, bench.hydrogen().stream().temperature()), states, "R-401 at 500 h");
+        proven(bench.heated(HydroResidueUnit.COKED_INLET, bench.hydrogen().stream().temperature()), states, "R-401 at 1,000 h");
     }
 
-    /** R-501, then R-502 on the oil it leaves, on 7,000 h old catalyst and as hot as the sheet then sets them. */
+    /** R-501, then R-502 on the oil it leaves, on 1,000 h old catalyst and as hot as the sheet then sets them. */
     @Test
     void theCrackersReactorsHoldTheirProductsOnCokedCatalyst() throws Exception {
         var fresh = treater();
         var old = aged(fresh, HydroCrackerUnit.COKED_HOURS);
         var treater = fresh.heated(HydroCrackerUnit.COKED_INLET, fresh.hydrogen().stream().temperature());
-        proven(treater, old, "R-501 at 7,000 h");
+        proven(treater, old, "R-501 at 1,000 h");
         var clean = cracker(fresh);
-        var cracker = clean.after(treater, old).heated(clean.feed().stream().temperature(), HydroCrackerUnit.COKED_HYDROGEN_INLET);
-        proven(cracker, aged(clean, HydroCrackerUnit.COKED_HOURS), "R-502 at 7,000 h");
+        var coked = aged(clean, HydroCrackerUnit.COKED_HOURS);
+        var cracker = clean.heated(HydroCrackerUnit.COKED_CRACKER_INLET, HydroCrackerUnit.COKED_CRACKER_GAS_INLET).recycled(treater, old, coked);
+        proven(cracker, coked, "R-502 at 1,000 h");
     }
 
     /** Prints what the reactor keeps between two cycles, by part; the parts share objects, {@code all} counts each once. */
@@ -527,7 +579,10 @@ final class HydroReactorWorldTest {
         long supply = w.place(4, Y, -5, Kind.GENERATOR, west, new FluidDeviceSpec(1, 313.15, 52e5, water), .05);
         w.runTo(w.ledger.onlineTick() + 2_000);
         double held = line(rig)[1];
-        assertEquals(set, line(rig)[0], .02 * set, "the water passes");
+        // The effluent has a little water of its own: the loop's gas comes from the absorber's solvent.
+        int wet = w.model.components().indexOf("Water");
+        double passes = set + (bench.hydrogen().stream().amounts()[wet] + bench.quench().stream().amounts()[wet]) * w.model.molecularWeights()[wet];
+        assertEquals(passes, line(rig)[0], .02 * set, "the water passes");
         supplied(w, supply, false);
         w.runTo(w.ledger.onlineTick() + 600);
         supplied(w, supply, true);
@@ -538,14 +593,14 @@ final class HydroReactorWorldTest {
             var now = line(rig);
             if (now[2] == read) continue;
             read = (long) now[2];
-            extra += (now[0] - set) * now[3];
+            extra += (now[0] - passes) * now[3];
             junctions = Math.max(junctions, now[1]);
         }
         assertTrue(w.held.isEmpty(), "no held island: " + w.held);
         System.out.printf(java.util.Locale.ROOT, "HYDRO_REACTOR side supply back: %.2f kg of water over its own flow, junctions at most %.1f kg for %.1f%n", extra, junctions, held);
         assertTrue(extra <= 5, "the void gets " + extra + " kg of water over the supply's flow");
         assertTrue(junctions <= 1.25 * held, "the junctions hold at most " + junctions + " kg, " + held + " before");
-        assertEquals(set, line(rig)[0], .02 * set, "the water passes again");
+        assertEquals(passes, line(rig)[0], .02 * set, "the water passes again");
     }
 
     private static void supplied(EventPathWorld w, long supply, boolean on) {

@@ -314,6 +314,52 @@ class ShaftTrainTest {
         assertEquals("STOPPED", step.status());
     }
 
+    /**
+     * A plunger pump asks the same torque at every speed. P-504's: 27 % of torque to spare at the lowest speed is 27 % at any, so the drive is at its set speed at the next step, where the
+     * damped step gave 4 % a slice. Short of torque it steps down as before; past the base speed it goes to where the motor's rating is spent.
+     */
+    @Test
+    void aLoadOfConstantTorqueIsAtItsSetSpeedInOneStep() {
+        var driver = motor(Drive.VARIABLE_MOTOR, 30e3);
+        double low = 590, fits = 30e3 / 1.27 * low / 2950;
+        var up = ShaftTrain.step(driver, low, Measure.of(fits).withConstantTorque(true));
+        assertEquals(2950, up.speed(), 1e-9);
+        assertEquals("RUNNING", up.status());
+        var climbs = ShaftTrain.step(driver, low, Measure.of(fits));
+        assertEquals(low * Math.pow(1.27, 1 / 6.), climbs.speed(), 1e-9 * low, "a pump's cube law keeps the damped step");
+        var over = 30e3 * 1.1 * low / 2950;
+        assertEquals(ShaftTrain.step(driver, low, Measure.of(over)), ShaftTrain.step(driver, low, Measure.of(over).withConstantTorque(true)), "too much torque: the same step down");
+        var geared = ShaftTrain.step(driver, low, Measure.of(fits).withConstantTorque(true).withGearLimit(15e3));
+        assertEquals("GEAR LIMITED", geared.status());
+        assertEquals(low * 15e3 / fits, geared.speed(), 1e-9 * low, "the speed at which the load takes what the gearbox passes");
+        assertTrue(new PlungerPump(.001, 25e6, 300).constantTorque());
+        assertFalse(PUMP.constantTorque());
+    }
+
+    /**
+     * A plunger pump on a motor too small for its line: the line's drop goes with the square of the flow, so the torque is .5 + .8 s² of the motor's, to spare at a fifth of the speed and too
+     * much at the set speed. The drive tries the set once, steps down and closes in on s = .79 from above, with no second step up. On its set, or on another line, it is free again.
+     */
+    @Test
+    void aMotorTooSmallForItsLineSettlesAtOneSpeed() {
+        var driver = motor(Drive.VARIABLE_MOTOR, 30e3);
+        double speed = .2 * 2950, balance = Math.sqrt(.5 / .8) * 2950;
+        boolean closesIn = false;
+        int ups = 0;
+        for (int i = 0; i < 80; i++) {
+            double s = speed / 2950;
+            var step = ShaftTrain.step(driver, speed, Measure.of(30e3 * s * (.5 + .8 * s * s)).withConstantTorque(!closesIn));
+            if (step.speed() > speed * (1 + 1e-9)) ups++;
+            closesIn = ShaftTrain.closesIn(closesIn, speed, step, 2950);
+            speed = step.speed();
+            if (i == 0) assertEquals(2950, speed, 1e-9, "torque to spare: the set at once");
+        }
+        assertEquals(1, ups, "one try");
+        assertTrue(closesIn);
+        assertEquals(balance, speed, 1e-3, "the speed it can hold");
+        assertFalse(ShaftTrain.closesIn(true, speed, ShaftTrain.step(driver, speed, Measure.of(0)), 2950), "on its set it is free again");
+    }
+
     private static double cube(double x) {
         return x * x * x;
     }

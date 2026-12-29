@@ -36,13 +36,13 @@ import java.util.*;
  * of what a link carries; the products are sources of the made tags in the same pass, solved after the tags they are made
  * from. The at-once records settle on the end amounts after the solve. With the empty plan the pass is the one of WP2.</p>
  *
- * <p><b>The speciation exchange</b> (WP4b-2, plan 7.4): a vessel's {@link BoundaryTransfer.Kind#SOLUTE} transfer, the
- * fluid's change at the interval's start ({@link SoluteExchange}), is booked mole for mole on the ion tags of the model's
- * speciation plan before the transport: a compound's {@code dn} moves {@code -dn M} kg of its ion tag, all of it to the
+ * <p><b>The speciation exchange</b> (WP4b-2, plan 7.4): a vessel's {@link BoundaryTransfer.Kind#AQUEOUS} transfer, the
+ * fluid's change at the interval's start ({@link AqueousExchange}), is booked mole for mole on the ion tags of the model's
+ * water chemistry before the transport: a compound's {@code dn} moves {@code -dn M} kg of its ion tag, all of it to the
  * water carrier where the vessel holds free water (the ions on a cut moved there with it), from every carrier in proportion
- * where it holds none (every ion back to the compound). The moves are booked as {@code SOLUTE} at the vessel, +1 into the
- * tags and -1 out of them, so per record the fluid's {@code SOLUTE} moles and the tag's {@code SOLUTE} kg over its molar
- * mass sum to 0. It is no removal: what the fluid gains is no boundary at the default contents.</p>
+ * where it holds none (every ion back to the compound). The moves are booked as {@code AQUEOUS} at the vessel, +1 into the
+ * tags and -1 out of them, so per record the fluid's moles and the tag's kg over its molar mass sum to 0; the parts that move
+ * other tags (an account, a solid, a crack) do the same as {@code SOLUTE}. It is no removal: what the fluid gains is no boundary at the default contents.</p>
  *
  * <p>Two layers: a core on plain arrays ({@link #solve}, {@link #strand}) and the adapter {@link #apply}, which reads the
  * graphs and the result.</p>
@@ -71,10 +71,12 @@ public final class TagTransport {
     /** The removal kinds a boundary can book against a vessel or junction, in this order in {@link Rows#removed}. A take's
      * {@code MINT} record (owner, 2026-11-29) removes the placeholder's ambient whole, in every scope, as a flush does, and
      * what it adds carries what arrives at the junction ({@link Rows#filled}; fault 15 of batch
-     * 2026-12-23-test-world-hydroprocessing). Every other boundary's positive amounts, a blanket's gas and an atmosphere's
-     * air, hold the model's default contents. */
+     * 2026-12-23-test-world-hydroprocessing). Every other boundary's positive amounts, a blanket's gas, an atmosphere's
+     * air and what a contact's solvent gives, hold the model's default contents. A contact's solvent takes from the gas, and what drains to its
+     * sump is liquid ({@link ContactExchange}). */
     static final List<BoundaryTransfer.Kind> REMOVALS = List.of(BoundaryTransfer.Kind.EXCHANGE, BoundaryTransfer.Kind.FLUSH,
-            BoundaryTransfer.Kind.VENT, BoundaryTransfer.Kind.SPILL, BoundaryTransfer.Kind.ATMOSPHERE, BoundaryTransfer.Kind.MINT);
+            BoundaryTransfer.Kind.VENT, BoundaryTransfer.Kind.SPILL, BoundaryTransfer.Kind.ATMOSPHERE, BoundaryTransfer.Kind.MINT,
+            BoundaryTransfer.Kind.CONTACT, BoundaryTransfer.Kind.DRAIN);
 
     // ---------------------------------------------------------------------------------------------------------------
     // The core, on plain arrays.
@@ -89,10 +91,13 @@ public final class TagTransport {
      * in the links. {@code loss[i]} (WP4a, D-r1): the node's transformation term {@code R_i = k dt N_i} in the carrier's
      * moles, added to {@code S_i}; {@code conversion[l]} (D-r2): the share {@code X} in [0, 1] of what link {@code l}
      * carries that arrives as product; null for none, and then every operation and its order are those of WP2.
-     * {@code filled[i]}, 1 at every other node (null: at all), is a junction that first filled in the interval: the moles that
-     * arrived and its fill over those that arrived. Its fill is more of the stream that reached it, so everything the node
-     * keeps, sends and loses of a tag is that many times what arrived: its content per mole of carrier is the arriving
-     * streams' mean, and what the fill added ({@code filled - 1} times what arrived) is the {@code MINT} record's.
+     * {@code filled[i]}, 0 at every other node (null: at all), is a junction that first filled in the interval: its fill over the
+     * moles that arrived. Its fill is more of the streams that reached it: what a link brings with
+     * the carrier counts once and that many times more, so the fill's content per mole of carrier is the arriving streams' mean, and what it
+     * added ({@code filled} times what arrived) is the {@code MINT} record's: kept as that share, for one of 1e-14 beside the 1 is
+     * a percent of rounding (NETWORK_FAULTS_REVIEW.md, section 45). What the node held, what was made or booked
+     * in it and what a link brings without the carrier (a dry residue passed on with the total flow) count once: next to
+     * nothing may arrive, and the number has no bound (NETWORK_FAULTS_REVIEW.md, section 13).
      */
     record Rows(int nodes, boolean[] fixed, boolean[] junction, double[] held, double[][] removed, int[] donor, int[] receiver,
                 double[] moved, double[] heldTotal, double[][] removedTotal, double[] movedTotal, int[][] outgoing, double[] loss, double[] conversion, double[] filled) {
@@ -106,6 +111,16 @@ public final class TagTransport {
              double[] moved, double[] heldTotal, double[][] removedTotal, double[] movedTotal) {
             this(nodes, fixed, junction, held, removed, donor, receiver, moved, heldTotal, removedTotal, movedTotal, TagTransport.outgoing(nodes, donor));
         }
+    }
+
+    /** The share of the amounts a system moves under which an amount is none: the rounding of its solve. */
+    private static final double NOTHING = 1e-12;
+    /**
+     * Whether a first fill of {@code mint} mol of a carrier takes {@code minted} kg of a tag that are more than the {@code richest} kg/mol of the streams that brought it give:
+     * a defect. An excess that is {@link #NOTHING} beside the {@code arrived} kg is none.
+     */
+    static boolean overRichest(double minted, double mint, double richest, double arrived) {
+        return minted > mint * richest * (1 + 1e-9) + NOTHING * arrived;
     }
 
     /** Each node's outgoing links: the indices of {@code donor} that name it, in ascending order. */
@@ -170,15 +185,6 @@ public final class TagTransport {
             for (int l : outgoing[i]) share[l] = rows.movedTotal()[l] / total;
             for (int k = 0; k < kinds; k++) lost[k][i] = rows.removedTotal()[k][i] / total;
         }
-        // A first fill: what the node keeps, sends, loses and transforms is of what arrived and its fill together.
-        var filled = rows.filled();
-        if (filled != null) for (int i = 0; i < n; i++) {
-            if (filled[i] == 1) continue;
-            keep[i] *= filled[i];
-            for (int l : outgoing[i]) share[l] *= filled[i];
-            for (int k = 0; k < kinds; k++) lost[k][i] *= filled[i];
-            if (reactShare != null) reactShare[i] *= filled[i];
-        }
         // D-r2: a link passes g (1 - X) as the tag; the converted part g X reaches the receiver as product.
         double[] convertShare = null;
         if (conversion != null) {
@@ -186,12 +192,18 @@ public final class TagTransport {
             for (int l = 0; l < links; l++) { convertShare[l] = share[l] * conversion[l]; passed[l] = share[l] - convertShare[l]; }
             share = passed;
         }
+        // A first fill: what a link brings with the carrier arrives once and once more for every part of the fill it is.
+        var filled = rows.filled(); double[] brings = share;
+        if (filled != null) {
+            brings = share.clone();
+            for (int l = 0; l < links; l++) if (rows.moved()[l] > 0) brings[l] *= 1 + filled[rows.receiver()[l]];
+        }
         // The matrix by columns: column i holds 1 on its diagonal and -g_ij in row j for each link of outgoing[i] to a
         // non-fixed j, rows ascending, the shares of links to one row added in link order.
         boolean coupled = false;
         for (int i = 0; i < n && !coupled; i++) {
             if (rows.fixed()[i]) continue;
-            for (int l : outgoing[i]) if (!rows.fixed()[rows.receiver()[l]] && share[l] != 0) { coupled = true; break; }
+            for (int l : outgoing[i]) if (!rows.fixed()[rows.receiver()[l]] && brings[l] != 0) { coupled = true; break; }
         }
         int tags = b.length;
         double[][] amounts;
@@ -202,7 +214,7 @@ public final class TagTransport {
             int[] offsets = new int[n + 1], at = new int[n + links], picked = new int[links]; double[] values = new double[at.length]; int next = 0;
             for (int i = 0; i < n; i++) {
                 int m = 0;
-                if (!rows.fixed()[i]) for (int l : outgoing[i]) if (!rows.fixed()[rows.receiver()[l]] && share[l] != 0) picked[m++] = l;
+                if (!rows.fixed()[i]) for (int l : outgoing[i]) if (!rows.fixed()[rows.receiver()[l]] && brings[l] != 0) picked[m++] = l;
                 // A stable insertion sort by receiver: the links to one row stay in ascending link order.
                 for (int a = 1; a < m; a++) {
                     int l = picked[a], row = rows.receiver()[l], k = a - 1;
@@ -213,8 +225,8 @@ public final class TagTransport {
                 for (int a = 0; a < m; ) {
                     int row = rows.receiver()[picked[a]];
                     if (!diagonal && i < row) { at[next] = i; values[next++] = 1; diagonal = true; }
-                    double value = -share[picked[a++]];
-                    while (a < m && rows.receiver()[picked[a]] == row) value += -share[picked[a++]];
+                    double value = -brings[picked[a++]];
+                    while (a < m && rows.receiver()[picked[a]] == row) value += -brings[picked[a++]];
                     at[next] = row; values[next++] = value;
                 }
                 if (!diagonal) { at[next] = i; values[next++] = 1; }
@@ -239,12 +251,12 @@ public final class TagTransport {
                 // An account's negative amount is a debt it carries (WP4d-1): no roundoff, no flush.
                 if (debt) continue;
                 if (!(a[i] >= 0)) {
-                    if (!(a[i] >= -1e-12 * largest)) throw new IllegalStateException("Tag transport of " + what + ": node " + i + " ends with " + a[i] + " kg, below -1e-12 of " + largest);
+                    if (!(a[i] >= -NOTHING * largest)) throw new IllegalStateException("Tag transport of " + what + ": node " + i + " ends with " + a[i] + " kg, below -1e-12 of " + largest);
                     // The node's bookings at 0 instead of a[i]: what its non-fixed receivers got from it stays in their
                     // amounts, so the stocks gain -a[i] times the share not sent to them; booked as entered here.
                     double inside = 0;
-                    for (int l : outgoing[i]) if (!rows.fixed()[rows.receiver()[l]]) inside += share[l];
-                    roundoff[t][i] = -a[i] * Math.max(0, (filled == null ? 1 : filled[i]) - inside);
+                    for (int l : outgoing[i]) if (!rows.fixed()[rows.receiver()[l]]) inside += brings[l];
+                    roundoff[t][i] = -a[i] * Math.max(0, 1 - inside);
                     a[i] = 0;
                 }
             }
@@ -253,13 +265,13 @@ public final class TagTransport {
                 end[t][i] = a[i] * keep[i];
                 for (int k = 0; k < kinds; k++) left[t][k][i] = a[i] * lost[k][i];
                 if (reacted != null) reacted[t][i] = a[i] * reactShare[i];
-                if (minted != null) minted[t][i] = a[i] * (filled[i] - 1);
             }
             for (int l = 0; l < links; l++) {
                 int i = rows.donor()[l], j = rows.receiver()[l];
                 if (!rows.fixed()[i]) passed[t][l] = a[i] * share[l];
                 if (!rows.fixed()[i] && rows.fixed()[j]) toFixed[t][l] = a[i] * share[l];
                 if (converted != null && !rows.fixed()[i]) converted[t][l] = a[i] * convertShare[l];
+                if (minted != null && rows.moved()[l] > 0 && !rows.fixed()[i] && !rows.fixed()[j]) minted[t][j] += a[i] * share[l] * filled[j];
             }
         }
         return new Solved(end, toFixed, left, roundoff, coupled && tags > 0, reacted, converted, passed, minted);
@@ -382,8 +394,8 @@ public final class TagTransport {
         var streams = new ArrayList<PipeTransfer>(flows.length);
         for (int e = 0; e < flows.length; e++) {
             if (!(Math.abs(flows[e]) > 0)) continue;
-            var pipe = pipes.get(e); boolean forward = flows[e] > 0;
-            var stream = PortStreams.endStream(thermo, nodes.get(forward ? pipe.first() : pipe.second()).state(), forward ? pipe.firstPort() : pipe.secondPort(), pipe.volume());
+            var pipe = pipes.get(e); boolean forward = flows[e] > 0; var donor = nodes.get(forward ? pipe.first() : pipe.second());
+            var stream = PortStreams.endStream(thermo, donor.state(), PortEnd.of(donor, forward ? pipe.firstPort() : pipe.secondPort(), pipe));
             // A moment of the flow: against it every buffer is large, so what a junction passes on is its mean whatever the balance leaves open.
             if (stream != null) streams.add(PipeTransfer.of(pipe.id(), stream, Math.abs(flows[e]) * MOMENT, forward));
         }
@@ -396,7 +408,7 @@ public final class TagTransport {
         }
         return new PassiveNetwork(out, pipes, minted.scheduledTransfers());
     }
-    /** The seconds of flow {@link #minted} passes through the junctions. */
+    /** The seconds of flow {@link #minted} passes through the junctions, and the share of a fill {@link #joined} has moved. */
     private static final double MOMENT = 1e-9;
 
     /** Whether {@code boundary}'s solids are all a salt plan's material (WP4d-4): its compounds exchanged with the solid, no tag moved. */
@@ -412,7 +424,7 @@ public final class TagTransport {
         boolean any = false;
         for (var node : initial.reservoirs()) if (node.inventory().tags() != null) { any = true; break; }
         // An exchange (WP4b-2) moves tags of a stock at its defaults too.
-        if (!any) for (var boundary : result.boundaries()) if (boundary.kind() == BoundaryTransfer.Kind.SOLUTE) { any = true; break; }
+        if (!any) for (var boundary : result.boundaries()) if (boundary.kind().conversion()) { any = true; break; }
         // So does a burn (CK-2b): a decoking gas of steam and air holds no tag before its first slice.
         if (!any && !plan.burnIds().isEmpty()) any = true;
         if (!any) return new Applied(result, null, null);
@@ -490,7 +502,7 @@ public final class TagTransport {
         var added = new EnumMap<BoundaryTransfer.Kind, double[][]>(BoundaryTransfer.Kind.class);
         for (var boundary : result.boundaries()) {
             var kind = boundary.kind();
-            if (kind == BoundaryTransfer.Kind.HEAT || kind == BoundaryTransfer.Kind.SHAFT || kind == BoundaryTransfer.Kind.SOLUTE || kind == BoundaryTransfer.Kind.REACTION) continue;
+            if (kind == BoundaryTransfer.Kind.HEAT || kind == BoundaryTransfer.Kind.SHAFT || kind.conversion() || kind == BoundaryTransfer.Kind.REACTION) continue;
             var amounts = boundary.moles(); boolean none = true;
             for (double value : amounts) if (value != 0) { none = false; break; }
             if (none) continue;
@@ -516,12 +528,13 @@ public final class TagTransport {
                 if (!(value < 0)) continue;
                 double out = -value;
                 switch (kind) {
-                    case VENT, ATMOSPHERE -> { removed[k][ALL][i][c] += out; removed[k][GAS][i][c] += out; }
+                    case VENT, ATMOSPHERE, CONTACT -> { removed[k][ALL][i][c] += out; removed[k][GAS][i][c] += out; }
                     case SPILL -> {
                         removed[k][ALL][i][c] += out; removed[k][LIQUID][i][c] += out;
                         double liquid = held[LIQUID][i][c];
                         removed[k][FREE][i][c] += liquid > 0 ? out * (held[FREE][i][c] / liquid) : out;
                     }
+                    case DRAIN -> { removed[k][ALL][i][c] += out; removed[k][LIQUID][i][c] += out; removed[k][FREE][i][c] += out; }
                     case FLUSH, MINT -> { removed[k][ALL][i][c] += out; removed[k][LIQUID][i][c] += out; removed[k][GAS][i][c] += out; removed[k][FREE][i][c] += out; }
                     case EXCHANGE -> {
                         double all = held[ALL][i][c];
@@ -534,6 +547,7 @@ public final class TagTransport {
                 }
             }
         }
+        if (added.get(BoundaryTransfer.Kind.MINT) != null) joined(graph, added.get(BoundaryTransfer.Kind.MINT), fixed, donor, receiver, held, moved);
         // The totals over every compound and phase, for a junction whose scope holds and moved nothing.
         var heldTotal = new double[n]; var movedTotal = new double[links]; var removedTotal = new double[REMOVALS.size()][n];
         for (int i = 0; i < n; i++) for (int c = 0; c < carriers; c++) {
@@ -552,26 +566,25 @@ public final class TagTransport {
         // WP4b-2: the interval's speciation exchanges on the start amounts of their vessels, before every system. T2: each part
         // reads the vessel's moles as the parts before it left them (the cracking part reads what the solid part left).
         var exchanged = new HashMap<Integer, double[]>();
-        for (var boundary : result.boundaries()) if (boundary.kind() == BoundaryTransfer.Kind.SOLUTE) {
+        for (var boundary : result.boundaries()) if (boundary.kind().conversion()) {
             var at = index.get(boundary.nodeId());
-            if (at == null) throw new IllegalStateException("Tag transport: a SOLUTE boundary at " + boundary.nodeId() + ", which is no node");
+            if (at == null) throw new IllegalStateException("Tag transport: a " + boundary.kind() + " boundary at " + boundary.nodeId() + ", which is no node");
             if (fixed[at]) continue;
             var moles = exchanged.computeIfAbsent(at, i -> initial.reservoirs().get(i).inventory().moles());
             var dn = boundary.moles();
-            // WP4c: a transfer that carries solids is a tag become its solid; any other is a speciation exchange. WP4d-4: a salt's
-            // solid (the salt plan's material) is its two compounds exchanged with the solid, and moves no tag. T2: one that moves
-            // a cut's moles is the cracking part's (no other part moves a cut without solids).
+            // The water's chemistry marks its own: its ions, on their tags, or gas bound to an amine, which moves no tag.
+            if (boundary.kind() == BoundaryTransfer.Kind.AQUEOUS) {
+                if (!SoluteExchange.binds(model, boundary)) pass.exchange(at, dn, initial.reservoirs().get(at).state());
+                for (int c = 0; c < carriers; c++) moles[c] += dn[c];
+                continue;
+            }
+            // WP4c: a transfer that carries solids is a tag become its solid. WP4d-4: a salt's solid (the salt plan's material) is its two
+            // compounds exchanged with the solid, and moves no tag. T2: one that moves a cut's moles is the cracking part's (no other
+            // part moves a cut without solids). WPK-2: any other is a vessel's accounts settled on its start stock.
             if (!boundary.solids().empty() && salt(model, boundary)) { for (int c = 0; c < carriers; c++) moles[c] += dn[c]; continue; }
-            // N1: gas bound to an amine, or given back, moves no tag.
-            if (SoluteExchange.binds(model, boundary)) { for (int c = 0; c < carriers; c++) moles[c] += dn[c]; continue; }
             if (!boundary.solids().empty()) pass.solidify(at, boundary, moles.clone());
             else if (SoluteExchange.cracks(model, boundary)) pass.crack(at, moles.clone());
-            else {
-                // WPK-2: the account part's transfer moves only the accounts' compounds, the speciation part's only its acids
-                // and bases (the two lists share none): each reads the compounds of its own plan and finds the other's none.
-                boolean settled = pass.account(at, boundary.moles(), initial.reservoirs().get(at).inventory().moles());
-                if (!settled || model.speciation() != null) pass.exchange(at, boundary.moles(), initial.reservoirs().get(at).state());
-            }
+            else pass.account(at, dn, initial.reservoirs().get(at).inventory().moles());
             for (int c = 0; c < carriers; c++) moles[c] += dn[c];
         }
         var plan_ = plan.empty() ? null : new Planned(pass, plan, index, pipeIndex, result.advancedSeconds());
@@ -627,7 +640,7 @@ public final class TagTransport {
             var node = nodes.get(i);
             if (fixed[i]) { rebuilt.add(node); continue; }
             if (node.kind() == PassiveNetwork.NodeKind.RESERVOIR) strand(model, end[i], held[LIQUID][i], weight);
-            rebuilt.add(new PassiveNetwork.Reservoir(node.id(), node.elevation(), node.state(), node.kind(), node.inventory().withTags(model.set(end[i]))));
+            rebuilt.add(new PassiveNetwork.Reservoir(node.id(), node.elevation(), node.state(), node.kind(), node.inventory().withTags(model.set(end[i])), node.water()));
         }
         // WP4d-1: a debt booked (a negative amount at a node, kind and direction) is the same amount, positive, in the other
         // direction, so every booking stays not negative and entered less left keeps its sign. No other tag books one.
@@ -651,6 +664,37 @@ public final class TagTransport {
         return new Applied(out, plan_ == null ? new double[tagCount] : plan_.used, plan_ == null ? new double[tagCount] : plan_.made);
     }
 
+    /**
+     * What a first fill is filled by where the pipes' books bring it nothing of a carrier: a dead end takes its fill as the
+     * step's start flows reach it, and full it passes nothing on. The fill is of what the junction is joined to, equal shares
+     * of each neighbour that holds the carrier, hop by hop, as {@link #minted} fills a line at rest: {@link #MOMENT} of the
+     * fill's moles is written as moved by those links ({@code moved}), against which every stock is large. Left at 0 the fill
+     * had the default crude's contents, and at a rounding's 1e-35 mol it was right only by that rounding
+     * (NETWORK_FAULTS_REVIEW.md, section 13). Where no neighbour holds the carrier the defaults stand.
+     */
+    private static void joined(PassiveNetwork graph, double[][] mint, boolean[] fixed, int[] donor, int[] receiver, double[][][] held, double[][][] moved) {
+        int n = fixed.length, links = donor.length;
+        for (int c = 0; c < held[ALL][0].length; c++) {
+            var fed = new boolean[n]; boolean any = false;
+            for (int i = 0; i < n; i++) { fed[i] = !(mint[i][c] > 0); any |= !fed[i]; }
+            if (!any) continue;
+            for (boolean grew = true; grew; ) {
+                grew = false;
+                for (int l = 0; l < links; l++) if (moved[ALL][l][c] > 0 && fed[donor[l]] && !fed[receiver[l]]) fed[receiver[l]] = grew = true;
+            }
+            for (boolean grew = true; grew; ) {
+                grew = false; var next = fed.clone();
+                for (int l = 0; l < links; l++) {
+                    int g = donor[l], i = receiver[l];
+                    if (fed[i] || !fed[g] || !(held[ALL][g][c] > 0) || !PassiveStepSolver.boundaryAllowed(graph, graph.pipes().get(l / 2), l % 2 == 0 ? 1 : -1)) continue;
+                    if (!(moved[ALL][l][c] > 0)) for (int s = 0; s < moved.length; s++) moved[s][l][c] = MOMENT * mint[i][c] * (held[s][g][c] / held[ALL][g][c]);
+                    next[i] = grew = true;
+                }
+                fed = next;
+            }
+        }
+    }
+
     /** One system's rows: each node's scope, its held and removed moles in it, and each link's moved moles in its donor's. */
     private record Scoped(int[] scope, double[] held, double[][] removed, double[] moved) {}
 
@@ -662,8 +706,8 @@ public final class TagTransport {
                         ConservativeTransport.Workspace factors, double[][] fills) {
         private static final double[] NONE = new double[0];
         /**
-         * Carrier {@code c}'s {@link Rows#filled}: at a junction with a {@code MINT} record that adds {@code c}, the moles its pipes
-         * brought and the record's over those brought, where some of them came from outside the junctions that filled with it;
+         * Carrier {@code c}'s {@link Rows#filled}: at a junction with a {@code MINT} record that adds {@code c}, the record's moles
+         * over those its pipes brought, 0 at the others, where some of them came from outside the junctions that filled with it;
          * null where no junction fills. With nothing arriving the record keeps the default contents ({@link #rhs}).
          */
         double[] filled(int c) {
@@ -683,8 +727,8 @@ public final class TagTransport {
             }
             var factor = new double[n];
             for (int i = 0; i < n; i++) {
-                factor[i] = mint[i][c] > 0 && fed[i] ? 1 + mint[i][c] / arrived[i] : 1;
-                any |= factor[i] != 1;
+                factor[i] = mint[i][c] > 0 && fed[i] ? mint[i][c] / arrived[i] : 0;
+                any |= factor[i] != 0;
             }
             return any ? factor : NONE;
         }
@@ -728,7 +772,7 @@ public final class TagTransport {
             for (int i = 0; i < n; i++) if (!fixed[i]) { b[i] = start[i][t][c]; holds |= b[i] != 0; }
             double content = model.profileAt(t, c) * model.molarMassAt(c); var filled = filled(c);
             if (content > 0) for (var entry : added.entrySet()) for (int i = 0; i < n; i++) {
-                if (entry.getKey() == BoundaryTransfer.Kind.MINT && filled != null && filled[i] != 1) continue;
+                if (entry.getKey() == BoundaryTransfer.Kind.MINT && filled != null && filled[i] != 0) continue;
                 double value = content * entry.getValue()[i][c];
                 if (!(value > 0)) continue;
                 b[i] += value; holds = true;
@@ -746,20 +790,40 @@ public final class TagTransport {
                     book(nodes.get(j).id(), BoundaryTransfer.Kind.EXCHANGE, -1)[t][c] += kept;
                     if (supplied - kept > 0) converted.accept(supplied - kept, l);
                 }
-                else if (survive == null || survive[l] == 1) { b[j] += supplied; holds = true; }
+                else if (survive == null || survive[l] == 1) { b[j] += supplied + fill(t, c, j, supplied, filled); holds = true; }
                 else {
                     // A passage from a fixed node (D-r2): what it converts reaches the receiver as product, not as the tag.
                     double kept = supplied * survive[l];
-                    b[j] += kept; holds = true;
+                    b[j] += kept + fill(t, c, j, kept, filled); holds = true;
                     converted.accept(supplied - kept, l);
                 }
             }
             return holds ? b : null;
         }
 
+        /** What the first fill of junction {@code j} takes of tag {@code t} beside the {@code arrived} kg a fixed node supplied it with carrier {@code c}, booked. */
+        private double fill(int t, int c, int j, double arrived, double[] filled) {
+            if (filled == null || filled[j] == 0) return 0;
+            double kg = arrived * filled[j];
+            book(nodes.get(j).id(), BoundaryTransfer.Kind.MINT, 1)[t][c] += kg;
+            return kg;
+        }
+
+        /** Throws where a first fill is over what the richest of its streams gives ({@link TagTransport#overRichest}). */
+        private void bounded(int t, int c, Solved solved, int m) {
+            var richest = new double[n]; var arrived = new double[n]; var mint = added.get(BoundaryTransfer.Kind.MINT);
+            for (int l = 0; l < donor.length; l++) if (moved[ALL][l][c] > 0) {
+                richest[receiver[l]] = Math.max(richest[receiver[l]], solved.passed()[m][l] / moved[ALL][l][c]); arrived[receiver[l]] += solved.passed()[m][l];
+            }
+            for (int i = 0; i < n; i++) if (overRichest(solved.minted()[m][i], mint[i][c], richest[i], arrived[i]))
+                throw new IllegalStateException("Tag transport: the first fill of " + nodes.get(i).id() + " takes " + solved.minted()[m][i] + " kg of " + model.tags().get(t).id() + " with "
+                        + mint[i][c] + " mol of carrier " + c + ", of which the richest that arrived held " + richest[i] + " kg/mol");
+        }
+
         /** Books the solved amounts of the system's tag {@code m} (tag {@code t}) on carrier {@code c}. */
         void book(int t, int c, Solved solved, int m) {
             int links = donor.length;
+            if (solved.minted() != null && !model.accountAt(t)) bounded(t, c, solved, m);
             for (int i = 0; i < n; i++) {
                 if (fixed[i]) continue;
                 end[i][t][c] = solved.end()[m][i];
@@ -837,15 +901,19 @@ public final class TagTransport {
         }
 
         /**
-         * Node {@code i}'s account settlement (WPK-2): each record of the model's account plan whose compound the transfer
-         * {@code moles} moved is settled on its tag's start amounts and the compound's start moles {@code startMoles} by the
-         * exchange's own expression ({@code SoluteExchange.settles}), so the account ends as the exchange set it. Booked as
-         * {@code SOLUTE}, +1 where a carrier's amount rose and -1 where it fell. Whether a record settled.
+         * Node {@code i}'s account settlement (WPK-2): each record of the model's account plan gives what the transfer {@code moles}
+         * moved of its compound. Where that is the settlement of its start amounts and the compound's start moles {@code startMoles}
+         * ({@code SoluteExchange.settles}, the exchange's own expression), the account ends as the exchange set it. A certificate's replay
+         * moves its interval's settlement times its span on another start: the account gives that much, a debt where it holds less, which
+         * what arrives over the span repays. Booked as {@code SOLUTE}, +1 where a carrier's amount rose and -1 where it fell.
          */
-        boolean account(int i, double[] moles, double[] startMoles) {
+        void account(int i, double[] moles, double[] startMoles) {
             var plan = model.accountPlan();
-            if (plan == null) return false;
-            boolean any = false;
+            var counted = new boolean[carriers];
+            if (plan != null) for (var entry : plan.entries()) if (entry.compound() >= 0) counted[entry.compound()] = true;
+            for (int c = 0; c < carriers; c++) if (moles[c] != 0 && !counted[c])
+                throw new IllegalStateException("Tag transport: a SOLUTE transfer at " + nodes.get(i).id() + " moves compound " + c + ", which no account counts: it settles nothing");
+            if (plan == null) return;
             for (var entry : plan.entries()) {
                 int k = entry.compound();
                 if (k < 0 || moles[k] == 0) continue;
@@ -853,31 +921,44 @@ public final class TagTransport {
                 double sum = 0;
                 for (int c = 0; c < carriers; c++) sum += s[c];
                 var row = SoluteExchange.settles(entry, startMoles[k], sum, c -> s[c], carriers);
-                if (row == null) throw new IllegalStateException("Tag transport: a SOLUTE transfer at " + nodes.get(i).id() + " moves the compound of " + model.tags().get(t).id() + ", which settles nothing");
-                var next = new double[carriers];
-                for (int c = 0; c < carriers; c++) next[c] = row[c + 1];
+                double[] next;
+                if (row != null && row[0] - startMoles[k] == moles[k]) next = Arrays.copyOfRange(row, 1, carriers + 1);
+                else {
+                    next = new double[carriers];
+                    double given = -moles[k] * entry.molarMass(), after = sum + given;
+                    if (!(Math.abs(after) <= 1e-9 * Math.max(Math.abs(sum), Math.abs(given)))) {
+                        // On the carriers it sat on; an account that held nothing rides on the vessel's mass.
+                        double mass = 0;
+                        for (int c = 0; c < carriers; c++) mass += startMoles[c] * model.molarMassAt(c);
+                        for (int c = 0; c < carriers; c++) next[c] = sum != 0 ? s[c] * (after / sum) : after * (startMoles[c] * model.molarMassAt(c) / mass);
+                    }
+                }
                 for (int c = 0; c < carriers; c++) {
                     double d = next[c] - s[c];
                     if (d > 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, 1)[t][c] += d;
                     else if (d < 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, -1)[t][c] -= d;
                 }
-                start[i][t] = next; any = true;
+                start[i][t] = next;
             }
-            return any;
         }
 
         void exchange(int i, double[] moles, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State state) {
-            var plan = model.speciation();
-            if (plan == null) throw new IllegalStateException("Tag transport: a SOLUTE boundary at " + nodes.get(i).id() + " on a model without a speciation plan");
+            var plan = model.aqueous();
+            if (plan == null) throw new IllegalStateException("Tag transport: an AQUEOUS boundary at " + nodes.get(i).id() + " on a model without a water chemistry");
             int water = model.water(), slot = state.slot(FluidThermodynamics.AQUEOUS);
             boolean wet = slot >= 0 && state.amountsView(slot)[water] > 0;
-            for (var entry : plan.entries()) {
-                double dn = moles[entry.compound()];
-                if (dn == 0) continue;
-                int t = entry.tag(); var s = start[i][t];
+            var counted = new boolean[carriers];
+            for (int m : plan.tagged()) counted[plan.compound(m)] = true;
+            for (int c = 0; c < carriers; c++) if (moles[c] != 0 && !counted[c])
+                throw new IllegalStateException("Tag transport: an AQUEOUS transfer at " + nodes.get(i).id() + " moves compound " + c + ", whose ions no tag counts: it settles nothing");
+            for (int m : plan.tagged()) {
+                double dn = moles[plan.compound(m)];
+                // With free water the closure puts every ion on it, those of a compound that did not move among them.
+                if (dn == 0 && !wet) continue;
+                int t = plan.tag(m); var s = start[i][t];
                 double sum = 0;
                 for (double v : s) sum += v;
-                double delta = -dn * entry.molarMass(), after = sum + delta;
+                double delta = -dn * plan.molarMass(m), after = sum + delta;
                 var next = new double[carriers];
                 if (wet) next[water] = after;
                 else if (!(Math.abs(after) <= 1e-9 * Math.max(Math.abs(sum), Math.abs(delta)))) {
@@ -887,8 +968,8 @@ public final class TagTransport {
                 }
                 for (int c = 0; c < carriers; c++) {
                     double d = next[c] - s[c];
-                    if (d > 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, 1)[t][c] += d;
-                    else if (d < 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.SOLUTE, -1)[t][c] -= d;
+                    if (d > 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.AQUEOUS, 1)[t][c] += d;
+                    else if (d < 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.AQUEOUS, -1)[t][c] -= d;
                 }
                 start[i][t] = next;
             }
@@ -958,7 +1039,7 @@ public final class TagTransport {
             sources = new double[tags][][]; used = new double[tags]; made = new double[tags];
             // WP4d-2: the salt terms whose pipe moved gas in either direction, each such link live.
             var live = new ArrayList<SaltLink>();
-            var speciation = model.speciation();
+            var chemistry = model.aqueous();
             for (long id : plan.saltIds()) {
                 Integer p = pipeIndex.get(id);
                 if (p == null) continue;
@@ -968,8 +1049,8 @@ public final class TagTransport {
                         int l = 2 * p + d; double gas = 0;
                         for (int c = 0; c < pass.carriers; c++) gas += pass.moved[GAS][l][c];
                         if (!(gas > 0)) continue;
-                        var ea = speciation == null ? null : speciation.ofTag(a); var eb = speciation == null ? null : speciation.ofTag(b);
-                        live.add(new SaltLink(l, salt, a, b, ea == null ? -1 : ea.compound(), eb == null ? -1 : eb.compound(),
+                        int ea = chemistry == null ? -1 : chemistry.masterOfTag(a), eb = chemistry == null ? -1 : chemistry.masterOfTag(b);
+                        live.add(new SaltLink(l, salt, a, b, ea < 0 ? -1 : chemistry.compound(ea), eb < 0 ? -1 : chemistry.compound(eb),
                                 model.tags().get(a).molarMass(), model.tags().get(b).molarMass(), gas));
                     }
                 }

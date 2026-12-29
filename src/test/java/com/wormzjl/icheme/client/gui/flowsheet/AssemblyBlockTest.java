@@ -27,7 +27,7 @@ class AssemblyBlockTest {
     /** Every condenser, both reflux pumps, atmospheric and on each vacuum, with and without a kettle, on three layouts: bare, every row, rows on near trays. */
     private static List<ColumnTrays> designs() {
         var out = new ArrayList<ColumnTrays>();
-        for (var condenser : Condenser.values())
+        for (var condenser : java.util.EnumSet.range(Condenser.AIR_COOLER, Condenser.AIR_THEN_WATER))
             for (var pump : Pump.values())
                 for (var vacuum : new ColumnComponents.Vacuum[]{null, ColumnComponents.Vacuum.EJECTOR, ColumnComponents.Vacuum.LIQUID_RING, ColumnComponents.Vacuum.DRY_SCREW})
                     for (boolean kettle : new boolean[]{false, true}) {
@@ -37,7 +37,13 @@ class AssemblyBlockTest {
                                 under(vacuum, new ColumnComponents(condenser, pump, List.of(Pump.STANDARD, Pump.IN_LINE, Pump.STANDARD, Pump.IN_LINE), vacuum != null, kettle, units))));
                         out.add(new ColumnTrays(14, 7, List.of(10, 11, 12), List.of(15), List.of(new Pumparound(10, 8), new Pumparound(11, 9)),
                                 under(vacuum, new ColumnComponents(condenser, pump, List.of(Pump.STANDARD, Pump.STANDARD), vacuum != null, kettle, ColumnComponents.Units.ONE))));
+                        if (kettle) out.add(new ColumnTrays(16, 3, List.of(), List.of(), List.of(new Pumparound(10, 8)),
+                                under(vacuum, new ColumnComponents(condenser, pump, List.of(pump), vacuum != null, true, ColumnComponents.Units.ONE)).withCondensate(com.wormzjl.icheme.science.equipment.Condensate.RETURNED)));
                     }
+        // Sour water strippers, on live steam alone and beside a kettle.
+        for (boolean kettle : new boolean[]{false, true})
+            out.add(new ColumnTrays(16, 3, List.of(), List.of(17), List.of(), new ColumnComponents(Condenser.EXCHANGER, Pump.STANDARD, List.of(), false, kettle, ColumnComponents.Units.ONE).withCondensate(com.wormzjl.icheme.science.equipment.Condensate.RETURNED)));
+        out.add(new ColumnTrays(15, 16, List.of(), List.of(), List.of(), new ColumnComponents(Condenser.NONE, Pump.STANDARD, List.of(), false, false, ColumnComponents.Units.ONE)));
         return out;
     }
 
@@ -61,7 +67,7 @@ class AssemblyBlockTest {
             assertEquals(slots.size(), drawn.size(), "one part each: " + label(trays));
             for (var slot : slots) seen.add(slot.part());
         }
-        assertTrue(seen.containsAll(List.of("ejector", "motive_valve", "vacuum_pump", "water_pump", "draw_pump", "bottoms_pump", "reboiler", "pa_cooler", "pa_pump", "steam_valve", "draw_valve", "trim_condenser")), "every optional slot: " + seen);
+        assertTrue(seen.containsAll(List.of("ejector", "motive_valve", "vacuum_pump", "water_pump", "draw_pump", "bottoms_pump", "reboiler", "solvent_valve", "pa_cooler", "pa_pump", "steam_valve", "draw_valve", "trim_condenser")), "every optional slot: " + seen);
     }
 
     /**

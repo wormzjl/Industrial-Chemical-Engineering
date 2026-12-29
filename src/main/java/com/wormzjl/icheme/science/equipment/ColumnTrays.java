@@ -76,6 +76,9 @@ public record ColumnTrays(int trays, int feed, List<Integer> draws, List<Integer
         if (turns.size() > MAX_TURNS) throw new IllegalArgumentException("Too many turned nozzles: " + turns.size());
         var seen = new java.util.HashSet<String>();
         for (var turn : turns) if (!seen.add(turn.role() + "#" + turn.index())) throw new IllegalArgumentException("A nozzle turned twice: " + turn);
+        if (components != null && components.absorber() && !(draws.isEmpty() && steam.isEmpty())) throw new IllegalArgumentException(ColumnComponents.ABSORBER_ALONE);
+        if (operating != null && components != null && components.absorber() != (operating.solvent() != null))
+            throw new IllegalArgumentException("An absorber's operating point has a solvent, and no other column's has one");
         if (operating != null && (components == null || !operating.fits(new ColumnTrays(trays, feed, draws, steam, pumparounds))))
             throw new IllegalArgumentException("An operating point belongs to a design with components and fits its trays");
         if (!designSpecs.parts().isEmpty() && (components == null || !ColumnBlueprint.of(
@@ -194,7 +197,12 @@ public record ColumnTrays(int trays, int feed, List<Integer> draws, List<Integer
      * the low and the high level, over the cross-section of a column of {@code diameter} m.
      */
     public static double sumpVolume(double diameter) {
-        return (LOW_LEVEL + LEVEL_SPAN / 2) * Math.PI * diameter * diameter / 4;
+        return sumpLevel() * Math.PI * diameter * diameter / 4;
+    }
+
+    /** The sump's normal level over the bottom tangent, m: the low level plus half the span between the low and the high level. */
+    public static double sumpLevel() {
+        return LOW_LEVEL + LEVEL_SPAN / 2;
     }
 
     /** Tangent-to-tangent length, whole metres: the trays, the space above them and the sump. */
@@ -205,6 +213,16 @@ public record ColumnTrays(int trays, int feed, List<Integer> draws, List<Integer
     /** Height of tray {@code k} (1 at the top) above the bottom tangent line, m; stage {@code trays + 1} is the sump. */
     public double trayHeight(double diameter, int k) {
         return Objects.checkIndex(k - 1, trays + 1) == trays ? bottomSpace(diameter) / 2 : bottomSpace(diameter) + (trays - k) * SPACING;
+    }
+
+    /** Whether these are an absorber's: no condenser and no reboiler. */
+    public boolean absorber() {
+        return components != null && components.absorber();
+    }
+
+    /** The trays a player counts: the condenser and the reboiler among them, where the column has any. */
+    public int count() {
+        return absorber() ? trays : trays + 2;
     }
 
     /**
@@ -218,7 +236,9 @@ public record ColumnTrays(int trays, int feed, List<Integer> draws, List<Integer
         for (var feed : input.steamFeeds()) steam.add(feed.stageNumber());
         var pumparounds = new ArrayList<Pumparound>();
         for (var p : input.pumparounds()) pumparounds.add(new Pumparound(p.drawTray(), p.returnTray()));
-        return new ColumnTrays(Math.max(1, input.stageCount()), input.feedStageNumber(), List.of(), List.of(), List.of())
+        // An absorber's feed is its gas, under the last tray; its solvent enters on the top one by the reflux nozzle.
+        int feed = input.absorber() && !input.furtherFeeds().isEmpty() ? input.furtherFeeds().getFirst().stageNumber() : input.feedStageNumber();
+        return new ColumnTrays(Math.max(1, input.stageCount()), feed, List.of(), List.of(), List.of())
                 .refit(Math.max(1, input.stageCount()), draws, steam, pumparounds);
     }
 

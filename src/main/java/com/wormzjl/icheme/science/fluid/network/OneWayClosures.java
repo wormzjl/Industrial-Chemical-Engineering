@@ -99,12 +99,12 @@ final class OneWayClosures {
             var a=states.get(start);var b=states.get(finish);
             // Each end of the run stands in its own end port's column over the run ({@link PortStreams#columnDensity}), at its own end's
             // driving pressure.
-            var startPort=graph.pipes().get(chain.getFirst()).portAt(start);var finishPort=graph.pipes().get(chain.getLast()).portAt(finish);
-            double pa=PortStreams.endPressure(model,graph.reservoirs().get(start),startPort,a,()->PortStreams.runColumnDensity(model,graph,chain,b,finishPort)),
-                    pb=PortStreams.endPressure(model,graph.reservoirs().get(finish),finishPort,b,()->PortStreams.runColumnDensity(model,graph,chain,a,startPort));
+            var startEnd=PortEnd.at(graph,graph.pipes().get(chain.getFirst()),start);var finishEnd=PortEnd.at(graph,graph.pipes().get(chain.getLast()),finish);
+            double pa=PortStreams.endPressure(model,graph.reservoirs().get(start),startEnd.port(),a,()->PortStreams.runColumnDensity(model,graph,chain,b,finishEnd)),
+                    pb=PortStreams.endPressure(model,graph.reservoirs().get(finish),finishEnd.port(),b,()->PortStreams.runColumnDensity(model,graph,chain,a,startEnd));
             double dz=graph.reservoirs().get(finish).elevation()-graph.reservoirs().get(start).elevation(),difference=pa-pb;
             double band=reopenBand(pa,pb);
-            double forwardDrive=difference-PortStreams.runColumnDensity(model,graph,chain,a,startPort)*GRAVITY*dz,reverseDrive=difference-PortStreams.runColumnDensity(model,graph,chain,b,finishPort)*GRAVITY*dz;
+            double forwardDrive=difference-PortStreams.runColumnDensity(model,graph,chain,a,startEnd)*GRAVITY*dz,reverseDrive=difference-PortStreams.runColumnDensity(model,graph,chain,b,finishEnd)*GRAVITY*dz;
             if(forwardAllowed&&forwardDrive>band||reverseAllowed&&reverseDrive<-band)for(int link:chain)reopen.add(graph.pipes().get(link).identity());
         }
         return reopen;
@@ -178,11 +178,11 @@ final class OneWayClosures {
             if(forwardAllowed&&reverseAllowed)continue;
             var a=graph.reservoirs().get(start);var b=graph.reservoirs().get(finish);
             // Each direction in its donor end port's column over the run ({@link PortStreams#columnDensity}), at the ends' driving pressures.
-            var startPort=graph.pipes().get(chain.getFirst()).portAt(start);var finishPort=graph.pipes().get(chain.getLast()).portAt(finish);
-            double dz=b.elevation()-a.elevation(),difference=PortStreams.endPressure(model,a,startPort,a.state(),()->PortStreams.runColumnDensity(model,graph,chain,b.state(),finishPort))
-                    -PortStreams.endPressure(model,b,finishPort,b.state(),()->PortStreams.runColumnDensity(model,graph,chain,a.state(),startPort));
-            boolean forward=forwardAllowed&&difference-PortStreams.runColumnDensity(model,graph,chain,a.state(),startPort)*GRAVITY*dz>0;
-            boolean reverse=reverseAllowed&&difference-PortStreams.runColumnDensity(model,graph,chain,b.state(),finishPort)*GRAVITY*dz<0;
+            var startEnd=PortEnd.at(graph,graph.pipes().get(chain.getFirst()),start);var finishEnd=PortEnd.at(graph,graph.pipes().get(chain.getLast()),finish);
+            double dz=b.elevation()-a.elevation(),difference=PortStreams.endPressure(model,a,startEnd.port(),a.state(),()->PortStreams.runColumnDensity(model,graph,chain,b.state(),finishEnd))
+                    -PortStreams.endPressure(model,b,finishEnd.port(),b.state(),()->PortStreams.runColumnDensity(model,graph,chain,a.state(),startEnd));
+            boolean forward=forwardAllowed&&difference-PortStreams.runColumnDensity(model,graph,chain,a.state(),startEnd)*GRAVITY*dz>0;
+            boolean reverse=reverseAllowed&&difference-PortStreams.runColumnDensity(model,graph,chain,b.state(),finishEnd)*GRAVITY*dz<0;
             if(keep!=null){boolean kept=false;for(int link:chain)kept|=keep[link];if(kept)continue;}
             if(!forward&&!reverse)for(int link:chain)boundaryClosed[link]=true;
         }
@@ -190,19 +190,45 @@ final class OneWayClosures {
     /**
      * Takes back the closures {@code startClosed} of the line valve {@code valve} is in, which the solve read off the
      * pressures it stood at while the valve was shut (batch 2026-12-23-test-world-hydroprocessing, fault 22); the connections
-     * taken back. The line is walked from the valve's ends through junctions, over what is open. An empty fitting at 0.84 bar
+     * taken back. The line is walked from the valve's ends through junctions, over what is open. It ends at a valve that
+     * regulates: past one its set's flow, or the pressure it holds, stands whatever the line does, and so do the closures read there. Walked through a loop's make-up valve, a gas valve that
+     * opened gave a header at 160 bar its import from 156 back, and the gas ran out of the header at every step size (batch 2026-12-25-amine-absorption). An empty fitting at 0.84 bar
      * before an empty drum at 1.01 read as a flow out of the drum, and the line between them, closed for the whole solve, left
      * the gas of the pressure valve that opened into it nowhere to go: singular at every step size.
      */
     static boolean[] reopenLine(PassiveNetwork graph,int valve,boolean[] startClosed,boolean[] boundaryClosed,List<FlowControl.Mode> modes) {
-        boolean[] reopened=new boolean[startClosed.length],seen=new boolean[graph.reservoirs().size()];var open=new ArrayDeque<Integer>();int[][] nodeEdges=PassiveStepSolver.incidence(graph);
-        open.add(graph.pipes().get(valve).first());open.add(graph.pipes().get(valve).second());
+        return reopen(graph,List.of(graph.pipes().get(valve).first(),graph.pipes().get(valve).second()),startClosed,boundaryClosed,modes,false);
+    }
+    /**
+     * Takes back the closures {@code startClosed} beyond every regulating valve whose outlet they leave no way on ({@link PassiveStepSolver#sealedWithout}):
+     * its row states a flow or its inlet's pressure, so the fittings between the two would have no row for theirs, singular at every step
+     * size. Open, they stand at the line's far end where the valve gives nothing: a wash header's spillback, open on a header nothing entered,
+     * before a drum that held nothing yet (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 20). A line into a void that stands over
+     * its fitting stays shut: a void only takes, so it is no way on.
+     */
+    static void openSealedOutlets(PassiveNetwork graph,boolean[] startClosed,boolean[] boundaryClosed,List<FlowControl.Mode> modes) {
+        int[][] nodeEdges=null;
+        for(int e=0;e<modes.size();e++) {
+            if(boundaryClosed[e]||modes.get(e)!=FlowControl.Mode.VALVE_REGULATING)continue;
+            if(nodeEdges==null){boolean any=false;for(boolean closed:startClosed)any|=closed;if(!any)return;nodeEdges=PassiveStepSolver.incidence(graph);}
+            int outlet=graph.pipes().get(e).second();
+            if(PassiveStepSolver.sealedWithout(graph,nodeEdges,modes,boundaryClosed,outlet,e,1))reopen(graph,List.of(outlet),startClosed,boundaryClosed,modes,true);
+        }
+    }
+    /** Whether connection {@code e} leads from fitting {@code at} into a void that stands over the fitting's pressure. */
+    private static boolean intoHigherVoid(PassiveNetwork graph,int e,int at) {
+        var pipe=graph.pipes().get(e);var end=graph.reservoirs().get(pipe.first()==at?pipe.second():pipe.first());
+        return end.kind()==PassiveNetwork.NodeKind.VOID&&end.state().pressure()>graph.reservoirs().get(at).state().pressure();
+    }
+    /** {@code atItsPressure}: no flow comes into the line that would raise it, so a void over it stays shut. */
+    private static boolean[] reopen(PassiveNetwork graph,List<Integer> from,boolean[] startClosed,boolean[] boundaryClosed,List<FlowControl.Mode> modes,boolean atItsPressure) {
+        boolean[] reopened=new boolean[startClosed.length],seen=new boolean[graph.reservoirs().size()];var open=new ArrayDeque<>(from);int[][] nodeEdges=PassiveStepSolver.incidence(graph);
         while(!open.isEmpty()) {
             int at=open.poll();if(seen[at]||!graph.reservoirs().get(at).junction()||graph.reservoirs().get(at).fixed())continue;
             seen[at]=true;
             for(int e:nodeEdges[at]) {
-                if(startClosed[e]&&boundaryClosed[e]){boundaryClosed[e]=false;reopened[e]=true;if(bareValve(graph.pipes().get(e)))modes.set(e,FlowControl.Mode.VALVE_OPEN);}
-                if(boundaryClosed[e]||modes.get(e)==FlowControl.Mode.CLOSED)continue;
+                if(startClosed[e]&&boundaryClosed[e]&&!(atItsPressure&&intoHigherVoid(graph,e,at))){boundaryClosed[e]=false;reopened[e]=true;if(bareValve(graph.pipes().get(e)))modes.set(e,FlowControl.Mode.VALVE_OPEN);}
+                if(boundaryClosed[e]||modes.get(e)==FlowControl.Mode.CLOSED||modes.get(e)==FlowControl.Mode.VALVE_REGULATING)continue;
                 var pipe=graph.pipes().get(e);open.add(pipe.first()==at?pipe.second():pipe.first());
             }
         }
@@ -270,8 +296,8 @@ final class OneWayClosures {
         var a=graph.reservoirs().get(pipe.first());var b=graph.reservoirs().get(pipe.second());
         double dp=PortStreams.endPressure(model,a,pipe.firstPort(),a.state())-PortStreams.endPressure(model,b,pipe.secondPort(),b.state()),dz=b.elevation()-a.elevation();
         // Each end's density is what its own port stands in the connection (decision D34, {@link PortStreams#columnDensity}).
-        double drivingFirst=dp-PortStreams.columnDensity(model,a.state(),pipe.firstPort(),pipe.volume())*GRAVITY*dz;if(!(Math.signum(drivingFirst)==Math.signum(flow)))return false;
-        double drivingSecond=dp-PortStreams.columnDensity(model,b.state(),pipe.secondPort(),pipe.volume())*GRAVITY*dz;if(!(Math.signum(drivingSecond)==Math.signum(flow)))return false;
+        double drivingFirst=dp-PortStreams.columnDensity(model,a.state(),PortEnd.first(graph,pipe))*GRAVITY*dz;if(!(Math.signum(drivingFirst)==Math.signum(flow)))return false;
+        double drivingSecond=dp-PortStreams.columnDensity(model,b.state(),PortEnd.second(graph,pipe))*GRAVITY*dz;if(!(Math.signum(drivingSecond)==Math.signum(flow)))return false;
         return true;
     }
 }

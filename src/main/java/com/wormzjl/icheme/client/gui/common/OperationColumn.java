@@ -89,6 +89,7 @@ public final class OperationColumn {
 
     /** The set point entries' keys, in {@code AssemblyNetwork.OperationPayload}'s order. */
     public static List<String> fields(Setpoints s) {
+        if (s.absorber()) return List.of("solvent");
         var out = new ArrayList<>(List.of("feed", "condenser", "reflux", "reboiler"));
         for (int j = 0; j < s.steamPerFeed().length; j++) out.add("steam:" + j);
         for (int j = 0; j < s.drawsPerFeed().length; j++) out.add("draw:" + j);
@@ -101,6 +102,11 @@ public final class OperationColumn {
         return !key.equals("reboiler") || s.reboilerPerFeed() != 0;
     }
 
+    /** The same for {@code v}'s column: one that returns all of its condensate has no reflux ratio. */
+    static boolean shown(String key, OperationView v) {
+        return shown(key, v.setpoints()) && !(key.equals("reflux") && v.condensate() == com.wormzjl.icheme.science.equipment.Condensate.RETURNED);
+    }
+
     /** The set points as the entries show them, by key, in the client's units. */
     public static Map<String, String> values(Setpoints s, Units u) {
         var out = new LinkedHashMap<String, String>();
@@ -111,6 +117,7 @@ public final class OperationColumn {
     private static String entryText(String key, double si, Units units) {
         return switch (kind(key)) {
             case "feed" -> fixed(units.time().display(si) / 1000, 2);
+            case "solvent" -> fixed(units.time().display(si), 2);
             case "condenser" -> fixed(units.temperature().display(si), 1);
             case "reboiler", "pumparound" -> fixed(si / 1000, 2);
             case "reflux" -> fixed(si, 3);
@@ -127,6 +134,7 @@ public final class OperationColumn {
         }
         return switch (kind(key)) {
             case "feed" -> units.time().perSecond(value * 1000);
+            case "solvent" -> units.time().perSecond(value);
             case "condenser" -> units.temperature().kelvin(value);
             case "reboiler", "pumparound" -> value * 1000;
             default -> value;
@@ -188,6 +196,10 @@ public final class OperationColumn {
     /** The set points in SI by entry key, as {@link #parse} sends them. */
     private static Map<String, Double> exact(Setpoints s) {
         var out = new LinkedHashMap<String, Double>();
+        if (s.absorber()) {
+            out.put("solvent", s.solventFlow());
+            return out;
+        }
         out.put("feed", s.feedRate());
         out.put("condenser", s.condenserTemperature());
         out.put("reflux", s.refluxRatio());
@@ -222,7 +234,7 @@ public final class OperationColumn {
         var refusal = Condition.find(v.conditions(), Condition.SETPOINT_REFUSED);
         var entries = new ArrayList<Column.Row>();
         for (var key : fields(s)) {
-            if (!shown(key, s)) continue;
+            if (!shown(key, v)) continue;
             var draft = drafts.get(key);
             Units shown = editorUnits.getOrDefault(key, draft == null ? in.units() : draft.displayUnits(in.units()));
             String label = label(key, s, t), unit = unit(key, shown), hint = t.get(KEY + "hint." + kind(key));
@@ -237,7 +249,7 @@ public final class OperationColumn {
             var held = v.held().get(key);
             if (held != null) entries.add(ControllerHeld.row(entryText(key, held, in.units()) + " " + unit(key, in.units()), t, "fluid."));
         }
-        return List.of(new Column.Group(t.get(KEY + "group.setpoints"), t.get(KEY + (v.editable() ? "group.setpoints.hint" : "group.setpoints.reader")), entries, 50));
+        return List.of(new Column.Group(t.get(KEY + "group.setpoints"), t.get(KEY + (!v.editable() ? "group.setpoints.reader" : v.setpoints().absorber() ? "group.setpoints.absorber.hint" : "group.setpoints.hint")), entries, 50));
     }
 
     /** Whether Apply acts: the column takes set points and every entry reads as a number. */
@@ -270,6 +282,7 @@ public final class OperationColumn {
     static String unit(String key, Units u) {
         return switch (kind(key)) {
             case "feed" -> u.time().unit("kmol");
+            case "solvent" -> u.time().unit("kg");
             case "condenser" -> u.temperature().symbol();
             case "reboiler", "pumparound" -> "kJ/mol";
             default -> "mol/mol";
@@ -283,13 +296,19 @@ public final class OperationColumn {
         return status(v, t, InformationDetail.NORMAL);
     }
 
+    /** The line of a limit that names its member: an absorber's says which of its two streams the share is of. */
+    private static String limited(Condition.Active binding, boolean absorber) {
+        if (!absorber) return "status.limited_member";
+        return binding.outlet() != null && binding.outlet().port() == Port.BOTTOMS ? "status.limited_solvent" : "status.limited_gas";
+    }
+
     public static AssemblyColumn.Status status(OperationView v, HeatControlColumn.Texts t, InformationDetail detail) {
         var binding = v.binding();
-        String name = v.phase() == OperationView.Phase.LIMITED && binding != null ? member(binding, t) : null;
+        String name = v.phase() == OperationView.Phase.LIMITED && binding != null ? member(binding, v.setpoints().absorber(), t) : null;
         // The binding member where the condition names one (the outlet that is full, the tray that floods), as the conditions table names it.
         String text = v.phase() == OperationView.Phase.LIMITED && binding != null
                 ? name != null
-                        ? t.get(KEY + "status.limited_member", t.get(KEY + "limit." + limit(binding.condition())), name, Math.round(100 * v.alpha()))
+                        ? t.get(KEY + limited(binding, v.setpoints().absorber()), t.get(KEY + "limit." + limit(binding.condition())), name, Math.round(100 * v.alpha()))
                         : t.get(KEY + "status.limited", t.get(KEY + "limit." + limit(binding.condition())), Math.round(100 * v.alpha()))
                 : t.get(KEY + "status." + v.phase().name().toLowerCase(Locale.ROOT));
         if (v.ruleA()) text = t.get(KEY + "status.rule_a", text);
@@ -345,7 +364,8 @@ public final class OperationColumn {
         var count = new LinkedHashMap<Port, Integer>();
         for (var s : v.streams()) count.merge(s.port(), 1, Integer::sum);
         for (var s : v.streams()) {
-            String name = portName(s.port(), s.index(), count.get(s.port()) > 1, t);
+            // An absorber's feed is the gas it treats.
+            String name = s.port() == Port.FEED && v.setpoints().absorber() ? t.get(KEY + "port.gas") : portName(s.port(), s.index(), count.get(s.port()) > 1, t);
             double target = u.mass() ? s.targetMassRate() : s.targetRate() / 1000;
             double actual = u.mass() ? s.massRate() : s.rate() / 1000;
             String expected = fixed(u.time().display(target), 1);
@@ -398,24 +418,24 @@ public final class OperationColumn {
      * player counts, a steam inlet, a pumparound, a product). Empty where none holds. A free text stays in the engine's
      * hover, where the status says it, so no cell outgrows the glass.
      */
-    static List<String[]> conditions(List<Condition.Active> conditions, HeatControlColumn.Texts t) {
+    static List<String[]> conditions(List<Condition.Active> conditions, boolean absorber, HeatControlColumn.Texts t) {
         if (conditions.isEmpty()) return List.of();
         var out = new ArrayList<String[]>();
         out.add(new String[]{t.get(KEY + "column.condition"), t.get(KEY + "column.value"), t.get(KEY + "column.member")});
         for (var a : conditions) {
             var c = a.condition();
             // A share: a LIMIT's of the set feed, a high load's of flood, the trays' capacity left, the allowance a thin or weeping wall
-            // used, the duty a short pumparound cooler takes.
+            // used, the duty a short pumparound cooler takes, the set solvent that is there, the capacity a foaming solvent leaves.
             boolean share = c.rank == Condition.Rank.LIMIT || c == Condition.HIGH_LOAD || c == Condition.TRAYS_FOULED || c == Condition.THIN_WALL || c == Condition.WEEPING
-                    || c == Condition.PUMPAROUND_SHORT;
+                    || c == Condition.PUMPAROUND_SHORT || c == Condition.SOLVENT_SHORT || c == Condition.FOAMING;
             out.add(new String[]{t.get(KEY + "condition." + c.name().toLowerCase(Locale.ROOT)),
-                    share ? fixed(100 * a.value(), 0) + " %" : "—", Objects.requireNonNullElse(member(a, t), "—")});
+                    share ? fixed(100 * a.value(), 0) + " %" : "—", Objects.requireNonNullElse(member(a, absorber, t), "—")});
         }
         return out;
     }
 
-    /** A named product outlet or a numbered tray, steam inlet, pumparound or member. */
-    private static @Nullable String member(Condition.Active a, HeatControlColumn.Texts t) {
+    /** A named product outlet or a numbered tray (the condenser is tray 1; an absorber counts from its top tray), steam inlet, pumparound or member. */
+    private static @Nullable String member(Condition.Active a, boolean absorber, HeatControlColumn.Texts t) {
         if (a.condition() == Condition.PRODUCT_FULL) {
             var outlet = a.outlet();
             return outlet == null ? null : portName(outlet.port(), outlet.index(), false, t);
@@ -427,7 +447,7 @@ public final class OperationColumn {
             case PUMPAROUND_SHORT -> "pumparound";
             default -> "member";
         };
-        return t.get(KEY + "member." + kind, a.index() + 1);
+        return t.get(KEY + "member." + kind, absorber && kind.equals("tray") ? a.index() : a.index() + 1);
     }
 
     /** A condition's colour by its rank: a notice muted, a limit or a stale table a warning, a trip red. */
@@ -437,6 +457,20 @@ public final class OperationColumn {
             case NOT_READY, LIMIT, OFF_TABLE -> Palette.WARN;
             case TRIP -> Palette.RED;
         };
+    }
+
+    /**
+     * What an amine leaves water trays with, an absorber's loaded and a regenerator's stripped, by the sheet's own words, from
+     * the composition its bottoms carry; empty for every other column.
+     */
+    public static List<String[]> solvent(OperationView v, HeatControlColumn.Texts t) {
+        if (!v.water()) return List.of();
+        double loading = Double.NaN;
+        for (var c : v.compositions()) if (c.kind() == OperationView.CompositionKind.BOTTOMS)
+            loading = com.wormzjl.icheme.science.plant.column.WaterTrays.loading(c.fractions().stream().map(OperationView.Fraction::component).toList(),
+                    c.fractions().stream().mapToDouble(OperationView.Fraction::moleFraction).toArray());
+        if (Double.isNaN(loading)) return List.of();
+        return List.<String[]>of(new String[]{t.get(KEY + "label.solvent"), ""}, new String[]{t.get("flowsheet.results.loading"), fixed(loading, 3)});
     }
 
     public static List<String[]> hydraulics(OperationView v, Units u, HeatControlColumn.Texts t) {

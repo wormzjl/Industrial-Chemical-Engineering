@@ -36,8 +36,13 @@ public final class Report {
      * @param seed     the calculator's warm start, on the package revision it names
      * @param feedTray the feed tray's pressure (Pa)
      * @param stages   each steam row's stage pressure (Pa, by stage)
+     * @param absorber what an absorber's solve left to its next, whose profile {@code seed} is; null for every other column
      */
-    public record Warm(V3NeuralSeed seed, double feedTray, Map<Integer, Double> stages) {
+    public record Warm(V3NeuralSeed seed, double feedTray, Map<Integer, Double> stages, com.wormzjl.icheme.science.column.v3.V3AbsorberRun.@Nullable Lagged absorber) {
+        public Warm(V3NeuralSeed seed, double feedTray, Map<Integer, Double> stages) {
+            this(seed, feedTray, stages, null);
+        }
+
         public Warm {
             stages = Map.copyOf(stages);
         }
@@ -47,12 +52,17 @@ public final class Report {
          * derivation of the pairs the column evaluates, F1 of batch 2026-11-13-codebase-review): a new identity starts from the learned
          * start. A run offers it on the network's view of the sheet's compounds ({@code SheetCompounds}), whose identity names only
          * those compounds' records, the derivation's among them, so another compound's edit keeps it, and a sheet whose list changed
-         * starts from the learned start.
+         * starts from the learned start. So does a sheet that no longer holds the solvent the seed was solved on.
          */
         public boolean current(MaterialCatalog catalog) {
-            var pack = catalog.packages().get(seed.input().packageId());
-            return pack != null && com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo
-                    .columnIdentity(catalog, seed.input().packageId()).equals(seed.propertyRevision());
+            String id = seed.input().packageId();
+            if (catalog.packages().get(id) == null) return false;
+            var chemistry = seed.input().chemistry();
+            if (chemistry != null && !com.wormzjl.icheme.science.column.v3.thermo.V3AqueousProperties.covers(catalog, seed.input())) return false;
+            // A chemistry's model has its own identity, the package's within it: the model says it.
+            String identity = chemistry == null ? com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo.columnIdentity(catalog, id)
+                    : com.wormzjl.icheme.science.material.MaterialRuntime.with(catalog, id, () -> com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties.of(seed.input()).datasetRevision());
+            return identity.equals(seed.propertyRevision());
         }
     }
 

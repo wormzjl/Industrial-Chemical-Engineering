@@ -57,7 +57,7 @@ final class FlowsheetPageSheets {
     static final int[][] SIZES = {{944, 524}, {464, 254}, {320, 240}};
     static final HeatControlColumn.Texts T = ControlPageSheets.TEXTS;
     static final List<String> CASES = List.of("nothing", "controller", "instrument", "equipment", "column", "member", "valve", "placeholder", "forty", "refusal",
-            "hand", "hand-state", "alarms", "acknowledged", "connections", "utilities", "instrument-hover", "streams", "stream-live", "stream-composition",
+            "hand", "hand-state", "alarms", "acknowledged", "held", "held-status", "connections", "utilities", "instrument-hover", "streams", "stream-live", "stream-composition",
             "stream-no-flow", "stream-unavailable", "values", "values-instrument", "station");
     private static final ProgramUnits STREAM_UNITS = new ProgramUnits(TemperatureUnit.CELSIUS, PressureUnit.BAR, FlowRateUnit.PER_MINUTE);
     private static final DcsStreamDetails.Sample DIESEL = new DcsStreamDetails.Sample(DcsStreamDetails.Quality.AVAILABLE,
@@ -95,6 +95,8 @@ final class FlowsheetPageSheets {
                         case "hand-state" -> "brief 15: a shutoff valve's controller in Hand, Closed or Open (XIC-0108)";
                         case "alarms" -> "brief 15: nothing picked, three alarms: one not acknowledged, one acknowledged, a program alarm";
                         case "acknowledged" -> "brief 15: an instrument in an acknowledged alarm (PT-0011, No power)";
+                        case "held" -> "an instrument of a held network: its value stands (PT-0011)";
+                        case "held-status" -> "nothing picked, a network of the plant held";
                         case "connections" -> "pipe and vessel connections";
                         case "utilities" -> "a shell boiler and a cooling tower with every line (batch 2026-12-12-dcs-boiler-lines)";
                         case "station" -> "a station's sheet read from " + System.getProperty("station");
@@ -391,6 +393,7 @@ final class FlowsheetPageSheets {
             case "connections" -> connections();
             case "utilities" -> utilities();
             case "station" -> station();
+            case "test-world" -> TestWorldSheets.shown;
             case "streams", "stream-live", "stream-composition" -> products(d.m, "655 kg/min");
             case "stream-no-flow" -> products(d.m, "0 kg/min");
             case "stream-unavailable" -> products(d.m, "—");
@@ -398,12 +401,14 @@ final class FlowsheetPageSheets {
         };
         // Brief 15: in the alarm cases PT-0011 is in an acknowledged alarm (the red ring, no fill).
         if (which.equals("alarms") || which.equals("acknowledged")) plant.shown().put("PT-0011", new PlantOverlay.Shown("0.00 bar", 3));
+        // A held network's readings stand, muted.
+        if (which.startsWith("held")) for (var id : List.of("PT-0011", "FT-0101")) plant.shown().put(id, new PlantOverlay.Shown(plant.shown().get(id).value(), 1));
         var layout = PlantOverlay.layout(plant.sheet(), d.m);
         var sheet = layout.sheet();
         var overlay = PlantOverlay.place(layout, plant.sheet().bubbles(), b -> Math.max(d.m.width(b.id()), 40));
         var picked = switch (which) {
             case "controller", "hand", "hand-state" -> new PlantOverlay.Pick("controller", "LIC-0107", "");
-            case "acknowledged" -> new PlantOverlay.Pick("instrument", "PT-0011", "");
+            case "acknowledged", "held" -> new PlantOverlay.Pick("instrument", "PT-0011", "");
             case "instrument" -> new PlantOverlay.Pick("instrument", "LT-0107", "");
             case "equipment", "refusal" -> new PlantOverlay.Pick("tile", "P-101", "");
             case "column" -> new PlantOverlay.Pick("tile", "T-101", "");
@@ -439,7 +444,7 @@ final class FlowsheetPageSheets {
         // As ControlFlowsheetPage.cover: the values' inset where the strip shows.
         gestures.inset(strip ? com.wormzjl.icheme.client.gui.control.ValueStrip.inset() : 0);
         gestures.entry(PlantGlass.findBox(box, panel, 120));
-        if (wide || which.equals("connections") || which.equals("utilities") || which.equals("station")) gestures.fit(PlantOverlay.bounds(layout.bounds(), overlay));
+        if (wide || which.equals("connections") || which.equals("utilities") || which.equals("station") || which.equals("test-world")) gestures.fit(PlantOverlay.bounds(layout.bounds(), overlay));
         else {
             double[] at = point(layout, overlay, picked != null ? picked : new PlantOverlay.Pick("tile", plant.sheet().tiles().getFirst().id(), ""));
             if (at != null) {
@@ -455,6 +460,7 @@ final class FlowsheetPageSheets {
         String alarmed = " " + T.get("control.flowsheet.status.alarm", "LT-0107 " + T.get("control.alarm.level_high"));
         String line = which.equals("alarms") ? T.get("control.flowsheet.status.unacknowledged", "LT-0107 " + T.get("control.alarm.level_high")) + " "
                 + status(plant.sheet(), null, "").replace(alarmed, "") : status(plant.sheet(), picked, reply);
+        if (which.equals("held-status")) line = T.get("control.flowsheet.status.held") + " " + status(plant.sheet(), null, "").replace(alarmed, "");
         var drawn = PlantGlass.draw(d.c, d.skin, statusLine, line,
                 which.equals("alarms") ? Palette.RED : picked == null || which.equals("instrument") || !reply.isEmpty() ? Palette.WARN : Palette.MUTED,
                 glass, view, new PlantGlass.Sheet(layout, state, overlay, plant.shown()), picked, null, panel, T);
@@ -627,6 +633,10 @@ final class FlowsheetPageSheets {
                         T.get("control.flowsheet.where", "T-101"), false, false, editor, List.of(), d.m, T));
                 rows.addAll(FlowsheetPanel.raised(threeAlarms().subList(1, 2), editor, java.util.Set.of(), T));
                 return rows;
+            }
+            case "held" -> {
+                return FlowsheetPanel.instrument("PT-0011 Reflux discharge", "9.60", "bar", T.get("control.dcs.quality.held"), null,
+                        T.get("control.flowsheet.where", "T-101"), false, false, editor, List.of(), true, d.m, T);
             }
             default -> {}
         }

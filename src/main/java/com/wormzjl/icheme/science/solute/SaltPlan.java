@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.solute;
 
+import com.wormzjl.icheme.science.aqueous.AqueousRecords;
 import com.wormzjl.icheme.science.reaction.Reaction;
 import java.util.ArrayList;
 import java.util.List;
@@ -9,7 +10,7 @@ import java.util.Objects;
  * A model's salt plan (batch 2026-11-16-solute-reaction-system, WP4d-4, owner 2026-11-17 "Solid in vessel"): each
  * equilibrium record whose law names a solid ({@link Reaction.Equilibrium#solidMaterial}), its law, its two accounts' tags
  * and molar masses (the base's, then the acid's, the record's {@code uses} order), the indices of their compounds on the
- * model (each account's compound found by the catalog's ionisation record that names it as its ion), the solid's material
+ * model (each account's compound found by the water chemistry's master that names it as its ion tag), the solid's material
  * and size. A record whose two compounds the model does not both list does nothing in that island and is left out. Pure: the
  * network resolves the material and the size ({@code SoluteExchange}). Null where no record is left.
  */
@@ -40,7 +41,7 @@ public record SaltPlan(List<Entry> entries) {
      * The plan of a model listing {@code components} (its compounds, then the water) on the axis {@code tags}, under the
      * catalog's {@code reactions}: null where no equilibrium record names a solid whose two accounts' compounds the model lists.
      */
-    public static SaltPlan of(List<Reaction> reactions, List<String> components, List<TagKind> tags) {
+    public static SaltPlan of(List<Reaction> reactions, AqueousRecords aqueous, List<String> components, List<TagKind> tags) {
         var entries = new ArrayList<Entry>();
         for (int r = 0; r < reactions.size(); r++) {
             var record = reactions.get(r);
@@ -48,7 +49,7 @@ public record SaltPlan(List<Entry> entries) {
             String base = record.uses().get(0).tag(), acid = record.uses().get(1).tag();
             int baseTag = index(tags, base), acidTag = index(tags, acid);
             if (baseTag < 0 || acidTag < 0) continue;
-            int baseCompound = compound(reactions, base, components), acidCompound = compound(reactions, acid, components);
+            int baseCompound = compound(aqueous, base, components), acidCompound = compound(aqueous, acid, components);
             if (baseCompound < 0 || acidCompound < 0) continue;
             entries.add(new Entry(r, law, baseTag, acidTag, tags.get(baseTag).molarMass(), tags.get(acidTag).molarMass(),
                     baseCompound, acidCompound, law.solidMaterial(), law.solidSizeMicrometres()));
@@ -56,14 +57,11 @@ public record SaltPlan(List<Entry> entries) {
         return entries.isEmpty() ? null : new SaltPlan(entries);
     }
 
-    /** The model index of the volatile whose ionisation record names {@code ion}, -1 where none or the model lists it not. */
-    private static int compound(List<Reaction> reactions, String ion, List<String> components) {
-        for (var r : reactions)
-            if (r.law() instanceof Reaction.Ionisation law && law.kind() != Reaction.Ionisation.Kind.WATER && ion.equals(law.ion())) {
-                int k = components.indexOf(law.volatileId());
-                return k >= 0 && k < components.size() - 1 ? k : -1;
-            }
-        return -1;
+    /** The model index of the compound whose ions the tag {@code ion} counts, -1 where none or the model lists it not. */
+    private static int compound(AqueousRecords aqueous, String ion, List<String> components) {
+        var master = aqueous.ofTag(ion);
+        int k = master == null ? -1 : components.indexOf(master.compound());
+        return k < components.size() - 1 ? k : -1;
     }
 
     private static int index(List<TagKind> tags, String id) {

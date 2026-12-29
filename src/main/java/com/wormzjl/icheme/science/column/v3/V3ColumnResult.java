@@ -66,6 +66,9 @@ public final class V3ColumnResult {
                 Objects.requireNonNull(dutyLedger, "dutyLedger"), trayHydraulics,
                 V3ColumnInspection.fromAccepted(problem, state, acceptanceAudit));
         result.warmSeed = V3NeuralSeed.capture(problem, state, thermo.datasetRevision());
+        if (problem.topology().hasLiquidPhase(problem.topology().condenserNode()) && acceptanceAudit.checks().stream().noneMatch(check -> check.hasFamily(V3AuditFamily.CONDENSER_PHASE))) {
+            result.warmSeed = result.warmSeed.withDrumAsSolved();
+        }
         if (problem.input().foaming() != null) result.foaming = Foaming.of(problem, state, thermo);
         return result;
     }
@@ -91,9 +94,9 @@ public final class V3ColumnResult {
             V3ColumnInput input = problem.input();
             int worst = 1;
             for (int tray = 2; tray <= input.stageCount(); tray++) {
-                if (input.foaming().systemFactor(input.chemistry(), tray) < input.foaming().systemFactor(input.chemistry(), worst)) worst = tray;
+                if (input.foaming().systemFactor(tray) < input.foaming().systemFactor(worst)) worst = tray;
             }
-            return new Foaming(input.trayNumber(worst), input.foaming().systemFactor(input.chemistry(), worst), input.foaming().oilOn(worst), input.foamingWorkedOut(),
+            return new Foaming(input.trayNumber(worst), input.foaming().systemFactor(worst), input.foaming().oilOn(worst), input.foamingWorkedOut(),
                     V3ColumnStreamProperties.carriesOver(problem) ? V3ColumnStreamProperties.carryOver(problem, state, thermo) : null);
         }
     }

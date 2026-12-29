@@ -275,6 +275,76 @@ public class EngineeringExport {
   var wide = new LinkedHashMap<RackBay, RackGeometry.Lane>();
   addRackBays(wide, 0, 0, 2, 4);
   addRackBays(wide, 1, 0, 2, 4);
+  // A raised tier as the reaction test world has them: at 5 over the ground, a leg of stacked bays every six.
+  var raised = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  addRackBays(raised, 5, 0, 3, 13);
+  for (int z = 0; z <= 12; z += 6) for (int y = 0; y < 5; y++) for (int x = 0; x <= 2; x += 2) raised.put(new RackBay(x, y, z), null);
+  rackGrid("PIPE_RACK_GRID_RAISED", raised, Map.of("bay arrangement", "A tier at 5, legs every six bays"));
+
+  // A piled rack as a unit of the reaction test world has it: tiers at 5 and 7 with their lines, the legs' columns between them.
+  var piled = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  addRackBays(piled, 5, 0, 3, 13);
+  addRackBays(piled, 7, 0, 3, 13);
+  for (int z = 0; z <= 12; z += 6) for (int x = 0; x <= 2; x += 2) {
+   for (int y = 0; y < 5; y++) piled.put(new RackBay(x, y, z), null);
+   piled.put(new RackBay(x, 6, z), null);
+  }
+  for (int z = 0; z < 13; z++) {
+   int joined = (z > 0 ? 1 << 2 : 0) | (z < 12 ? 1 << 3 : 0);
+   piled.put(new RackBay(0, 5, z), rackLane(0, .3, alongZ, joined));
+   piled.put(new RackBay(1, 5, z), rackLane(1, .2, alongZ, joined));
+   piled.put(new RackBay(2, 5, z), rackLane(0, .15, alongZ, joined));
+   piled.put(new RackBay(0, 7, z), rackLane(1, .25, alongZ, joined));
+   piled.put(new RackBay(2, 7, z), rackLane(2, .1, alongZ, joined));
+  }
+  rackGrid("PIPE_RACK_GRID_PILED", piled, Map.of("bay arrangement", "Tiers at 5 and 7, three bays wide, legs every six bays"));
+
+  // Two tiers one on the other: the upper frame is as deep as the lower bay's tall line leaves room for.
+  var stacked = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  addRackBays(stacked, 0, 0, 2, 5);
+  addRackBays(stacked, 1, 0, 2, 5);
+  for (int z = 0; z < 5; z++) {
+   int joined = (z > 0 ? 1 << 2 : 0) | (z < 4 ? 1 << 3 : 0);
+   stacked.put(new RackBay(0, 0, z), rackLane(0, .7, alongZ, joined));
+   stacked.put(new RackBay(1, 0, z), rackLane(1, .2, alongZ, joined));
+   stacked.put(new RackBay(1, 1, z), rackLane(0, .3, alongZ, joined));
+  }
+  rackGrid("PIPE_RACK_GRID_STACKED", stacked, Map.of("bay arrangement", "Two tiers one on the other, a 700 mm line in the lower"));
+
+  // Placements a player may build: one bay, one leg, a portal, runs on legs of several heights and widths, a corner.
+  var ground = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  ground.put(new RackBay(0, 0, 0), rackLane(1, .2, alongZ, 0));
+  rackGrid("PIPE_RACK_PLACE_GROUND", ground, Map.of("bay arrangement", "One bay on the ground"));
+  var oneLeg = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  for (int y = 0; y < 3; y++) oneLeg.put(new RackBay(0, y, 0), null);
+  oneLeg.put(new RackBay(0, 3, 0), rackLane(1, .2, alongZ, 0));
+  rackGrid("PIPE_RACK_PLACE_ONE_LEG", oneLeg, Map.of("bay arrangement", "One bay on one leg"));
+  rackGrid("PIPE_RACK_PLACE_PORTAL", rackRun(1, 4, 4, 3, false), Map.of("bay arrangement", "A run on two legs"));
+  rackGrid("PIPE_RACK_PLACE_RUN", rackRun(1, 10, 4, 3, false), Map.of("bay arrangement", "A run on four legs"));
+  rackGrid("PIPE_RACK_PLACE_LOW", rackRun(1, 7, 1, 3, false), Map.of("bay arrangement", "A run one block over the ground"));
+  rackGrid("PIPE_RACK_PLACE_TALL", rackRun(1, 7, 7, 3, false), Map.of("bay arrangement", "A run on legs of seven"));
+  rackGrid("PIPE_RACK_PLACE_WIDE", rackRun(3, 10, 4, 3, false), Map.of("bay arrangement", "Three bays wide on legs under its outer rows"));
+  rackGrid("PIPE_RACK_PLACE_INNER_LEGS", rackRun(3, 5, 4, 4, true), Map.of("bay arrangement", "Three bays wide, a leg under every bay of a bent"));
+  var corner = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  for (int z = 0; z <= 5; z++) corner.put(new RackBay(0, 4, z), null);
+  for (int x = 1; x <= 5; x++) corner.put(new RackBay(x, 4, 5), null);
+  for (int y = 0; y < 4; y++) {
+   corner.put(new RackBay(0, y, 0), null);
+   corner.put(new RackBay(0, y, 5), null);
+   corner.put(new RackBay(5, y, 5), null);
+  }
+  rackGrid("PIPE_RACK_PLACE_CORNER", corner, Map.of("bay arrangement", "A run that turns a corner"));
+  var tee = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  for (int x = 0; x <= 6; x++) tee.put(new RackBay(x, 4, 0), null);
+  for (int z = 1; z <= 3; z++) tee.put(new RackBay(3, 4, z), null);
+  for (int y = 0; y < 4; y++) {
+   tee.put(new RackBay(0, y, 0), null);
+   tee.put(new RackBay(3, y, 0), null);
+   tee.put(new RackBay(6, y, 0), null);
+   tee.put(new RackBay(3, y, 3), null);
+  }
+  rackGrid("PIPE_RACK_PLACE_TEE", tee, Map.of("bay arrangement", "A run with a branch"));
+
   int westSeam = java.util.stream.IntStream.range(0, RackGeometry.OPTIONS)
     .filter(option -> RackGeometry.seamSide(option) == 4).findFirst().orElseThrow();
   for (int z = 0; z < 4; z++) {
@@ -295,6 +365,18 @@ public class EngineeringExport {
   opening.put(new RackBay(-34, 0, -12), rackLane(RackGeometry.seamLane(2, .8).option(), .8, alongX, 1 << 5));
   opening.put(new RackBay(-33, 0, -12), rackLane(RackGeometry.seamLane(2, .8).option(), .8, alongX, 1 << 4));
   rackGrid("PIPE_RACK_GRID_OPENING", opening, Map.of("bay arrangement", "Branched rack", "lanes", "800 mm seam pipe"));
+ }
+
+ /** A tier at {@code height} with a line, on legs every {@code pitch} bays: under its two outer rows, or under every row. */
+ private static Map<RackBay, RackGeometry.Lane> rackRun(int width, int length, int height, int pitch, boolean inner) {
+  var bays = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  for (int z = 0; z < length; z += pitch)
+   for (int x = 0; x < width; x += inner ? 1 : Math.max(1, width - 1))
+    for (int y = 0; y < height; y++) bays.put(new RackBay(x, y, z), null);
+  for (int z = 0; z < length; z++) for (int x = 0; x < width; x++)
+   bays.put(new RackBay(x, height, z), x > 0 ? null
+     : rackLane(1, .2, (1 << 2) | (1 << 3), (z > 0 ? 1 << 2 : 0) | (z + 1 < length ? 1 << 3 : 0)));
+  return bays;
  }
 
  private static void addRackBays(Map<RackBay, RackGeometry.Lane> bays, int y, int startZ, int sizeX, int sizeZ) {
@@ -332,6 +414,8 @@ public class EngineeringExport {
     if (rackSeam(neighbourLane) == (face ^ 1)) spans.add(neighbourLane);
     if (rackSeam(bays.get(below.adjacent(face))) == (face ^ 1)) headroom |= 1 << face;
    }
+   // A bay's hung frame keeps clear of the lines of the bay under it.
+   headroom = RackGeometry.headroom(headroom, plain, bays.get(below) == null ? List.<RackGeometry.Lane>of() : List.of(bays.get(below)));
    var neighbours = rackNeighbours(bays, bay, plain);
    var upperNeighbours = rackNeighbours(bays, bay.adjacent(1), plain);
    int alignment = alignments.getOrDefault(new PipeRoute.Cell(bay.x(), bay.y(), bay.z()), 0);
@@ -373,6 +457,12 @@ public class EngineeringExport {
    @Override
    public RackGeometry.Rack diagonal(int first, int second) {
     return bays.containsKey(origin.adjacent(first).adjacent(second)) ? rack : null;
+   }
+
+   /** The ground lies under the lowest level. */
+   @Override
+   public boolean footing() {
+    return origin.y() == 0;
    }
   };
  }

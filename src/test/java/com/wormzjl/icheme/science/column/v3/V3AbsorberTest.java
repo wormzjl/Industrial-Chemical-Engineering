@@ -38,7 +38,7 @@ class V3AbsorberTest {
         double dissolved(String component) { return stream("bottoms_liquid").moleFractions().get(index(component)).moleFraction(); }
 
         /** Moles of a gas per mole of amine in the rich solvent. */
-        double loading(String gas) { return dissolved(gas) / dissolved(input.chemistry().amineId()); }
+        double loading(String gas) { return dissolved(gas) / dissolved(V3AmineTestInputs.amineOf(input.componentBasis().componentIds())); }
 
         double celsius(int node) { return profile.temperatures()[node] - 273.15; }
 
@@ -112,6 +112,28 @@ class V3AbsorberTest {
         assertEquals(6.9e-4, stages.profile().vapor()[1][solved.index(CO2)] / 10, 0.5e-4);
         assertEquals(0.453, stages.loading(CO2), 0.003);
         assertEquals(78.7, stages.hottest(), 0.5);
+    }
+
+    /** Ammonia that the gas brings goes into the solvent whole, on the last trays, where most of it stands as ammonium; the sulfide goes as before. */
+    @Test
+    void ammoniaInTheGasGoesIntoTheAmine() {
+        var plain = V3AbsorberTestInputs.recycleGas(0);
+        var ids = new ArrayList<>(plain.componentBasis().componentIds());
+        ids.add("Ammonia");
+        double[] solvent = Arrays.copyOf(plain.feedComponentMolarFlowsMolPerSecond(), ids.size()), gas = Arrays.copyOf(plain.furtherFeeds().getFirst().flows(), ids.size());
+        gas[ids.size() - 1] = 0.1;
+        var input = V3AbsorberTestInputs.absorber(new V3ComponentBasis(ids), solvent, 50, gas, 45, 10, 50, V3AbsorberTestInputs.DROP, V3Chemistry.WATER);
+        var cold = solve(input);
+        assertCloses(cold);
+        int ammonia = ids.size() - 1;
+        assertTrue(cold.profile().vapor()[1][ammonia] < 1e-6 * 0.1, "none in the treated gas");
+        assertEquals(solve(plain).treated(H2S), cold.treated(H2S), 0.02 * cold.treated(H2S));
+        gas[ammonia] = 0.103;
+        var more = V3AbsorberTestInputs.absorber(new V3ComponentBasis(ids), solvent, 50, gas, 45, 10, 50, V3AbsorberTestInputs.DROP, V3Chemistry.WATER);
+        var warm = assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculateWithStrategy(more, V3SolveControl.UNBOUNDED, V3SolveStrategy.AGGRESSIVE,
+                cold.profile(), V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
+        assertTrue(warm.diagnostics().solvePath().startsWith("warm/"), warm.diagnostics().solvePath());
+        assertEquals(0.103, warm.result().warmSeed().orElseThrow().liquid()[11][ammonia], 1e-6);
     }
 
     /** Propane into an oil, no chemistry: Kremser's share at the solved mean absorption factor over the eight trays and the sump. */
@@ -212,6 +234,31 @@ class V3AbsorberTest {
         assertNull(V3AqueousRoute.fallback(() -> { throw new InitializationFailure("no seed", null); }));
         assertNull(V3AqueousRoute.fallback(() -> null));
         assertThrows(CancellationException.class, () -> V3AqueousRoute.fallback(() -> { throw new CancellationException(); }));
+    }
+
+    /**
+     * T1 of batch 2026-12-25-amine-absorption's {@code ABSORBER_EQUIPMENT_REVIEW.md}: a diesel hydrotreater's gas at 45 °C on 1.35 kg/s of 45 wt% MDEA at
+     * 35 °C. The seed reads its ratios against the gas that is there, so the hydrogen passes the trays in it and the column starts from it at once; against the
+     * vapour the lean solvent gives by itself, none at 47 bar, a seed held the hydrogen in the solvent.
+     */
+    @Test
+    void theSeedReadsTheGasAboveTheSolvent() {
+        double amine = 0.45 * 1.35 / 0.119163;
+        for (double celsius : new double[] {25, 35, 45, 55}) {
+            var input = V3AbsorberTestInputs.with(V3AbsorberTestInputs.amine(V3AbsorberTestInputs.MDEA, flows(0.55 * 1.35 / 0.0180153, amine, 0, 0.005 * amine, 0, 0, 0), celsius,
+                    flows(0.65, 0, 0, 1.528, 0.8, 262, 0), 45, 15, 47), 0.04, 0.87);
+            var problem = V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.VAPOR_ONLY);
+            var seed = V3AbsorberRoute.seed(problem, V3ColumnProperties.of(input));
+            int hydrogen = input.componentBasis().componentIds().indexOf("Hydrogen"), water = input.componentBasis().componentIds().indexOf("Water");
+            for (int node = 1; node <= 16; node++) {
+                assertEquals(262, seed.vaporFlow(node, hydrogen), 0.5, "hydrogen passes tray " + node);
+                assertTrue(seed.liquidFlow(node, hydrogen) < 0.1, "hydrogen in the solvent of tray " + node + ": " + seed.liquidFlow(node, hydrogen));
+                assertTrue(seed.vaporFlow(node, water) < 2, "water over tray " + node + ": " + seed.vaporFlow(node, water));
+            }
+            var solved = solve(input);
+            assertEquals("cold/absorber/fine-fd/absorber/feeds-2", solved.path());
+            System.out.printf(Locale.ROOT, "A1 solvent at %.0f °C: %d Newton iterations, %.2f ppm left%n", celsius, solved.iterations(), 1e6 * solved.treated(H2S));
+        }
     }
 
     /** Nitrogen with 10 % of carbon dioxide on twice the MEA it needs, without any acid gas in it. */
@@ -333,7 +380,7 @@ class V3AbsorberTest {
     static void assertCloses(Solved solved) {
         assertTrue(solved.result().acceptanceAudit().accepted());
         assertEquals(V3ConvergenceEvidence.MAXIMUM_LOG_FLOW_CHANGE, solved.result().closureTolerance());
-        assertTrue(solved.result().datasetRevision().contains("weiland-1993"));
+        assertTrue(solved.result().datasetRevision().contains(";aqueous-apparent-r1:"));
         assertBalances(solved);
     }
 

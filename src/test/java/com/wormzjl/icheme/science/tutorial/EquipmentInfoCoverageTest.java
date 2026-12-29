@@ -117,6 +117,7 @@ class EquipmentInfoCoverageTest {
         }
         assertEquals("building/lines", ItemGuideLinks.step("pipe_laying_tool"));
         assertEquals("control/wall", ItemGuideLinks.step("display_panel"));
+        assertEquals("boundary/split", ItemGuideLinks.step("pipeline_check_valve"));
         assertNotNull(TutorialText.english().get("tutorial.icheme.jei.open_guide"));
     }
 

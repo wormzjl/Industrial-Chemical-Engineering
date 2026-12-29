@@ -54,12 +54,18 @@ class StockContentsTest {
         double kg = 0;for (int c = 0; c < n.length; c++) if (c != MODEL.tagModel().water()) kg += n[c] * MODEL.tagModel().molarMassAt(c);
         return kg;
     }
-    /** An all-liquid stock of {@code n} (its oil liquid's moles all but the water) with {@code waterKg} of free water. */
-    private static StockContents.Stock stock(TagSet tags, double[] n, double waterKg, double kw) {
-        double oil = 0;for (int c = 0; c < n.length; c++) if (c != MODEL.tagModel().water()) oil += n[c];
-        double water = n[MODEL.tagModel().water()];
-        return new StockContents.Stock(tags, n, oil, water, waterKg, kw);
+    /** An all-liquid stock of {@code n} at 25 °C: its water is its free water with the acid and the base in it, the rest its oil. */
+    private static StockContents.Stock stock(TagSet tags, double[] n) { return stock(tags, n, 298.15); }
+    private static StockContents.Stock stock(TagSet tags, double[] n, double kelvin) {
+        double[] oil = n.clone(), aqueous = new double[n.length];
+        for (int c : new int[]{MODEL.tagModel().water(), AXIS.acidCompound(), AXIS.baseCompound()}) { aqueous[c] = n[c]; oil[c] = 0; }
+        int water = MODEL.tagModel().water();
+        double ph = READER.pH(n, oil, aqueous, READER.tags(MODEL.tagModel()).ions(tags, 1), n[water] * MODEL.tagModel().molarMassAt(water), kelvin, 1e5);
+        return new StockContents.Stock(tags, n, oil, aqueous, ph);
     }
+    private static final com.wormzjl.icheme.science.aqueous.WaterReader READER = com.wormzjl.icheme.science.aqueous.WaterReader.of(CATALOG.aqueous(), MODEL.components());
+    /** {@code node} with its water read, as the engine leaves it with an interval. */
+    private static PassiveNetwork.Reservoir read(PassiveNetwork.Reservoir node) { return node.withPH(com.wormzjl.icheme.science.fluid.network.WaterReadings.of(node, MODEL)); }
 
     @Test
     void theAxisIsTheNetworkModelsWithItsOilAndItsAcidAndBase() {
@@ -76,7 +82,7 @@ class StockContentsTest {
     /** The medium crude reads its assay's targets; nickel and vanadium (no target) the whole crude's mass-weighted contents. */
     @Test
     void theMediumCrudeReadsItsAssaysTargets() {
-        var n = crude(0);var r = StockContents.of(AXIS, stock(tags(n), n, 0, Double.NaN));
+        var n = crude(0);var r = StockContents.of(AXIS, stock(tags(n), n));
         assertNotNull(r);assertTrue(r.stated());assertTrue(Double.isNaN(r.ph()), "no free water: no pH");
         assertEquals(target("sulfur_mass_percent"), r.sulfur(), 1e-9 * r.sulfur(), "sulfur, wt%");
         assertEquals(target("resins_mass_percent"), r.resins(), 1e-9 * r.resins(), "resins, wt%");
@@ -102,8 +108,8 @@ class StockContentsTest {
     @Test
     void waterBesideTheOilLeavesItsNumbersAlone() {
         var dry = crude(0);var wet = crude(1000);
-        var a = StockContents.of(AXIS, stock(tags(dry), dry, 0, Double.NaN));
-        var b = StockContents.of(AXIS, stock(tags(wet), wet, 1000 * MODEL.tagModel().molarMassAt(MODEL.tagModel().water()), AXIS.kw(298.15)));
+        var a = StockContents.of(AXIS, stock(tags(dry), dry));
+        var b = StockContents.of(AXIS, stock(tags(wet), wet));
         assertEquals(.5, wet[MODEL.tagModel().water()] / Arrays.stream(wet).sum(), 1e-12, "half its moles are water");
         for (var pair : new double[][]{{a.sulfur(), b.sulfur()}, {a.nickel(), b.nickel()}, {a.vanadium(), b.vanadium()}, {a.asphaltenes(), b.asphaltenes()},
                 {a.resins(), b.resins()}, {a.salt(), b.salt()}, {a.hydrolysableChloride(), b.hydrolysableChloride()}, {a.acidNumber(), b.acidNumber()}})
@@ -111,16 +117,16 @@ class StockContentsTest {
         assertEquals(7, b.ph(), .01, "neutral water");
     }
 
-    /** Water alone: the pH alone; the plan's 7.4 cases on the law's acid side, as the wall's digest reads them. */
+    /** Water alone: the pH alone; the plan's 7.4 cases by the one water chemistry, as the wall's digest reads them. */
     @Test
     void waterAloneReadsItsPhAlone() {
-        double kw = AXIS.kw(298.15);int water = MODEL.tagModel().water();double perKg = 1 / MODEL.tagModel().molarMassAt(water);
-        // At exact neutralisation the acid side reads 7.00; the full speciation gives 5.90 there (plan 7.4: about 1.3e-6
-        // mol/kg of the ammonia stays molecular). The page shows the wall's pH (owner, 2026-11-18: "Keep wall's pH").
-        double[][] cases = {{.00274, 0, 2.56}, {.00274, .00137, 2.86}, {.00274, .00274, 7.00}};
+        int water = MODEL.tagModel().water();double perKg = 1 / MODEL.tagModel().molarMassAt(water);
+        // On the hydrogen ion's activity: 0.025 over the logarithm of its molality. At exact neutralisation a millionth of the
+        // ammonia stays molecular: 5.93.
+        double[][] cases = {{.00274, 0, 2.585}, {.00274, .00137, 2.886}, {.00274, .00274, 5.926}};
         for (var k : cases) {
             var n = new double[MODEL.componentCount()];n[water] = perKg;n[component("HydrogenChloride")] = k[0];n[component("Ammonia")] = k[1];
-            var r = StockContents.of(AXIS, new StockContents.Stock(null, n, 0, perKg, 1, kw));
+            var r = StockContents.of(AXIS, stock(null, n));
             assertNotNull(r);
             assertTrue(Double.isNaN(r.sulfur()) && Double.isNaN(r.salt()) && Double.isNaN(r.nickel()), "no oil: no oil rows");
             assertFalse(r.oil());assertFalse(r.stated());
@@ -129,19 +135,19 @@ class StockContentsTest {
         // The same acid as its ion: an account counts with the compound.
         var n = new double[MODEL.componentCount()];n[water] = perKg;
         var kg = new double[MODEL.tagModel().tagCount()][MODEL.tagModel().carrierCount()];kg[tag("acid_chloride")][water] = .00274 * MODEL.tagModel().tags().get(tag("acid_chloride")).molarMass();
-        assertEquals(2.56, StockContents.of(AXIS, new StockContents.Stock(MODEL.tagModel().set(kg), n, 0, perKg, 1, kw)).ph(), .01, "the ion tag alone");
+        assertEquals(2.585, StockContents.of(AXIS, stock(MODEL.tagModel().set(kg), n)).ph(), .01, "the ion tag alone");
         // A debt on the account (negative ions in transit) still reads: 0.00274 mol of compound less 0.001 mol owed.
         n[component("HydrogenChloride")] = .00274;kg[tag("acid_chloride")][water] = -.001 * MODEL.tagModel().tags().get(tag("acid_chloride")).molarMass();
-        double ph = StockContents.of(AXIS, new StockContents.Stock(MODEL.tagModel().set(kg), n, 0, perKg, 1, kw)).ph();
-        assertEquals(-Math.log10(.00174), ph, .01, "the debt is taken off the compound");
-        assertNull(StockContents.of(AXIS, new StockContents.Stock(null, new double[MODEL.componentCount()], 0, 0, 0, kw)), "nothing held: none");
+        double ph = StockContents.of(AXIS, stock(MODEL.tagModel().set(kg), n)).ph();
+        assertEquals(2.778, ph, .01, "the debt is taken off the compound");
+        assertNull(StockContents.of(AXIS, stock(null, new double[MODEL.componentCount()])), "nothing held: none");
     }
 
     @Test
     void aStockWithoutTagsReadsItsDefaultContents() {
         var n = crude(0);
-        var none = StockContents.of(AXIS, stock(null, n, 0, Double.NaN));
-        var defaults = StockContents.of(AXIS, stock(MODEL.tagModel().defaults(n), n, 0, Double.NaN));
+        var none = StockContents.of(AXIS, stock(null, n));
+        var defaults = StockContents.of(AXIS, stock(MODEL.tagModel().defaults(n), n));
         assertFalse(none.stated());assertTrue(defaults.stated());
         assertEquals(defaults.sulfur(), none.sulfur(), 0);assertEquals(defaults.nickel(), none.nickel(), 0);assertEquals(defaults.salt(), none.salt(), 0);
         assertTrue(none.sulfur() > 0, "the default profile carries sulfur");
@@ -162,26 +168,29 @@ class StockContentsTest {
             if (AXIS.carbon()[i] > 0 && n[i] > 0) { cut = i;kg += n[i] * AXIS.tags().molarMassAt(i); }
             if (AXIS.oil()[i] && AXIS.carbon()[i] == 0) gas = i;
         }
-        var plain = StockContents.of(AXIS, stock(null, n, 0, Double.NaN));
+        var plain = StockContents.of(AXIS, stock(null, n));
         assertEquals(h / c, plain.hydrogenCarbon(), 1e-12);
         assertTrue(plain.hydrogenCarbon() > 1.3 && plain.hydrogenCarbon() < 2.3, "a crude's: " + plain.hydrogenCarbon());
         // 0.5 % of hydrogen by mass on the oil, and a gas of one to four carbons over it.
         var held = MODEL.tagModel().defaults(n).kg();held[tag("hydrogen_taken")][cut] += .005 * kg;held[tag("hydrogen_given")][cut] += .001 * kg;
-        var rich = StockContents.of(AXIS, stock(MODEL.tagModel().set(held), n, 0, Double.NaN));
+        var rich = StockContents.of(AXIS, stock(MODEL.tagModel().set(held), n));
         assertEquals((h + .004 * kg / .001008) / c, rich.hydrogenCarbon(), 1e-9, "hydrogen taken counts, hydrogen given is taken off");
         assertTrue(gas >= 0);var over = n.clone();over[gas] += 10;
-        assertEquals(plain.hydrogenCarbon(), StockContents.of(AXIS, stock(null, over, 0, Double.NaN)).hydrogenCarbon(), 1e-12, "a gas over the oil changes nothing");
+        assertEquals(plain.hydrogenCarbon(), StockContents.of(AXIS, stock(null, over)).hydrogenCarbon(), 1e-12, "a gas over the oil changes nothing");
     }
 
     @Test
     void aTagMissingFromTheAxisReadsNothingAndThrowsNothing() {
         var a = AXIS;
-        var lacking = new StockContents.Axis(a.tags(), a.oil(), -1, a.nickel(), a.vanadium(), a.asphaltenes(), a.resins(), -1, -1, a.hydrolysable(), a.fines(), a.acid(), -1, -1, -1, -1, -1);
-        var n = crude(0);var r = StockContents.of(lacking, stock(tags(n), n, 0, Double.NaN));
+        var lacking = new StockContents.Axis(a.tags(), a.oil(), -1, a.nickel(), a.vanadium(), a.asphaltenes(), a.resins(), -1, -1, a.hydrolysable(), a.fines(), a.acid(), -1, -1, -1, -1, -1,
+                -1, -1, -1, a.carbon(), a.hydrogen(), -1, -1);
+        var n = crude(0);var r = StockContents.of(lacking, stock(tags(n), n));
         assertTrue(Double.isNaN(r.sulfur()) && Double.isNaN(r.cracked()) && Double.isNaN(r.salt()));
         assertTrue(r.nickel() > 0);
         var wet = crude(1000);
-        assertTrue(Double.isNaN(StockContents.of(lacking, stock(tags(wet), wet, 18, AXIS.kw(298.15))).ph()), "no acid, base or caustic on the axis: no pH");
+        var water = StockContents.of(lacking, stock(tags(wet), wet));
+        assertTrue(Double.isNaN(water.waterAcid()) && Double.isNaN(water.waterBase()) && Double.isNaN(water.waterCaustic()), "no acid, base or caustic on the axis: no rows");
+        assertEquals(7, water.ph(), .01, "the water reads its pH all the same");
     }
 
     /**
@@ -194,7 +203,7 @@ class StockContentsTest {
         double oil = StockContents.oilKg(AXIS, n);
         var kg = new double[MODEL.tagModel().tagCount()][MODEL.tagModel().carrierCount()];
         kg[tag("salt")][cut] = 40e-6 * oil;kg[tag("hydrolysable_chloride")][cut] = 10e-6 * oil;
-        var r = StockContents.of(AXIS, new StockContents.Stock(MODEL.tagModel().set(kg), n, 1000, 0, 0, Double.NaN));
+        var r = StockContents.of(AXIS, stock(MODEL.tagModel().set(kg), n));
         assertEquals(50 * 58.443 / 35.453, r.salt(), 1e-9, "50 mg of Cl per kg as sodium chloride");
         assertEquals(82.42, r.salt(), .005);
     }
@@ -238,7 +247,8 @@ class StockContentsTest {
         assertEquals(java.util.List.of("1.50", "15.0", "40.0", "4.00", "150.0"), java.util.List.of(shown.apply(view.sulfur(), 2), shown.apply(view.nickel(), 1),
                 shown.apply(view.vanadium(), 1), shown.apply(view.asphaltenes(), 2), shown.apply(view.salt(), 1)), "the assay as the page shows it");
         var x = new double[MODEL.componentCount()];x[MODEL.tagModel().water()] = 1;
-        var water = TankOutlets.contents(AXIS, new FluidDeviceSpec(1, 298.15, 101325, x).initialize(device, MODEL, () -> {}));
+        var water = TankOutlets.contents(AXIS, read(new FluidDeviceSpec(1, 298.15, 101325, x).initialize(device, MODEL, () -> {})));
+        assertNull(TankOutlets.contents(AXIS, new FluidDeviceSpec(1, 298.15, 101325, x).initialize(device, MODEL, () -> {})).ph(), "none before the engine read it");
         assertNotNull(water);assertNull(water.sulfur());assertEquals(7.0, water.ph(), 0.01, "pure water at 25 °C");
         assertFalse(water.stated(), "no preset: its default contents");
         var gas = new double[MODEL.componentCount()];gas[component("Nitrogen")] = 1;
@@ -361,11 +371,11 @@ class StockContentsTest {
         for (int c = 0; c < moles.length; c++) moles[c] *= buffer;
         var junction = new PassiveNetwork.Reservoir(2, 0, state, PassiveNetwork.NodeKind.JUNCTION,
                 new PassiveNetwork.Inventory(state.volume(), moles, buffer * vessel.inventory().internalEnergy()));
-        var inVessel = TankOutlets.contents(AXIS, vessel);
-        var inJunction = TankOutlets.contents(AXIS, junction);
+        var inVessel = TankOutlets.contents(AXIS, read(vessel));
+        var inJunction = TankOutlets.contents(AXIS, read(junction));
         assertNotNull(inVessel);
         assertNotNull(inJunction);
-        assertEquals(2.56, inVessel.ph(), .01, "0.00274 mol of hydrogen chloride in 1 kg of water");
+        assertEquals(2.585, inVessel.ph(), .01, "0.00274 mol of hydrogen chloride in 1 kg of water");
         assertEquals(inVessel.ph(), inJunction.ph(), 1e-9, "the junction's water reads the vessel's pH");
     }
 
@@ -373,42 +383,41 @@ class StockContentsTest {
      * Package A (batch 2026-12-07-contents-readings): the free water's rows, mg per kg of the free water, and its pH from the
      * same amounts. Salt: 2.0e-3 kg of salt and 0.4e-3 kg of hydrolysable chloride (as Cl) on the water in 1 kg of free water,
      * 1e6 x 2.4e-3 x 58.443 / 35.453 = 3 956.3 mg of sodium chloride per kg. Hydrogen chloride: 0.00274 mol in 1 kg, 1e6 x
-     * 0.036461 x 0.00274 = 99.90 mg/kg at pH 2.56; with 0.001 mol owed on the ion account, 0.00174 mol, 63.44 mg/kg at pH
-     * 2.76. An oil alone reads none of the four.
+     * 0.036461 x 0.00274 = 99.90 mg/kg at pH 2.59; with 0.001 mol owed on the ion account, 0.00174 mol, 63.44 mg/kg at pH
+     * 2.78. An oil alone reads none of the four.
      */
     @Test
     void theFreeWatersRowsReadMgPerKgOfWaterAndItsPhFollowsFromThem() {
-        var model = MODEL.tagModel();int water = model.water();double kw = AXIS.kw(298.15);double perKg = 1 / model.molarMassAt(water);
+        var model = MODEL.tagModel();int water = model.water();double perKg = 1 / model.molarMassAt(water);
         var n = new double[MODEL.componentCount()];n[water] = perKg;
         var kg = new double[model.tagCount()][model.carrierCount()];
         kg[tag("salt")][water] = 2.0e-3;kg[tag("hydrolysable_chloride")][water] = .4e-3;
-        var salted = StockContents.of(AXIS, new StockContents.Stock(model.set(kg), n, 0, perKg, 1, kw));
+        var salted = StockContents.of(AXIS, stock(model.set(kg), n));
         assertNotNull(salted);assertTrue(salted.water());assertFalse(salted.oil());
         assertEquals(1e6 * 2.4e-3 * 58.443 / 35.453, salted.waterSalt(), 1e-9, "the water's salt as sodium chloride");
         assertEquals(3956.3, salted.waterSalt(), .05);
         assertEquals(0, salted.waterAcid(), 0, "no acid");assertEquals(7, salted.ph(), .01, "neutral");
         assertTrue(Double.isNaN(salted.salt()), "no oil: no oil salt");
-        // The acid as its compound: 99.90 mg/kg, pH 2.56.
+        // The acid as its compound: 99.90 mg/kg, pH 2.59.
         n[component("HydrogenChloride")] = .00274;
-        var acid = StockContents.of(AXIS, new StockContents.Stock(null, n, 0, perKg, 1, kw));
+        var acid = StockContents.of(AXIS, stock(null, n));
         assertEquals(1e6 * model.molarMassAt(component("HydrogenChloride")) * .00274, acid.waterAcid(), 1e-9, "hydrogen chloride, mg/kg");
         assertEquals(99.90, acid.waterAcid(), .005);
-        assertEquals(2.56, acid.ph(), .01);
+        assertEquals(2.585, acid.ph(), .01);
         assertEquals(0, acid.waterBase(), 0);
         // A debt on the ion account is taken off the compound: 0.00174 mol, 63.44 mg/kg, pH 2.76.
         var debt = new double[model.tagCount()][model.carrierCount()];
         debt[tag("acid_chloride")][water] = -.001 * model.tags().get(tag("acid_chloride")).molarMass();
-        var owed = StockContents.of(AXIS, new StockContents.Stock(model.set(debt), n, 0, perKg, 1, kw));
+        var owed = StockContents.of(AXIS, stock(model.set(debt), n));
         assertEquals(63.44, owed.waterAcid(), .005, "the debt off the compound");
-        assertEquals(2.76, owed.ph(), .01);
-        assertEquals(-Math.log10(owed.waterAcid() / 1e6 / model.molarMassAt(component("HydrogenChloride"))), owed.ph(), .001, "the pH follows from the row");
+        assertEquals(2.778, owed.ph(), .01);
+        assertEquals(-Math.log10(owed.waterAcid() / 1e6 / model.molarMassAt(component("HydrogenChloride"))), owed.ph() - .0187, .001, "the pH follows from the row and the hydrogen ion's activity");
         // An oil alone: none of the four.
         var oil = crude(0);
-        var dry = StockContents.of(AXIS, stock(tags(oil), oil, 0, Double.NaN));
+        var dry = StockContents.of(AXIS, stock(tags(oil), oil));
         assertTrue(Double.isNaN(dry.waterSalt()) && Double.isNaN(dry.waterAcid()) && Double.isNaN(dry.waterBase()) && Double.isNaN(dry.waterCaustic()), "an oil alone: no water rows");
         assertFalse(dry.water());
         // The copies keep every field but the one they set.
-        assertEquals(1.0, owed.withPh(1.0).ph(), 0);assertEquals(owed.waterAcid(), owed.withPh(1.0).waterAcid(), 0);
         assertFalse(owed.asDefault().stated());assertEquals(owed.waterAcid(), owed.asDefault().waterAcid(), 0);
     }
 
@@ -421,16 +430,16 @@ class StockContentsTest {
      */
     @Test
     void theFreeWatersHardnessDissolvedSaltsTdsAndConductivity() {
-        var model = MODEL.tagModel();int water = model.water();double kw = AXIS.kw(298.15);double perKg = 1 / model.molarMassAt(water);
+        var model = MODEL.tagModel();int water = model.water();double perKg = 1 / model.molarMassAt(water);
         assertEquals(tag("hardness"), AXIS.hardness());assertEquals(tag("dissolved_salts"), AXIS.dissolvedSalts());
         var n = new double[MODEL.componentCount()];n[water] = perKg;
         var kg = new double[model.tagCount()][model.carrierCount()];
         kg[tag("hardness")][water] = 1.1e-4;kg[tag("dissolved_salts")][water] = 1.1e-4;kg[tag("salt")][water] = 2.0e-4;kg[tag("hydrolysable_chloride")][water] = .5e-4;
-        var r = StockContents.of(AXIS, new StockContents.Stock(model.set(kg), n, 0, perKg, 1, kw, 298.15));
+        var r = StockContents.of(AXIS, stock(model.set(kg), n));
         assertNotNull(r);assertTrue(r.water());
-        // Plan 3.1a: the hardness is bicarbonate alkalinity; the salts are neutral. 110 mg/kg reads 8.32 at 25 C.
-        assertEquals(8.32, r.ph(), .005, "110 mg/kg of hardness");
-        assertTrue(Double.isNaN(StockContents.of(AXIS, new StockContents.Stock(model.set(kg), n, 0, perKg, 1, kw)).ph()), "a hard water without its temperature: no pH");
+        // Plan 3.1a: the hardness is bicarbonate alkalinity; the salts are neutral. 110 mg/kg reads 8.28 at 25 C.
+        assertEquals(8.283, r.ph(), .005, "110 mg/kg of hardness");
+        assertTrue(Double.isNaN(StockContents.of(AXIS, stock(model.set(kg), n, Double.NaN)).ph()), "without its temperature: no pH");
         assertEquals(110, r.waterHardness(), 1e-9);assertEquals(110, r.waterDissolvedSalts(), 1e-9);
         assertEquals(1.648, TagUnits.SODIUM_CHLORIDE_PER_CHLORINE, .0005, "sodium chloride over chlorine");
         assertEquals(110 + 110 + 1e6 * 2.5e-4 * 58.443 / 35.453, r.waterTds(), 1e-9, "the salt row joins: both chlorine tags as sodium chloride");
@@ -439,20 +448,19 @@ class StockContentsTest {
         assertEquals(r.waterTds() / .7, r.waterConductivity(), 1e-9);assertEquals(903.02, r.waterConductivity(), .005);
         // Twice the water, the same tags: half of each reading.
         n[water] = 2 * perKg;
-        var diluted = StockContents.of(AXIS, new StockContents.Stock(model.set(kg), n, 0, 2 * perKg, 2, kw));
+        var diluted = StockContents.of(AXIS, stock(model.set(kg), n));
         assertEquals(r.waterTds() / 2, diluted.waterTds(), 1e-9);assertEquals(55, diluted.waterHardness(), 1e-9);
         // Pure water: the four at 0.
         n[water] = perKg;
-        var pure = StockContents.of(AXIS, new StockContents.Stock(null, n, 0, perKg, 1, kw));
-        assertEquals(7, pure.ph(), 1e-9, "a water without hardness reads as before");
-        assertEquals(pure.ph(), StockContents.of(AXIS, new StockContents.Stock(null, n, 0, perKg, 1, kw, 298.15)).ph(), 0, "its temperature changes nothing");
+        var pure = StockContents.of(AXIS, stock(null, n));
+        assertEquals(6.999168, pure.ph(), 1e-6, "a water that holds nothing: half of the record's pKw at 25 °C");
         assertEquals(0, pure.waterHardness(), 0);assertEquals(0, pure.waterDissolvedSalts(), 0);assertEquals(0, pure.waterTds(), 0);assertEquals(0, pure.waterConductivity(), 0);
         // An oil alone: none of them.
         var oil = crude(0);
-        var dry = StockContents.of(AXIS, stock(tags(oil), oil, 0, Double.NaN));
+        var dry = StockContents.of(AXIS, stock(tags(oil), oil));
         assertTrue(Double.isNaN(dry.waterHardness()) && Double.isNaN(dry.waterDissolvedSalts()) && Double.isNaN(dry.waterTds()) && Double.isNaN(dry.waterConductivity()));
         // The copies keep them.
-        assertEquals(r.waterTds(), r.withPh(1.0).waterTds(), 0);assertEquals(r.waterHardness(), r.asDefault().waterHardness(), 0);
+        assertEquals(r.waterHardness(), r.asDefault().waterHardness(), 0);
         // The view: each a number, the four on the composition card's free water group.
         var view = FluidView.Contents.of(r);
         assertEquals(110, view.waterHardness(), 1e-9);assertEquals(632.12, view.waterTds(), .005);assertEquals(903.02, view.waterConductivity(), .005);
@@ -461,7 +469,7 @@ class StockContentsTest {
     /**
      * Package B (CONTENTS_READINGS_REVIEW.md, F5): a wet vessel's water outlet carries the ions its water holds. A vessel of
      * 1 kg of water with 0.00274 mol of acid held as the ion account {@code acid_chloride} on the water: an aqueous draw
-     * reads the vessel's pH, 2.56, as the tag pass moves the account with the free water (scope FREE), not near 7.
+     * reads the vessel's pH, 2.59, as the tag pass moves the account with the free water (scope FREE), not near 7.
      */
     @Test
     void aWetVesselsWaterOutletReadsTheVesselsPh() {
@@ -473,6 +481,7 @@ class StockContentsTest {
         kg[tag("acid_chloride")][water] = .00274 * model.tags().get(tag("acid_chloride")).molarMass();
         var plain = new PassiveNetwork.Reservoir(1, 0, state);
         var vessel = new PassiveNetwork.Reservoir(1, 0, state, PassiveNetwork.NodeKind.RESERVOIR, plain.inventory().withTags(model.set(kg)));
+        vessel = read(vessel);
         var aq = state.aqueousAmountsView();
         assertTrue(aq[water] > 0, "the vessel holds free water");
         var names = MODEL.components();
@@ -482,7 +491,7 @@ class StockContentsTest {
         var inVessel = TankOutlets.contents(AXIS, vessel);
         assertNotNull(outlet);
         assertNotNull(inVessel);
-        assertEquals(2.56, inVessel.ph(), .01, "0.00274 mol of acid as its ion in 1 kg of water");
+        assertEquals(2.585, inVessel.ph(), .01, "0.00274 mol of acid as its ion in 1 kg of water");
         assertEquals(inVessel.ph(), outlet.ph(), .01, "the water outlet reads the vessel's pH");
         for (var carrier : outlet.carriers())
             for (var tag : carrier.tags()) assertFalse(model.accountAt(model.indexOf(tag.id())), tag.id() + ": an account tag stays out of the carriers");

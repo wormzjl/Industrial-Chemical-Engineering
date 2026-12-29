@@ -75,9 +75,8 @@ public final class Tiles {
         return all;
     }
 
-    /** The tile of {@code type}, or null: a removed type has none. The placeholder gas purifier's is off the palette. */
+    /** The tile of {@code type}, or null: a removed type has none. */
     public static @Nullable Tile tile(String type) {
-        if (type.equals(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.TYPE)) return new Tile(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.TYPE, Symbol.ADSORBER, true);
         for (var tile : all()) if (tile.type().equals(type)) return tile;
         return null;
     }

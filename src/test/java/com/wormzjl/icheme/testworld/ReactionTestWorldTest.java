@@ -3,7 +3,6 @@ package com.wormzjl.icheme.testworld;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.wormzjl.icheme.runtime.control.ControlFacts;
-import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
@@ -18,11 +17,10 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The reaction test world's preset, its row of units, its texts and its flag (batch 2026-12-23-test-world-hydroprocessing, P7). */
+/** The reaction test world's preset, its units, its texts and its flag (batch 2026-12-23-test-world-hydroprocessing, P7). */
 final class ReactionTestWorldTest {
     private static final Path DATA = Path.of("src/main/resources/data");
     private static final Path ENGLISH = Path.of("src/main/resources/assets/icheme/lang/en_us.json");
-    private static final BlockPos SPAWN = new BlockPos(13, -59, -7);
 
     private static JsonElement read(Path file) throws IOException {
         try (var in = Files.newBufferedReader(file)) {
@@ -55,44 +53,6 @@ final class ReactionTestWorldTest {
         var offered = new HashSet<String>();
         for (var id : read(DATA.resolve("minecraft/tags/worldgen/world_preset/normal.json")).getAsJsonObject().getAsJsonArray("values")) offered.add(id.getAsString());
         assertEquals(presets().keySet(), offered);
-    }
-
-    private static List<ControlYard.Box> boxes() {
-        var bases = ReactionTestWorld.bases(ReactionTestWorld.UNITS, SPAWN);
-        var out = new ArrayList<ControlYard.Box>();
-        for (int i = 0; i < bases.size(); i++) out.add(ControlYard.Box.of(bases.get(i).offset(ReactionTestWorld.UNITS.get(i).below()), bases.get(i).offset(ReactionTestWorld.UNITS.get(i).above())));
-        return out;
-    }
-
-    @Test
-    void theUnitsStandInARowSouthOfTheSpawn() {
-        var boxes = boxes();
-        assertEquals(3, boxes.size());
-        for (int i = 0; i < boxes.size(); i++) {
-            assertEquals(SPAWN.getY(), boxes.get(i).y0(), "on the ground");
-            assertEquals(SPAWN.getZ() + ReactionTestWorld.SPAWN_GAP, boxes.get(i).z0(), "north edges in line");
-            if (i > 0) assertEquals(8, boxes.get(i).x0() - boxes.get(i - 1).x1() - 1, "blocks between two boxes");
-            for (int k = 0; k < i; k++) assertFalse(boxes.get(i).intersects(boxes.get(k)));
-        }
-        assertTrue(Math.abs(boxes.getFirst().x0() + boxes.getLast().x1() - 2 * SPAWN.getX()) <= 1, "centred on the spawn");
-    }
-
-    @Test
-    void theStationsAndTheSimulatorsStandBetweenTheSpawnAndTheUnits() {
-        var boxes = boxes();
-        var ground = ReactionTestWorld.ground(ReactionTestWorld.UNITS, SPAWN);
-        var taken = new HashSet<BlockPos>();
-        taken.add(SPAWN);
-        for (int i = 0; i < boxes.size(); i++) {
-            var station = UnitStation.at(boxes.get(i).low(), boxes.get(i).high());
-            var simulator = ReactionTestWorld.simulator(SPAWN, i);
-            assertEquals(3, boxes.get(i).z0() - station.getZ());
-            assertTrue(taken.add(station) && taken.add(simulator), "two things on one cell");
-            assertTrue(station.getZ() - simulator.getZ() > 1, "an operator stands north of the station");
-            for (var box : boxes) assertFalse(box.contains(station) || box.contains(simulator));
-            assertTrue(ground.contains(station) && ground.contains(simulator) && ground.contains(boxes.get(i).low()) && ground.contains(boxes.get(i).high()));
-        }
-        assertTrue(ground.contains(SPAWN));
     }
 
     @Test

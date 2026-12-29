@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "hydrogen_sulfide",
+  "revision": "hydrogen_sulfide-r1",
+  "type": "master",
+  "source": "Homes: the bound compound of the amine whose cation pairs its ion, else the tag bisulfide (batch 2026-12-25-amine-absorption).",
+  "compound": "HydrogenSulfide",
+  "henry": "hydrogen_sulfide_henry",
+  "ion_tag": "bisulfide",
+  "bound": {
+    "Monoethanolamine": "MonoethanolamineHydrogenSulfide",
+    "Diethanolamine": "DiethanolamineHydrogenSulfide",
+    "Methyldiethanolamine": "MethyldiethanolamineHydrogenSulfide"
+  },
+  "absorption": {
+    "source": "Gives a base its proton, at once and in both directions. Its diffusivity in water is taken as carbon dioxide's (Versteeg et al. 1996).",
+    "reaction": "at_once",
+    "diffusivity_m2_per_s": [2.35e-6, -2119]
+  }
+}

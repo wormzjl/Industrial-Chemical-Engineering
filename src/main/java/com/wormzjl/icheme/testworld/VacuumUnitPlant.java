@@ -131,7 +131,7 @@ public final class VacuumUnitPlant {
         return UnitStation.build("vacuum", plant, () -> {
             var column = PlantBuilder.port(plant, plant.column.origin(), com.wormzjl.icheme.science.equipment.CableMedium.DATA);
             if (column != null) readings.put(COLUMN_DP, YardKit.builtIn(column, "differential_pressure"));
-            return new UnitStation.Shown(readings, rig.motors, streams, null);
+            return new UnitStation.Shown(readings, rig.motors, streams, null, null, List.of());
         }, TRENDS, false);
     }
 

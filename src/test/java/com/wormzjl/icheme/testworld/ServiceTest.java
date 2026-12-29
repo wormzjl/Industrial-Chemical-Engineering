@@ -50,7 +50,27 @@ class ServiceTest {
         assertEquals(Service.FEED_OIL, Service.diesel(HydroUnit.CHARGE));
         assertEquals(Service.HYDROGEN, Service.diesel(HydroUnit.QUENCH));
         assertEquals(Service.EFFLUENT, Service.residue(HydroResidueUnit.EFFLUENT));
-        assertEquals(Service.OIL, Service.cracker(HydroCrackerUnit.CLEAN_CHARGE));
+        assertEquals(Service.OIL, Service.cracker(HydroCrackerUnit.RECYCLE_CHARGE));
+        // The absorber's gas and its solvent, by the same names in all three units.
+        for (java.util.function.Function<String, Service> unit : List.<java.util.function.Function<String, Service>>of(Service::diesel, Service::residue, Service::cracker)) {
+            assertEquals(Service.HYDROGEN, unit.apply(LoopAbsorber.GAS));
+            assertEquals(Service.SOLVENT, unit.apply(LoopAbsorber.LEAN));
+            assertEquals(Service.SOLVENT, unit.apply(LoopAbsorber.RICH));
+        }
+        // The treating unit's solvent, lean and rich, and its column's own lines, which carry no oil.
+        for (var pump : TreatingUnit.LEAN_PUMPS) for (var name : List.of(pump.suction(), pump.lean(), pump.rich(), pump.spillback())) assertEquals(Service.SOLVENT, Service.treating(name), name);
+        for (var name : List.of(TreatingUnit.RICH, TreatingUnit.COLUMN_FEED, "feed", CrudeUnitPlant.BOTTOMS, TreatingUnit.LEAN)) assertEquals(Service.SOLVENT, Service.treating(name), name);
+        assertEquals(Service.FUEL_GAS, Service.treating("overhead"));
+        assertEquals(Service.WASTE_WATER, Service.treating("reflux"));
+        assertEquals(Service.WATER, Service.treating(CrudeUnitPlant.CONDENSER_WATER));
+        assertEquals(Service.NITROGEN, Service.treating(TreatingUnit.VENT));
+        // The stripper's water, sour up to the column and clean behind it.
+        for (var name : List.of(SourWaterUnit.FEED, SourWaterUnit.COLUMN_FEED, "feed", "reflux")) assertEquals(Service.WASTE_WATER, Service.sourWater(name), name);
+        for (var name : List.of(CrudeUnitPlant.BOTTOMS, SourWaterUnit.STRIPPED, SourWaterUnit.WASH, CrudeUnitPlant.CONDENSER_WATER)) assertEquals(Service.WATER, Service.sourWater(name), name);
+        for (var water : SourWaterUnit.WATERS) assertEquals(Service.WASTE_WATER, Service.sourWater(water.line()), water.line());
+        for (var wash : SourWaterUnit.WASHES) assertEquals(Service.WATER, Service.sourWater(wash.line()), wash.line());
+        assertEquals(Service.NITROGEN, Service.sourWater(SourWaterUnit.VENT));
+        assertEquals(Service.FUEL_GAS, Service.sourWater("offgas"));
         assertNull(Service.crude("no such line"));
     }
 }

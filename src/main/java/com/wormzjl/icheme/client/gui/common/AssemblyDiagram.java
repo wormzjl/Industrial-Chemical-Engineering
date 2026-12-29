@@ -65,9 +65,12 @@ public final class AssemblyDiagram {
     public static AssemblyDiagram of(ColumnTrays trays) {
         var c = Objects.requireNonNull(trays.components(), "A column without a component design has no assembly");
         var d = new AssemblyDiagram();
+        if (c.absorber()) return d.absorber();
         // A vacuum top held by a vacuum pump has no ejector (batch 2026-11-10-vacuum-pump).
         boolean vac = c.ejector() && !c.vacuumPump(), ket = c.kettle(), trim = c.condenser() == ColumnComponents.Condenser.AIR_THEN_WATER,
-                air = trim || c.condenser() == ColumnComponents.Condenser.AIR_COOLER;
+                air = trim || c.condenser() == ColumnComponents.Condenser.AIR_COOLER,
+                // All of the condensate goes back: no boot, no water line, no tee, no distillate.
+                refluxed = !c.overhead().parts();
 
         d.part(COLUMN, t("part.column"), t("where.column"), null);
         // The overhead: the ejector, the condenser (an air-then-water one: the air cooler, then its water trim), the receiver and its three lines.
@@ -77,19 +80,22 @@ public final class AssemblyDiagram {
             d.part(TRIM_CONDENSER, t("part.trim_condenser"), t("where.trim_condenser"), t("wanted.condenser"));
         } else
             d.part(CONDENSER, t("part.condenser"), t(vac ? "where.condenser_ejector" : "where.condenser"), t(air ? "wanted.air_cooler" : "wanted.condenser"));
-        d.part(RECEIVER, t("part.receiver"), t("where.receiver"), t("wanted.receiver"));
+        d.part(RECEIVER, t("part.receiver"), t("where.receiver"), t(refluxed ? "wanted.receiver_any" : "wanted.receiver"));
         // A vacuum pump on the receiver's vapour outlet before the offgas valve.
         if (c.vacuumPump())
             d.part(VACUUM_PUMP, t("part.vacuum_pump"), t("where.vacuum_pump"), t(c.vacuum() == ColumnComponents.Vacuum.DRY_SCREW ? "wanted.dry_screw_pump" : "wanted.liquid_ring_pump"));
         d.valve(OFFGAS_VALVE);
         boolean standard = c.refluxPump() == ColumnComponents.Pump.STANDARD;
         d.pump(REFLUX_PUMP, c.refluxPump(), t("part.reflux_pump"), t("where.reflux_pump"));
-        d.part(REFLUX_TEE, t("part.reflux_tee"), t("where.reflux_tee"), null);
-        d.valve(REFLUX_VALVE);
-        d.valve(DISTILLATE_VALVE);
-        // A vacuum pump leaves the receiver under vacuum: a pump lifts the boot's water to its valve.
-        if (c.vacuumPump()) d.pump(WATER_PUMP, c.refluxPump(), t("part.water_pump"), t("where.water_pump"));
-        d.valve(WATER_VALVE);
+        if (refluxed) d.part(REFLUX_VALVE, t("part.reflux_valve"), t("where.reflux_valve_all"), null);
+        else {
+            d.part(REFLUX_TEE, t("part.reflux_tee"), t("where.reflux_tee"), null);
+            d.valve(REFLUX_VALVE);
+            d.valve(DISTILLATE_VALVE);
+            // A vacuum pump leaves the receiver under vacuum: a pump lifts the boot's water to its valve.
+            if (c.vacuumPump()) d.pump(WATER_PUMP, c.refluxPump(), t("part.water_pump"), t("where.water_pump"));
+            d.valve(WATER_VALVE);
+        }
         // The pumparound loops: the pump, then the cooler's shell side, back to the return tray.
         for (int i = 1; i <= trays.pumparounds().size(); i++) {
             d.pump(pumparoundPump(i), c.pumparoundPumps().get(i - 1), t("part.pa_pump", i), t("where.pa_pump", i));
@@ -110,12 +116,26 @@ public final class AssemblyDiagram {
         d.valve(BOTTOMS_VALVE);
         // The ejector's motive steam in, through its valve.
         if (vac) d.valve(MOTIVE_VALVE);
-        d.ports(trays, c, vac, ket, air, trim, standard);
+        d.ports(trays, c, vac, ket, air, trim, standard, refluxed);
         return d;
     }
 
+    /** An absorber: the column and its four boundary valves, no overhead train. */
+    private AssemblyDiagram absorber() {
+        part(COLUMN, t("part.column"), t("where.column_absorber"), null);
+        part(FEED_VALVE, t("part.gas_valve"), t("where.gas_valve"), null);
+        valve(SOLVENT_VALVE);
+        part(OFFGAS_VALVE, t("part.offgas_valve"), t("where.offgas_valve_column"), null);
+        part(BOTTOMS_VALVE, t("part.bottoms_valve"), t("where.bottoms_valve_absorber"), null);
+        port(COLUMN, Role.VAPOUR_OUTLET, 0, OFFGAS_VALVE);
+        port(COLUMN, Role.REFLUX, 0, SOLVENT_VALVE);
+        port(COLUMN, Role.FEED, 0, FEED_VALVE);
+        port(COLUMN, Role.BOTTOMS, 0, BOTTOMS_VALVE);
+        return this;
+    }
+
     /** The ports: each nozzle the blueprint names, and the part it pipes to. Their order sets the laying tool's colours: keep it. */
-    private void ports(ColumnTrays trays, ColumnComponents c, boolean vac, boolean ket, boolean air, boolean trim, boolean standard) {
+    private void ports(ColumnTrays trays, ColumnComponents c, boolean vac, boolean ket, boolean air, boolean trim, boolean standard, boolean refluxed) {
         port(COLUMN, Role.VAPOUR_OUTLET, 0, vac ? EJECTOR : CONDENSER);
         if (vac) {
             port(EJECTOR, Role.SUCTION, 0, COLUMN);
@@ -130,11 +150,11 @@ public final class AssemblyDiagram {
         port(RECEIVER, Role.SIDE, -1, trim ? TRIM_CONDENSER : CONDENSER);
         boolean vacuum = c.ejector(), pumped = c.vacuumPump();
         port(RECEIVER, Role.VAPOUR_OUTLET, 0, pumped ? VACUUM_PUMP : OFFGAS_VALVE);
-        port(RECEIVER, Role.BOOT_DRAIN, 0, pumped ? WATER_PUMP : WATER_VALVE);
+        if (!refluxed) port(RECEIVER, Role.BOOT_DRAIN, 0, pumped ? WATER_PUMP : WATER_VALVE);
         port(RECEIVER, Role.LIQUID_OUTLET, 0, REFLUX_PUMP);
         if (standard) {
             port(REFLUX_PUMP, Role.SUCTION, 0, RECEIVER);
-            port(REFLUX_PUMP, Role.DISCHARGE, 0, REFLUX_TEE);
+            port(REFLUX_PUMP, Role.DISCHARGE, 0, refluxed ? REFLUX_VALVE : REFLUX_TEE);
         }
         port(COLUMN, Role.REFLUX, 0, REFLUX_VALVE);
         for (int j = 1; j <= trays.draws().size(); j++) port(COLUMN, Role.DRAW, j - 1, vacuum ? drawPump(j) : drawValve(j));
@@ -162,7 +182,7 @@ public final class AssemblyDiagram {
         if (pumped) {
             port(VACUUM_PUMP, Role.SUCTION, 0, RECEIVER);
             port(VACUUM_PUMP, Role.DISCHARGE, 0, OFFGAS_VALVE);
-            if (standard) {
+            if (standard && !refluxed) {
                 port(WATER_PUMP, Role.SUCTION, 0, RECEIVER);
                 port(WATER_PUMP, Role.DISCHARGE, 0, WATER_VALVE);
             }

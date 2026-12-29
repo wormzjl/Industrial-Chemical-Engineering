@@ -26,6 +26,7 @@ import java.util.function.Supplier;
  * <ul>
  * <li>An open vessel's {@code VENT}: its gas, at its roof. Not a closed vessel's (its gas blanketing valve's vent, owner:
  * not counted for now) and not a batch still's pot (its vent and spill go to the still's head).</li>
+ * <li>A storage tank's vent and spill, off every island, by the same two laws, told by its cycle ({@link #tank}).</li>
  * <li>An open vessel's {@code SPILL}: the spill law ({@link #spill}): the volatile share of its liquid
  * ({@link HazardStandard#volatileMoles}) to the air at its foot; the rest of the liquid and its solids to the ground there
  * (batch 2026-11-18-ground-pollution).</li>
@@ -261,28 +262,15 @@ public final class Releases {
             for (var b : result.tagBoundaries()) {
                 var r = registrations.get(b.nodeId());
                 if (b.direction() != -1 || r == null || !source(b.kind(), r, nodes.get(b.nodeId()))) continue;
-                double so2 = 0, particulate = 0;
-                double[] soil = null;
-                for (int t = 0; t < Math.min(tags.tagCount(), b.kg().tags()); t++) {
-                    var kind = tags.tags().get(t);
-                    double kg = b.kg().total(t);
-                    if (!(kg > 0) || Double.isInfinite(kg)) continue;
-                    var burns = kind.burnsTo();
-                    if (burns.isPresent() && burns.get().compound().equals(so2Compound)) so2 += kg / kind.molarMass() * burns.get().molesPerMole();
-                    if (kind.particulate()) particulate += kg;
-                    if (SoilWater.tag(kind.id()) != null) {
-                        if (soil == null) soil = new double[tags.tagCount()];
-                        soil[t] += kg;
-                    }
-                }
-                if (!(so2 > 0) && !(particulate > 0) && soil == null) continue;
+                var carried = carried(tags, b.kg());
+                if (carried == null) continue;
                 if (outs == null) outs = new TreeMap<>();
                 var out = outs.computeIfAbsent(new Key(r.device().id(), b.kind()), k -> new Out(own.size()));
-                out.so2 += so2;
-                out.particulate += particulate;
-                if (soil != null) {
-                    if (out.soil == null) out.soil = new double[soil.length];
-                    for (int t = 0; t < soil.length; t++) out.soil[t] += soil[t];
+                out.so2 += carried.so2;
+                out.particulate += carried.particulate;
+                if (carried.soil != null) {
+                    if (out.soil == null) out.soil = new double[carried.soil.length];
+                    for (int t = 0; t < carried.soil.length; t++) out.soil[t] += carried.soil[t];
                 }
             }
         if (outs == null) return;
@@ -350,6 +338,48 @@ public final class Releases {
                 default -> {
                 }
             }
+        }
+    }
+
+    /** What the tags {@code kg}, on axis {@code tags}, bring to the air and the ground as they leave ({@link Out}, without compounds); null for nothing. */
+    private Out carried(com.wormzjl.icheme.science.solute.TagModel tags, com.wormzjl.icheme.science.solute.TagSet kg) {
+        var out = new Out(0);
+        for (int t = 0; t < Math.min(tags.tagCount(), kg.tags()); t++) {
+            var kind = tags.tags().get(t);
+            double mass = kg.total(t);
+            if (!(mass > 0) || Double.isInfinite(mass)) continue;
+            var burns = kind.burnsTo();
+            if (burns.isPresent() && burns.get().compound().equals(so2Compound)) out.so2 += mass / kind.molarMass() * burns.get().molesPerMole();
+            if (kind.particulate()) out.particulate += mass;
+            if (SoilWater.tag(kind.id()) != null) {
+                if (out.soil == null) out.soil = new double[tags.tagCount()];
+                out.soil[t] += mass;
+            }
+        }
+        return out.so2 > 0 || out.particulate > 0 || out.soil != null ? out : null;
+    }
+
+    /**
+     * What storage tank {@code tank}'s cycle let out of the world (batch 2026-12-25-amine-absorption; a tank is no node of an island, so no span of one books
+     * it): its gas by the roof, or its liquid over the shell by the spill law at its foot ({@code spill}), as an open vessel's. {@code moles} on the world axis,
+     * {@code solids} kg, and its tags on {@code tagAxis} (null for none). Never throws (as {@link #booked}).
+     */
+    public void tank(WorldTopologyLedger.Registration tank, boolean spill, double[] moles, double solids, com.wormzjl.icheme.science.solute.TagModel tagAxis, @org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.TagSet tags) {
+        try {
+            if (moles.length != axis.size()) throw new IllegalArgumentException("Releases: a tank's loss of " + moles.length + " compounds on an axis of " + axis.size());
+            var at = tank.device().position();
+            var carried = tags == null ? null : carried(tagAxis, tags);
+            double fines = carried == null ? 0 : carried.particulate;
+            if (spill) {
+                spill(above(at, 0), moles, solids + fines, soilTags(tagAxis, carried == null ? null : carried.soil, 1));
+                return;
+            }
+            var roof = above(at, tank.spec().levelHeight());
+            gas(roof, moles);
+            emit(roof, Channel.PARTICULATE, HazardStandard.particulate(fines));
+        } catch (RuntimeException failure) {
+            if (failures++ % LOG_EVERY == 0)
+                LOGGER.error("pollution status=RELEASE_BOOKING_FAILED tank={} failures={} detail={}", tank.device().id(), failures, String.valueOf(failure));
         }
     }
 
@@ -517,11 +547,12 @@ public final class Releases {
         }
         for (var t : tags) {
             double index = SoilWater.index(t.tag(), t.kg(), t.molarMass());
-            if (!(index > 0) || Double.isInfinite(index)) continue;
+            if (!(index >= 0) || Double.isInfinite(index)) continue;
             amounts[t.tag().channel().ordinal()] += index * GroundField.GROUND_REFERENCE;
             compounds.add(new GroundField.Compound(SoilWater.entry(t.tag().id()), t.kg() / t.molarMass()));
         }
-        boolean any = !compounds.isEmpty();
+        // Every entry but a weak acid's ions brings an amount, and those lie on the ground only with the cation they hold.
+        boolean any = false;
         for (double a : amounts) any |= a > 0 && Double.isFinite(a);
         if (any) sink.deposit(at, amounts, compounds);
     }

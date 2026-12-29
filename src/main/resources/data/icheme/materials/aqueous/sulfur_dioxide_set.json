@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "id": "sulfur_dioxide_set",
+  "revision": "sulfur_dioxide_set-r1",
+  "type": "pair_terms",
+  "source": "Sulfur dioxide's constants of Edwards, Maurer, Newman and Prausnitz, AIChE J. 24 (1978) 966-976, used without pair terms, as ammonia's: their Table 6 marks its terms for sulfur dioxide preliminary. Range: that of the first ionisation's constant, Table 1.",
+  "masters": ["sulfur_dioxide"],
+  "minimum_kelvin": 273.15,
+  "maximum_kelvin": 323.15,
+  "pairs_kg_per_kmol": []
+}

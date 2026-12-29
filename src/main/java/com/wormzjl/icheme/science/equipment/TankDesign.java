@@ -26,8 +26,10 @@ import java.util.List;
  * Drawn by the client, apart ({@link ProcessUnit#floating}):
  * the roof (pontoon ring 0.1 D wide, centre deck, rim seal, legs 1.8 m, drain sump), floating on the liquid and landing on
  * its legs, and the rolling ladder, as long as the fill height, hinged at the platform with its foot on a runway on the
- * deck. Nozzles, fixed: two identical bottom nozzles centered opposite each other at front and back ({@link Role#BOTTOM},
- * liquid ports), and the overflow on the front at the fill height ({@link Role#OVERFLOW}).
+ * deck. Nozzles, fixed, each with one direction (batch 2026-12-25-amine-absorption; its unit is {@code StorageCut}): the outlets at front and back
+ * ({@link Role#LIQUID_OUTLET}), centered opposite each other, and from {@link #WIDE} m across one more either side of the back one; the inlets on the
+ * left ({@link Role#FEED}), two, and from that size three and one more on the right behind the ladder; and the overflow on the front at the fill height
+ * ({@link Role#OVERFLOW}). All the bottom nozzles are alike, and two on a side stand {@link #PITCH} m apart, so their pipes never touch.
  *
  * <p>The interior holds the liquid: its cells collide as a drum's but pass light, so the roof shows from above (the
  * world side). The tank's {@code tangentLength} is its shell height; it has no support.
@@ -43,12 +45,18 @@ final class TankDesign extends UnitDesign {
         // minSupport: At grade on its ringwall.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         // Layout 4: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
+        // Layout 5: its inlets on the left and right and two more outlets at the back (batch 2026-12-25-amine-absorption); no nozzle moved.
         super(new Sizes(4, 40, 1,
                 4, 24,
                 0, 0,
                 Orientation.VERTICAL, "tank.diameter", "tank.shell", null, false,
-                4));
+                5));
     }
+
+    /** The least diameter with four inlets and four outlets, m; a smaller tank has two of each. */
+    static final double WIDE = 6;
+    /** The distance between two bottom nozzles on a side, m. */
+    static final double PITCH = 2;
 
     /** A new tank's shell: 0.6 D (the concept sheet's 20 m tank on a 12 m shell), within its range. */
     @Override
@@ -76,8 +84,14 @@ final class TankDesign extends UnitDesign {
         TankPlacement.of(p.d(), p.shell()).retain(u);
         var gauge = p.gauge();
         floatingRoofTank(u, p, true, new double[]{gauge.x(), gauge.z()}, gaugeLow(), p.fill(), gauge.out());
-        u.nozzles.add(nozzle(Role.BOTTOM, p, -1, .5));
-        u.nozzles.add(nozzle(Role.BOTTOM, p, 1, .5));
+        boolean wide = p.d() >= WIDE;
+        // Front, then back: the two a tank always had keep their places in the order, which names their lines (StorageCut.Nozzle).
+        u.nozzles.add(nozzle(Role.LIQUID_OUTLET, p, 2, -1, 0, .5));
+        u.nozzles.add(nozzle(Role.LIQUID_OUTLET, p, 2, 1, 0, .5));
+        if (wide) for (int side : new int[]{-1, 1}) u.nozzles.add(nozzle(Role.LIQUID_OUTLET, p, 2, 1, side * PITCH, .5));
+        // The left face, front to back; the right one behind the ladder in its middle.
+        for (double z : wide ? new double[]{-PITCH, 0, PITCH} : new double[]{-PITCH / 2, PITCH / 2}) u.nozzles.add(nozzle(Role.FEED, p, 0, 1, z, .5));
+        if (wide) u.nozzles.add(nozzle(Role.FEED, p, 0, -1, PITCH, .5));
         overflow(u, p);
         u.fluidPoint = new double[]{p.a(), .01, p.a() - p.r() + .02};
     }
@@ -85,7 +99,7 @@ final class TankDesign extends UnitDesign {
 
     /** The overflow and its mouth, seen in the open tank: a pipe of its own size there, the neck rooted in it at every connected size. */
     private static void overflow(ProcessUnit u, Plan p) {
-        var nozzle = nozzle(Role.OVERFLOW, p, -1, p.shell() - .5);
+        var nozzle = nozzle(Role.OVERFLOW, p, 2, -1, 0, p.shell() - .5);
         double r = p.defaultOd() / 2, bore = .86 * r;
         u.rootedNozzle(nozzle, r, Mesh.Material.PIPE, 0);
         int sides = PipeSizes.sides(2 * r);
@@ -113,17 +127,18 @@ final class TankDesign extends UnitDesign {
     }
 
     /**
-     * A bottom nozzle or the overflow: centered on front (sign -1) or back (sign +1) at height {@code y},
-     * its neck from under the shell where a pipe's largest neck's
+     * A bottom nozzle or the overflow along frame axis {@code axis}, on the front or right (sign -1) or the back or left (sign +1), {@code offset} m
+     * from that side's middle, at height {@code y}, its neck from under the shell where a pipe's largest neck's
      * edge meets it (owner decision 2026-10-21: a 1 m pipe has a 1 m root), its flange face on the next block face
      * {@link EquipmentShape#STAND_OUT} beyond the shell.
      */
-    private static Nozzle nozzle(Role role, Plan p, int sign, double y) {
-        double apothem = p.r() * DeterministicMath.cos(Math.PI / p.n()), edge = PipeSizes.MAX_OUTSIDE / 2;
+    private static Nozzle nozzle(Role role, Plan p, int axis, int sign, double offset, double y) {
+        double apothem = p.r() * DeterministicMath.cos(Math.PI / p.n()), edge = Math.abs(offset) + PipeSizes.MAX_OUTSIDE / 2;
         double start = Math.sqrt(apothem * apothem - edge * edge) - .03;
-        double plane = sign < 0 ? Math.floor(p.z() - p.r() - EquipmentShape.STAND_OUT) : Math.ceil(p.z() + p.r() + EquipmentShape.STAND_OUT);
-        double base = p.z() + sign * start;
-        return new Nozzle(role, new double[]{p.x(), y, base}, 2, sign, sign * (plane - base), p.defaultOd(), 0);
+        double centre = axis == 0 ? p.x() : p.z();
+        double plane = sign < 0 ? Math.floor(centre - p.r() - EquipmentShape.STAND_OUT) : Math.ceil(centre + p.r() + EquipmentShape.STAND_OUT);
+        double base = centre + sign * start;
+        return new Nozzle(role, axis == 0 ? new double[]{base, y, p.z() + offset} : new double[]{p.x() + offset, y, base}, axis, sign, sign * (plane - base), p.defaultOd(), 0);
     }
 
 }

@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "bicarbonate",
+  "revision": "bicarbonate-r1",
+  "source": "A solute tag of batch 2026-12-25-amine-absorption; its amount counts kg of carbon as bicarbonate, carbonate and carbamate ions in water.",
+  "carriers": [
+    "water"
+  ],
+  "class": "dissolved",
+  "stranded": "heaviest_cut",
+  "molar_mass_kg_per_mol": 0.012011,
+  "ion": "anion",
+  "maximum_per_kg_carrier": 0.5
+}

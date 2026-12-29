@@ -121,7 +121,8 @@ The relief rise is `MAXIMUM_DISCHARGE` less the suction (`reliefRise`). The ejec
 - Motor: IEC ratings with `SPARE` on the duty (`ratingFor`), IE3 efficiency by poles (12 poles read the 8-pole row,
   motors and generators alike), the drive's `DRIVE_EFFICIENCY` in `electricPower`. Every motor runs on its variable-speed
   drive: constant torque below its base speed and constant power above it (`availablePower`), at most `MAXIMUM_RPM`;
-  over its power limit it slows (`powerLimited`) and never trips on a load.
+  over its power limit it slows (`powerLimited`) and never trips on a load. Where the whole load asks a
+  constant torque (`MachineLaw.constantTorque`: a plunger pump, a frame) and it fits, the drive goes to its set speed in one step; once it had to step down it closes in by the damped step (`ShaftTrain.closesIn`) until it stands on its set or its line changes.
 - Prime mover: the rated efficiency (gross shaft, LHV) is its family's law at its power, `η = (A − B (P / 1 MW)^−n) / 100`, a fit to current production ratings: gas turbines A 44.5, B 21.5, n 0.34 (24.3 % at 1.2 MW to 41.4 % at 300 MW), engines A 55.6, B 12.9, n 0.25 (40.3 % at 0.5 MW to 49.5 % at 20 MW). Fuel heat `Q_f = Q_r (c₀ + (1 − c₀) x)` on the load share `x`; heat out as shaft work, exhaust from `AIR`
   to the model's exhaust temperature at `EXHAUST_CP`, an engine's radiator (fans `FAN_PER_COOLING` off its own shaft) and
   `LOSS`. Under the required supply pressure the most fuel falls as `√((P_s − P_c)/(P_req − P_c))` (`supplyShare`). An

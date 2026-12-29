@@ -7,6 +7,7 @@ import com.wormzjl.icheme.client.gui.common.HeatControlColumn.Texts;
 import com.wormzjl.icheme.client.gui.common.OperationColumn.Units;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
+import com.wormzjl.icheme.client.gui.common.kit.KeyStrip;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
@@ -51,7 +52,7 @@ public final class OperationReadouts {
 
         private static Group of(CompositionKind kind) {
             return switch (kind) {
-                case FEED -> INPUT;
+                case FEED, SOLVENT -> INPUT;
                 case OFF_GAS, SOUR_WATER, DISTILLATE, DRAW, BOTTOMS -> OUTPUT;
                 case PUMPAROUND_DRAW, PUMPAROUND_RETURN -> PA;
                 case CONDENSER_WATER_IN, CONDENSER_WATER_OUT, STRIPPING_STEAM, EJECTOR_MOTIVE -> UTILITIES;
@@ -91,13 +92,21 @@ public final class OperationReadouts {
 
     /** The four stream groups in a fixed strip, with the selected group's tables scrolling underneath. */
     public static List<Tab> compositionTabs(Rect well, Group selected, Texts t, Measure m) {
+        var strip = new Rect(well.x(), well.y(), well.w(), 18);
+        var names = Arrays.stream(Group.values()).map(group -> t.get(KEY + "composition.group." + group.name().toLowerCase(Locale.ROOT))).toList();
+        int[] widths = names.stream().mapToInt(m::width).toArray();
+        var slots = KeyStrip.equal(strip, 4, widths);
+        if (slots == null) slots = KeyStrip.byText(strip, 3, widths);
+        if (slots == null) {
+            // Wider than the strip together: the longest gives way.
+            CompositionTable.fit(widths, strip.w() - 3 * (widths.length - 1) - 6 * widths.length);
+            slots = KeyStrip.byText(strip, 3, widths);
+        }
         var tabs = new ArrayList<Tab>();
-        int width = (well.w() - 12) / Group.values().length;
         for (var group : Group.values()) {
-            String suffix = group.name().toLowerCase(Locale.ROOT);
-            String name = t.get(KEY + "composition.group." + suffix);
-            var at = new Rect(well.x() + group.ordinal() * (width + 4), well.y(), width, 18);
-            tabs.add(new Tab(new Column.Button("composition:" + suffix, m.cut(name, width - 6),
+            String name = names.get(group.ordinal());
+            var at = slots.get(group.ordinal());
+            tabs.add(new Tab(new Column.Button("composition:" + group.name().toLowerCase(Locale.ROOT), m.cut(name, at.w() - 6),
                     group != selected, name, group == selected), at));
         }
         return List.copyOf(tabs);
@@ -308,6 +317,8 @@ public final class OperationReadouts {
                 boolean compactPorts = Arrays.stream(OperationColumn.widths(ports, width, m)).sum() > width;
                 tables.add(new Table(ports, new int[0], compactPorts));
                 if (!v.duties().isEmpty() || v.airCondenser() != null) tables.add(new Table(OperationColumn.duties(v, t)));
+                var solvent = OperationColumn.solvent(v, t);
+                if (!solvent.isEmpty()) tables.add(new Table(solvent));
                 if (v.ejector() != null) tables.add(new Table(OperationColumn.ejector(v.ejector(), u, t)));
                 addConditions(tables, v, t, page, detail);
             }
@@ -336,14 +347,14 @@ public final class OperationReadouts {
             case INTEGRITY -> {
                 hint = t.get(KEY + "readout.integrity.hint");
                 tables.add(new Table(OperationColumn.fouling(v, t)));
-                addConditionTable(tables, v.conditions().stream().filter(a -> a.condition() == Condition.TRAYS_FOULED).toList(), t);
+                addConditionTable(tables, v.conditions().stream().filter(a -> a.condition() == Condition.TRAYS_FOULED).toList(), v, t);
                 // The column's reactions (WP9 P3 of batch 2026-11-16-solute-reaction-system): the sour water's pH, the bottom's site.
                 var reactions = OperationColumn.reactions(v, t);
                 if (!reactions.isEmpty()) tables.add(new Table(reactions));
                 // The wall closes the page, as Corrosion closes every pane (owner, 2026-12-01).
                 tables.add(new Table(OperationColumn.corrosion(v, t)));
                 addConditionTable(tables, v.conditions().stream()
-                        .filter(a -> a.condition() != Condition.TRAYS_FOULED && page(a.condition()) == page).toList(), t);
+                        .filter(a -> a.condition() != Condition.TRAYS_FOULED && page(a.condition()) == page).toList(), v, t);
             }
             case SOLVER -> {
                 hint = t.get(KEY + "readout.solver.hint");
@@ -559,7 +570,7 @@ public final class OperationReadouts {
     private static void addConditions(List<Table> tables, OperationView view, Texts t, Page page, InformationDetail detail) {
         var conditions = view.conditions().stream()
                 .filter(a -> page(a.condition()) == page && OperationColumn.showsCondition(a, detail)).toList();
-        addConditionTable(tables, conditions, t);
+        addConditionTable(tables, conditions, view, t);
         if (page == Page.SOLVER) {
             for (var condition : conditions) {
                 if (!condition.text().isBlank()) {
@@ -570,11 +581,11 @@ public final class OperationReadouts {
         }
     }
 
-    private static void addConditionTable(List<Table> tables, List<Condition.Active> conditions, Texts t) {
+    private static void addConditionTable(List<Table> tables, List<Condition.Active> conditions, OperationView v, Texts t) {
         if (conditions.isEmpty()) return;
         var colours = new int[conditions.size() + 1];
         for (int i = 0; i < conditions.size(); i++) colours[i + 1] = OperationColumn.colour(conditions.get(i).condition().rank);
-        tables.add(new Table(OperationColumn.conditions(conditions, t), colours, false));
+        tables.add(new Table(OperationColumn.conditions(conditions, v.setpoints().absorber(), t), colours, false));
     }
 
     private static Page page(Condition condition) {

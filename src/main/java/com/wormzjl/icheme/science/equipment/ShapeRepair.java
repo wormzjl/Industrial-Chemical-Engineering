@@ -50,7 +50,15 @@ public final class ShapeRepair {
     public record SavedOperating(String packageId, String assayId, List<String> components, double[] feed, double feedTemperature, double topPressure,
                                  double stageDrop, double condenserTemperature, double refluxRatio, double reboilerDuty, double[] steamFlows,
                                  double[] steamTemperatures, double[] draws, double[] pumparoundDuties, List<String> pumparoundSplits,
-                                 @Nullable SavedHydraulics hydraulics) {
+                                 @Nullable SavedHydraulics hydraulics, @Nullable SavedSolvent solvent) {
+        /** A point without a solvent: every column with a condenser. */
+        public SavedOperating(String packageId, String assayId, List<String> components, double[] feed, double feedTemperature, double topPressure,
+                              double stageDrop, double condenserTemperature, double refluxRatio, double reboilerDuty, double[] steamFlows,
+                              double[] steamTemperatures, double[] draws, double[] pumparoundDuties, List<String> pumparoundSplits, @Nullable SavedHydraulics hydraulics) {
+            this(packageId, assayId, components, feed, feedTemperature, topPressure, stageDrop, condenserTemperature, refluxRatio, reboilerDuty, steamFlows,
+                    steamTemperatures, draws, pumparoundDuties, pumparoundSplits, hydraulics, null);
+        }
+
         public SavedOperating {
             components = List.copyOf(components);
             pumparoundSplits = List.copyOf(pumparoundSplits);
@@ -70,7 +78,8 @@ public final class ShapeRepair {
                 pas.add(new ColumnOperatingPoint.Pumparound(pumparoundDuties[i], split));
             }
             var point = new ColumnOperatingPoint(packageId, assayId, components, Arrays.stream(feed).boxed().toList(), feedTemperature, topPressure, stageDrop,
-                    condenserTemperature, refluxRatio, reboilerDuty, steam, Arrays.stream(draws).boxed().toList(), pas);
+                    condenserTemperature, refluxRatio, reboilerDuty, steam, Arrays.stream(draws).boxed().toList(), pas, null,
+                    solvent == null ? null : new ColumnOperatingPoint.Solvent(Arrays.stream(solvent.flows()).boxed().toList(), solvent.temperature()));
             if (hydraulics == null) return point;
             try {
                 if (hydraulics.tray() > trayCount + 1) throw new IllegalArgumentException("limiting tray outside the tray stack");
@@ -80,6 +89,10 @@ public final class ShapeRepair {
                 return point;
             }
         }
+    }
+
+    /** An absorber's solvent as saved (shape fields 22): its rates on the point's components and its temperature. */
+    public record SavedSolvent(double[] flows, double temperature) {
     }
 
     /** A design's clean hydraulics as saved, with missing numbers represented as invalid values. */
@@ -180,7 +193,11 @@ public final class ShapeRepair {
      */
     public record SavedComponents(String condenser, String refluxPump, List<String> pumparoundPumps, boolean ejector, boolean kettle,
                                   int condenserUnits, int kettleUnits, int[] coolerUnits, int trimUnits,SavedExchangers exchangers,
-                                  String vacuum, List<String> coolerKinds) {
+                                  String vacuum, List<String> coolerKinds, String condensate) {
+        /** A design saved before its condensate (shape fields 22): parted by a reflux ratio. */
+        public SavedComponents(String condenser,String refluxPump,List<String> pumparoundPumps,boolean ejector,boolean kettle,int condenserUnits,int kettleUnits,int[] coolerUnits,int trimUnits,SavedExchangers exchangers,String vacuum,List<String> coolerKinds) {
+            this(condenser,refluxPump,pumparoundPumps,ejector,kettle,condenserUnits,kettleUnits,coolerUnits,trimUnits,exchangers,vacuum,coolerKinds,Condensate.PARTED.name());
+        }
         /** A design saved before its cooler kinds (shape fields 20): every pumparound an exchanger. */
         public SavedComponents(String condenser,String refluxPump,List<String> pumparoundPumps,boolean ejector,boolean kettle,int condenserUnits,int kettleUnits,int[] coolerUnits,int trimUnits,SavedExchangers exchangers,String vacuum) {
             this(condenser,refluxPump,pumparoundPumps,ejector,kettle,condenserUnits,kettleUnits,coolerUnits,trimUnits,exchangers,vacuum,List.of());
@@ -197,6 +214,7 @@ public final class ShapeRepair {
             coolerUnits = coolerUnits.clone();
             Objects.requireNonNull(vacuum, "vacuum");
             coolerKinds = List.copyOf(coolerKinds);
+            Objects.requireNonNull(condensate, "condensate");
         }
 
         /** A design saved before its member counts. */
@@ -223,7 +241,14 @@ public final class ShapeRepair {
             if (coolerUnits.length > pumparoundPumps.size()) repairs.accept("cooler units (" + coolerUnits.length + " for " + pumparoundPumps.size() + " pumparounds) -> " + pumparoundPumps.size());
             int trimCount = count(trimUnits, "trim units", repairs);
             return ColumnComponents.named(condenser, refluxPump, pumparoundPumps, ejector, kettle, new ColumnComponents.Units(condenserCount, kettleCount, coolers, trimCount)).withExchangers(exchangers.resolve(repairs)).withVacuum(constant(ColumnComponents.Vacuum.class, vacuum, Map.of()).orElseThrow(() -> new IllegalArgumentException("no vacuum " + vacuum)))
-                    .withCoolerKinds(coolerKinds(repairs));
+                    .withCoolerKinds(coolerKinds(repairs)).withCondensate(condensate(repairs));
+        }
+
+        /** Where the condensate goes, by name (shape fields 22): a name this build does not have reads as parted and is named to {@code repairs}. */
+        private Condensate condensate(java.util.function.Consumer<String> repairs) {
+            var known = constant(Condensate.class, condensate, Map.of());
+            if (known.isEmpty()) repairs.accept("condensate " + condensate + " -> " + Condensate.PARTED);
+            return known.orElse(Condensate.PARTED);
         }
 
         /**
@@ -251,11 +276,11 @@ public final class ShapeRepair {
         @Override public boolean equals(Object o) {
             return o instanceof SavedComponents s && condenser.equals(s.condenser) && refluxPump.equals(s.refluxPump) && pumparoundPumps.equals(s.pumparoundPumps)
                     && ejector == s.ejector && kettle == s.kettle && condenserUnits == s.condenserUnits && kettleUnits == s.kettleUnits && Arrays.equals(coolerUnits, s.coolerUnits)
-                    && trimUnits == s.trimUnits && vacuum.equals(s.vacuum) && coolerKinds.equals(s.coolerKinds);
+                    && trimUnits == s.trimUnits && vacuum.equals(s.vacuum) && coolerKinds.equals(s.coolerKinds) && condensate.equals(s.condensate);
         }
 
         @Override public int hashCode() {
-            return Objects.hash(condenser, refluxPump, pumparoundPumps, ejector, kettle, condenserUnits, kettleUnits, Arrays.hashCode(coolerUnits), trimUnits, vacuum, coolerKinds);
+            return Objects.hash(condenser, refluxPump, pumparoundPumps, ejector, kettle, condenserUnits, kettleUnits, Arrays.hashCode(coolerUnits), trimUnits, vacuum, coolerKinds, condensate);
         }
     }
 

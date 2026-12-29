@@ -35,7 +35,7 @@ import org.jetbrains.annotations.Nullable;
  * Arithmetic on the server thread; the accounts are facts.
  */
 abstract class UnitCut implements IslandCoordinator.Ports {
-    static final int CYCLE_TICKS = PortAccounts.CYCLE_TICKS;
+    public static final int CYCLE_TICKS = PortAccounts.CYCLE_TICKS;
     /** Below this mass an account gives nothing and has room, kg. */
     static final double TRACE_KG = 1e-6;
     /** A value within this share of the one a plan read leaves the plan where it stands (no wake): the valves' own. */
@@ -46,6 +46,22 @@ abstract class UnitCut implements IslandCoordinator.Ports {
 
     /** The cycles of its credit an outlet's account holds after one, at least and at most ({@link #outflow}). */
     static final double LEAST_HELD = 1.25, MOST_HELD = 2;
+
+    /**
+     * How far a unit's level may move a port's head before its node follows, Pa: 2 cm of water. A level that moves by millimetres a cycle would
+     * otherwise wake every line on it each time.
+     */
+    static final double HEAD_STEP = 200;
+
+    /** The pressure port node {@code node} moves to for {@code pascal}, its unit's own there; NaN, where it stands, within {@link #HEAD_STEP} of it. */
+    static double stepped(PassiveNetwork.Reservoir node, double pascal) {
+        return stepped(node, pascal, HEAD_STEP);
+    }
+
+    /** As {@link #stepped(PassiveNetwork.Reservoir, double)}, within {@code bound} Pa. */
+    static double stepped(PassiveNetwork.Reservoir node, double pascal, double bound) {
+        return Math.abs(node.state().pressure() - pascal) > bound ? pascal : Double.NaN;
+    }
 
     /** Whether {@code now} is past the deadband, and {@code trace} in the value's unit, from the value {@code was} a plan read. */
     static boolean moved(double was, double now, double trace) {
@@ -263,6 +279,30 @@ abstract class UnitCut implements IslandCoordinator.Ports {
         return new Outflow(gives / cycle, Math.min(keep, (held - gives) / made));
     }
 
+    /** Of {@code c}, the part whose compounds island {@code island} carries, at its share of the energy by mass; null for none: what an outlet gives until its island's list has grown. */
+    final @Nullable Contents listed(long island, Contents c) {
+        var model = coordinator.model(island);
+        var list = model.components();
+        // Water that a dry island's list names is not one it takes (PortAccounts.onIsland).
+        int dry = model.wet() ? -1 : axis.indexOf(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);
+        var moles = c.moles().clone();
+        var off = new boolean[moles.length];
+        for (int i = 0; i < moles.length; i++)
+            if (moles[i] > 0 && (i == dry || !list.contains(axis.get(i)))) {
+                off[i] = true;
+                moles[i] = 0;
+            }
+        double all = mass(c.moles()), left = mass(moles);
+        if (!(left > 0)) return null;
+        var tag = c.tags();
+        if (tag != null) {
+            var kg = tag.kg();
+            for (var row : kg) for (int i = 0; i < row.length; i++) if (off[i]) row[i] = 0;
+            tag = tags.adopt(kg);
+        }
+        return new Contents(moles, c.energy() * left / all, c.solids(), tag);
+    }
+
     /** How often account {@code c} holds {@code part}, compound by compound; what rounds away in it aside ({@link PortPlan#DUST}). */
     private static double covers(Contents c, Contents part) {
         double times = Double.POSITIVE_INFINITY, dust = 0;
@@ -307,10 +347,17 @@ abstract class UnitCut implements IslandCoordinator.Ports {
     }
 
     /** Account {@code c} less {@code share} of {@code part}, which came into it, no part below none. */
-    private Contents less(Contents c, Contents part, double share) {
+    final Contents less(Contents c, Contents part, double share) {
         var moles = c.moles.clone();
         for (int i = 0; i < moles.length; i++) moles[i] = Math.max(0, moles[i] - share * part.moles[i]);
         return new Contents(moles, c.energy - share * part.energy, c.solids.less(part.solids.scale(share)), c.tags == null || part.tags == null ? c.tags : less(c.tags, times(part.tags, share)));
+    }
+
+    /** The two together. */
+    static Contents plus(Contents a, Contents b) {
+        var moles = a.moles.clone();
+        for (int i = 0; i < moles.length; i++) moles[i] += b.moles[i];
+        return new Contents(moles, a.energy + b.energy, a.solids.plus(b.solids), a.tags == null || b.tags == null ? null : a.tags.plus(b.tags));
     }
 
     final TagSet times(TagSet set, double share) {

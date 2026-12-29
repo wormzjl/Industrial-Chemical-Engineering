@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "hydrochloric_acid_pair",
+  "revision": "hydrochloric_acid_pair-r1",
+  "type": "pair_terms",
+  "source": "The hydrogen ion with chloride, set to the acid's pressure of the record hydrogen_chloride_acid at 25 C: within 6 % from 0.001 to 3 mol/kg (batch 2026-12-25-amine-absorption, S39).",
+  "pairs_kg_per_kmol": [
+    ["hydrogen_ion", "chloride", 132]
+  ]
+}

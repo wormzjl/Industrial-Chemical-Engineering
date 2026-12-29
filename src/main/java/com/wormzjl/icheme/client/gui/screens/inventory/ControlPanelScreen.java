@@ -747,7 +747,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                         output,
                         state,
                         d.action == ControlSettings.Action.OUTLET,
-                        variable),
+                        variable,
+                        row.getBoolean("across"),
+                        row.getBoolean("lacking")),
                 sensorHint(input),
                 menu.player().mayBuild(),
                 selected.toString(),
@@ -1180,12 +1182,13 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             String now = !has ? "—" : t.getString("kind").equals("ALARM") ? tr(t.getDouble("value") != 0 ? "control.dcs.raised" : "control.dcs.clear")
                     : (ProgramUnits.number(u.display(t.getDouble("value"), dim)) + " " + u.symbol(dim)).strip();
             String quality = t.getString("quality");
-            quality = tr("control.dcs.quality." + (!has || quality.isEmpty() ? "unavailable" : quality.toLowerCase(Locale.ROOT)));
+            boolean read = has && !quality.isEmpty(), held = read && t.getBoolean("stale");
+            quality = tr("control.dcs.quality." + (!read ? "unavailable" : held ? "held" : quality.toLowerCase(Locale.ROOT)));
             var readers = t.getList("readBy", Tag.TAG_STRING).stream().map(Tag::getAsString).toList();
             String on = t.getString("on");
             boolean plottedHere = t.hasUUID("instance") && plotted.contains(t.getUUID("instance"));
             list.add(new DcsColumns.Tag(t.getString("id"), t.getString("name"), now, quality, DcsView.signal(t), on.isBlank() ? tr("control.dcs.pipe") : on,
-                    readers.isEmpty() ? "—" : String.join(", ", readers), plottedHere));
+                    readers.isEmpty() ? "—" : String.join(", ", readers), plottedHere || held));
         }
         return new DcsColumns.Tags(list, kind, tagPage, requestedTagPage, tagPages, tagCount, tagTotal, tagSilent);
     }

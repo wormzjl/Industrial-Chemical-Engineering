@@ -19,4 +19,13 @@ public interface V3ThermoModel {
 
     V3FlashResult flashTP(
             double temperatureKelvin, double pressurePascal, double[] overallComposition, V3ThermoWorkspace workspace);
+
+    /**
+     * Wilson's K of every component of the public axis: a start for a seed whose two phases are one fluid, never a property. A
+     * model that forwards to another forwards this too. Null, the default, for a model that has none: the water trays' own, whose liquid and
+     * gas are never one fluid.
+     */
+    default double[] wilsonRatios(double temperatureKelvin, double pressurePascal, V3ThermoWorkspace workspace) {
+        return null;
+    }
 }

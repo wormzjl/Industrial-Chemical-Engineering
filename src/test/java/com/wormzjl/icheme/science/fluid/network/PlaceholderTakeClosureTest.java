@@ -207,6 +207,37 @@ class PlaceholderTakeClosureTest extends PortFixture {
     }
 
     /**
+     * A pump the last interval left standing fills the line behind it from its first pass, and a step refused after it did starts again where it started: the shorter
+     * one that follows it is the step a solver takes that never tried the long one (batch 2026-12-25-amine-absorption, NETWORK_FAULTS_REVIEW.md section 21).
+     */
+    @Test void aRefusedStepsTakeLeavesTheNextStepWhereItStarted() {
+        var receiver=PassiveNetwork.emptyVessel(6,0,200,model);var built=receiver.state();
+        var nodes=List.of(new PassiveNetwork.Reservoir(1,0,waterSupply(1.5e5),PassiveNetwork.NodeKind.GENERATOR),PassiveNetwork.placeholderJunction(2,0,built),PassiveNetwork.placeholderJunction(3,0,built),
+                PassiveNetwork.placeholderJunction(4,2,built),PassiveNetwork.placeholderJunction(5,2,built),receiver);
+        var pipes=List.of(new PassiveNetwork.Pipe(11,0,1,LOOP),new PassiveNetwork.Pipe(12,1,2,LOOP,new FlowControl.Machine(PUMP,0,true)),
+                new PassiveNetwork.Pipe(13,2,3,LOOP),new PassiveNetwork.Pipe(14,3,4,LOOP),new PassiveNetwork.Pipe(15,4,5,LOOP));
+        var graph=PassiveNetwork.mintJunctions(new PassiveNetwork(nodes,pipes),model);
+        var committed=new PassiveIntervalSolver(model).solve(graph,.1,PassiveIntervalSolver.Settings.defaults(),NOOP);graph=committed.graph();
+        assertEquals(3,marked(graph),"the line behind the standing pump is empty");
+        var started=new ArrayList<>(graph.pipes());started.set(1,started.get(1).withControl(new FlowControl.Machine(PUMP,1,true)));
+        graph=new PassiveNetwork(graph.reservoirs(),started,graph.scheduledTransfers());
+        var solver=new PassiveStepSolver(model);solver.replayStart(graph,committed);
+        step(solver,graph,.4);var after=step(solver,graph,.1);
+        var fresh=new PassiveStepSolver(model);fresh.replayStart(graph,committed);var alone=step(fresh,graph,.1);
+        assertTrue(alone.massFlows()[1]>1,"the pump runs: "+alone.massFlows()[1]+" kg/s");
+        assertArrayEquals(alone.massFlows(),after.massFlows(),1e-7,"the short step after the long one");
+        for(int i=0;i<nodes.size();i++)assertEquals(alone.states().get(i).pressure(),after.states().get(i).pressure(),1e-3,"node "+i);
+        for(int i=2;i<5;i++)assertEquals(0,alone.inventories().get(i).moles()[nitrogen],0,"fitting "+i+" holds the water that reached it");
+    }
+
+    /** One step as the interval solver takes it: again with the line it left shut open, where the end it found opens that. */
+    private static PassiveStepSolver.Result step(PassiveStepSolver solver,PassiveNetwork graph,double dt) {
+        var result=solver.solve(graph,dt,NOOP);var shut=solver.reopenable(graph,result);
+        if(shut.isEmpty())return result;
+        solver.reopenNext(shut);return solver.solve(graph,dt,NOOP);
+    }
+
+    /**
      * G3: CLOSURE-1's ring behind a vessel that holds little. A 1 m3 tank placed empty, a ring of three fittings built on its
      * ambient behind a stopped pump (tank, fitting, pump, fitting, fitting, tank), the tank charged with water at 10 kg/s
      * from a 3 bar supply through a flow valve, the pump started at slice 10 and the supply shut at slice 20. The fittings

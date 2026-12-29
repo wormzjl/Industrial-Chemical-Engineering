@@ -103,23 +103,20 @@ final class TopologyChange {
                 if(!seen.add(node.id())||old==null||!sameContents(old.inventory(),stockModels.get(node.id()),node.inventory(),own))throw new IllegalStateException("Topology event changed stock");
             }
             // Owner decision of 2026-10-19 (t46's trace of bundled 483): a replacement whose graph is one original's (the same pipe
-            // identities and node ids) carries that island's committed junction states and interval endpoint, the warm carry
+            // identities and node ids, the devices as they last ran) carries that island's interval endpoint, the warm carry
             // across the replacement, so nothing of it is balanced anew: a plant does not notice a filter placed on a dead-end
-            // line beyond its tank. The mint's states are discarded; each carried junction's buffer is sized on its carried
-            // state by the mint's rule (t48's trace of bundled 145). A heat side the batch restated (a deposit step, batch
-            // 2026-12-01-fouling-step-cold-restart) is the same line whatever its bore and its law's coefficients: the old graph
-            // and the carried interval take its new pipe, and only it, before the junctions and the interval are carried.
-            PassiveNetwork graph=replacement.graph();Optional<PassiveIntervalSolver.Result> carried=Optional.empty();
-            var same=originals.stream().filter(old->old.lastResult.isPresent()&&PassiveNetwork.sameLines(old.graph,replacement.graph(),replacement.restated())).toList();
+            // line beyond its tank. What its lines hold came with its graph ({@link LineCarry}). A heat side the batch restated (a deposit step, batch
+            // 2026-12-01-fouling-step-cold-restart) is the same line whatever its bore and its law's coefficients: the
+            // carried interval takes its new pipe, and only it.
+            Optional<PassiveIntervalSolver.Result> carried=Optional.empty();
+            var same=originals.stream().filter(old->old.lastResult.isPresent()&&(replacement.kept().contains(old.id)||PassiveNetwork.sameLines(old.graph,replacement.graph(),replacement.restated()))).toList();
             // The carry moves to the replacement's compound list by id (V2): a replacement on an original's lines takes that
             // original's whole list, water included (PhysicalRegistry.compounds), so nothing is cut.
             if(same.size()==1) {
                 var old=same.get(0);
-                var from=PassiveNetwork.onPipes(IslandSets.graph(old.graph,old.model,own),replacement.graph(),replacement.restated());
-                graph=PassiveNetwork.withJunctionStates(replacement.graph(),from,own);
                 carried=old.lastResult.map(r->IslandSets.result(r,old.model,own).onPipes(replacement.graph(),replacement.restated()));
             }
-            var island=coordinator.newIsland(new Snapshot(replacement.id(),revision,graph,new IslandClock.Snapshot(online,committed,0,cadence),carried,
+            var island=coordinator.newIsland(new Snapshot(replacement.id(),revision,replacement.graph(),new IslandClock.Snapshot(online,committed,0,cadence),carried,
                     replacement.held()==null?"WAITING: full solve after topology change":"HELD: "+replacement.held(),fences),own);
             if(replacement.held()!=null){island.capability=replacement.held();island.held=true;}
             // A topology change starts the island cold: its first slice is one tick and each accepted full interval
@@ -129,6 +126,11 @@ final class TopologyChange {
             // being cut at 100, 50, 25, 12, 6 and 3 ticks before a slice fitted, 2 s of work thrown away each time.
             // A quiet island pays six short solves instead. Islands registered from a save start at their cadence.
             island.maximumSliceTicks=1;
+            island.fill=replacement.fill();
+            // The records of a compile no interval has followed yet go with the first island that has a node of theirs.
+            for(var old:originals)if(old.fill!=null&&IslandSets.covers(own,old.model)&&follows(old.graph,replacement.graph())) {
+                var earlier=old.fill.on(old.model,own);island.fill=island.fill==null?earlier:earlier.plus(island.fill);old.fill=null;
+            }
             staged.add(island);
         }
         if(!seen.equals(stock.keySet()))throw new IllegalStateException("Topology event lost reservoir ownership");
@@ -147,6 +149,11 @@ final class TopologyChange {
         coordinator.coupled.keySet().removeIf(pipe->!coordinator.sideOwners.containsKey(pipe));
         coordinator.pairSides.values().removeIf(sides->{sides.removeIf(side->coordinator.coupled.get(side.pipe)!=side);return sides.isEmpty();});
         coordinator.publisher.published(staged.stream().map(Island::snapshot).toList());
+    }
+    /** Whether {@code after} has a node of {@code before}. */
+    private static boolean follows(PassiveNetwork before,PassiveNetwork after) {
+        var ids=new HashSet<Long>();for(var node:before.reservoirs())ids.add(node.id());
+        return after.reservoirs().stream().anyMatch(node->ids.contains(node.id()));
     }
     /** Whether vessel inventory {@code b} on {@code to} holds exactly what {@code a} on {@code from} holds, compared by compound id. */
     private static boolean sameContents(PassiveNetwork.Inventory a,FluidThermodynamics from,PassiveNetwork.Inventory b,FluidThermodynamics to) {

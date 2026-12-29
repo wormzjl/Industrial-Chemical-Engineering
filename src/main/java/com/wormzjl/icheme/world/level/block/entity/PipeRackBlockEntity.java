@@ -276,7 +276,13 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         return spanning.stream().map(lane -> lane.drawn(lane.joints)).toList();
     }
 
+    /** The faces a wide line of the bay under this one holds open here, a bit per face; 0 once it is gone, whatever lines are left there. */
     public int wideHeadroom() {
+        return headroom() & RackGeometry.HEADROOM_WALLS;
+    }
+
+    /** What this bay's steel keeps clear of: the faces of {@link #wideHeadroom} and the top of the lines in the bay under it ({@link RackGeometry#headroom}). */
+    private int headroom() {
         // A freshly placed upper rack can be queried before its first redraw.
         if (rack().grid() && level instanceof ServerLevel server && server.getServer().isSameThread())
             return heldHeadroom(level, worldPosition);
@@ -285,7 +291,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
 
     /** An upper clearance cell depends on the lower rack lanes, even if it contains air. */
     public static boolean seamHeadroomReserved(Level level, BlockPos position) {
-        return heldHeadroom(level, position) != 0;
+        return (heldHeadroom(level, position) & RackGeometry.HEADROOM_WALLS) != 0;
     }
 
     private static int heldHeadroom(Level level, BlockPos position) {
@@ -310,7 +316,8 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
                 if (RackGeometry.seamSide(lane.option) >= 0) walls |= 1 << flank(lane.option).ordinal();
             for (var lane : lower.spanning) walls |= 1 << flank(lane.option).getOpposite().ordinal();
         }
-        return walls;
+        // The bay's hung frame keeps clear of the lines laid in the bay under it.
+        return RackGeometry.headroom(walls, lower.frame(), lower.layingLanes());
     }
 
     private static boolean holdsSeam(FluidWorldAuthority world, PhysicalFluidTopology.Position position) {
@@ -359,7 +366,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         if (cached != null) return cached;
         var rack = frame();
         var drawn = drawnLanes();
-        int clearance = wideHeadroom();
+        int clearance = headroom();
         var out = rack.grid() && (!drawn.isEmpty() || !cables.isEmpty() || !spanning.isEmpty() || clearance != 0)
                 ? frameShape(RackGeometry.members(rack, layingLanes(drawn), spanningLanes(), clearance))
                 : frame(rack);
@@ -813,7 +820,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         var read = read(tag);
         spanning = tag.contains("Spanning", Tag.TAG_COMPOUND) ? read(tag.getCompound("Spanning")).stream()
                 .filter(lane -> RackGeometry.seamSide(lane.option) >= 0).toList() : List.of();
-        headroom = tag.getInt("Headroom") & 0b111100;
+        headroom = tag.getInt("Headroom") & RackGeometry.HEADROOM;
         int[] readJoined = null;
         if (tag.contains("Joined", Tag.TAG_INT_ARRAY) && tag.getIntArray("Joined").length == read.size()) readJoined = tag.getIntArray("Joined");
         if (tag.contains("Frame", Tag.TAG_INT)) frame = tag.getInt("Frame") & RackGeometry.STEEL;
@@ -892,7 +899,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         tag.putInt("Frame", frame);
         if (rack().grid()) writeAnchor(gridAnchor, tag);
         if (!spanning.isEmpty()) tag.put("Spanning", write(spanning, new CompoundTag()));
-        int clearance = wideHeadroom();
+        int clearance = headroom();
         if (clearance != 0) tag.putInt("Headroom", clearance);
         return tag;
     }
@@ -902,7 +909,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         var rack = frame();
         var drawn = drawnLanes();
         var occupied = layingLanes(drawn);
-        int headroom = wideHeadroom();
+        int headroom = headroom();
         int along = along(), spools = 0;
         var fittings = new ArrayList<RackGeometry.GridFlanges>();
         if (rack.grid()) {
@@ -944,7 +951,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
                     public @Nullable RackGeometry.FlangeBay bay(int dx, int dz) {
                         var at = worldPosition.offset(dx, 0, dz);
                         if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof PipeRackBlockEntity neighbour)) return null;
-                        return new RackGeometry.FlangeBay(neighbour.frame(), neighbour.layingLanes(), neighbour.spanningLanes(), neighbour.wideHeadroom());
+                        return new RackGeometry.FlangeBay(neighbour.frame(), neighbour.layingLanes(), neighbour.spanningLanes(), neighbour.headroom());
                     }
                 });
     }

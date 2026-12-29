@@ -25,7 +25,7 @@ final class HydroDieselUnitTest {
     /** The sulfur a diesel may hold, and the most a bed may rise, K. */
     private static final double SPECIFICATION = 10e-6, RISE = 55;
     private static final HydroChecks.Edge EDGE = new HydroChecks.Edge(HydroUnit.FEED, HydroUnit.MAKEUP, 3e-3, List.of(HydroUnit.REACTOR), List.of(HydroUnit.PRODUCT, HydroUnit.NAPHTHA, HydroUnit.OFF_GAS,
-            HydroUnit.FLASH_GAS, HydroUnit.PURGE, HydroUnit.PURIFIER_OFF_GAS, HydroUnit.SOUR_WATER, HydroUnit.STRIPPER_WATER));
+            HydroUnit.FLASH_GAS, LoopAbsorber.PURGE, HydroUnit.SOUR_WATER, HydroUnit.STRIPPER_WATER, LoopAbsorber.RICH));
 
     private static HydroSizing.Case fresh;
 
@@ -44,7 +44,7 @@ final class HydroDieselUnitTest {
 
     @Test
     void theCatalystsAreInTheirRangesAndOnTheirRecords() {
-        assertEquals(List.of(HydroCatalysts.GUARD, HydroCatalysts.ACTIVE_HDM, HydroCatalysts.COMO, HydroCatalysts.NIMO, HydroCatalysts.NIW_Y), List.copyOf(HydroCatalysts.DESIGNS.keySet()));
+        assertEquals(List.of(HydroCatalysts.GUARD, HydroCatalysts.ACTIVE_HDM, HydroCatalysts.RESIDUE, HydroCatalysts.COMO, HydroCatalysts.NIMO, HydroCatalysts.NIW_Y), List.copyOf(HydroCatalysts.DESIGNS.keySet()));
         HydroCatalysts.DESIGNS.values().forEach(CatalystDesign::checked);
         HydroCatalysts.check(HydroSizing.CATALOG.catalysts());
         assertEquals(1, HydroCatalysts.LOADED.sulfided());
@@ -58,27 +58,32 @@ final class HydroDieselUnitTest {
     }
 
     @Test
-    void theSheetClosesItsBalances() {
-        HydroChecks.closes(fresh, EDGE);
-        assertEquals(Set.of(HydroUnit.WASH_MIXER + " mixer.pressures", HydroUnit.REACTOR + " trickle_bed.quench_round"), HydroChecks.warnings(fresh.run()));
+    void theMakeupIsLiftedFromTheHeader() {
+        HydroChecks.compresses(fresh, HydroUnit.TRAIN, HydroUnit.SIZED, HydroUnit.LOOP_PRESSURE);
     }
 
-    /** What the unit makes, against section 1 of HYDROPROCESSING_PLAN.md within 10 %. */
+    @Test
+    void theSheetClosesItsBalances() {
+        HydroChecks.closes(fresh, EDGE);
+        // The make-up comes 5 % over the loop, which the plant's valve takes down.
+        assertEquals(Set.of(HydroUnit.WASH_MIXER + " mixer.pressures", HydroUnit.MAKEUP_MIXER + " mixer.pressures", HydroUnit.REACTOR + " trickle_bed.quench_round"), HydroChecks.warnings(fresh.run()));
+    }
+
+    /** What the unit makes, against section 1 of HYDROPROCESSING_PLAN.md within 10 %, its hydrogen on saturation's revision 2. */
     @Test
     void theSheetMakesThePlansProducts() {
-        double reacted = EDGE.reacted(fresh), purge = fresh.moles(HydroUnit.PURGE, "Hydrogen"), off = fresh.moles(HydroUnit.PURIFIER_OFF_GAS, "Hydrogen");
-        assertEquals(17, reacted, 1.7, "hydrogen reacted");
-        assertEquals(.8, purge, .08, "hydrogen purged");
-        assertEquals(2.6, off, .26, "hydrogen in the purifier's off gas");
-        assertEquals(6.4, HydroUnit.MAKEUP_FLOW - reacted - purge - off, .64, "hydrogen dissolved");
-        assertEquals(287, fresh.stream(HydroUnit.TREAT_GAS).total(), 1, "gas to the reactor");
-        assertEquals(HydroUnit.PURIFIER_FLOW, fresh.stream(HydroUnit.PURIFIER_FEED).total(), 1e-6, "the purifier is not short");
+        double reacted = EDGE.reacted(fresh), purge = fresh.moles(LoopAbsorber.PURGE, "Hydrogen");
+        assertEquals(22.2, reacted, 1.7, "hydrogen reacted");
+        assertEquals(2.58, purge, .26, "hydrogen purged");
+        assertEquals(6.4, HydroUnit.MAKEUP_FLOW - reacted - purge, .64, "hydrogen dissolved");
+        assertEquals(291.3, fresh.stream(HydroUnit.TREAT_GAS).total(), 1, "gas to the reactor");
+        HydroChecks.treats(fresh, HydroUnit.ABSORBER, 5);
         assertEquals(HydroUnit.RECYCLE_FLOW, fresh.stream(HydroUnit.RECYCLE).total(), .002 * HydroUnit.RECYCLE_FLOW, "the compressor's set flow");
         HydroChecks.sulfide(fresh, HydroUnit.TREAT_GAS);
         assertEquals(21.3, fresh.stream(HydroUnit.PRODUCT).mass(), 2.13);
         assertEquals(1.4, fresh.stream(HydroUnit.NAPHTHA).mass(), .14);
-        assertEquals(8.6, fresh.reading(HydroUnit.REACTOR, TrickleBedUnit.zone(0, TrickleBedUnit.RISE)), .86, "the first bed's rise");
-        HydroChecks.loses(fresh, HydroUnit.PURGE, HydroUnit.PURIFIER_OFF_GAS, 3.4);
+        assertEquals(10.6, fresh.reading(HydroUnit.REACTOR, TrickleBedUnit.zone(0, TrickleBedUnit.RISE)), .86, "the first bed's rise");
+        HydroChecks.purges(fresh, "U-300", HydroUnit.RECYCLE_FLOW);
         inSpecification(fresh);
         HydroChecks.products(HydroUnit.SIZED.fresh(), HydroSizing.products(fresh));
     }
@@ -125,8 +130,7 @@ final class HydroDieselUnitTest {
 
     /**
      * Size all on the unsized sheet, on fresh and on catalyst a year old, gives the constants; and the unit at these sizes stays in
-     * specification with the old catalyst. The hydrogen's exchanger is then yellow: the effluent comes within 7.8 K of the hydrogen's
-     * set, which no surface changes.
+     * specification with the old catalyst.
      */
     @Test
     void theUnitIsSizedAgainAndHoldsCokedCatalyst() {
@@ -135,14 +139,14 @@ final class HydroDieselUnitTest {
         var old = HydroSizing.sizedAll(sheet(hours));
         var again = HydroSizing.on(() -> HydroSizing.sized(HydroSizing.Plant.DIESEL, young.join(), old));
         HydroChecks.sizes(HydroUnit.SIZED, again);
+        HydroChecks.absorber(HydroUnit.ABSORBER, young.join(), old);
 
         var coked = HydroSizing.rated(built(hours));
         HydroChecks.closes(coked, EDGE);
-        HydroChecks.loses(coked, HydroUnit.PURGE, HydroUnit.PURIFIER_OFF_GAS, 5.3);
         inSpecification(coked);
-        assertEquals(.7e-6, coked.tag(HydroUnit.PRODUCT, "sulfur") / coked.stream(HydroUnit.PRODUCT).mass(), .07e-6);
+        assertEquals(.56e-6, coked.tag(HydroUnit.PRODUCT, "sulfur") / coked.stream(HydroUnit.PRODUCT).mass(), .07e-6);
         HydroChecks.sulfide(coked, HydroUnit.TREAT_GAS);
-        assertEquals(Set.of(HydroUnit.CONDENSER, HydroUnit.HYDROGEN_EXCHANGER), coked.offGreen().keySet(), () -> coked.offGreen().toString());
+        assertEquals(Set.of(HydroUnit.CONDENSER), coked.offGreen().keySet(), () -> coked.offGreen().toString());
     }
 
     private static void inSpecification(HydroSizing.Case at) {

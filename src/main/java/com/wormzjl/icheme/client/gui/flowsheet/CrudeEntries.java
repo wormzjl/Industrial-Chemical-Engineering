@@ -65,12 +65,12 @@ public final class CrudeEntries {
     public static StockContents.@Nullable Reading reading(StockContents.Axis axis, List<String> components, Flowsheet.Crude crude, double[] moles) {
         var model = axis.tags();
         if (moles.length != model.carrierCount()) return null;
-        double oil = 0;
-        for (int c = 0; c < moles.length; c++) if (c != model.water() && moles[c] > 0) oil += moles[c];
-        if (!(oil > 0)) return null;
+        var oil = moles.clone();
+        oil[model.water()] = 0;
+        if (java.util.Arrays.stream(oil).noneMatch(n -> n > 0)) return null;
         try {
             var tags = SheetTags.crude(model, components, crude, moles);
-            return StockContents.of(axis, new StockContents.Stock(tags, moles, oil, 0, 0, Double.NaN));
+            return StockContents.of(axis, new StockContents.Stock(tags, moles, oil, null, Double.NaN));
         } catch (RuntimeException refused) {
             return null;
         }

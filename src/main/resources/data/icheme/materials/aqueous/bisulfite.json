@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "bisulfite",
+  "revision": "bisulfite-r1",
+  "type": "species",
+  "source": "Sulfur dioxide with water, less a proton. Size: the class 4 to 4.5 of Kielland's table, J. Am. Chem. Soc. 59 (1937) 1675-1678 (cited, the table not read). Range: no solution above it was checked.",
+  "masters": {
+    "sulfur_dioxide": 1
+  },
+  "protons": 1,
+  "water": 1,
+  "charge": -1,
+  "ion_size_angstrom": 4,
+  "pair_range_mol_per_kg": 1,
+  "constants": {
+    "sulfurous_acid": 1
+  }
+}

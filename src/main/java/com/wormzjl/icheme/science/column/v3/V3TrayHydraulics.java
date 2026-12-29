@@ -162,7 +162,7 @@ public final class V3TrayHydraulics {
                     liquidMass > 0.0 ? thermo.liquidDensityKgPerCubicMetre(state.temperatureKelvin(tray), liquidFlows, workspace)
                             : EMPTY_TRAY_LIQUID_DENSITY,
                     problem.fallingFreeWaterMolPerSecond(state, tray),
-                    foaming == null ? Double.NaN : foaming.systemFactor(problem.input().chemistry(), tray));
+                    foaming == null ? Double.NaN : foaming.systemFactor(tray));
         }
         return trays;
     }

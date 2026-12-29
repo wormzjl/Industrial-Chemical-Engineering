@@ -182,6 +182,18 @@ public final class EquipmentStructure {
      */
     public static int place(ServerLevel level, BlockPos origin, EquipmentShape shape, Paint paint, String name, int rows,
                             @Nullable ServerPlayer player, com.wormzjl.icheme.science.reactor.@Nullable ReactorDesign reactor) {
+        return place(level, origin, shape, paint, name, rows, player, reactor, null);
+    }
+
+    /**
+     * {@link #place(ServerLevel, BlockPos, EquipmentShape, Paint, String, int, ServerPlayer, com.wormzjl.icheme.science.reactor.ReactorDesign)}, a drum or a storage tank
+     * placed holding {@code charge} (owner, 2026-12-28); null: placed empty, as every player's is.
+     */
+    public static int place(ServerLevel level, BlockPos origin, EquipmentShape shape, Paint paint, String name, int rows,
+                            @Nullable ServerPlayer player, com.wormzjl.icheme.science.reactor.@Nullable ReactorDesign reactor,
+                            com.wormzjl.icheme.runtime.fluid.@Nullable StartingCharge charge) {
+        if (charge != null && (shape.kind() != EquipmentShape.Kind.DRUM && shape.kind() != EquipmentShape.Kind.TANK || rows < shape.sizeY()))
+            throw new IllegalArgumentException("Only a whole drum or storage tank is placed with a starting charge");
         if (reactor != null && shape.kind() != EquipmentShape.Kind.TRICKLE_BED_REACTOR) throw new IllegalArgumentException("Only a trickle bed keeps a reactor's design");
         var node = ShapeRasterizer.fluidCell(shape);
         UnitDesign.requireCatalogLength(shape.kind(), shape.diameter(), shape.tangentLength());
@@ -224,7 +236,7 @@ public final class EquipmentStructure {
             placed += installed.pipes().size() + installed.supports().size();
             if (player != null) EquipmentBypass.takeParts(player, route);
         } else if (rows >= shape.sizeY()) record(level, origin, shape, paint, name);
-        if (shape.fluidDevice() && rows >= shape.sizeY()) StructureRegistration.register(level, vessel);
+        if (shape.fluidDevice() && rows >= shape.sizeY()) StructureRegistration.register(level, vessel, charge);
         // A substation registers its buffer unit whole (control system brief 18).
         else if (shape.kind() == EquipmentShape.Kind.SUBSTATION && rows >= shape.sizeY()) StructureRegistration.buffer(level, vessel, origin);
         // A motor, generator or gearbox joins its shaft train whole (W3); a casing or turbine does once registered.

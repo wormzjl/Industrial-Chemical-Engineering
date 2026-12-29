@@ -23,7 +23,7 @@ final class V3AbsorberTestInputs {
         var held = new ArrayList<Integer>();
         for (int c = 0; c < axis.size(); c++) if (lean[c] + gas[c] > 0) held.add(c);
         return absorber(new V3ComponentBasis(held.stream().map(axis::get).toList()), held.stream().mapToDouble(c -> lean[c]).toArray(), leanCelsius,
-                held.stream().mapToDouble(c -> gas[c]).toArray(), gasCelsius, trays, bar, DROP, new V3Chemistry(amine, 0));
+                held.stream().mapToDouble(c -> gas[c]).toArray(), gasCelsius, trays, bar, DROP, V3Chemistry.WATER);
     }
 
     /** The recycle gas of a hydrotreater, 1000 mol/s at 50 bar with 3 % of hydrogen sulfide, on 27 kg/s of 45 wt% MDEA; 10 trays. */

@@ -1,8 +1,11 @@
 package com.wormzjl.icheme.science.pollution;
 
+import com.wormzjl.icheme.science.aqueous.WaterReader;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.solute.Speciation;
 import com.wormzjl.icheme.science.solute.TagUnits;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The water of a chunk column's soil and the solute tags that reach it (batch 2026-12-04-steam-generation, WP12, plan section
@@ -15,13 +18,15 @@ import java.util.Map;
  * alkaline" begins); the moles follow from section 3.1a's law ({@link Speciation#acidSidePh(double, double, double, double, double, double, double)})
  * at class load, so a change of Kw, K1, K2 or the background moves them visibly;</li>
  * <li>{@code ammonium}: TOXIC, index 0.1 at the EPA 2013 chronic criterion at pH 8.3 and 25 C, 0.35 mg N/kg;</li>
+ * <li>the ions of the other acids of the water chemistry's records ({@link #ion}): CORROSIVE, those of an acid that ionises alone at the reference of
+ * {@code acid_chloride}, those of a weak one at no index, for they only take the caustic's or the ammonium's charge;</li>
  * <li>the salts {@code hardness}, {@code dissolved_salts}, {@code salt} and {@code hydrolysable_chloride}: TOXIC, counted as
  * total dissolved solids (the free water's reading: the chlorine of {@code salt} and {@code hydrolysable_chloride} as sodium
  * chloride), index 1 at 10 000 mg/kg (USGS: highly saline).</li>
  * </ul>
  * The natural column holds the intake's moderate water: hardness 110 mg/kg as calcium carbonate (pH 8.32 at 25 C). Its pH
- * reads the column's {@code tag:acid_chloride}, {@code tag:ammonium} (a base: it takes the acid the caustic leaves),
- * {@code tag:caustic} and the background hardness plus {@code tag:hardness}. Pure, no Minecraft type.
+ * reads the column's ions by their charge and strength in the records ({@link Ion}): the acids', the ammonium (a base: it takes the acid the caustic leaves),
+ * the caustic, and the background hardness plus {@code tag:hardness}. Pure, no Minecraft type.
  */
 public final class SoilWater {
     private SoilWater() {}
@@ -32,7 +37,7 @@ public final class SoilWater {
     public static final double WATER_MOLAR_MASS = 0.01801528;
     /** The water of a column, kg ({@link GroundField#REFERENCE_WATER}): 1.024e6. */
     public static final double WATER_KG = GroundField.REFERENCE_WATER * WATER_MOLAR_MASS;
-    /** The soil's temperature, K, and water's ionisation constant there (the {@code water_ionisation} record at 298.15 K). */
+    /** The soil's temperature, K, and water's ionisation constant there (the {@code water_product} record at 298.15 K). */
     public static final double KELVIN = 298.15, KW = 1e-14;
     /** The natural water's hardness, mg/kg as calcium carbonate (the intake's moderate water, plan 3.1), and its molar mass. */
     public static final double NATURAL_HARDNESS_MG_PER_KG = 110, HARDNESS_MOLAR_MASS = 0.10009;
@@ -66,9 +71,37 @@ public final class SoilWater {
             "salt", new Tag("salt", Channel.TOXIC, 0, SODIUM_CHLORIDE_PER_CHLORINE),
             "hydrolysable_chloride", new Tag("hydrolysable_chloride", Channel.TOXIC, 0, SODIUM_CHLORIDE_PER_CHLORINE));
 
-    /** The listed tag {@code id}; null for a tag that does not reach the ground. */
-    public static Tag tag(String id) {
-        return TAGS.get(id);
+    /** What an ion a tag counts is to the closed form of the soil's pH. */
+    private enum Ion {
+        /** The anion of an acid that is ions alone in water: as strong acid. */
+        ACID,
+        /** The anion of a weaker one: it holds a cation as bicarbonate does, and buffers as it. */
+        WEAK_ACID,
+        /** The cation of a weak base, which gives its proton to caustic. */
+        BASE,
+        /** A cation that does not react. */
+        CATION
+    }
+
+    /**
+     * What the ion that tag {@code id} counts is, by its charge and its own constant in the water chemistry's records; null for a tag of no ion, and for the anion of
+     * an acid weaker than bicarbonate (a mercaptide), which is as strong a base as carbonate and leaves its caustic free.
+     */
+    private static @Nullable Ion ion(String id) {
+        var records = MaterialRuntime.current().aqueous();
+        for (var s : records.strongIons().values()) if (id.equals(s.tag())) return s.charge() > 0 ? Ion.CATION : Ion.ACID;
+        var master = records.ofTag(id);
+        if (master == null) return null;
+        if (records.base(master)) return master.dissolves() ? Ion.BASE : Ion.CATION;
+        return records.ionisesAlone(master) ? Ion.ACID : records.firstIon(master) > Speciation.carbonicK2(KELVIN) ? Ion.WEAK_ACID : null;
+    }
+
+    /** The listed tag {@code id}, or the acid's ion it counts; null for a tag that does not reach the ground. */
+    public static @Nullable Tag tag(String id) {
+        var listed = TAGS.get(id);
+        if (listed != null) return listed;
+        var ion = ion(id);
+        return ion == Ion.ACID ? new Tag(id, Channel.CORROSIVE, ACID_REFERENCE, 0) : ion == Ion.WEAK_ACID ? new Tag(id, Channel.CORROSIVE, Double.POSITIVE_INFINITY, 0) : null;
     }
 
     /** The ground's inventory name of tag {@code id}. */
@@ -97,19 +130,31 @@ public final class SoilWater {
      * water's.
      */
     public static double ph(double acid, double ammonium, double caustic, double hardness) {
-        double alkalinity = Speciation.ALKALINITY_PER_HARDNESS * (NATURAL_HARDNESS_MOLES + Math.max(0, hardness));
+        double alkalinity = WaterReader.ALKALINITY_PER_HARDNESS * (NATURAL_HARDNESS_MOLES + Math.max(0, hardness));
         return Speciation.acidSidePh(acid, ammonium, caustic, alkalinity, WATER_KG, KW, KELVIN);
     }
 
-    /** The pH of {@code column} in {@code field}; NaN where it holds none of the four entries the pH reads. */
+    /**
+     * The pH of {@code column} in {@code field}; NaN where it holds no entry the pH reads. A weak acid's ions take a cation each and stand in the water as as much
+     * bicarbonate, whose constants are near theirs: caustic that has taken up its carbon dioxide is baking soda.
+     */
     public static double ph(GroundField field, long column) {
-        double acid = field.moles(column, ACID), ammonium = field.moles(column, AMMONIUM), caustic = field.moles(column, CAUSTIC),
-                hardness = field.moles(column, HARDNESS);
-        if (!(acid > 0) && !(ammonium > 0) && !(caustic > 0) && !(hardness > 0)) return Double.NaN;
-        return ph(acid, ammonium, caustic, hardness);
+        double acid = 0, weak = 0, ammonium = 0, caustic = 0, hardness = field.moles(column, HARDNESS);
+        for (var e : field.compounds(column).entrySet()) {
+            if (!isTag(e.getKey()) || !(e.getValue() > 0)) continue;
+            switch (ion(e.getKey().substring(TAG_PREFIX.length()))) {
+                case ACID -> acid += e.getValue();
+                case WEAK_ACID -> weak += e.getValue();
+                case BASE -> ammonium += e.getValue();
+                case CATION -> caustic += e.getValue();
+                case null -> {}
+            }
+        }
+        if (!(acid + weak + ammonium + caustic > 0) && !(hardness > 0)) return Double.NaN;
+        return ph(acid + weak, ammonium, caustic, Math.max(0, hardness) + weak / WaterReader.ALKALINITY_PER_HARDNESS);
     }
 
-    private static final String ACID = entry("acid_chloride"), AMMONIUM = entry("ammonium"), CAUSTIC = entry("caustic"), HARDNESS = entry("hardness");
+    private static final String HARDNESS = entry("hardness");
 
     /** The moles of acid ({@code acid} true) or caustic that take the natural column to {@code target}: bisection, 200 halvings. */
     private static double molesTo(double target, boolean acid) {

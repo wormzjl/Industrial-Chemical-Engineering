@@ -168,8 +168,10 @@ public final class IslandCertificate {
             var kind=boundary.kind();
             return kind==com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.VENT||kind==com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.SPILL
                 ||kind==com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.ATMOSPHERE
+                // What a contact vessel's solvent takes and what drains to its sump (batch 2026-12-25-amine-absorption).
+                ||kind==com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.CONTACT||kind==com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.DRAIN
                 // WP4b-2: a steady vessel's speciation exchange repeats each interval, and a span scales it with its length.
-                ||kind==com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.SOLUTE;
+                ||kind.conversion();
         }
         private static boolean carriesMaterial(com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer boundary) {
             if(!boundary.solids().empty())return true;
@@ -395,7 +397,7 @@ public final class IslandCertificate {
     }
     /**
      * {@code certificate} with its horizon cut at the first interval whose start makes an exchange (WPX-1): a replay runs no
-     * exchange beyond the {@code SOLUTE} transfers its interval holds, so a certificate whose replay reaches a start where a
+     * exchange beyond the {@code SOLUTE} and {@code AQUEOUS} transfers its interval holds, so a certificate whose replay reaches a start where a
      * vessel's solid part, or a speciation part its interval does not book, is pending ({@link #exchangeDue}) ends there, and
      * the slice its horizon wakes makes the exchange. Refused when its base already holds one.
      * <p>
@@ -428,7 +430,8 @@ public final class IslandCertificate {
      * Whether an interval starting from {@code graph}, a replay of this certificate, would make an exchange its interval does
      * not hold (WPX-1): a vessel's solid part pending ({@code SoluteExchange.pending}; a certified interval holds no solid
      * exchange, a vessel whose solids change is refused one), or its speciation part pending where the certified interval
-     * books no {@code SOLUTE} transfer without solids ({@link #speciationExchanged}).
+     * books no {@code SOLUTE} or {@code AQUEOUS} transfer without solids ({@link #speciationExchanged}). A vessel its interval asked, and that kept its
+     * split, is not pending: its nodes say so, and nothing here solves a water.
      */
     boolean exchangeDue(PassiveNetwork graph) {
         if(summary.model==null)return false;
@@ -458,11 +461,12 @@ public final class IslandCertificate {
      * declared revision. A token of letters, digits, {@code _}, {@code .} and {@code -}, at most 32 characters (the
      * checkpoint's field, {@link FluidCheckpointCodec#replayField}).
      */
-    public static final String REPLAY_REVISION="replay-2";
+    public static final String REPLAY_REVISION="replay-3";
 
     /**
      * The validity signature of a certificate: the model's full property revision ({@link FluidThermodynamics#revision},
-     * which also carries the velocity clamp, the trace cutoff and the solid settings), the six certificate policy values
+     * which also carries the velocity clamp, the trace cutoff and the solid settings) with the revisions of the water chemistry's records its
+     * list reads ({@code AqueousPlan.revision}: no other identity names them, and a resting vessel would keep their old split), the six certificate policy values
      * it was issued under, and the {@link #REPLAY_REVISION replay revision} of the code that issued it. Replay repeats one
      * solved interval of one graph under one model and one policy, so a certificate holds only under the signature it was
      * issued with; a saved one whose signature is not its island's current one is discarded on load and the island keeps
@@ -483,7 +487,8 @@ public final class IslandCertificate {
         }
         /** The signature a certificate gets under this model and policy from this code. */
         public static Signature of(FluidThermodynamics model,CertificatePolicy policy) {
-            return new Signature(model.revision(),policyValues(policy),REPLAY_REVISION);
+            var water=model.tagModel().aqueous();
+            return new Signature(water==null?model.revision():model.revision()+";aqueous="+water.revision(),policyValues(policy),REPLAY_REVISION);
         }
         /** Which part of this signature differs from {@code current}, or null when none does. */
         public String difference(Signature current) {
@@ -533,8 +538,12 @@ public final class IslandCertificate {
     static IslandCertificate rebuild(Saved saved,double[] molecularWeights){return rebuild(saved,molecularWeights,SimulationTime.ONLINE);}
     /** {@code time} is the factor the island runs under: a saved interval's seconds must be its ticks under it. */
     static IslandCertificate rebuild(Saved saved,double[] molecularWeights,SimulationTime time){return rebuild(saved,interval->new Summary(interval,molecularWeights,time),time);}
-    /** {@link #rebuild(Saved,double[],SimulationTime)} on the island's {@code model}, on whose tag axis a replay moves tags. */
-    static IslandCertificate rebuild(Saved saved,FluidThermodynamics model){return rebuild(saved,interval->new Summary(interval,model,saved.plan()),model.time());}
+    /** {@link #rebuild(Saved,double[],SimulationTime)} on the island's {@code model}, on whose tag axis a replay moves tags. Its base's waters are read again:
+     * a replay solves none, and no save holds them. */
+    static IslandCertificate rebuild(Saved saved,FluidThermodynamics model) {
+        return rebuild(saved,interval->new Summary(new Interval(interval.startTick(),interval.endTick(),interval.before(),
+                interval.result().on(com.wormzjl.icheme.science.fluid.network.WaterReadings.read(interval.result().graph(),model))),model,saved.plan()),model.time());
+    }
     private static IslandCertificate rebuild(Saved saved,java.util.function.Function<Interval,Summary> summarise,SimulationTime time) {
         var interval=saved.interval();
         if(interval.result().advancedSeconds()!=time.seconds(interval.endTick()-interval.startTick()))
@@ -574,14 +583,14 @@ public final class IslandCertificate {
     public Interval interval(){return summary.interval;}
     private java.util.Set<Long> speciationExchanged;
     /**
-     * The nodes at which the certified interval books a {@code SOLUTE} transfer without solids, a speciation exchange its
+     * The nodes at which the certified interval books a {@code SOLUTE} or {@code AQUEOUS} transfer without solids, a speciation exchange its
      * span replays as a rate (WP4c fix-up): built once per certificate.
      */
     public java.util.Set<Long> speciationExchanged() {
         var out=speciationExchanged;
         if(out==null) {
             var set=new java.util.HashSet<Long>();
-            for(var b:summary.interval.result().boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.SOLUTE&&b.solids().empty())set.add(b.nodeId());
+            for(var b:summary.interval.result().boundaries())if(b.kind().conversion()&&b.solids().empty())set.add(b.nodeId());
             speciationExchanged=out=java.util.Set.copyOf(set);
         }
         return out;
@@ -620,7 +629,7 @@ public final class IslandCertificate {
             var inventory=node.inventory();var moles=inventory.moles();
             for(int c=0;c<moles.length;c++)moles[c]+=f*summary.moles[n][c];
             nodes.add(new PassiveNetwork.Reservoir(node.id(),node.elevation(),node.state(),node.kind(),
-                    inventory.with(moles,inventory.internalEnergy()+f*summary.energy[n],inventory.solids())));
+                    inventory.with(moles,inventory.internalEnergy()+f*summary.energy[n],inventory.solids()),node.water()));
         }
         return new PassiveNetwork(nodes,base.pipes(),base.scheduledTransfers());
     }

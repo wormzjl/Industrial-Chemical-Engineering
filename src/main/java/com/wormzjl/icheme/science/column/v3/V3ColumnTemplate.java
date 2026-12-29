@@ -16,9 +16,21 @@ import java.util.List;
  * @param reboilerDuty   MW
  * @param topPressure    bar
  * @param diameter       m
+ * @param condensate     where the condensate goes, by its name; empty where a reflux ratio parts it
  */
 public record V3ColumnTemplate(double designFeed, int trays, int feedTray, double topTemperature, double reboilerDuty,
-        double refluxRatio, double topPressure, double diameter, List<Draw> draws, List<Steam> steam, List<Pumparound> pumparounds) {
+        double refluxRatio, double topPressure, double diameter, List<Draw> draws, List<Steam> steam, List<Pumparound> pumparounds, String condensate) {
+    /** A column whose condensate a reflux ratio parts. */
+    public V3ColumnTemplate(double designFeed, int trays, int feedTray, double topTemperature, double reboilerDuty,
+            double refluxRatio, double topPressure, double diameter, List<Draw> draws, List<Steam> steam, List<Pumparound> pumparounds) {
+        this(designFeed, trays, feedTray, topTemperature, reboilerDuty, refluxRatio, topPressure, diameter, draws, steam, pumparounds, "");
+    }
+
+    /** This column with its condensate where this name says. */
+    public V3ColumnTemplate withCondensate(String name) {
+        return new V3ColumnTemplate(designFeed, trays, feedTray, topTemperature, reboilerDuty, refluxRatio, topPressure, diameter, draws, steam, pumparounds, name);
+    }
+
     /** A side draw (kmol/h). */
     public record Draw(int tray, double flow) {
     }
@@ -40,6 +52,7 @@ public record V3ColumnTemplate(double designFeed, int trays, int feedTray, doubl
         for (var s : steam) if (s.tray() < 2 || s.tray() > trays) throw new IllegalArgumentException("Steam must enter below tray 1");
         for (var p : pumparounds)
             if (p.returnTray() < 2 || p.drawTray() <= p.returnTray() || p.drawTray() >= trays) throw new IllegalArgumentException("Invalid PA trays");
+        java.util.Objects.requireNonNull(condensate, "condensate");
         draws = List.copyOf(draws);
         steam = List.copyOf(steam);
         pumparounds = List.copyOf(pumparounds);
@@ -55,7 +68,7 @@ public record V3ColumnTemplate(double designFeed, int trays, int feedTray, doubl
         return new V3ColumnTemplate(feed, trays, feedTray, topTemperature, reboilerDuty * k, refluxRatio, topPressure, diameter,
                 draws.stream().map(d -> new Draw(d.tray(), d.flow() * k)).toList(),
                 steam.stream().map(s -> new Steam(s.tray(), s.flow() * k, s.temperature())).toList(),
-                pumparounds.stream().map(p -> new Pumparound(p.drawTray(), p.returnTray(), p.cooling() * k, p.split())).toList());
+                pumparounds.stream().map(p -> new Pumparound(p.drawTray(), p.returnTray(), p.cooling() * k, p.split())).toList(), condensate);
     }
 
     /** The column of a {@code columnpreset} file. Schema 2 held the feed: its flow is the design feed, and its temperature stays behind. */
@@ -79,7 +92,7 @@ public record V3ColumnTemplate(double designFeed, int trays, int feedTray, doubl
         }
         return new V3ColumnTemplate(o.has(design) ? JsonFields.number(o, design) : 0, JsonFields.integer(o, "tray_count"), JsonFields.integer(o, "feed_tray"),
                 JsonFields.number(o, "top_temperature_kelvin"), JsonFields.number(o, "reboiler_duty_mw"), JsonFields.number(o, "reflux_ratio"),
-                JsonFields.number(o, "top_pressure_bar"), JsonFields.number(o, "diameter_m"), draws, steam, pumparounds);
+                JsonFields.number(o, "top_pressure_bar"), JsonFields.number(o, "diameter_m"), draws, steam, pumparounds, o.has("condensate") ? JsonFields.text(o, "condensate") : "");
     }
 
     /** Adds this column's fields to a {@code columnpreset} file. */
@@ -92,6 +105,7 @@ public record V3ColumnTemplate(double designFeed, int trays, int feedTray, doubl
         o.addProperty("reflux_ratio", refluxRatio);
         o.addProperty("top_pressure_bar", topPressure);
         o.addProperty("diameter_m", diameter);
+        if (!condensate.isEmpty()) o.addProperty("condensate", condensate);
         var drawRows = new JsonArray();
         for (var d : draws) {
             var row = new JsonObject();

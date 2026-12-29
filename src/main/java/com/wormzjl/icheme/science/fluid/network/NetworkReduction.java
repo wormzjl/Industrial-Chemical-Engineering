@@ -95,9 +95,9 @@ public final class NetworkReduction {
             double pb=b.state().pressure()+PortStreams.portHead(model,b,pipe.secondPort(),b.state());
             double dz=b.elevation()-a.elevation(),difference=pa-pb;
             drive[i][0]=PassiveStepSolver.boundaryAllowed(graph,pipe,1)
-                    ?difference-PortStreams.columnDensity(model,a.state(),pipe.firstPort(),pipe.volume())*PassiveStepSolver.GRAVITY*dz:Double.NEGATIVE_INFINITY;
+                    ?difference-PortStreams.columnDensity(model,a.state(),PortEnd.first(graph,pipe))*PassiveStepSolver.GRAVITY*dz:Double.NEGATIVE_INFINITY;
             drive[i][1]=PassiveStepSolver.boundaryAllowed(graph,pipe,-1)
-                    ?-(difference-PortStreams.columnDensity(model,b.state(),pipe.secondPort(),pipe.volume())*PassiveStepSolver.GRAVITY*dz):Double.NEGATIVE_INFINITY;
+                    ?-(difference-PortStreams.columnDensity(model,b.state(),PortEnd.second(graph,pipe))*PassiveStepSolver.GRAVITY*dz):Double.NEGATIVE_INFINITY;
         }
         return drive;
     }
@@ -130,31 +130,15 @@ public final class NetworkReduction {
      * such nodes, each connection on it crossed once, drives above it ({@link #pathDriven}), no loop of connections has a net drive above it ({@link #loopDriven}),
      * and, when the state is a step's end, no connection carries more than the flow the resolution drives through it
      * ({@link #resolutionFlow}). The state itself is never rounded; it is only no longer stepped.</li>
+     * <li>An island with gas under liquid at the two ends of an open line is not at rest: they change places ({@link RisingGas}).</li>
      * </ul>
      *
      * @param flows   the mass flows of the step that ended in this state, or null at an interval start (flows are not state)
      * @param refused the movers refused for the slice ({@link InletPhase#decide}), one flag per connection; null for none
      */
     public static boolean atRest(PassiveNetwork graph,FluidThermodynamics model,double[] flows,boolean[] refused) {
-        // Material a module delivers or withdraws in the interval moves stock whatever the hydraulics do.
-        if(!graph.scheduledTransfers().isEmpty())return false;
-        boolean stock=false;
-        for(var node:graph.reservoirs()) {
-            if(node.kind()==PassiveNetwork.NodeKind.PORT)return false;
-            stock|=node.kind()==PassiveNetwork.NodeKind.GENERATOR||node.kind()==PassiveNetwork.NodeKind.RESERVOIR&&!PassiveStepSolver.holdsNoFluid(node);
-            if(!node.fixed()&&flushable(node,model))return false;
-            // An open vessel holding gas or liquid above its fill height gives it to the atmosphere (OpenVessel).
-            if(OpenVessel.releasing(node)||node.inventory().tower()!=null&&!node.empty())return false;
-            // A kettle's pool heated by its bundle (W7) moves heat whatever the hydraulics do.
-            if(PassiveStepSolver.poolHeat(node)!=0)return false;
-            if(node.kind()==PassiveNetwork.NodeKind.RESERVOIR&&!PassiveStepSolver.holdsNoFluid(node)&&Math.abs(PhaseLayout.wallRow(node.state(),node.inventory().wallCapacity(),null,node.inventory().ambient()))>WALL_RESOLUTION)return false;
-        }
-        // Nothing to move: no generator, no vessel holding fluid (solids alone do not move, D33: they ride the liquid; voids
-        // only receive, and a junction's buffer is its relaxation row's state, never material, D46; a minted one no source
-        // reaches holds a placeholder, D55).
-        if(!stock)return true;
+        var stands=stands(graph,model,refused);if(stands!=Stands.DRIVES_ALONE)return stands==Stands.NO_STOCK;
         boolean[] closed=closedMovers(graph,refused);
-        for(int i=0;i<closed.length;i++)if(!closed[i]&&graph.pipes().get(i).control() instanceof FlowControl.Mover)return false;
         // The closures are read as the caller hands them: at an interval start every one but a stopped filter's is open
         // (owner decision D33, {@link #reopened}), at a step's end those its interval decided stand.
         var drives=drives(graph,model);
@@ -183,7 +167,75 @@ public final class NetworkReduction {
             var scratch=new MixtureViscosity.Workspace();
             for(int i=0;i<flows.length;i++)if(Math.abs(flows[i])>resolutionFlow(graph,model,i,scratch))return false;
         }
-        return true;
+        // Gas under liquid in a line at rest changes places with it, whatever no pressure drives.
+        return !RisingGas.due(graph,model);
+    }
+    /**
+     * Whether the interval {@code solved} from {@code start} moved nothing a gauge reads, so that it was a rest interval (main ruling of
+     * 2026-12-28, NETWORK_FAULTS_REVIEW.md section 15). {@link #atRest} reads each drive as an estimate, each way with the column of the end
+     * the stream would come from: still lines that kept gas a few kelvin off their vessels' add up to more than 0.1 Pa, and at no flow the
+     * fittings never even out. Where the solve spent under the gauge's 0.1 Pa in friction on every path and loop, its answer stands.
+     *
+     * <p>That holds only where no flow means no drive, where friction limits the flow. So the interval was solved whole, {@code duration} seconds
+     * with no step refused; no vessel's pressure moved by more than the resolution; no connection passed more, either way, than the resolution
+     * drives through it ({@link #resolutionFlow}), and none that a control regulates passed anything; nothing but a drive could move the island
+     * ({@link #stands}); and no open connection has two fluids at its ends ({@link Drawn#phase}): the heavier comes down past the lighter whatever
+     * one interval found. The caller keeps the start as it was, so what a gauge does not read is not moved.
+     */
+    static boolean movedNothing(PassiveNetwork start,FluidThermodynamics model,PassiveIntervalSolver.Result solved,double duration,boolean[] refused) {
+        if(solved.rejectedSubsteps()!=0||solved.advancedSeconds()!=duration)return false;
+        var graph=solved.graph();
+        if(stands(start,model,refused)!=Stands.DRIVES_ALONE||graph.pipes().size()!=start.pipes().size()||graph.reservoirs().size()!=start.reservoirs().size())return false;
+        for(int e=0;e<graph.pipes().size();e++) {
+            // A closure or a cake the interval changed is a fact it leaves behind.
+            var was=start.pipes().get(e);var is=graph.pipes().get(e);
+            if(was.id()!=is.id()||!Objects.equals(was.filter(),is.filter())||is.effectiveBlockedDirections()!=was.effectiveBlockedDirections())return false;
+        }
+        // A tank that came to its supply's pressure within the interval ends it without a flow, but it moved.
+        for(int i=0;i<graph.reservoirs().size();i++) {
+            var was=start.reservoirs().get(i);if(was.kind()!=PassiveNetwork.NodeKind.RESERVOIR)continue;
+            if(!(Math.abs(graph.reservoirs().get(i).state().pressure()-was.state().pressure())<=REST_RESOLUTION))return false;
+        }
+        var scratch=new MixtureViscosity.Workspace();double[] most=new double[graph.pipes().size()];double[][] spent=new double[most.length][2];
+        for(int e=0;e<most.length;e++) {
+            if(meetsAnother(start,model,e,solved.endpointModes().get(e),scratch))return false;
+            most[e]=resolutionFlow(start,model,e,scratch);double q=solved.endpointFlows()[e];if(Math.abs(solved.averageMassFlows()[e])>Math.abs(q))q=solved.averageMassFlows()[e];
+            if(!(Math.abs(q)<=most[e]))return false;
+            // The loss of the flow itself: in a wide gas line the resolution's laminar flow is a turbulent one and loses more than the resolution.
+            if(q!=0){spent[e][0]=Math.signum(q)*lossOf(start,model,e,Math.abs(q),scratch);spent[e][1]=-spent[e][0];}
+            if(solved.endpointModes().get(e)==FlowControl.Mode.VALVE_REGULATING&&solved.averageMassFlows()[e]!=0)return false;
+        }
+        var index=new HashMap<Long,Integer>();for(int e=0;e<most.length;e++)index.put(graph.pipes().get(e).id(),e);
+        for(var t:solved.pipeTransfers()) {
+            var e=index.get(t.pipeId());
+            if(e==null||t.forward().massKg()>most[e]*solved.advancedSeconds()||t.reverse().massKg()>most[e]*solved.advancedSeconds())return false;
+        }
+        return !pathDriven(start,spent)&&!loopDriven(start,spent);
+    }
+    /** What {@link #stands} finds: nothing to move, something but a drive that moves it, or drives alone left to ask. */
+    private enum Stands { NO_STOCK, MOVES, DRIVES_ALONE }
+    /** Every condition of {@link #atRest} but its drives and flows. */
+    private static Stands stands(PassiveNetwork graph,FluidThermodynamics model,boolean[] refused) {
+        // Material a module delivers or withdraws in the interval moves stock whatever the hydraulics do.
+        if(!graph.scheduledTransfers().isEmpty())return Stands.MOVES;
+        boolean stock=false;
+        for(var node:graph.reservoirs()) {
+            if(node.kind()==PassiveNetwork.NodeKind.PORT)return Stands.MOVES;
+            stock|=node.kind()==PassiveNetwork.NodeKind.GENERATOR||node.kind()==PassiveNetwork.NodeKind.RESERVOIR&&!PassiveStepSolver.holdsNoFluid(node);
+            if(!node.fixed()&&flushable(node,model))return Stands.MOVES;
+            // An open vessel holding gas or liquid above its fill height gives it to the atmosphere (OpenVessel).
+            if(OpenVessel.releasing(node)||node.inventory().tower()!=null&&!node.empty())return Stands.MOVES;
+            // A kettle's pool heated by its bundle (W7) moves heat whatever the hydraulics do.
+            if(PassiveStepSolver.poolHeat(node)!=0)return Stands.MOVES;
+            if(node.kind()==PassiveNetwork.NodeKind.RESERVOIR&&!PassiveStepSolver.holdsNoFluid(node)&&Math.abs(PhaseLayout.wallRow(node.state(),node.inventory().wallCapacity(),null,node.inventory().ambient()))>WALL_RESOLUTION)return Stands.MOVES;
+        }
+        // Nothing to move: no generator, no vessel holding fluid (solids alone do not move, D33: they ride the liquid; voids
+        // only receive, and a junction's buffer is its relaxation row's state, never material, D46; a minted one no source
+        // reaches holds a placeholder, D55).
+        if(!stock)return Stands.NO_STOCK;
+        boolean[] closed=closedMovers(graph,refused);
+        for(int i=0;i<closed.length;i++)if(!closed[i]&&graph.pipes().get(i).control() instanceof FlowControl.Mover)return Stands.MOVES;
+        return Stands.DRIVES_ALONE;
     }
     /** {@code graph} with every transport closure lifted ({@link PassiveNetwork.Pipe#blockedDirections} zero) except a
      * filter's stopped at its capacity ({@link InlineFilter#stoppedAtCapacity}), which stands until the cake is cleared:
@@ -230,16 +282,41 @@ public final class NetworkReduction {
     static double resolutionFlow(PassiveNetwork graph,FluidThermodynamics model,int edge,MixtureViscosity.Workspace scratch) {
         var pipe=graph.pipes().get(edge);double flow=Double.POSITIVE_INFINITY;
         for(int node:new int[]{pipe.first(),pipe.second()}) {
-            var s=graph.reservoirs().get(node).state();var port=pipe.portAt(node);var particles=particles(model,graph.reservoirs().get(node));
-            double density=PortStreams.endDensity(model,s,port,pipe.volume());int phase=PhaseDraw.leading(model,s,port);
-            double viscosity=PhaseDraw.mixedLiquids(s,port)?PortStreams.mixedViscosity(model,s,pipe.volume(),scratch,particles):phase<0?viscosity(model,s,scratch,particles):model.phaseViscosity(s,phase,scratch,null,particles);
-            double slope;
-            if(pipe.filter()==null)slope=pipe.loss(0,density,viscosity).massFlowDerivative();
-            else{double loading=pipe.filter().loading();slope=PassiveStepSolver.cakeResistance(pipe.filter(),viscosity,loading)/density;}
+            var drawn=drawn(graph,model,pipe,node,scratch);
+            double slope=pipe.filter()==null?pipe.loss(0,drawn.density(),drawn.viscosity()).massFlowDerivative():cake(pipe,drawn);
             flow=Math.min(flow,REST_RESOLUTION/slope);
         }
         return flow;
     }
+    /** What connection {@code edge} loses at {@code flow} kg/s, Pa, by its own law, in the fluid of {@link #resolutionFlow}: the larger of its two ends'. */
+    private static double lossOf(PassiveNetwork graph,FluidThermodynamics model,int edge,double flow,MixtureViscosity.Workspace scratch) {
+        var pipe=graph.pipes().get(edge);double loss=0;
+        for(int node:new int[]{pipe.first(),pipe.second()}) {
+            var drawn=drawn(graph,model,pipe,node,scratch);
+            loss=Math.max(loss,pipe.filter()==null?pipe.loss(flow,drawn.density(),drawn.viscosity()).pressureDrop():cake(pipe,drawn)*flow);
+        }
+        return loss;
+    }
+    /** Whether open connection {@code e} has two fluids at its ends: liquid and gas, oil and water, or an end that draws several at once. */
+    private static boolean meetsAnother(PassiveNetwork graph,FluidThermodynamics model,int e,FlowControl.Mode mode,MixtureViscosity.Workspace scratch) {
+        var pipe=graph.pipes().get(e);
+        if(pipe.effectiveBlockedDirections()==3)return false;
+        if(!(pipe.control() instanceof FlowControl.Passive)&&(mode==FlowControl.Mode.CLOSED||mode==FlowControl.Mode.INLET_WRONG_PHASE))return false;
+        if(pipe.control() instanceof FlowControl.Valve valve&&!valve.bare()&&!valve.pressureControl()&&!(valve.targetMassFlow(1)>0))return false;
+        int first=drawn(graph,model,pipe,pipe.first(),scratch).phase();
+        return first<0||first!=drawn(graph,model,pipe,pipe.second(),scratch).phase();
+    }
+    /** What a port draws first: its density, kg/m3, its viscosity, Pa s, and its phase, -1 where it draws several at once. */
+    private record Drawn(double density,double viscosity,int phase) {}
+    private static Drawn drawn(PassiveNetwork graph,FluidThermodynamics model,PassiveNetwork.Pipe pipe,int node,MixtureViscosity.Workspace scratch) {
+        var s=graph.reservoirs().get(node).state();var end=PortEnd.at(graph,pipe,node);var particles=particles(model,graph.reservoirs().get(node));
+        double oil=PhaseDraw.oilShare(model,s,end);int phase=PhaseDraw.leading(model,s,end,oil);
+        int only=PhaseDraw.mixed(oil)?-1:phase;
+        if(phase<0&&!PhaseDraw.mixed(oil))for(int held:new int[]{FluidThermodynamics.GAS,FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS})if(FluidThermodynamics.holdsPhase(s,held)){if(only>=0){only=-1;break;}only=held;}
+        return new Drawn(PortStreams.endDensity(model,s,end),PhaseDraw.mixed(oil)?PortStreams.mixedViscosity(model,s,oil,scratch,particles):phase<0?viscosity(model,s,scratch,particles):model.phaseViscosity(s,phase,scratch,null,particles),only);
+    }
+    /** What a filter's connection loses per kg/s, Pa s/kg, at its present loading. */
+    private static double cake(PassiveNetwork.Pipe pipe,Drawn drawn){return PassiveStepSolver.cakeResistance(pipe.filter(),drawn.viscosity(),pipe.filter().loading())/drawn.density();}
     /** Whether an accepted step would flush a trace of this node (decision D16): its state is then not the rest state. A
      * solid population is a trace below the same share of the node's mass, as the flush reads it (batch 2026-11-30-trace-floor). */
     private static boolean flushable(PassiveNetwork.Reservoir node,FluidThermodynamics model) {

@@ -6,6 +6,7 @@ import com.wormzjl.icheme.science.equipment.ColumnDesign;
 import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs;
 import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs.Value;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
+import com.wormzjl.icheme.science.equipment.Condensate;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ExchangerType;
@@ -143,6 +144,11 @@ public final class ColumnDesignTags {
             hydraulics.putInt("MaximumFloodTray", reference.maximumFloodTray());
         }
         tag.put("Hydraulics", hydraulics);
+        // An absorber's solvent (shape fields 22); written only where the column has no condenser.
+        if (point.solvent() != null) {
+            tag.put("SolventFlows", doubles(point.solvent().rates()));
+            tag.putDouble("SolventTemperature", point.solvent().temperature());
+        }
         return tag;
     }
 
@@ -166,7 +172,7 @@ public final class ColumnDesignTags {
                 number(tag, "RefluxRatio"), number(tag, "ReboilerDuty"), readDoubles(tag, "SteamFlows", ColumnTrays.MAX_STEAM + 1),
                 readDoubles(tag, "SteamTemperatures", ColumnTrays.MAX_STEAM + 1), readDoubles(tag, "Draws", ColumnTrays.MAX_DRAWS + 1),
                 readDoubles(tag, "PumparoundDuties", ColumnTrays.MAX_PUMPAROUNDS + 1), strings(tag, "PumparoundSplits", ColumnTrays.MAX_PUMPAROUNDS + 1),
-                reference);
+                reference, tag.contains("SolventFlows") ? new ShapeRepair.SavedSolvent(readDoubles(tag, "SolventFlows", limit), number(tag, "SolventTemperature")) : null);
     }
 
     private static ListTag doubles(double[] values) {
@@ -221,6 +227,8 @@ public final class ColumnDesignTags {
             for (var kind : components.coolerKinds()) kinds.add(StringTag.valueOf(kind.name()));
             tag.put("CoolerKinds", kinds);
         }
+        // Where the condensate goes, by name (shape fields 22); written only where all of it is returned, not for the design before it.
+        if (components.condensate() != Condensate.PARTED) tag.putString("Condensate", components.condensate().name());
         return tag;
     }
 
@@ -277,7 +285,9 @@ public final class ColumnDesignTags {
                 // What holds a vacuum top, by name: the ejector where none is written (the writer leaves it out); resolved with the other kinds.
                 tag.contains("Vacuum") ? tag.getString("Vacuum") : ColumnComponents.Vacuum.EJECTOR.name(),
                 // What cools each pumparound, by name: every one an exchanger where none is written (the writer leaves it out).
-                strings(tag, "CoolerKinds", ColumnTrays.MAX_PUMPAROUNDS + 1));
+                strings(tag, "CoolerKinds", ColumnTrays.MAX_PUMPAROUNDS + 1),
+                // Where the condensate goes, by name: parted where none is written (the writer leaves it out).
+                tag.contains("Condensate") ? tag.getString("Condensate") : Condensate.PARTED.name());
     }
 
     public static CompoundTag writeExchangers(ColumnComponents.Exchangers types) {

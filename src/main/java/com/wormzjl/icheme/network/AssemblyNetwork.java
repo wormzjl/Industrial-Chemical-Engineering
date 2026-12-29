@@ -293,6 +293,9 @@ public final class AssemblyNetwork {
             b.writeUtf(e.getKey(), MAX_TEXT);
             b.writeDouble(e.getValue());
         }
+        // Where the column's condensate goes, and whether its trays hold water now (batch 2026-12-25-amine-absorption, icheme-51).
+        b.writeEnum(o.condensate());
+        b.writeBoolean(o.water());
     }
 
     private static @Nullable OperationView readOperation(RegistryFriendlyByteBuf b) {
@@ -392,7 +395,7 @@ public final class AssemblyNetwork {
             for (int i = 0, n = Wire.count(b, OperationView.MAX_HELD, 1 + Double.BYTES, "held set point"); i < n; i++)
                 held.put(b.readUtf(MAX_TEXT), b.readDouble());
             return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear,
-                    compositions, air, ejector, sourPh, bottom, contents, held);
+                    compositions, air, ejector, sourPh, bottom, contents, held, b.readEnum(com.wormzjl.icheme.science.equipment.Condensate.class), b.readBoolean());
         } catch (IllegalArgumentException invalid) {
             throw new DecoderException(invalid.getMessage());
         }
@@ -422,12 +425,13 @@ public final class AssemblyNetwork {
         b.writeDouble(s.refluxRatio());
         b.writeDouble(s.reboilerPerFeed());
         for (double[] values : List.of(s.steamPerFeed(), s.drawsPerFeed(), s.pumparoundsPerFeed())) Wire.doubles(b, values);
+        b.writeDouble(s.solventFlow());
     }
 
     private static Setpoints readSetpoints(RegistryFriendlyByteBuf b) {
         double design = b.readDouble(), feed = b.readDouble(), condenser = b.readDouble(), reflux = b.readDouble(), reboiler = b.readDouble();
         return new Setpoints(design, feed, condenser, reflux, reboiler, Wire.doubles(b, MAX_VALUES, "set point"), Wire.doubles(b, MAX_VALUES, "set point"),
-                Wire.doubles(b, MAX_VALUES, "set point"));
+                Wire.doubles(b, MAX_VALUES, "set point"), b.readDouble());
     }
 
     private static AssemblyView read(RegistryFriendlyByteBuf b) {
@@ -717,9 +721,11 @@ public final class AssemblyNetwork {
     }
 
     private static void open(ServerPlayer player, BlockPos origin, BlockPos column, BlockPos anchor, EquipmentShape clicked, long selected) {
+        var opened = com.wormzjl.icheme.world.level.block.EquipmentStructure.find(player.serverLevel(), column);
+        boolean absorber = opened != null && opened.shape().trays() != null && opened.shape().trays().absorber();
         double reach = AssemblyMenu.REACH + Math.max(clicked.sizeX(), Math.max(clicked.sizeY(), clicked.sizeZ()));
         player.openMenu(new SimpleMenuProvider((id, inventory, p) -> new AssemblyMenu(id, inventory, origin, column, anchor, reach, selected),
-                Component.translatable("gui.icheme.assembly.title")), buffer -> {
+                Component.translatable(absorber ? "gui.icheme.assembly.title_absorber" : "gui.icheme.assembly.title")), buffer -> {
             buffer.writeBlockPos(origin);
             buffer.writeBlockPos(column);
             buffer.writeBlockPos(anchor);

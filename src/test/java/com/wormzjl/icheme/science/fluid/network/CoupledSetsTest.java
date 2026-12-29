@@ -199,6 +199,31 @@ class CoupledSetsTest extends PortFixture {
     }
     private PassiveNetwork.Reservoir low(long id){return PassiveNetwork.placeholderJunction(id,0,nitrogenAt(.2*BAR));}
 
+    /**
+     * Three make-up frames, two fittings in every line, into a loop at 145 bar, all of it left at 135: the first frame lifts 21.8 bar to 65 at most and the loop's valve
+     * passes nothing in, so at first the line between them stands on nothing but its own pressures. It drains into the later frames until the first delivers. The
+     * residue of its last row cancels to zero, and with no step for it the balance swept the line 0.03 bar at a time (batch 2026-12-25-amine-absorption, U-500's hold).
+     */
+    @Test void aLineOnlyItsOwnPressuresHoldFindsItsRoot() {
+        var nodes=new ArrayList<PassiveNetwork.Reservoir>();var pipes=new ArrayList<PassiveNetwork.Pipe>();double[] swept={.4948,.26,.1351};
+        nodes.add(new PassiveNetwork.Reservoir(1,0,hydrogen(1,320,21.8*BAR),PassiveNetwork.NodeKind.GENERATOR));
+        for(int k=0;k<4;k++)for(int m=0;m<2;m++) {
+            int from=nodes.size()-1;nodes.add(PassiveNetwork.placeholderJunction(10+2*k+m,0,hydrogen(1,k==0?320:316,(k==0?21.8:135)*BAR)));
+            var control=k>0&&m==0?new FlowControl.Compressor(swept[k-1],3,true,swept[k-1],0,1.4e6):new FlowControl.Passive();
+            pipes.add(new PassiveNetwork.Pipe(100+2*k+m,from,from+1,List.of(line(5,.15)),control));
+        }
+        int last=nodes.size()-1;
+        nodes.add(PassiveNetwork.placeholderJunction(20,0,hydrogen(1,319,145*BAR)));pipes.add(new PassiveNetwork.Pipe(120,last,last+1,List.of(line(5,.15)),valve(.8065)));
+        nodes.add(new PassiveNetwork.Reservoir(21,0,hydrogen(1,319,145.2*BAR),PassiveNetwork.NodeKind.GENERATOR));pipes.add(new PassiveNetwork.Pipe(121,last+2,last+1,List.of(line(5,.15)),new FlowControl.Passive()));
+        nodes.add(new PassiveNetwork.Reservoir(22,0,hydrogen(1,319,144.8*BAR),PassiveNetwork.NodeKind.VOID));pipes.add(new PassiveNetwork.Pipe(122,last+1,last+3,List.of(line(5,.15)),new FlowControl.Passive()));
+        var graph=new PassiveNetwork(nodes,pipes);var solver=new PassiveStepSolver(model);
+        var start=solver.balance.balanceStart(graph,solver.devices.initialModes(graph),new boolean[pipes.size()],null,NOOP);
+        double[] p=start.graph().reservoirs().stream().mapToDouble(n->n.state().pressure()/BAR).toArray();
+        assertTrue(start.converged(),Arrays.toString(p));
+        for(int m=0;m<2;m++){assertEquals(42,p[3+m],1,Arrays.toString(p));assertEquals(82,p[5+m],1,Arrays.toString(p));assertEquals(145,p[7+m],1,Arrays.toString(p));}
+        for(int e=0;e<=8;e++)assertEquals(.806,start.lawFlows()[e],.01,"connection "+e);
+    }
+
     /** A pressure valve that regulates behind a meter passes the meter's kilogram, not what its open pipe would from its set. */
     @Test void aRegulatingPressureValvePassesWhatArrives() {
         var nodes=List.of(new PassiveNetwork.Reservoir(1,0,waterSupply(60*BAR),PassiveNetwork.NodeKind.GENERATOR),PassiveNetwork.placeholderJunction(2,0,waterSupply(60*BAR)),PassiveNetwork.placeholderJunction(3,0,waterSupply(20*BAR)),new PassiveNetwork.Reservoir(4,0,waterSupply(2*BAR),PassiveNetwork.NodeKind.VOID));

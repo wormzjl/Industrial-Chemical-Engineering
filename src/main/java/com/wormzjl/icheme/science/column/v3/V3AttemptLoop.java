@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.column.v3;
 
+import com.wormzjl.icheme.science.column.v3.thermo.V3FeedPhase;
 import com.wormzjl.icheme.science.column.v3.thermo.V3FlashResult;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ColumnProperties;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
@@ -249,17 +250,56 @@ final class V3AttemptLoop {
                 () -> thermo.flashTP(temperature, pressure, feed, thermo.newWorkspace()));
     }
 
-    /** One warm condenser flash correction per rung; its candidate still needs the full fresh audit. */
+    /**
+     * One warm condenser flash correction per rung; its candidate still needs the full fresh audit. Where it is not accepted, {@code pass}
+     * is refused for its drum's phase alone, or stands as solved ({@link V3DrumAsSolved}).
+     */
     static PhaseCorrection correctCondenserPhase(
             V3SolvePass pass, V3ColumnProperties thermo, V3SolveControl control,
             V3SolvePolicy policy, CondenserAttempts condenserAttempts) {
         if (!hasCondenserPhaseMismatch(pass)) return new PhaseCorrection(pass, false);
         condenserAttempts.beginPhaseCorrection();
-        if (!pass.attempt().evidence().convergenceEvidence().satisfiesGates()
-                || pass.audit().checks().stream().anyMatch(check -> !check.hasFamily(V3AuditFamily.CONDENSER_PHASE) && !check.passed())) {
+        if (!onlyItsDrumFails(pass)) {
             return new PhaseCorrection(withPhaseEvents(pass,
                     "condenser phase transition unavailable: other convergence or audit gates also failed"), true);
         }
+        PhaseCorrection corrected = otherCondenserPhase(pass, thermo, control, policy, condenserAttempts);
+        if (publishesSuccess(corrected.pass().attempt(), corrected.pass().audit())) return corrected;
+        V3DrumAsSolved.refuse();
+        if (!V3DrumAsSolved.stands()) return corrected;
+        condenserAttempts.finishPhaseCorrection(true);
+        return new PhaseCorrection(asSolved(pass), true);
+    }
+
+    /** Whether {@code pass} converged and only the check of its drum's phase refuses it. */
+    private static boolean onlyItsDrumFails(V3SolvePass pass) {
+        return hasCondenserPhaseMismatch(pass) && pass.attempt().evidence().convergenceEvidence().satisfiesGates()
+                && pass.audit().checks().stream().allMatch(check -> check.passed() || check.hasFamily(V3AuditFamily.CONDENSER_PHASE));
+    }
+
+    /**
+     * {@code pass} with the failed check of its drum's phase as a notice, where nothing else refuses it; any other as it is. The state is not touched: the
+     * drum's outlets leave as they were solved, and the line behind the drum flashes them.
+     */
+    static V3SolvePass asSolved(V3SolvePass pass) {
+        if (!onlyItsDrumFails(pass)) return pass;
+        V3ColumnProblem problem = pass.prepared().problem();
+        String found = pass.audit().checks().stream().filter(check -> check.hasFamily(V3AuditFamily.CONDENSER_PHASE) && !check.passed())
+                .map(V3AcceptanceAudit.Check::detail).findFirst().orElseThrow();
+        boolean liquid = problem.topology().condenserPhaseBranch() == V3CondenserPhaseBranch.LIQUID_ONLY;
+        String notice = String.format(Locale.ROOT, "Warning: the condenser's drum stands as it was solved, %s at %.1f °C and %.0f kPa: at equilibrium %s",
+                liquid ? "liquid alone" : "gas and liquid", pass.attempt().state().temperatureKelvin(0) - 273.15, problem.nodePressurePascal(0) / 1000.0,
+                liquid ? "that liquid would give gas" : found.contains(V3FeedPhase.LIQUID + ", not") ? "all of it would be liquid"
+                        : found.contains(V3FeedPhase.VAPOR + ", not") ? "all of it would be gas" : "the two would share it otherwise");
+        return new V3SolvePass(pass.attempt(), pass.audit().without(V3AuditFamily.CONDENSER_PHASE, notice), pass.feedMolarEnthalpyJoulesPerMol(), pass.solvePath(),
+                pass.recoverySeed(), pass.terminalStageCount(), pass.reachedRequestedProblem(), pass.attemptedRequestedProblem(), false,
+                pass.solverEvents(), pass.prepared());
+    }
+
+    /** {@code pass} solved again on the branch its overhead's flash asks for. */
+    private static PhaseCorrection otherCondenserPhase(
+            V3SolvePass pass, V3ColumnProperties thermo, V3SolveControl control,
+            V3SolvePolicy policy, CondenserAttempts condenserAttempts) {
         V3CondenserPhaseTransition.Prepared transition;
         try {
             transition = V3CondenserPhaseTransition.prepare(pass.prepared().problem(), pass.attempt().state(), thermo, control);

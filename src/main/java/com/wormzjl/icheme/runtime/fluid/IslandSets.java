@@ -119,7 +119,7 @@ public final class IslandSets {
         // The tags move by the moles' own map (WP2 decision D-a).
         var inventory=new PassiveNetwork.Inventory(i.volume(),amounts(i.moles(),map,to.componentCount(),"amounts"),i.internalEnergy(),i.solids(),i.levelHeight(),i.open(),i.geometry(),onList(i.pool(),to),i.tower(),i.rigid()).withBlanket(i.blanket())
                 .withTags(i.tags()==null?null:i.tags().mapped(map,to.componentCount())).withPlaceholder(i.placeholder());
-        return new PassiveNetwork.Reservoir(n.id(),n.elevation(),state(n.state(),from,to),n.kind(),inventory);
+        return new PassiveNetwork.Reservoir(n.id(),n.elevation(),state(n.state(),from,to),n.kind(),inventory,n.water());
     }
     /** A graph on {@code to}: every node ({@link #node}); its connections carry no amounts. */
     public static PassiveNetwork graph(PassiveNetwork g,FluidThermodynamics from,FluidThermodynamics to) {
@@ -149,6 +149,9 @@ public final class IslandSets {
         var phases=s.phaseMoles();var moved=new double[phases.length][];
         for(int p=0;p<phases.length;p++)moved[p]=map==null?phases[p].clone():amounts(phases[p],map,width,"amounts");
         return new PipeTransfer.Stream(s.massKg(),moved,s.phaseVolumes(),s.solids());
+    }
+    static List<TagTransport.Boundary> tagBoundaries(List<TagTransport.Boundary> tags,FluidThermodynamics from,FluidThermodynamics to) {
+        return same(from,to)?tags:tagBoundaries(tags,map(from,to),to.componentCount());
     }
     /** Tag bookings on the axis {@code map} of {@code width} carriers ({@link com.wormzjl.icheme.science.solute.TagSet#mapped}). */
     private static List<TagTransport.Boundary> tagBoundaries(List<TagTransport.Boundary> tags,int[] map,int width) {
@@ -188,7 +191,7 @@ public final class IslandSets {
         var i=n.inventory();
         return new PassiveNetwork.Reservoir(n.id(),n.elevation(),cut(n.state(),map,world.compounds().size()),n.kind(),
                 new PassiveNetwork.Inventory(i.volume(),amounts(i.moles(),map,world.componentCount(),"amounts"),i.internalEnergy(),i.solids(),i.levelHeight(),i.open(),i.geometry(),onList(i.pool(),world),i.tower(),i.rigid()).withBlanket(i.blanket())
-                        .withTags(i.tags()==null?null:i.tags().mapped(map,world.componentCount())).withPlaceholder(i.placeholder()));
+                        .withTags(i.tags()==null?null:i.tags().mapped(map,world.componentCount())).withPlaceholder(i.placeholder()),n.water());
     }
     private static PassiveNetwork paddedGraph(PassiveNetwork g,int[] map,FluidThermodynamics world) {
         var nodes=new ArrayList<PassiveNetwork.Reservoir>(g.reservoirs().size());
@@ -220,7 +223,7 @@ public final class IslandSets {
             if(o==null){nodes.add(node(n,world,own));continue;}
             var moved=node(o.node(),o.model(),own);var held=moved.inventory();
             // The compiled node's tags are on the world list: the origin's, on this list, replace them (WP2b).
-            nodes.add(new PassiveNetwork.Reservoir(n.id(),n.elevation(),moved.state(),n.kind(),n.inventory().withTags(null).with(held.moles(),held.internalEnergy(),held.solids()).withTags(held.tags())));
+            nodes.add(new PassiveNetwork.Reservoir(n.id(),n.elevation(),moved.state(),n.kind(),n.inventory().withTags(null).with(held.moles(),held.internalEnergy(),held.solids()).withTags(held.tags()),moved.water()));
         }
         return new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers());
     }
@@ -232,23 +235,32 @@ public final class IslandSets {
         for(var n:graph.reservoirs())held(n,model,into);
         for(var p:graph.pipes())if(p.filter()!=null)crystals(p.filter().captured(),into);
     }
-    static void held(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
+    /** The compounds node {@code n}'s amounts and state are of; {@code Water} where it holds some. */
+    static void amounts(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
         var names=model.compounds();var moles=n.inventory().moles();var totals=n.state().totals();
         for(int i=0;i<names.size();i++)if(moles[i]!=0||totals[i]!=0)into.add(names.get(i));
         if(moles[names.size()]!=0||totals[names.size()]!=0)into.add(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);
-        crystals(n.inventory().solids(),into);crystals(n.state().solids(),into);
-        ions(n,model,into);
-        salts(n,model,into);
-        accounts(n,model,into);
-        cracking(n,model,into);
+    }
+    static void held(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
+        amounts(n,model,into);
+        crystals(n.state().solids(),into);
+        turns(n.inventory(),model,into);
+    }
+    /** The compounds what {@code held} holds may turn into at an interval's start: those of its crystals, its ions, its salts, its accounts and its cracked mass. */
+    static void turns(PassiveNetwork.Inventory held,FluidThermodynamics model,Set<String> into) {
+        crystals(held.solids(),into);
+        ions(held,model,into);
+        salts(held,model,into);
+        accounts(held,model,into);
+        cracking(held,model,into);
     }
     /**
-     * The thermal cracking law's products (batch 2026-11-16-solute-reaction-system, T2, choice 7 (a)): where node {@code n}'s
+     * The thermal cracking law's products (batch 2026-11-16-solute-reaction-system, T2, choice 7 (a)): where {@code stock}'s
      * tags hold {@code cracked} or {@code cracked_paid} (T3 stage 2) above 0, every species the law makes (its gas compounds, its lightest liquid and the cuts of
      * its ladder) and hydrogen sulfide, where the package lists them, so one growth gives every carrier its whole row.
      */
-    static void cracking(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
-        var held=n.inventory().tags();if(held==null||held.zero())return;
+    private static void cracking(PassiveNetwork.Inventory stock,FluidThermodynamics model,Set<String> into) {
+        var held=stock.tags();if(held==null||held.zero())return;
         var plan=model.tagModel().cracking();if(plan==null||!(held.total(plan.cracked())>0)&&!(plan.paid()>=0&&held.total(plan.paid())>0))return;
         var whole=model.whole().compounds();var table=plan.table();var species=table.species();
         for(int s:table.ladder())if(whole.contains(species.get(s).id()))into.add(species.get(s).id());
@@ -256,12 +268,12 @@ public final class IslandSets {
         if(plan.sulfur()>=0&&whole.contains(com.wormzjl.icheme.science.solute.CrackingPlan.HYDROGEN_SULFIDE))into.add(com.wormzjl.icheme.science.solute.CrackingPlan.HYDROGEN_SULFIDE);
     }
     /**
-     * The compounds whose accounts node {@code n}'s tags hold (batch 2026-11-16-solute-reaction-system, WPK-2): the compound
+     * The compounds whose accounts {@code stock}'s tags hold (batch 2026-11-16-solute-reaction-system, WPK-2): the compound
      * of each {@code account} record of the catalog whose tag the stock holds other than 0 (a debt too), where the package
      * lists it, so an island whose vessel holds the account carries the compound it settles into.
      */
-    static void accounts(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
-        var held=n.inventory().tags();if(held==null||held.zero())return;
+    static void accounts(PassiveNetwork.Inventory stock,FluidThermodynamics model,Set<String> into) {
+        var held=stock.tags();if(held==null||held.zero())return;
         var whole=model.whole();var tags=model.tagModel();
         for(var record:whole.catalog().reactions()) {
             if(!(record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Account law))continue;
@@ -273,43 +285,41 @@ public final class IslandSets {
         }
     }
     /**
-     * The gases of each salt whose solid node {@code n}'s stock holds (batch 2026-11-16-solute-reaction-system, WP4d-4): per
-     * equilibrium record of the catalog whose law names a solid the stock's solids hold, the volatiles of the ionisation
-     * records whose ions it uses, where the package lists them, so a vessel that holds the solid can give its gases back.
+     * The gases of each salt whose solid {@code stock} holds (batch 2026-11-16-solute-reaction-system, WP4d-4): per
+     * equilibrium record of the catalog whose law names a solid the stock's solids hold, the compounds whose ions it
+     * uses, where the package lists them, so a vessel that holds the solid can give its gases back.
      */
-    static void salts(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
-        var solids=n.inventory().solids();if(solids.empty())return;
+    private static void salts(PassiveNetwork.Inventory stock,FluidThermodynamics model,Set<String> into) {
+        var solids=stock.solids();if(solids.empty())return;
         var whole=model.whole();var catalog=whole.catalog();
         for(var record:catalog.equilibria()) {
             if(!(record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Equilibrium law)||law.solidMaterial()==null)continue;
             boolean held=false;for(var p:solids.populations())if(p.material().id().equals(law.solidMaterial())){held=true;break;}
             if(!held)continue;
-            for(var use:record.uses())for(var ionisation:catalog.ionisations())
-                if(ionisation.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation ion&&use.tag().equals(ion.ion())&&ion.volatileId()!=null&&whole.compounds().contains(ion.volatileId()))into.add(ion.volatileId());
+            for(var use:record.uses()){var master=catalog.aqueous().ofTag(use.tag());if(master!=null&&whole.compounds().contains(master.compound()))into.add(master.compound());}
         }
     }
     /**
-     * The acids and bases whose ions node {@code n}'s tags hold (batch 2026-11-16-solute-reaction-system, plan 7.4, WP4b-2
-     * step 4): the volatile of each ionisation record of the catalog whose ion tag the stock holds above 0, where the package
+     * The acids and bases whose ions {@code stock}'s tags hold (batch 2026-11-16-solute-reaction-system, plan 7.4, WP4b-2
+     * step 4): the compound of each master of the water chemistry whose ion tag the stock holds other than 0, where the package
      * lists it, so an island whose vessel holds the ions carries the compound they come back to. A stock without tags (its
      * defaults) holds no ions of a record: no default profile names an ion tag.
      */
-    static void ions(PassiveNetwork.Reservoir n,FluidThermodynamics model,Set<String> into) {
-        var held=n.inventory().tags();if(held==null||held.zero())return;
+    static void ions(PassiveNetwork.Inventory stock,FluidThermodynamics model,Set<String> into) {
+        var held=stock.tags();if(held==null||held.zero())return;
         var whole=model.whole();var tags=model.tagModel();
-        for(var record:whole.catalog().ionisations()) {
-            if(!(record.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Ionisation law)||law.volatileId()==null)continue;
-            if(into.contains(law.volatileId())||!whole.compounds().contains(law.volatileId()))continue;
-            for(int t=0;t<tags.tagCount();t++)if(tags.tags().get(t).id().equals(law.ion())){if(held.total(t)!=0)into.add(law.volatileId());break;}
+        for(int t=0;t<tags.tagCount();t++) {
+            var master=held.total(t)==0?null:whole.catalog().aqueous().ofTag(tags.tags().get(t).id());
+            if(master!=null&&whole.compounds().contains(master.compound()))into.add(master.compound());
         }
     }
     /**
      * Closes an island's finished compound {@code set} under the binding of an acid gas to an amine (batch
-     * 2026-12-25-amine-absorption, N1; {@link com.wormzjl.icheme.science.solute.BoundGasPlan#close}): read on the whole set and
+     * 2026-12-25-amine-absorption, N1; {@link com.wormzjl.icheme.science.aqueous.AqueousRecords#close}): read on the whole set and
      * not node by node, since the amine and the gas may stand in two vessels or come from a column's port. A set without an
      * amine keeps its compounds.
      */
-    static void boundGas(Set<String> set,FluidThermodynamics model){com.wormzjl.icheme.science.solute.BoundGasPlan.close(set,model.whole().compounds());}
+    static void boundGas(Set<String> set,FluidThermodynamics model){model.whole().catalog().aqueous().close(set,model.whole().compounds());}
     static void crystals(com.wormzjl.icheme.science.fluid.state.SolidInventory solids,Set<String> into) {
         for(var p:solids.populations()){var crystal=p.material().crystal();if(crystal!=null)into.add(crystal.component());}
     }
