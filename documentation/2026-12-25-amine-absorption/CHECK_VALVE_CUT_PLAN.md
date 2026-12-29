@@ -636,7 +636,7 @@ The drives on a discharge pressure are the crude unit's charge pump and wash pum
 
 **`ReversedCheckValveTest` before this cure**: its last assertion, 95 kPa behind the valve, may fail by the reading alone, also at 12 kg/s. What the baseline has to say is whether the network is held.
 
-### 18.3 As run, 2026-12-29: the readings are right, the network is still held
+### 18.3 As run, 2026-12-29: the readings, and a second fault
 
 | Tree | Tests | Failed beside the known Chinese text |
 |---|---|---|
@@ -651,6 +651,15 @@ No case that passed before fails. No printed figure moved by more than 1e-12 of 
 - The pump's own line: shutting it stands the pump closed, as if switched off. The next step finds a closed pump whose head beats the line, opens it, and has to push water into the empty line behind. Newton stalls there but at 0.004 s a step, and the interval ends on its substep limit.
 - The plain line behind: the pump stays at its shutoff head, the closure lasts from step to step, the line stands still.
 
-**Proposed, not ruled**: where the forbidden flow crosses a device's own line and a plain line meets it at the same junction with the same forbidden flow, to 1e-6 of it, the plain line is shut. In a scratch copy the passes are the ones predicted above, all four tests pass with the readings, and the class takes 136 solves for 188,817. `SealedDischargeTest`, `DrySuctionTest`, `PumpAheadOfFlowValveTest`, `RestGaugeTest`, `DeadHeadedLineIslandTest` and `PlainCheckValveTest` pass there too and never use the rule.
+**The rule, before it was written** (18.4): where the forbidden flow crosses a device's own line and a plain line meets it at the same junction with the same forbidden flow, to 1e-6 of it, the plain line is shut. In a scratch copy the passes are the ones predicted above, all four tests pass with the readings, and the class takes 136 solves for 188,817. `SealedDischargeTest`, `DrySuctionTest`, `PumpAheadOfFlowValveTest`, `RestGaugeTest`, `DeadHeadedLineIslandTest` and `PlainCheckValveTest` pass there too and never use the rule.
 
-**The drive test's fault was the reading's own**: for a pump that draws straight from a generator, the generator's end was asked before the check valve's. Cured in the commit after the runs; it passes on the compiled classes and has not run through Gradle.
+**The drive test's fault was the reading's own**: for a pump that draws straight from a generator, the generator's end was asked before the check valve's. Cured in the commit after the runs.
+
+### 18.4 The plain line is shut, not the pump's (2026-12-29): the network stands still
+
+**The rule** (`PassiveStepSolver.plainBeside`, main thread's ruling of 16:44): of two lines at one junction that carry the same forbidden flow, to 1e-6 of it, the plain one is shut and the device's own stays open. It names no check valve and no layout.
+**Run**: the picks since `e362c5fd3`, 2,866 tests, with the seed's change (`HEAVY_END_COLUMNS_PLAN.md`, section 10). Only the known Chinese text fails. `ReversedCheckValveTest` passes 4 of 4, `DriveOrderTest` 9 of 9, `ShutValveReadingTest` 6 of 6. The four methods on the left-out list pass outside Gradle.
+**`PlainLineClosureTest`**: the same network with the two lines in both orders, and the two flows apart by rounding either way. The plain line is shut in each, and the node before the valve stands at 650 kPa over three intervals with no step rejected. A pump at its shutoff head is stored as closed, so the pressure says which line was shut, not the mode.
+**Counter** *(measured in the scratch copy)*: `ReversedCheckValveTest` takes 136 solves for 188,817.
+**Moved**: nothing pinned; no printed figure of the fluid tests by more than 1e-12 of itself but closures at rounding level.
+**The test worlds**: whether one of their networks takes the rule is not measured, for no test outside the game runs them. By reading, their check valves all point the way their pumps give. A running pump under a higher header, the closest case among the tests, never takes it *(measured, `ShutValveReadingTest`)*.

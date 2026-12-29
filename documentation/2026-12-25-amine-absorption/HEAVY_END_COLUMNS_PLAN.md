@@ -161,5 +161,40 @@ The seed's sweeps move each tray to its bubble point. They end at sweep 0: the e
 | medium crude, 250 kPa, 30 trays | 9.1e4 | 9.1e4 | 1.0 |
 | medium crude, 110 kPa, 30 trays | 6.1e4 | 6.1e4 | 1.5 |
 
-**Proposed, not ruled**: where the energy balance gives no traffic, the sweep searches the constant-overflow grid again with the present K and goes on (`refinePartialCondenserTraffic`). No bound and no new number; total reflux keeps its rule. With it all 36 columns tried solve, and the worst balance row is 2.3e-13 mol/s. Without section 7's cure the fractionator solves and the stripper still fails, so both stay. Cost: up to 100 sweeps, about 7,000 property calls for a seed of 4 trays *(computed from the code)*.
+**The cure, before it was written** (section 10): where the energy balance gives no traffic, the sweep searches the constant-overflow grid again with the present K and goes on (`refinePartialCondenserTraffic`). No bound and no new number; total reflux keeps its rule. With it all 36 columns tried solve, and the worst balance row is 2.3e-13 mol/s. Without section 7's cure the fractionator solves and the stripper still fails, so both stay. Cost: up to 100 sweeps, about 7,000 property calls for a seed of 4 trays *(computed from the code)*.
 **The pins**: 1 should pass as it is. 2 needs less steam in its fixture. 3: the path lives, the four 40-tray presets take it; the 110 kPa column starts two-phase now, so the event moves to the medium crude.
+
+## 10. The sweeps go on (2026-12-29)
+
+Written as section 9 has it (`constantOverflowGrid`, main thread's ruling of 16:44) and run: the picks since `e362c5fd3`, 2,866 tests, only the known Chinese text fails. The three `V3HeavyFeedStartTest` pass.
+
+**The pins**
+- 1, the seed's balance to 1e-9 mol/s: passes, not touched.
+- 2, the capped condenser's Jacobian: 1 mol/s of steam for 2. The seed's condenser vapour is 36 mol/s where it was 180, and carries 1.86 mol/s of water, so all of the 1 leaves as vapour.
+- 3, the condenser's transition: asked of the medium crude on 40 trays, whose overhead flashes to 5 % vapour. The 110 kPa column is stated as solved, two-phase and accepted.
+
+**Moved references** (before both cures, with section 7's alone, now)
+
+| Figure | Before | Section 7 | Now | Bound |
+|---|---|---|---|---|
+| literature warm start, band factorizations | 204 | 280 | 203 | over 0 |
+| heavy crude preset, polls | 646,189 | 641,566 | 641,675 | 4,000,000 |
+| oil sand dilbit preset, polls | 554,781 | 554,157 | 556,354 | 4,000,000 |
+| reflux water base case, polls | 124,414 | 123,972 | 123,601 | 40,000,000 |
+| dry draws, checkpoints | not kept | 399,202 | 374,180 | 1,000,000 |
+
+The columns' flows, temperatures and duties are the same to 1e-7 of themselves in every solved case that prints them; closures move at rounding level.
+
+**Cost of one seed**, property calls (fugacities and enthalpies) *(measured, medium crude, two-phase condenser)*
+
+| Trays | Stops at the first sweep | Sweeps go on |
+|---|---|---|
+| 4, dry | 66 | 6,612 |
+| 4, the preset without steam | 3,366 | 6,612 |
+| 30, dry | 378 | 37,864 |
+| 30, the preset without steam | 756 | 37,864 |
+| 40 | 84 | 84 |
+
+Where the sweeps go on, all 100 are taken. On 40 trays (from 38 on in the dry column) the first grid finds no positive traffic at all, before and after, and the seed stays the material-closed one. A chain is seeded on its first grid and carries that answer to the next, so a cold start pays the 4-tray figure *(read)*.
+
+**Not cured by it**: `ColumnTurningFeedRunTest`, an oil column whose feed turns to sour water. The same six cold solves in a row fail on 4 trays while the feed is a mixture of the two, with other residuals; the column solves again on water at the same tick.
