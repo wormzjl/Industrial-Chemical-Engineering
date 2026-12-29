@@ -479,7 +479,7 @@ final class HoldLaws implements Scan.Regulator {
         if (same && (reading.tick() == previous.tick() || path != null && Double.isNaN(stock))) {
             var last = levelDecisions.get(key);
             levelDecisions.put(key, new ControlService.LevelDecision(process.onlineTick(), previous.tick(),
-                    last == null ? Double.NaN : last.horizonSeconds(), true, last != null && last.booked()));
+                    last == null ? Double.NaN : last.horizonSeconds(), true, last != null && last.booked(), last != null && last.lacking()));
             return previous.requested();
         }
         var booked = process.transported(actuator);
@@ -512,9 +512,12 @@ final class HoldLaws implements Scan.Regulator {
         } else requested = Math.max(0, InventoryControl.target(inventory / loops, desired / loops, mean, prior / loops, elapsed, horizon, outlet) + (filled == null ? 0 : filled.more() / loops));
         levels.put(key, new LevelSample(sensor.instance(), s.output(), mass, filled == null ? 0 : filled.pocket(), filled == null ? 0 : filled.set(), reading.tick(),
                 filled == null ? inventory : filled.over(), filled == null ? 0 : filled.drawn(), taken, booked, requested, stock));
-        levelDecisions.put(key, new ControlService.LevelDecision(process.onlineTick(), reading.tick(), horizon, false, exact));
+        levelDecisions.put(key, new ControlService.LevelDecision(process.onlineTick(), reading.tick(), horizon, false, exact, same && !mass && flowNow < PASSED * previous.requested()));
         return requested;
     }
+
+    /** An actuator that passes less than this part of the flow its level loop asked for cannot pass it: the vessel then fills or empties by what is missing, and the loop's page says why. */
+    static final double PASSED = .98;
 
     /** The density in actuator {@code actuator}'s pipe, kg/m³; NaN where none is known. */
     private double density(long actuator) {

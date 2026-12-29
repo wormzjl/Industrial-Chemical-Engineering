@@ -115,9 +115,22 @@ class CheckLoopLawTest {
         public IslandCoordinator.Transported transported(long actuator) { return new IslandCoordinator.Transported(1, 1, 0, tick, passed / DENSITY, passed, 100); }
         public long onlineTick() { return tick; }
         public SimulationTime time() { return new SimulationTime(4); }
-        public CheckPath path(long source, long output, long tick) { return valves.path(behind); }
+        public CheckPath path(long source, long output, long tick) { return valves == null ? null : valves.path(behind); }
         public LevelRead level(long vessel) { return level; }
         public ShaftTrains.Machine machine(long driver) { return new ShaftTrains.Machine(8, OUTPUT, passes / DENSITY, stands, DENSITY, null); }
+
+        /** The next cadence: what the output passes and the water in the drum of 20 m³ and 5 m. */
+        void shows(double flow, double water) {
+            tick += TICKS;
+            passes = flow;
+            passed += flow * CYCLE;
+            level = new LevelRead(new FluidView.State(2e5, 298.15, 20, water, new double[] {0, water / DENSITY, 20 - water / DENSITY}, new double[][] {{0}, {water / .018}, {0}}, SolidInventory.EMPTY, 20), VesselGeometry.prism(20, 5));
+        }
+
+        /** The flow the level loop asks for half a drum, kg/s. */
+        double level(double water) { return DENSITY * decide(Sensor.Kind.LEVEL, Sensor.Unit.METRE, water / DENSITY / 4, 0, 5, 2.5, OUTPUT, ControlOutput.Kind.VALVE_VOLUME_FLOW); }
+
+        boolean lacks() { return state.levelDecisions().get(key).lacking(); }
 
         double decide(Sensor.Kind kind, Sensor.Unit unit, double value, double secondary, double span, double set, long output, ControlOutput.Kind handle) {
             var input = ControlInput.builtIn(SENSOR, SENSOR, kind.name().toLowerCase(Locale.ROOT), kind, "OUTLET");
@@ -157,7 +170,6 @@ class CheckLoopLawTest {
     /** A drum of 20 m³, half full of water, whose other stream runs at 3, 4, then 2 kg/s; its level valve stands on the far side of the check valves. */
     private static void level(int valves, boolean behind, int cycles) {
         double[] others = {3, 4, 2};
-        var geometry = VesselGeometry.prism(20, 5);
         var line = new Valves(valves);
         var loop = new Loop(line, behind);
         double water = 10_000, asked = 0;
@@ -168,11 +180,8 @@ class CheckLoopLawTest {
             line.cycle(behind ? pump(1, .002 * BAR) : p -> Math.min(most, root((8 * BAR - p) / (.05 * BAR))),
                     behind ? p -> Math.min(most, root((p - 1.5 * BAR) / (.05 * BAR))) : p -> root((p - 1.5 * BAR) / (.02 * BAR)));
             water += (behind ? others[n / cycles] - line.before() : line.behind() - others[n / cycles]) * CYCLE;
-            loop.tick += TICKS;
-            loop.passes = behind ? line.behind() : line.before();
-            loop.passed += loop.passes * CYCLE;
-            loop.level = new LevelRead(new FluidView.State(2e5, 298.15, 20, water, new double[] {0, water / DENSITY, 20 - water / DENSITY}, new double[][] {{0}, {water / .018}, {0}}, SolidInventory.EMPTY, 20), geometry);
-            asked = DENSITY * loop.decide(Sensor.Kind.LEVEL, Sensor.Unit.METRE, water / DENSITY / 4, 0, 5, 2.5, OUTPUT, ControlOutput.Kind.VALVE_VOLUME_FLOW);
+            loop.shows(behind ? line.behind() : line.before(), water);
+            asked = loop.level(water);
             levels[n] = water;
             flows[n] = asked;
         }
@@ -187,6 +196,26 @@ class CheckLoopLawTest {
     @Test void aLevelValveBehindItsPumpsCheckValveComesToRest() { level(1, true, 53); }
 
     @Test void aLevelValveThatFillsThroughACheckValveComesToRest() { level(1, false, 53); }
+
+    /** A line that passes 1 kg/s of the drum's 3 for sixty cycles: the drum fills by the difference, the loop says that its valve passes less, and the level comes back when the line opens. */
+    @Test void aDrumFillsWhileItsValveCannotPassTheFlow() {
+        var line = new Valves(1);
+        var loop = new Loop(line, true);
+        double water = 10_000, asked = 0;
+        for (int n = 0; n < 400; n++) {
+            double most = n >= 100 && n < 160 ? Math.min(1, asked) : asked;
+            line.cycle(pump(1, .002 * BAR), p -> Math.min(most, root((p - 1.5 * BAR) / (.05 * BAR))));
+            water += (3 - line.before()) * CYCLE;
+            loop.shows(line.behind(), water);
+            asked = loop.level(water);
+            if (n == 99 || n == 399) {
+                assertEquals(10_000, water, 20, "cycle " + n);
+                assertFalse(loop.lacks(), "cycle " + n);
+            }
+            if (n >= 110 && n < 160) assertTrue(loop.lacks(), "cycle " + n);
+        }
+        assertTrue(line.stock[0] < 180, "the valve keeps under three cycles of its flow: " + line.stock[0]);
+    }
 
     /** Across two in a row the answer comes later still: the smaller part of the error, and a longer way to rest. */
     @Test void aLevelValveBehindTwoCheckValvesComesToRest() {
@@ -276,11 +305,28 @@ class CheckLoopLawTest {
 
     // ---------------- the laws themselves ----------------
 
+    /** Inside one network the level takes all of its error back in a cadence, the flow and the pressure loops their old forms: each number is the old law's, written out, to the bit. */
+    @Test void insideOneNetworkEveryLawIsAsItWas() {
+        var loop = new Loop(null, true);
+        double[] water = {10_300, 10_260, 10_130}, flow = {3, 3.5, 4.25};
+        double before = Double.NaN;
+        for (int n = 0; n < water.length; n++) {
+            loop.shows(flow[n], water[n]);
+            double is = water[n] / DENSITY, passed = n == 0 ? flow[n] / DENSITY : (loop.passed / DENSITY - (loop.passed - flow[n] * CYCLE) / DENSITY) / CYCLE;
+            double horizon = InventoryControl.horizon(CYCLE, n == 0 ? 0 : CYCLE, CYCLE);
+            assertEquals(Math.max(0, InventoryControl.target(is, 10, passed, before, n == 0 ? 0 : CYCLE, horizon, true)) * DENSITY, loop.level(water[n]), "the level, cadence " + n);
+            before = is;
+        }
+        loop.stands = 6.5 * BAR;
+        assertEquals(6.5 * BAR + 6 * BAR - 7.25 * BAR, loop.decide(Sensor.Kind.PRESSURE, Sensor.Unit.ABSOLUTE_PASCAL, 7.25 * BAR, 0, 0, 6 * BAR, OUTPUT, ControlOutput.Kind.VALVE_PRESSURE), "the pressure");
+        assertEquals(4 * loop.passes / 3.3, loop.decide(Sensor.Kind.FLOW, Sensor.Unit.KILOGRAM_PER_SECOND, 3.3, 3.3 / DENSITY, 0, 4, OUTPUT, ControlOutput.Kind.VALVE_MASS_FLOW), "the flow");
+    }
+
     /** On a line at rest the valves have nothing under way, and each law answers what it does inside one network. */
     @Test void onALineAtRestTheValvesChangeNothing() {
         var rest = new CheckPath(1, true, 0, 0, 100);
-        assertEquals(4, HoldLaws.across(4, 4, 4, rest), 0, "on its set the flow stands");
-        assertEquals(5, HoldLaws.across(4, 3, 4, rest), 0, "and moves by what the meter is off");
+        assertEquals(4, HoldLaws.across(4, 4, 4, rest), "on its set the flow stands");
+        assertEquals(5, HoldLaws.across(4, 3, 4, rest), "and moves by what the meter is off");
         var inside = HoldLaws.driveFlow(4, 4, 4, Sensor.Unit.KILOGRAM_PER_SECOND, .004, 1000);
         assertEquals(inside.out().value(), HoldLaws.driveFlow(4, 4, 4, Sensor.Unit.KILOGRAM_PER_SECOND, .004, 1000, rest).out().value(), 1e-18);
         assertEquals(HoldLaws.driveFlow(3, 3, 4, Sensor.Unit.KILOGRAM_PER_SECOND, .005, 1000), HoldLaws.driveFlow(3, 3, 4, Sensor.Unit.KILOGRAM_PER_SECOND, .005, 1000, null), "inside one network, to the bit");

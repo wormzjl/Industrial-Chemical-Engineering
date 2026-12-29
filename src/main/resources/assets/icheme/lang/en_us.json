@@ -4609,6 +4609,7 @@
   "gui.icheme.control.status": "Status",
   "gui.icheme.control.waiting": "Waiting for the next engine update",
   "gui.icheme.control.across_check_valve": "A check valve stands between the sensor and the controlled device. This controller acts every 5 seconds on the sensor's last reading.",
+  "gui.icheme.control.passes_less": "The controlled device passes less flow than this controller asks for, so the level moves away from its set point.",
   "gui.icheme.control.built_in": "Valve controller",
   "gui.icheme.control.built_in.motor": "Motor controller",
   "gui.icheme.control.built_in.turbine": "Turbine controller",

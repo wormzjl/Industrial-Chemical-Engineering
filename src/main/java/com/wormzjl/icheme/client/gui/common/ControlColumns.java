@@ -88,7 +88,7 @@ public final class ControlColumns {
         COMPOSITION
     }
 
-    /** What the loop's page shows. {@code across}: check valves stand between its sensor and its output. */
+    /** What the loop's page shows. {@code across}: check valves stand between its sensor and its output; {@code lacking}: the output passes less than a level loop asks for. */
     public record View(
             boolean enabled,
             String unit,
@@ -100,10 +100,11 @@ public final class ControlColumns {
             String status,
             boolean outlet,
             Variable variable,
-            boolean across) {
+            boolean across,
+            boolean lacking) {
         public View(boolean enabled, String unit, String secondUnit, boolean secondary, String input, String value, String output, String status,
                     boolean outlet, Variable variable) {
-            this(enabled, unit, secondUnit, secondary, input, value, output, status, outlet, variable, false);
+            this(enabled, unit, secondUnit, secondary, input, value, output, status, outlet, variable, false, false);
         }
     }
 
@@ -338,6 +339,7 @@ public final class ControlColumns {
                                             Palette.TEXT))));
         var status = new ArrayList<Column.Row>(List.of(new Column.Paragraph(v.status(), Palette.TEXT)));
         if (v.across()) status.add(new Column.Paragraph(t.apply("across_check_valve"), Palette.TEXT));
+        if (v.lacking()) status.add(new Column.Paragraph(t.apply("passes_less"), Palette.TEXT));
         rows.add(new Column.Group(t.apply("status"), null, status));
         return List.copyOf(rows);
     }

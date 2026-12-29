@@ -33,25 +33,27 @@ class ControlColumnsTest {
         assertTrue(ControlColumns.layout(640, 360, true).split());
     }
 
-    /** Where a check valve stands between the sensor and the output, the page's last line says when the loop acts; it fits, and no widget moves for it. */
+    /** The page's last lines say when a loop across a check valve acts, and why a level moves away from its set; they fit, and no widget moves for them. */
     @Test
-    void aLoopAcrossACheckValveSaysWhenItActs() {
+    void theStatusSaysWhenALoopActsAndWhatItsOutputLacks() {
         var text = new HeatControlColumnTest.Recording("gui.icheme.");
         var measure = Measure.fixed(6);
         for (int width : new int[] {210, 214, 222, 226}) {
-            var plain = Column.place(ControlColumns.loop(across(false), text::get), 10, 30, width, measure, Column.Metrics.COMPACT);
-            var column = Column.place(ControlColumns.loop(across(true), text::get), 10, 30, width, measure, Column.Metrics.COMPACT);
-            assertEquals(plain.slots(), column.slots());
-            assertEquals(plain.rows().size() + 1, column.rows().size());
-            var last = column.rows().getLast();
-            assertTrue(String.join(" ", last.texts()).contains("every 5 seconds"), last.texts().toString());
-            for (var line : last.texts()) assertTrue(measure.width(line) <= last.rect().w(), line + " at " + width);
+            var plain = Column.place(ControlColumns.loop(level(false, false), text::get), 10, 30, width, measure, Column.Metrics.COMPACT);
+            for (boolean lacking : new boolean[] {false, true}) {
+                var column = Column.place(ControlColumns.loop(level(!lacking, lacking), text::get), 10, 30, width, measure, Column.Metrics.COMPACT);
+                assertEquals(plain.slots(), column.slots());
+                assertEquals(plain.rows().size() + 1, column.rows().size());
+                var last = column.rows().getLast();
+                assertTrue(String.join(" ", last.texts()).contains(lacking ? "passes less flow" : "every 5 seconds"), last.texts().toString());
+                for (var line : last.texts()) assertTrue(measure.width(line) <= last.rect().w(), line + " at " + width);
+            }
         }
         assertEquals(Set.of(), text.missing);
     }
 
-    private static ControlColumns.View across(boolean across) {
-        return new ControlColumns.View(true, "%", "", false, "LT-0012 / LEVEL", "37.0", "CV-0021", "CONTROLLING", true, ControlColumns.Variable.LEVEL, across);
+    private static ControlColumns.View level(boolean across, boolean lacking) {
+        return new ControlColumns.View(true, "%", "", false, "LT-0012 / LEVEL", "37.0", "CV-0021", "CONTROLLING", true, ControlColumns.Variable.LEVEL, across, lacking);
     }
 
     @Test
