@@ -558,6 +558,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: U-300 alone passes on the new sizes with its three outages (`MAKEUP_PRESSURE_REVIEW.md` 8); first sizes of U-400 and U-500 and the model's checks: the residue uses twice a real unit's hydrogen, by saturation (`HYDROPROCESSING_REALISM_PLAN.md` 6)
 - 2026-12-29: the low-low level switch of a drum is written for U-500's new rig (`HydroControls.lowLow`, `HydroUnitRig.lowLow`): one switch shuts the column's feed and its heater's fuel; no rig uses it yet, no Gradle run
 - 2026-12-29: the check valve's second stage written, not compiled and not run ([CHECK_VALVE_CUT_PLAN.md](CHECK_VALVE_CUT_PLAN.md), section 14): the pipe parts two networks (`CheckCut`), its stock is a fact, state format 63, two lines on its page; the two gas volumes' cure is in the law.
+- 2026-12-29: a control loop reaches across a check valve (the owner: "Control across split"), written, not compiled and not run ([CHECK_VALVE_CUT_PLAN.md](CHECK_VALVE_CUT_PLAN.md), section 15): flow and pressure loops read each network's part in it, a level counts the valve's stock and takes a quarter of its error back, a twentieth across two or more; two check valves in a row no longer jam; the page says when the loop acts and when its valve passes less than asked.
 
 ## Open items
 

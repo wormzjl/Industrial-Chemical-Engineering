@@ -358,10 +358,69 @@ With both, the last stock leaves and the ends are up to 5 % off 1.50, the downst
 | A shown pressure may stand off by what moves the flow 0.1 %, at most 1 %; without a flow 0.01 % | Section 7's bound, stated for a line without a slope too |
 | A run with a unit's port at both ends keeps both valves | Two check valves in a row need it. It also gives a line laid straight from a unit's outlet to a unit's inlet the inlet's valve, which it lacked before |
 
-**Loops across a check valve.** A control valve's or a drive's loop works only on a sensor of its own network. A discharge pressure behind a check valve now reads NOT SAME PROCESS. *Read*: no loop of the test world's rigs crosses one: the make-up valves and their drums stand behind the valve, the spillbacks and level loops before it, and the wash pumps follow the oil by a program, which the rule does not bind. Whether a loop may reach over is not decided. I would leave it: a program with a Hold block does it at the cadence.
+**Loops across a check valve.** A control valve's or a drive's loop works only on a sensor of its own network. A discharge pressure behind a check valve now reads NOT SAME PROCESS. *Read*: no loop of the test world's rigs crosses one: the make-up valves and their drums stand behind the valve, the spillbacks and level loops before it, and the wash pumps follow the oil by a program, which the rule does not bind. Ruled the same day: a loop reaches over (section 15).
 
 **What the run must show**
 - `CheckLawTest`, `CheckCutTest`, `PipelineFittingTest`, `PipeLineResizeTest`, `FluidFactsCompatTest` (it writes the image `schema-37-check-valve` and fails once: copy it), `FluidPacketCodecTest`, `DeviceColumnTest`, the language file, and what `select` picks.
 - `HeldIslandCapturesTest` is red until `tools/load-hold/HeldFormatScratchTest.java` has stepped the four captures from 62 to 63.
 - For the three make-up trains, how far the shown pressure stands from the law's at rest, in per cent (ruled for the review).
 - That a wide-open port at the edge of its set does not flutter, and that a steady line rests: `aSteadyLineRests`.
+
+## 15. A control loop across a check valve (2026-12-29), written, not compiled and not run
+
+**Ruled** (the owner: "Control across split"): a loop reaches over a check valve, and every check valve parts its line, whatever is wired. A drum, its pump, the pump's check valve and then the level valve is the commonest layout there is, and a player cannot see that the engine parts the line there.
+
+**The rule**
+1. One process is one network, or networks that check valves alone join, any number in a row, all pointing the same way (`PhysicalRegistry.reach`, found once per change of the networks). A unit, an exchanger's other side, and the lines of two pumps beside each other stay NOT SAME PROCESS.
+2. Inside one network nothing changes, to the bit.
+3. Across, the loop acts at the cadence on the sensor's last reading. An output downstream of the sensor's network is on its outlet side, one upstream on its inlet side.
+
+**Why the laws need more than that** *(computed, hand model `CheckLaw` between two lines, a decision every cycle)*. Each law puts what the sensor reads beside what the output does. Across the valve the two are a cycle or more apart, so the loop answers its own last move again. As they stood, all three swing for good:
+
+| Loop, loads of 3, 4, then 2 kg/s | As it stood | As written |
+|---|---|---|
+| Level valve behind the pump's check valve: flow asked, swing | 21.8 and 13.9 kg/s | under 0.001 kg/s; drum within 20 kg after 13 and 10 cycles |
+| Fill valve before the check valve, drum behind | 14.0 and 8.3 kg/s | under 0.001 kg/s; after 7 |
+| Drive on its discharge pressure at 6 bar, onto a flow valve | 11 bar | under 0.0001 bar; within 0.05 bar after 15, 7 and 8 cycles |
+| Drive, into an open line | 8 bar | the same; after 8, 5 and 8 |
+| Flow valve behind, meter before | 9.3 kg/s | none |
+| Back-pressure valve behind | 9 bar | none; within 1 % after 9, 3 and 7 |
+
+**The form** (`CheckPath`, `HoldLaws`)
+- *Flow and pressure*: each network's part of the line is read in that network. No gain changes.
+  - Pressure: the loss from the output to the sensor is the output's to the check valve plus the check valve's to the sensor. So the step the valve shows between its two ends is taken out.
+  - Flow: what the meter reads over what the valve passes on the meter's side is the take of the branches there; what the valve passes on the other side over what the output passes is the take of the branches there. The output is asked for the goal less both. With 1 kg/s of branch on either side or on both, the meter comes to its goal *(computed)*.
+- *Level*: the balance is on the vessel and the stock in the valve together. That is exact, but the vessel sums up what comes and goes and the answer is late, so taking back the whole error still swings (9.6 kg/s). The loop takes a quarter across one valve and a twentieth across two or more: `HoldLaws.SHARE` and `ROUND_SHARE`, the numbers the engine has for a late answer (ruled 12:15). The form without a share was tried and does not rest (below).
+- *The pressure of a gas space that is filled through a check valve*: the pocket is read in the sensor's network from the valve's port, with the make-up's own gas; the stock counts with it.
+- *A column's feed held by a drum's level* takes the level's form too where a check valve stands between.
+- At rest every term of it is zero or stands still.
+
+**The level loop without a share, tried and not taken** *(computed, `level3.mjs`)*. The level law acts in the drum's own network on the check valve's port, as if the valve stood there, and takes back all of its error; the real valve passes what the drum's side passed. Loads of 3, 4, then 2 kg/s; each cell is the swing of the flow asked over the last 12 cycles, kg/s, and the farthest the drum gets from its set, kg:
+
+| Check valves, control valve | The valve passes what the drum's side **passed** | The valve passes what the level law **asks** | Taken: the stock counted, 1/4 and 1/20 |
+|---|---|---|---|
+| 1, behind | latched shut after 10 cycles | 0 / 60, 0.42 / 25, 6.0 / 120 | 0 / 60, 0 / 156, 0 / 80 |
+| 1, before | never opens | 0 / 120, 0 / 20, 0 / 109 | 0 / 165, 0 / 45, 0 / 86 |
+| 2, behind | latched shut | 9.6 / 240, 0 / 191, 0 / 200 | 0 / 593, 0 / 213, 0 / 120 |
+| 2, before | never opens | 0 / 292, 0 / 50, 0 / 619 | 0 / 252, 0 / 80, 0 / 151 |
+| 3, behind | latched shut | 0 / 241, 13.4 / 283, 6.0 / 123 | 0.03 / 674, 0 / 507, 0 / 207 |
+| 3, before | never opens | 0 / 413, 0 / 91, 0.2 / 1104 | not computed |
+
+- *Passed*: no flow is an answer too. Once neither side passes, neither asks. The stock then stays where it is, at 185 kg.
+- *Asked*: it opens, but both sides now hold their flow, and `CheckLaw` has no pressure to choose by: it raises the shown pressure by about 6 % a cycle until the pump can pass nothing against it. The stock runs from 0 to 203 kg across one valve and to 1,166 kg across three.
+- With the raise held to 0.1 % this form rests across one valve in every load, within 20 kg after 1 to 37 cycles, but not across two and three (10 and 24 kg/s). So the shares stand.
+
+**Open in stage 2's law, found by this**: the same creep comes with any two devices that hold the same flow on both sides of a check valve. Two flow valves at 2 kg/s: the pressure between them climbs from 3.8 to 10.9 bar and the line behind falls under 1.9 kg/s in 29 of 180 cycles. With the raise at 0.1 % where both sides hold their flow, in none *(computed)*. Not changed: it waits for a ruling.
+
+**Two check valves in a row**
+- *A fault of stage 2, cured in `CheckLaw`*: two in a row could jam at 0.03 kg/s for good. The first gulp starves the line between them; the second valve took that trickle for a flow its line holds, shut on a stock of a hundred cycles of it, and gave that back at one and a half times the trickle. What is over three cycles now leaves in four. No case with one valve moves in the hand model, nor any with pumps beside each other that settles.
+- *Level*: at a twentieth it rests within 20 kg after 31 to 113 cycles; across three after 67 to 147.
+- *Pressure, open*: a drive over two in a row mostly comes to rest, after 9 to 204 cycles, but in 2 of 12 loads not within 300. The valves are the cause and not the loop: with the drive at a fixed speed a load took up to 77 cycles, and one had not come to rest after 299. Half the correction rests in all 12, after 7 to 59 cycles. No gain was changed for it: half the correction across two or more is the cure I would take, and it waits for a ruling. Across three it does not rest in every load with any share tried.
+
+**The page**: the loop's Status group says "A check valve stands between the sensor and the controlled device. This controller acts every 5 seconds on the sensor's last reading." (`gui.icheme.control.across_check_valve`). A program's page does not say it.
+
+**When the valve cannot pass the flow** (its line too narrow, or shut by hand further on): the drum fills or empties by the difference, by the physics, with no guard and no hold. With 1 kg/s passed of 3, a 10 t drum gains 2.5 t in 60 cycles, the valve's stock never passes 339 kg, and the level is back within 20 kg 38 cycles after the line opens *(computed; 43 where nothing passed)*. The page then says "The controlled device passes less flow than this controller asks for, so the level moves away from its set point." (`passes_less`; under 98 % of what the loop asked a cadence before). It says so for every level loop on a valve or a machine, inside one network too; that changes no number there.
+
+**A correction to section 14's first text**: a program with a Hold block was no way round. Its native pair asked for one network as the plain loop did.
+
+**What the run must show**: `CheckLawTest` (its old numbers unchanged, and `twoValvesInARowPassTheFlow`), `CheckLoopLawTest`, `CheckLoopWorldTest`, `PressureFillLawTest`, `CheckCutTest`, `ControlColumnsTest`, `GasPocketTest`, `DriveLawTest`, `HeatMoverLawTest`, and what `select` picks. The drive is tested between stated lines only: no test world of this kind runs a shaft.
