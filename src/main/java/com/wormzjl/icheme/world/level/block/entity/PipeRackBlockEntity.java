@@ -285,7 +285,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
 
     /** An upper clearance cell depends on the lower rack lanes, even if it contains air. */
     public static boolean seamHeadroomReserved(Level level, BlockPos position) {
-        return heldHeadroom(level, position) != 0;
+        return (heldHeadroom(level, position) & RackGeometry.HEADROOM_WALLS) != 0;
     }
 
     private static int heldHeadroom(Level level, BlockPos position) {
@@ -310,7 +310,8 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
                 if (RackGeometry.seamSide(lane.option) >= 0) walls |= 1 << flank(lane.option).ordinal();
             for (var lane : lower.spanning) walls |= 1 << flank(lane.option).getOpposite().ordinal();
         }
-        return walls;
+        // The bay's hung frame keeps clear of the lines laid in the bay under it.
+        return RackGeometry.headroom(walls, lower.frame(), lower.layingLanes());
     }
 
     private static boolean holdsSeam(FluidWorldAuthority world, PhysicalFluidTopology.Position position) {
@@ -813,7 +814,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         var read = read(tag);
         spanning = tag.contains("Spanning", Tag.TAG_COMPOUND) ? read(tag.getCompound("Spanning")).stream()
                 .filter(lane -> RackGeometry.seamSide(lane.option) >= 0).toList() : List.of();
-        headroom = tag.getInt("Headroom") & 0b111100;
+        headroom = tag.getInt("Headroom") & RackGeometry.HEADROOM;
         int[] readJoined = null;
         if (tag.contains("Joined", Tag.TAG_INT_ARRAY) && tag.getIntArray("Joined").length == read.size()) readJoined = tag.getIntArray("Joined");
         if (tag.contains("Frame", Tag.TAG_INT)) frame = tag.getInt("Frame") & RackGeometry.STEEL;

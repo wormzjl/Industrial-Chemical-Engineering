@@ -586,6 +586,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: The four units with a rig (U-300, U-600, U-700, U-800) stand beside their piled racks, and on the plot the six lines between them lie on the main rack with their marked check valves; the four stations are bound. Nothing has run there yet. Plan sections 13 and 14.
 - 2026-12-29: U-400 and U-500 written beside their racks and with their sheets' arrangements, unbuilt; motors have no tile, so the sheets lose their cells for them. Plan section 15.
 - 2026-12-29: The pipe rack's steel drawn as a real rack, by the main thread ([RACK_STEEL_PLAN.md](RACK_STEEL_PLAN.md)): the frame hangs under the bay's floor and no line cuts a girder, a leg is one plain column a side, raised lines lie on shoes on the girders, one bay in four of a line of legs is X-braced. Rendered and looked at; no saved fact changes.
+- 2026-12-29: The rack's steel made sturdy (owner: "I mean the thickness of the beams", "why different thickness"): girders 8 by 6, one column section of 7 from the ground to the top tier that runs through the frames, heavier braces; a hung frame keeps clear of the lines of the bay under it ([RACK_STEEL_PLAN.md](RACK_STEEL_PLAN.md), points 8 to 10).
 
 ## Open items
 

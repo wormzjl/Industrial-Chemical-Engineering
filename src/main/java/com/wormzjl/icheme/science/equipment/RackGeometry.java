@@ -160,6 +160,25 @@ public final class RackGeometry {
     /** The tallest leg and the widest bay an X brace is drawn for, and the bays from one braced bay to the next along a line of legs. */
     private static final int BRACE_HEIGHT = 8, BRACE_SPAN = 9, BRACE_EVERY = 4;
     private static final int BRACE_NORTH = 2;
+    /**
+     * A bay's headroom: the faces a wide line of the bay under it takes, the top of that bay's tallest line (6 bits, 1/32 m), and whether
+     * a line of that bay rises through its top.
+     */
+    public static final int HEADROOM_WALLS = 0b111100, HEADROOM_TOP_SHIFT = 8, HEADROOM_RISER = 1 << 14,
+            HEADROOM = HEADROOM_WALLS | 63 << HEADROOM_TOP_SHIFT | HEADROOM_RISER;
+
+    /** A bay's headroom from its {@code walls} and the lines laid in the bay {@code below} it: its hung frame keeps clear of them. */
+    public static int headroom(int walls, Rack below, List<Lane> lanes) {
+        double top = 0;
+        boolean riser = false;
+        if (below.grid()) for (var lane : lanes) {
+            if (seamSide(lane.option) >= 0) continue;
+            double radius = lane.diameter() / (2 * S);
+            top = Math.max(top, Math.min(16, Math.ceil(radius - EPS) + 1) + radius);
+            riser |= (lane.arms & 2) != 0;
+        }
+        return walls & HEADROOM_WALLS | Math.min(63, (int) Math.ceil(top - EPS)) << HEADROOM_TOP_SHIFT | (riser ? HEADROOM_RISER : 0);
+    }
 
     private static int legBraceBits(int figure) {
         return figure & 0xff | (figure >> 8 & 31) << 24;
@@ -167,7 +186,7 @@ public final class RackGeometry {
 
     /** Whether a bay is drawn as a leg: a bay on it, none beside it, and no line in it. */
     private static boolean legBay(Rack rack, List<Lane> lanes, List<Lane> spanning, int headroom) {
-        return rack.gridAlone() && rack.gridJoined(1) && lanes.isEmpty() && spanning.isEmpty() && headroom == 0;
+        return rack.gridAlone() && rack.gridJoined(1) && lanes.isEmpty() && spanning.isEmpty() && (headroom & HEADROOM_WALLS) == 0;
     }
     private static final int GRID_STEEL = GRID_HUNG | GRID_JOINS | 15 << GRID_BENT_SHIFT | 15 << GRID_UPPER_SHIFT
             | GRID_INTERIOR_POST | 15 << GRID_ABOVE_SHIFT | GRID_REENTRANT
@@ -1851,24 +1870,32 @@ public final class RackGeometry {
      */
     public static List<Polygon> polygons(Rack rack, List<Lane> lanes, List<Lane> spanning, int headroom) {
         var m = new Mesh();
-        for (var member : steelwork(rack, lanes, spanning, headroom).drawn)
+        var steel = steelwork(rack, lanes, spanning, headroom).drawn;
+        for (var member : steel)
             if (member.bar()) m.bar(member.a, member.b, member.width, UP_AXIS, member.material);
             else m.box(member.a, member.b, ALL_FACES, member.material);
         if (!rack.grid()) return m.cell(0, 0, 0);
-        var polygons = new ArrayList<>(m.cell(0, 0, 0));
-        if (!legBay(rack, lanes, spanning, headroom)) {
-            // A grid bay's frame hangs under its floor, in the cell below.
-            for (var polygon : m.cell(0, -1, 0)) polygons.add(polygon.shifted(0, -1, 0));
-        } else if (rack.braced()) {
-            // A braced leg's half of the X reaches to the middle of its bay. Each cell of the leg draws what lies at its own height.
-            int figure = rack.legBrace(), sign = (figure & BRACE_FORWARD) != 0 ? 1 : -1;
-            boolean alongX = (figure & BRACE_ALONG_X) != 0;
-            double[] from = rack.world(0, 0, 0), to = rack.world(alongX ? 1 : 0, 0, alongX ? 0 : 1);
-            int dx = (int) Math.round(to[0] - from[0]) * sign, dz = (int) Math.round(to[2] - from[2]) * sign;
-            for (int step = 1, reach = ((figure >> 8 & 7) + 2) / 2 + 1; step <= reach; step++)
-                for (var polygon : m.cell(dx * step, 0, dz * step)) polygons.add(polygon.shifted(dx * step, 0, dz * step));
+        // Grid steel may stand outside its bay: a hung frame in the cell below, a column's outer part beside the bay, a braced leg's half
+        // of the X along its bay. A leg draws only what lies at its own height, as each cell of the leg does.
+        double lowX = 0, highX = 1, lowZ = 0, highZ = 1;
+        for (var member : steel) {
+            double pad = member.bar() ? member.width : 0;
+            lowX = Math.min(lowX, Math.min(member.a[0], member.b[0]) - pad);
+            highX = Math.max(highX, Math.max(member.a[0], member.b[0]) + pad);
+            lowZ = Math.min(lowZ, Math.min(member.a[2], member.b[2]) - pad);
+            highZ = Math.max(highZ, Math.max(member.a[2], member.b[2]) + pad);
         }
+        var polygons = new ArrayList<Polygon>();
+        for (int y = legBay(rack, lanes, spanning, headroom) ? 0 : -1; y <= 0; y++)
+            for (int x = besideCell(lowX, false); x <= besideCell(highX, true); x++)
+                for (int z = besideCell(lowZ, false); z <= besideCell(highZ, true); z++)
+                    for (var polygon : m.cell(x, y, z)) polygons.add(x == 0 && y == 0 && z == 0 ? polygon : polygon.shifted(x, y, z));
         return polygons;
+    }
+
+    /** The cell, counted from a bay, that holds a bay's steel at {@code extent}: at most six bays from it. */
+    private static int besideCell(double extent, boolean high) {
+        return (int) Math.max(-6, Math.min(6, high ? Math.ceil(extent - 1e-6) - 1 : Math.floor(extent + 1e-6)));
     }
 
     /** The boxes of a cell's steel a player collides with and aims at, block-local {lo x, lo y, lo z, hi x, hi y, hi z}. */
@@ -1936,16 +1963,28 @@ public final class RackGeometry {
             base = feet ? PEDESTAL + PLATE : 0;
         }
 
-        private static final double GRID_FLANGE = 3.75, GRID_DEPTH = 5.5, GRID_WEB_HALF = .48;
+        private static final double GRID_FLANGE = 3.75, GRID_DEPTH = 8;
+        /**
+         * A hung frame's girder (owner, 2026-12-29: the beams as thick as a sturdy rack's): its width, its flanges' thickness, half its
+         * web, the least depth it keeps over a tall line of the bay under it, and how far its outer face stands inside the bay's edge,
+         * where a column's face stands proud of it. A perimeter girder beside which a line passes down is as narrow as a post.
+         */
+        private static final double GIRDER_WIDTH = 6, GIRDER_FLANGE = 1.2, GIRDER_WEB_HALF = .6, GIRDER_MIN = 2, GIRDER_INSET = .5;
+        /**
+         * A grid bay's column, one section from the ground to the top tier (owner, 2026-12-29): its width, its flanges, half its web, and
+         * its pedestal's overhang. The lanes leave a post {@link #COLUMN} at a bay's edge, so a column's inner faces stand where a post's
+         * did and the rest of it stands beside the bay; one on the boundary of two bays stands half in each.
+         */
+        private static final double GRID_COLUMN = 7, GRID_COLUMN_FLANGE = 1.2, GRID_COLUMN_WEB = .9, GRID_PAD_OVERHANG = 1.5;
         private static final double GRID_FOOT_OVERHANG = .6;
         private static final double SLEEPER_HEIGHT = .25;
         /** The pedestal under a grid post's base plate. */
-        private static final double GRID_PAD = 2.75;
+        private static final double GRID_PAD = 6;
         /**
          * An X brace: its bars' width, how far above the leg's foot and below its head they meet the column, how far they begin inside
          * it, and its gusset plates' side and thickness.
          */
-        private static final double BRACE_WIDTH = 1.8, BRACE_FOOT = 8, BRACE_HEAD = 4, BRACE_BURY = 1.5, BRACE_GUSSET = 5, BRACE_PLATE = .4;
+        private static final double BRACE_WIDTH = 3, BRACE_FOOT = 12, BRACE_HEAD = 4.5, BRACE_BURY = 2.5, BRACE_GUSSET = 8, BRACE_PLATE = .6;
         /** A grid bay's sill on the ground and the footprint a hung frame is aimed at and stood on: flat, under the lines' clearance. */
         private static final double GRID_SILL = .5;
         /**
@@ -1953,8 +1992,8 @@ public final class RackGeometry {
          * which reaches up to 2 below its line's floor, clears the girder.
          */
         private static final double GRID_SHOE = 2.5;
-        /** A post ends under the frame of the bay it carries. */
-        private static final double POST_HEAD = 32 - GRID_DEPTH - GRID_SHOE;
+        /** A post runs through the frame of the bay it carries, to its top: the girders end on it. An X brace ends under that frame. */
+        private static final double POST_HEAD = 32 - GRID_SHOE, FRAME_UNDER = 32 - GRID_SHOE - GRID_DEPTH;
         /**
          * The frame's girders lie from here to here: hung under the bay's floor, where every line of a grid bay lies, so that no line passes
          * through a girder; on the ground, a flat sill.
@@ -1966,6 +2005,10 @@ public final class RackGeometry {
         private double foot;
         /** The girders drawn in this bay, each {across (1) or along (0), begin, end, centre}: the lines' seats. */
         private final List<double[]> girders = new ArrayList<>();
+        /** How far each perimeter girder reaches into the bay (back, front, left, right): where the girders that meet it end. */
+        private final double[] reach = new double[4];
+        /** Whether a line of the bay under this one rises through its top: the perimeter girders are then as narrow as a post. */
+        private boolean slim;
 
         /**
          * A grid bay's steel (batch 2026-12-25-amine-absorption, RACK_STEEL_PLAN). Its frame of perimeter girders and bents hangs under its
@@ -1982,8 +2025,12 @@ public final class RackGeometry {
                 return;
             }
             framed = !grounded;
-            frameBottom = framed ? -GRID_DEPTH - GRID_SHOE : 0;
+            // A hung frame is as deep as the lines of the bay under it leave room for: none of them reaches it.
+            double depth = Math.max(GIRDER_MIN, Math.min(GRID_DEPTH, 32 - GRID_SHOE - (headroom >> HEADROOM_TOP_SHIFT & 63) - CLEARANCE / S));
+            frameBottom = framed ? -depth - GRID_SHOE : 0;
             frameTop = framed ? -GRID_SHOE : GRID_SILL;
+            slim = (headroom & HEADROOM_RISER) != 0;
+            java.util.Arrays.fill(reach, framed ? GIRDER_INSET + GIRDER_WIDTH : GRID_FLANGE);
             // A post stands on the frame.
             if (framed) foot = frameTop;
             posts = rack.gridJoined(1) && !rack.upperAlone();
@@ -1996,8 +2043,8 @@ public final class RackGeometry {
             for (var opening : wideOpenings) clearance.add(opening.space());
 
             // A wide line's opening is clear through this upper bay, its frame included.
-            for (int remaining = headroom; remaining != 0; remaining &= remaining - 1)
-                clearance.add(new Clearance(portalOpening(Integer.numberOfTrailingZeros(remaining), (-GRID_DEPTH - GRID_SHOE) * S, 1), Kind.OPENING, -1));
+            for (int remaining = headroom & HEADROOM_WALLS; remaining != 0; remaining &= remaining - 1)
+                clearance.add(new Clearance(portalOpening(Integer.numberOfTrailingZeros(remaining), frameBottom * S, 1), Kind.OPENING, -1));
 
             boolean front = !rack.gridJoined(rack.front()), back = !rack.gridJoined(rack.back());
             boolean left = !rack.gridJoined(rack.left()), right = !rack.gridJoined(rack.right());
@@ -2029,15 +2076,16 @@ public final class RackGeometry {
             int xAlignment = rack.bentAlignment(0), zAlignment = rack.bentAlignment(2);
             if ((westBent || eastBent) && xAlignment != BENT_IN_NEIGHBOUR) {
                 int side = eastBent ? 1 : 0;
-                double start = back || (cornerPosts & 1 << side) != 0 ? GRID_FLANGE : interior && southBent ? COLUMN / 2 : 0;
-                double end = front || (cornerPosts & 1 << (side + 2)) != 0 ? 32 - GRID_FLANGE : interior && northBent ? 32 - COLUMN / 2 : 32;
+                double start = back ? reach[0] : (cornerPosts & 1 << side) != 0 ? GRID_FLANGE : interior && southBent ? COLUMN / 2 : 0;
+                double end = front ? 32 - reach[1] : (cornerPosts & 1 << (side + 2)) != 0 ? 32 - GRID_FLANGE : interior && northBent ? 32 - COLUMN / 2 : 32;
                 double rail = xAlignment == BENT_ALONG_PERIMETER ? (westBent ? COLUMN / 2 : 32 - COLUMN / 2) : u;
                 gridGirder(false, start, end, rail, clearance);
             }
             if ((southBent || northBent) && zAlignment != BENT_IN_NEIGHBOUR) {
                 int side = northBent ? 2 : 0;
-                double start = left || (cornerPosts & 1 << side) != 0 ? GRID_FLANGE : westBent ? GRID_FLANGE / 2 : 0;
-                double end = right || (cornerPosts & 1 << (side + 1)) != 0 ? 32 - GRID_FLANGE : eastBent ? 32 - GRID_FLANGE / 2 : 32;
+                double bentHalf = framed ? GIRDER_WIDTH / 2 : GRID_FLANGE / 2;
+                double start = left ? reach[2] : (cornerPosts & 1 << side) != 0 ? GRID_FLANGE : westBent ? bentHalf : 0;
+                double end = right ? 32 - reach[3] : (cornerPosts & 1 << (side + 1)) != 0 ? 32 - GRID_FLANGE : eastBent ? 32 - bentHalf : 32;
                 double rail = zAlignment == BENT_ALONG_PERIMETER ? (southBent ? COLUMN / 2 : 32 - COLUMN / 2) : w;
                 gridGirder(true, start, end, rail, clearance);
             }
@@ -2061,7 +2109,7 @@ public final class RackGeometry {
                 if (belowPipe <= EPS) continue;
                 for (var girder : girders) {
                     if (girder[0] != 0 != across || centre - half < girder[1] || centre + half > girder[2]) continue;
-                    double from = Math.max(0, girder[3] - 1), to = Math.min(32, girder[3] + 1);
+                    double from = Math.max(0, girder[3] - 1.5), to = Math.min(32, girder[3] + 1.5);
                     // Only the pipe shoe may touch the pipe.
                     if (!clear(clearance, panelBox(across, centre - half, centre + half, 0, belowPipe, from, to))) continue;
                     // The shoe stands on the girder, under the floor; it is collided with from the floor up.
@@ -2193,7 +2241,9 @@ public final class RackGeometry {
                 if (!farLinked && !last && !farBent) panelPost(across, far, edge, false, true, grounded, clearance);
             }
             // The girder runs under the posts. At an outside corner the one across the bay runs through and the other ends on it.
-            gridGirder(across, !across && first ? GRID_FLANGE : 0, !across && last ? 32 - GRID_FLANGE : 32, edge, clearance);
+            // The across girder ends inside the bay's edge at an outside corner, behind the column's face.
+            double inset = framed ? GIRDER_INSET : 0;
+            gridGirder(across, first ? across ? inset : reach[0] : 0, last ? across ? 32 - inset : 32 - reach[1] : 32, edge, clearance);
         }
 
         private boolean gridBeamClear(boolean across, double centre, double[] bounds, List<Clearance> clearance) {
@@ -2281,15 +2331,15 @@ public final class RackGeometry {
             int figure = rack.legBrace();
             int level = figure & 7, height = (figure >> 3 & 7) + 1, span = (figure >> 8 & 7) + 2;
             boolean alongX = (figure & BRACE_ALONG_X) != 0, forward = (figure & BRACE_FORWARD) != 0;
-            double near = COLUMN / 2, far = 32 - near;
+            double near = COLUMN - GRID_COLUMN / 2, far = 32 - near;
             int lowSide = alongX ? LEG_WEST : LEG_SOUTH, highSide = alongX ? LEG_EAST : LEG_NORTH;
             int lowFace = alongX ? rack.left() : rack.back(), highFace = alongX ? rack.right() : rack.front();
             double own = (sides & lowSide) != 0 ? near : (sides & highSide) != 0 ? far
                     : rack.gridBent(lowFace) ? near : rack.gridBent(highFace) ? far : 16;
             int direction = forward ? 1 : -1;
             double partner = direction * 32 * span + ((figure & BRACE_FAR) != 0 ? far : near);
-            double start = own + direction * COLUMN / 2, middle = (start + partner - direction * COLUMN / 2) / 2;
-            double low = -32 * level + BRACE_FOOT, high = 32 * (height - level - 1) + POST_HEAD - BRACE_HEAD, centre = (low + high) / 2;
+            double start = own + direction * GRID_COLUMN / 2, middle = (start + partner - direction * GRID_COLUMN / 2) / 2;
+            double low = -32 * level + BRACE_FOOT, high = 32 * (height - level - 1) + FRAME_UNDER - BRACE_HEAD, centre = (low + high) / 2;
             for (int line = 0; line < 2; line++) {
                 if ((sides & (alongX ? (line == 0 ? LEG_SOUTH : LEG_NORTH) : (line == 0 ? LEG_WEST : LEG_EAST))) == 0) continue;
                 double plane = line == 0 ? near : far;
@@ -2324,41 +2374,92 @@ public final class RackGeometry {
          * its base plate and pedestal. False where {@code clearance} leaves it no room.
          */
         private boolean post(double u, double w, double head, boolean grounded, List<Clearance> clearance) {
-            double u0 = u - COLUMN / 2, u1 = u + COLUMN / 2;
-            double w0 = w - COLUMN / 2, w1 = w + COLUMN / 2;
-            double a = Math.max(0, u0), b = Math.min(32, u1);
-            double c = Math.max(0, w0), d = Math.min(32, w1);
+            double[] across = columnSpan(u), along = columnSpan(w);
+            double u0 = across[0], u1 = across[1], w0 = along[0], w1 = along[1];
+            // What lies in the next bay is that bay's to draw; what stands beside the rack is this one's.
+            double a = Math.max(across[2], u0), b = Math.min(across[3], u1);
+            double c = Math.max(along[2], w0), d = Math.min(along[3], w1);
             if (!clear(clearance, RackGeometry.box(rack, a, b, foot, head, c, d))) return false;
-            gridPostPiece(u0, u0 + FLANGE, foot, head, w0, w1);
-            gridPostPiece(u1 - FLANGE, u1, foot, head, w0, w1);
-            gridPostPiece(u0 + FLANGE, u1 - FLANGE, foot, head, w - .5, w + .5);
-            solid(a, b, Math.max(0, foot), head, c, d);
+            double web = (w0 + w1) / 2;
+            columnPiece(u0, u0 + GRID_COLUMN_FLANGE, foot, head, w0, w1, a, b, c, d);
+            columnPiece(u1 - GRID_COLUMN_FLANGE, u1, foot, head, w0, w1, a, b, c, d);
+            columnPiece(u0 + GRID_COLUMN_FLANGE, u1 - GRID_COLUMN_FLANGE, foot, head, web - GRID_COLUMN_WEB, web + GRID_COLUMN_WEB, a, b, c, d);
+            cellSolid(a, b, Math.max(0, foot), head, c, d);
             if (!grounded) return true;
             double pad = foot - PLATE;
-            double pu0 = Math.max(0, u0 - GRID_FOOT_OVERHANG), pu1 = Math.min(32, u1 + GRID_FOOT_OVERHANG);
-            double pw0 = Math.max(0, w0 - GRID_FOOT_OVERHANG), pw1 = Math.min(32, w1 + GRID_FOOT_OVERHANG);
+            double pu0 = Math.max(across[2], u0 - GRID_PAD_OVERHANG), pu1 = Math.min(across[3], u1 + GRID_PAD_OVERHANG);
+            double pw0 = Math.max(along[2], w0 - GRID_PAD_OVERHANG), pw1 = Math.min(along[3], w1 + GRID_PAD_OVERHANG);
             if (clear(clearance, RackGeometry.box(rack, pu0, pu1, 0, pad, pw0, pw1)))
-                member(pu0, pu1, 0, pad, pw0, pw1, Material.CONCRETE);
+                footing(pu0, pu1, 0, pad, pw0, pw1, Material.CONCRETE);
             else if (clear(clearance, RackGeometry.box(rack, a, b, 0, pad, c, d)))
-                member(a, b, 0, pad, c, d, Material.CONCRETE);
+                footing(a, b, 0, pad, c, d, Material.CONCRETE);
             if (clear(clearance, RackGeometry.box(rack, pu0, pu1, pad, foot, pw0, pw1)))
-                member(pu0, pu1, pad, foot, pw0, pw1, Material.STEELWORK);
+                footing(pu0, pu1, pad, foot, pw0, pw1, Material.STEELWORK);
             else if (clear(clearance, RackGeometry.box(rack, a, b, pad, foot, c, d)))
-                member(a, b, pad, foot, c, d, Material.STEELWORK);
+                footing(a, b, pad, foot, c, d, Material.STEELWORK);
             return true;
         }
 
-        private void gridPostPiece(double u0, double u1, double y0, double y1, double w0, double w1) {
-            double a = Math.max(0, u0), b = Math.min(32, u1);
-            double c = Math.max(0, w0), d = Math.min(32, w1);
-            if (a < b && c < d) box(a, b, y0, y1, c, d);
+        /**
+         * A column's extent along one axis and the window it is drawn in, from where a post one {@link #COLUMN} wide stands: at a bay's
+         * edge its inner face stays and it grows outward, beside the bay; on a boundary it grows both ways and each bay draws its half.
+         */
+        private static double[] columnSpan(double centre) {
+            if (centre == COLUMN / 2) return new double[]{COLUMN - GRID_COLUMN, COLUMN, -32, 32};
+            if (centre == 32 - COLUMN / 2) return new double[]{32 - COLUMN, 32 - COLUMN + GRID_COLUMN, 0, 64};
+            return new double[]{centre - GRID_COLUMN / 2, centre + GRID_COLUMN / 2, 0, 32};
+        }
+
+        private void columnPiece(double u0, double u1, double y0, double y1, double w0, double w1, double a, double b, double c, double d) {
+            double lowU = Math.max(a, u0), highU = Math.min(b, u1), lowW = Math.max(c, w0), highW = Math.min(d, w1);
+            if (lowU < highU && lowW < highW) box(lowU, highU, y0, y1, lowW, highW);
+        }
+
+        /** A collision box, as much of it as lies in this bay. */
+        private void cellSolid(double u0, double u1, double y0, double y1, double w0, double w1) {
+            double a = Math.max(0, u0), b = Math.min(32, u1), c = Math.max(0, w0), d = Math.min(32, w1);
+            if (a < b && c < d) solid(a, b, y0, y1, c, d);
+        }
+
+        /** A pedestal or base plate: drawn whole, collided with in this bay. */
+        private void footing(double u0, double u1, double y0, double y1, double w0, double w1, Material material) {
+            box(u0, u1, y0, y1, w0, w1, material);
+            cellSolid(u0, u1, y0, y1, w0, w1);
         }
 
         /** Trims the full I-section at a crossing so that the web and both flanges end on the same plane. */
         private void gridGirder(boolean across, double begin, double end, double centre, List<Clearance> clearance) {
-            double near = Math.max(0, centre - GRID_FLANGE / 2), far = Math.min(32, centre + GRID_FLANGE / 2);
+            double near = Math.max(0, centre - GRID_FLANGE / 2), far = Math.min(32, centre + GRID_FLANGE / 2), seat = centre;
+            if (framed) {
+                boolean low = centre == COLUMN / 2, high = centre == 32 - COLUMN / 2;
+                if (low || high) {
+                    near = low ? GIRDER_INSET : 32 - GIRDER_INSET - GIRDER_WIDTH;
+                    far = low ? GIRDER_INSET + GIRDER_WIDTH : 32 - GIRDER_INSET;
+                    // A line that passes down beside a perimeter girder leaves it a post's width: it is narrower there, never cut.
+                    if (slim || !gridBeamClear(across, centre, panelBox(across, begin, end, frameBottom, .25, near, far), clearance)) {
+                        near = low ? GIRDER_INSET : 32 - COLUMN;
+                        far = low ? COLUMN : 32 - GIRDER_INSET;
+                    }
+                    seat = (near + far) / 2;
+                    reach[(across ? 0 : 2) + (low ? 0 : 1)] = low ? far : 32 - near;
+                } else {
+                    near = Math.max(0, centre - GIRDER_WIDTH / 2);
+                    far = Math.min(32, centre + GIRDER_WIDTH / 2);
+                }
+            }
             var bounds = panelBox(across, begin, end, frameBottom, frameTop, near, far);
-            girders.add(new double[]{across ? 1 : 0, begin, end, centre});
+            girders.add(new double[]{across ? 1 : 0, begin, end, seat});
+            // The free end of a girder at an outside corner is closed by an end plate.
+            if (framed && across && frameTop - frameBottom >= 2 * GIRDER_FLANGE + 1) {
+                if (begin == GIRDER_INSET && clear(clearance, panelBox(true, begin, begin + GIRDER_FLANGE, frameBottom, frameTop, near, far))) {
+                    box(begin, begin + GIRDER_FLANGE, frameBottom, frameTop, near, far);
+                    begin += GIRDER_FLANGE;
+                }
+                if (end == 32 - GIRDER_INSET && clear(clearance, panelBox(true, end - GIRDER_FLANGE, end, frameBottom, frameTop, near, far))) {
+                    box(end - GIRDER_FLANGE, end, frameBottom, frameTop, near, far);
+                    end -= GIRDER_FLANGE;
+                }
+            }
             var gaps = new ArrayList<double[]>();
             for (var space : clearance) {
                 var line = space.box();
@@ -2406,10 +2507,16 @@ public final class RackGeometry {
             // The hung frame is drawn in the cell below. In this cell it is aimed at and stood on at the floor.
             if (across) solid(begin, end, 0, GRID_SILL, near, far);
             else solid(near, far, 0, GRID_SILL, begin, end);
-            gridGirderLayer(across, centre, begin, end, frameBottom, frameBottom + FLANGE, near, far);
-            gridGirderLayer(across, centre, begin, end, frameBottom + FLANGE, frameTop - FLANGE,
-                    Math.max(0, centre - GRID_WEB_HALF), Math.min(32, centre + GRID_WEB_HALF));
-            gridGirderLayer(across, centre, begin, end, frameTop - FLANGE, frameTop, near, far);
+            // Over a tall line of the bay under it the girder is a flat bar.
+            if (frameTop - frameBottom < 2 * GIRDER_FLANGE + 1) {
+                gridGirderLayer(across, centre, begin, end, frameBottom, frameTop, near, far);
+                return;
+            }
+            double web = centre == COLUMN / 2 || centre == 32 - COLUMN / 2 ? (near + far) / 2 : centre;
+            gridGirderLayer(across, centre, begin, end, frameBottom, frameBottom + GIRDER_FLANGE, near, far);
+            gridGirderLayer(across, centre, begin, end, frameBottom + GIRDER_FLANGE, frameTop - GIRDER_FLANGE,
+                    Math.max(0, web - GIRDER_WEB_HALF), Math.min(32, web + GIRDER_WEB_HALF));
+            gridGirderLayer(across, centre, begin, end, frameTop - GIRDER_FLANGE, frameTop, near, far);
         }
 
         private boolean gridBearing(boolean across, double end, double near, double far) {

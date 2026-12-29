@@ -299,6 +299,18 @@ public class EngineeringExport {
   }
   rackGrid("PIPE_RACK_GRID_PILED", piled, Map.of("bay arrangement", "Tiers at 5 and 7, three bays wide, legs every six bays"));
 
+  // Two tiers one on the other: the upper frame is as deep as the lower bay's tall line leaves room for.
+  var stacked = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  addRackBays(stacked, 0, 0, 2, 5);
+  addRackBays(stacked, 1, 0, 2, 5);
+  for (int z = 0; z < 5; z++) {
+   int joined = (z > 0 ? 1 << 2 : 0) | (z < 4 ? 1 << 3 : 0);
+   stacked.put(new RackBay(0, 0, z), rackLane(0, .7, alongZ, joined));
+   stacked.put(new RackBay(1, 0, z), rackLane(1, .2, alongZ, joined));
+   stacked.put(new RackBay(1, 1, z), rackLane(0, .3, alongZ, joined));
+  }
+  rackGrid("PIPE_RACK_GRID_STACKED", stacked, Map.of("bay arrangement", "Two tiers one on the other, a 700 mm line in the lower"));
+
   int westSeam = java.util.stream.IntStream.range(0, RackGeometry.OPTIONS)
     .filter(option -> RackGeometry.seamSide(option) == 4).findFirst().orElseThrow();
   for (int z = 0; z < 4; z++) {
@@ -356,6 +368,8 @@ public class EngineeringExport {
     if (rackSeam(neighbourLane) == (face ^ 1)) spans.add(neighbourLane);
     if (rackSeam(bays.get(below.adjacent(face))) == (face ^ 1)) headroom |= 1 << face;
    }
+   // A bay's hung frame keeps clear of the lines of the bay under it.
+   headroom = RackGeometry.headroom(headroom, plain, bays.get(below) == null ? List.<RackGeometry.Lane>of() : List.of(bays.get(below)));
    var neighbours = rackNeighbours(bays, bay, plain);
    var upperNeighbours = rackNeighbours(bays, bay.adjacent(1), plain);
    int alignment = alignments.getOrDefault(new PipeRoute.Cell(bay.x(), bay.y(), bay.z()), 0);
