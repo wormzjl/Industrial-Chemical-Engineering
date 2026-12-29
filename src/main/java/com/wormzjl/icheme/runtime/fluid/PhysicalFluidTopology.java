@@ -295,6 +295,8 @@ public final class PhysicalFluidTopology {
         public boolean stillPot(){return kind==TopologyCompiler.Kind.RESERVOIR&&heat!=null&&heat.unit()==com.wormzjl.icheme.science.equipment.HeatSides.Unit.STILL;}
         /** Includes an installed filter without changing the mechanical host identity. */
         public boolean filter(){return inlineFilter||kind==TopologyCompiler.Kind.FILTER;}
+        /** Whether it parts the networks at its own cell: a pipe with a check valve ({@link CheckCut}). It is no node of either; it belongs to both. */
+        public boolean parts(){return cutoff==Cutoff.CHECK;}
         /** Mechanical pipes compile through the existing valve or filter law when fitted. */
         public TopologyCompiler.Kind hydraulicKind(){
             if(inlineFilter)return TopologyCompiler.Kind.FILTER;
@@ -592,12 +594,17 @@ public final class PhysicalFluidTopology {
     private record CutConnection(long node, boolean inlet, FlowControl.Valve law) {}
 
     /**
-     * A process nozzle or the fitted relief outlet of a cut unit. A desalter's relief outlet is closed (its pressure valve law,
+     * A process nozzle or the fitted relief outlet of a cut unit, or a side of a check valve ({@link Device#parts}): the side it faces away from
+     * ends its line in a void, the side it faces starts one at a generator, each on the port valve its cycle plans. A desalter's relief outlet is closed (its pressure valve law,
      * both directions forbidden); a boiler's ({@link Relief#generator}, batch 2026-12-09-boiler-revision, D4) is a generator
      * on the port valve, as its steam outlet.
      */
     private static CutConnection cutConnection(Device device, Position cell, Direction face,
             Map<Long, Relief> reliefs, Map<Long, List<OutletValve>> outlets) {
+        if (device.parts()) {
+            boolean inlet = face != device.facing;
+            return new CutConnection(UnitPorts.identity(device.id, inlet ? UnitPorts.CHECK_INLET : UnitPorts.CHECK_OUTLET, true), inlet, FlowControl.ControlValve.port());
+        }
         var valve = cutNozzle(device, cell, face, outlets);
         if (valve != null) {
             return new CutConnection(UnitPorts.identity(device.id, valve.slot(), true), valve.inlet(), FlowControl.ControlValve.port());
@@ -607,6 +614,15 @@ public final class PhysicalFluidTopology {
             return new CutConnection(UnitPorts.reliefPort(device.id), false, relief.generator() ? FlowControl.ControlValve.port() : new FlowControl.PressureValve(relief.pressure()));
         }
         return null;
+    }
+    /** Adds the port node {@code cut} names, at {@code cell}, on the state {@code states} holds for it. */
+    private static void portNode(CutConnection cut, Position cell, Map<Long, PassiveNetwork.Reservoir> states, List<TopologyCompiler.Node> nodes, Map<Long, Point> points) {
+        var state = states.get(cut.node());
+        var kind = cut.inlet() ? PassiveNetwork.NodeKind.VOID : PassiveNetwork.NodeKind.GENERATOR;
+        if (state == null || state.id() != cut.node() || state.kind() != kind || state.elevation() != cell.y())
+            throw new IllegalArgumentException("Missing or incompatible port state " + cut.node());
+        nodes.add(new TopologyCompiler.Node(cut.node(), cut.inlet() ? TopologyCompiler.Kind.VOID : TopologyCompiler.Kind.GENERATOR, cell.y()));
+        points.put(cut.node(), new Point(cell.x(), cell.y(), cell.z()));
     }
     /**
      * Whether {@code device} is the vessel of a unit that divides the networks (a desalter, a boiler, a reactor, a gas purifier): a
@@ -773,7 +789,7 @@ public final class PhysicalFluidTopology {
             if(physical.putIfAbsent(d.id,d)!=null)throw new IllegalArgumentException("Duplicate physical identity or position");
             for(var cell:d.cells())if(positions.putIfAbsent(cell,d)!=null)throw new IllegalArgumentException("Duplicate physical identity or position");
             var p=d.position;points.put(d.id,new Point(p.x,p.y,p.z));
-            if(unitVessel(d,outlets))continue;
+            if(unitVessel(d,outlets)||d.parts())continue;
             nodes.add(new TopologyCompiler.Node(d.id,d.hydraulicKind(),p.y));
             if(d.boundary()) {
                 var state=boundaryStates.get(d.id);
@@ -798,17 +814,54 @@ public final class PhysicalFluidTopology {
             // A line at the desalter ends at its own port node. The cut vessel itself stays outside this island.
             var fromCut = cutConnection(d, contact.cell(), direction, reliefs, outlets);
             var toCut = cutConnection(other, next, opposite(direction), reliefs, outlets);
+            if (d.parts() || other.parts()) {
+                if (fromCut == null && unitVessel(d, outlets) || toCut == null && unitVessel(other, outlets)) continue;
+                // A check valve's side: its line ends at the port node in the valve's cell, over half the valve's own length. A junction stands
+                // between it and the neighbour whatever that is: two port nodes on one link would meet no line. A neighbour without a length of
+                // its own, a vessel or a boundary, leaves both links to the valve.
+                var bare = d.boundary() ? d : other.boundary() ? other : null;
+                long middle = virtual--;
+                var a = points.get(d.id);
+                var b = points.get(other.id);
+                var p = new Point((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+                points.put(middle, p);
+                nodes.add(new TopologyCompiler.Node(middle, TopologyCompiler.Kind.PIPE, p.y));
+                for (boolean from : new boolean[] {true, false}) {
+                    var side = from ? d : other;
+                    var beyond = from ? other : d;
+                    var cut = from ? fromCut : toCut;
+                    var cell = from ? contact.cell() : next;
+                    var face = from ? direction : opposite(direction);
+                    if (cut != null) portNode(cut, cell, boundaryStates, nodes, points);
+                    long node = cut == null ? side.id : cut.node();
+                    var geometry = bare == null ? half(side, beyond) : scaled(boundaryHalf(bare == d ? other : d, bare), .5);
+                    links.add(from ? new TopologyCompiler.Link(linkId, node, middle, geometry) : new TopologyCompiler.Link(linkId, middle, node, geometry));
+                    linkDirections.put(linkId, direction);
+                    if (cut != null) {
+                        reliefLinks.put(linkId, node);
+                        guardLaws.put(linkId, cut.law());
+                        if (cut.inlet()) inwardLinks.add(linkId);
+                    } else {
+                        if (side.boundaryOverview()) boundaryLinks.put(new BoundaryEnd(side.id, linkId), new Contact(cell, face));
+                        if (side.kind == TopologyCompiler.Kind.RESERVOIR) {
+                            tankContacts.put(linkId, new Contact(cell, face));
+                            tankPorts.put(linkId, side.portAt(cell, face));
+                        }
+                        if (side.blanketAt(cell, face)) blanketLinks.add(linkId);
+                        guard(side, cell, face, reliefs, outlets, linkId, reliefLinks, guardLaws, piped, inwardLinks);
+                        if (side.outletAt(cell, face)) outletLinks.add(linkId);
+                        if (side.motiveAt(cell, face)) motiveLinks.add(linkId);
+                    }
+                    linkOwner.put(linkId++, side == bare ? beyond.id : side.id);
+                }
+                continue;
+            }
             if (fromCut != null || toCut != null) {
                 boolean vesselFirst = fromCut != null;
                 var cut = vesselFirst ? fromCut : toCut;
                 var far=vesselFirst?other:d;var vesselCell=vesselFirst?contact.cell():next;var farCell=vesselFirst?next:contact.cell();
                 var outward=vesselFirst?direction:opposite(direction);
-                var state=boundaryStates.get(cut.node());
-                var kind = cut.inlet() ? PassiveNetwork.NodeKind.VOID : PassiveNetwork.NodeKind.GENERATOR;
-                if (state == null || state.id() != cut.node() || state.kind() != kind || state.elevation() != vesselCell.y())
-                    throw new IllegalArgumentException("Missing or incompatible desalter port state " + cut.node());
-                nodes.add(new TopologyCompiler.Node(cut.node(),cut.inlet()?TopologyCompiler.Kind.VOID:TopologyCompiler.Kind.GENERATOR,vesselCell.y()));
-                points.put(cut.node(),new Point(vesselCell.x(),vesselCell.y(),vesselCell.z()));
+                portNode(cut, vesselCell, boundaryStates, nodes, points);
                 // The line into (an inlet) or out of (an outlet) its port node, the port valve the unit plans on it, the far end's rules kept.
                 var farFace=opposite(outward);
                 links.add(new TopologyCompiler.Link(linkId,far.id,cut.node(),scaled(far.geometry,.5)));linkDirections.put(linkId,farFace);
@@ -841,11 +894,11 @@ public final class PhysicalFluidTopology {
                 links.add(new TopologyCompiler.Link(linkId,middle,other.id,half(other,d)));linkDirections.put(linkId,direction);if(other.outletAt(next,opposite(direction)))outletLinks.add(linkId);if(other.motiveAt(next,opposite(direction)))motiveLinks.add(linkId);linkOwner.put(linkId++,other.id);
             }
         }
-        var checks=new HashSet<Long>();for(var d:physical.values())if(d.cutoff==Cutoff.CHECK)checks.add(d.id);
-        // A pipe carrying a pressure safety valve keeps its pressure node, as an inline check does: the valve reads it.
-        for(var d:physical.values())if(d.kind==TopologyCompiler.Kind.PIPE&&reliefs.containsKey(d.id)&&reliefs.get(d.id).face()!=null)checks.add(d.id);
+        // A pipe carrying a pressure safety valve keeps its pressure node: the valve reads it.
+        var kept=new HashSet<Long>();
+        for(var d:physical.values())if(d.kind==TopologyCompiler.Kind.PIPE&&!d.parts()&&reliefs.containsKey(d.id)&&reliefs.get(d.id).face()!=null)kept.add(d.id);
         var reliefPipes=new HashSet<Long>();
-        var compiled=TopologyCompiler.compile(nodes,links,checks);var byLink=new HashMap<Long,TopologyCompiler.Link>();for(var link:links)byLink.put(link.id(),link);
+        var compiled=TopologyCompiler.compile(nodes,links,kept);var byLink=new HashMap<Long,TopologyCompiler.Link>();for(var link:links)byLink.put(link.id(),link);
         var diagnostics=new HashMap<Long,String>();
         for(long link:compiled.deadEndLinks())diagnostics.put(linkOwner.get(link),"NO FLOW: dead-end pipe");
         for(long link:compiled.unanchoredLinks())diagnostics.put(linkOwner.get(link),"NO FLOW: no reservoir or boundary");
@@ -929,9 +982,13 @@ public final class PhysicalFluidTopology {
                     var valve=(FlowControl)guardLaws.get(guardedLink.id());
                     // The cut desalter has a prescribed pressure and no overpressure discharge account; a boiler's relief
                     // outlet gives its RELIEF account on its port valve (D4), as its steam outlet does.
-                    int reliefCut = UnitPorts.reliefOwner(reservoirs.get(from).id()) != 0 && !(valve instanceof FlowControl.ControlValve) ? 3 : 0;
-                    boolean farSink=far!=null&&(far.valvedSink()&&!far.flare()||far.kind==TopologyCompiler.Kind.RESERVOIR&&blanketLinks.contains(farLink.id()));
-                    boolean farDriven=far!=null&&(far.stillOutlet()||far.actuator()&&outletLinks.contains(farLink.id()));
+                    int reliefCut = closed(reservoirs.get(from).id(), valve);
+                    // Both ends on port nodes (a check valve beside a unit's nozzle or another check valve, one unit's outlet piped to another's
+                    // inlet): each keeps its own valve, on its own half.
+                    var farValve=reliefStart&&guardEnd!=null&&guardEnd==run.second()?(FlowControl)guardLaws.get(farLink.id()):null;
+                    boolean farInward=farValve!=null&&inwardLinks.contains(farLink.id());
+                    boolean farSink=farInward||far!=null&&(far.valvedSink()&&!far.flare()||far.kind==TopologyCompiler.Kind.RESERVOIR&&blanketLinks.contains(farLink.id()));
+                    boolean farDriven=farValve!=null&&!farInward||far!=null&&(far.stillOutlet()||far.actuator()&&outletLinks.contains(farLink.id()));
                     // A desalter's inlet valve (D7) passes into the vessel: its half runs from the middle junction to it.
                     boolean inward=inwardLinks.contains(guardedLink.id());
                     if(farSink||farDriven||inward) {
@@ -942,10 +999,12 @@ public final class PhysicalFluidTopology {
                         reliefPipes.add(pipeId);
                         if(guarded!=null&&guarded.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(guarded.id,k->new HashMap<>()).put(pipeId,tankContacts.get(guardedLink.id()));
                         pipeId=runIdentity(run,linkOwner,1);if(!pipeIdentities.add(pipeId))throw new IllegalStateException("Compiled pipe identity collision");
-                        if(farSink&&!inward) {
-                            pipes.add(new PassiveNetwork.Pipe(pipeId,middle,to,halves,far.valvedSink()?far.control:FlowControl.ControlValve.blanket()).withPorts(PassiveNetwork.PhasePort.BULK,farPort).withActuatorArea(halves.getLast().area()));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,reliefStart,true);
+                        if(farValve!=null)reliefPipes.add(pipeId);
+                        if(farSink&&(!inward||farInward)) {
+                            pipes.add(new PassiveNetwork.Pipe(pipeId,middle,to,halves,farInward?farValve:far.valvedSink()?far.control:FlowControl.ControlValve.blanket()).withPorts(PassiveNetwork.PhasePort.BULK,farPort).withActuatorArea(halves.getLast().area()));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,reliefStart,true);
                         } else {
-                            if(far==null||!farDriven&&!farSink){pipes.add(new PassiveNetwork.Pipe(pipeId,to,middle,halves,new FlowControl.Passive()).withPorts(farPort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!reliefStart,true);}
+                            if(farValve!=null){pipes.add(new PassiveNetwork.Pipe(pipeId,to,middle,halves,farValve).withPorts(farPort,PassiveNetwork.PhasePort.BULK).withActuatorArea(halves.getFirst().area()).withForbiddenDirections(closed(reservoirs.get(to).id(),farValve)));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!reliefStart,true);}
+                            else if(far==null||!farDriven&&!farSink){pipes.add(new PassiveNetwork.Pipe(pipeId,to,middle,halves,new FlowControl.Passive()).withPorts(farPort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!reliefStart,true);}
                             else{pipes.add(new PassiveNetwork.Pipe(pipeId,to,middle,halves,far.stillOutlet()?far.control:control(far,compiled.invalidPumpCycles())).withPorts(farPort,PassiveNetwork.PhasePort.BULK).withActuatorArea(halves.getFirst().area()));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!reliefStart,true);}
                         }
                         if(far!=null&&far.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(far.id,k->new HashMap<>()).put(pipeId,tankContacts.get(farLink.id()));
@@ -953,7 +1012,7 @@ public final class PhysicalFluidTopology {
                         // A chimney's stack (batch 2026-11-10-chimney), or a flare's tip bore (owner D6), is the last section of the run into its tip.
                         if(far!=null&&(far.chimney()||far.flare())){var all=new ArrayList<>(sections);if(reliefStart)all.add(far.geometry());else all.addFirst(far.geometry());sections=List.copyOf(all);}
                         pipes.add(new PassiveNetwork.Pipe(pipeId,from,to,sections,valve).withPorts(fromPort,farPort)
-                                .withForbiddenDirections(reliefCut | checkRestrictions(start,end,startLink,endLink,points,reliefEnd)).withActuatorArea((reliefStart?sections.getFirst():sections.getLast()).area()));
+                                .withForbiddenDirections(reliefCut).withActuatorArea((reliefStart?sections.getFirst():sections.getLast()).area()));
                         mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,reliefStart);reliefPipes.add(pipeId);
                         if(start!=null&&start.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(start.id,k->new HashMap<>()).put(pipeId,tankContacts.get(startLink.id()));
                         if(end!=null&&end.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(end.id,k->new HashMap<>()).put(pipeId,tankContacts.get(endLink.id()));
@@ -972,7 +1031,7 @@ public final class PhysicalFluidTopology {
                         pipes.add(new PassiveNetwork.Pipe(pipeId,to,middle,halves,control(far,compiled.invalidPumpCycles())).withPorts(farPort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!outletStart,true);
                     } else {
                         pipes.add(new PassiveNetwork.Pipe(pipeId,from,to,sections,outlet.control).withPorts(PassiveNetwork.PhasePort.BULK,farPort)
-                                .withForbiddenDirections(checkRestrictions(start,end,startLink,endLink,points,outletEnd)).withActuatorArea((outletStart?sections.getFirst():sections.getLast()).area()));
+                                .withActuatorArea((outletStart?sections.getFirst():sections.getLast()).area()));
                         mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,outletStart);
                         // A converter's fill meets its vessel directly (batch 2026-11-12-fluid-conversion): the run is that tank's connection.
                         if(far!=null&&far.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(far.id,k->new HashMap<>()).put(pipeId,tankContacts.get(farLink.id()));
@@ -998,7 +1057,7 @@ public final class PhysicalFluidTopology {
                         if(burner.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(burner.id,k->new HashMap<>()).put(pipeId,tankContacts.get((burnerEnd?endLink:startLink).id()));
                     } else {
                         pipes.add(new PassiveNetwork.Pipe(pipeId,source,sink,sections,sinkValve).withPorts(sourcePort,sinkPort)
-                                .withForbiddenDirections(checkRestrictions(start,end,startLink,endLink,points,burnerStart)).withActuatorArea((burnerEnd?sections.getLast():sections.getFirst()).area()));
+                                .withActuatorArea((burnerEnd?sections.getLast():sections.getFirst()).area()));
                         mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,burnerEnd);
                         // Either end may be a tank: a blanketed vessel, or a tank feeding the valve or the burners.
                         if(start!=null&&start.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(start.id,k->new HashMap<>()).put(pipeId,tankContacts.get(startLink.id()));
@@ -1018,8 +1077,7 @@ public final class PhysicalFluidTopology {
                     } else {
                         // The ports follow the ends through the swap: a run driven from its end is stated from b to a.
                         pipes.add(new PassiveNetwork.Pipe(pipeId,fromEnd?b:a,fromEnd?a:b,sections,fromStart?control(start,compiled.invalidPumpCycles()):fromEnd?control(end,compiled.invalidPumpCycles()):new FlowControl.Passive())
-                                .withPorts(fromEnd?endPort:startPort,fromEnd?startPort:endPort)
-                                .withForbiddenDirections(checkRestrictions(start,end,startLink,endLink,points,fromEnd)));
+                                .withPorts(fromEnd?endPort:startPort,fromEnd?startPort:endPort));
                         mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!fromEnd);
                         // A tank is never an actuator, so only a run with at most one driven end has a tank end.
                         if(start!=null&&start.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(start.id,k->new HashMap<>()).put(pipeId,tankContacts.get(startLink.id()));
@@ -1115,7 +1173,8 @@ public final class PhysicalFluidTopology {
                     pipes.add(new PassiveNetwork.Pipe(pipeId,entry.getKey(),sink,receiver.geometry,receiver.control).withForbiddenDirections(forbidden));
                 }
             }
-            var ids=new TreeSet<Long>();for(long id:members)if(physical.containsKey(id))ids.add(id);
+            // A check valve is no node, and belongs to the network of each of its sides.
+            var ids=new TreeSet<Long>();for(long id:members){var valve=physical.containsKey(id)?null:physical.get(UnitPorts.device(id));if(physical.containsKey(id)||valve!=null&&valve.parts())ids.add(valve==null?id:valve.id);}
             Optional<String> error=ids.stream().filter(compiled.invalidPumpCycles()::contains).findFirst().map(id->diagnostics.get(id));
             for(int e=0;e<pipes.size();e++){var pipe=pipes.get(e);if(pipe.control() instanceof FlowControl.Valve&&!reliefPipes.contains(pipe.id())){var actuator=physical.get(reservoirs.get(pipe.first()).id());if(actuator!=null)pipes.set(e,pipe.withActuatorArea(actuator.geometry().area()));}}
             for(int p=0;p<pipes.size();p++){
@@ -1159,12 +1218,9 @@ public final class PhysicalFluidTopology {
         }
     }
 
-    /** Restrictions are in the run's traversal order, then swapped with a discharge-driven end. */
-    private static int checkRestrictions(Device start,Device end,TopologyCompiler.Link first,TopologyCompiler.Link last,Map<Long,Point> points,boolean reversed) {
-        int mask=0;
-        if(start!=null&&start.cutoff==Cutoff.CHECK)mask|=positiveSide(start,points.get(other(first,start.id)))?2:1;
-        if(end!=null&&end.cutoff==Cutoff.CHECK)mask|=positiveSide(end,points.get(other(last,end.id)))?1:2;
-        return reversed?((mask&1)<<1)|((mask&2)>>1):mask;
+    /** Both directions of the run out of a unit's safety outlet {@code node} that gives nothing of its own (a desalter's, on its pressure valve's law); none otherwise. */
+    private static int closed(long node, FlowControl valve) {
+        return UnitPorts.reliefOwner(node) != 0 && !(valve instanceof FlowControl.ControlValve) ? 3 : 0;
     }
     private static long other(TopologyCompiler.Link link,long id){return link.first()==id?link.second():link.first();}
     /** Pipe {@code p} between nodes {@code first} and {@code second}, everything else kept: a run end moved onto a device's own junction. */
