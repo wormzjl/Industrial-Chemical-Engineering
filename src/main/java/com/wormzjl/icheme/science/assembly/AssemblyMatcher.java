@@ -252,6 +252,11 @@ public final class AssemblyMatcher {
                         else if (!(finish instanceof Outside)) fault(owner, State.MISSING, terminal.position(), "terminal");
                         return;
                     }
+                    case Racked rack -> {
+                        if (!rest.isEmpty()) stop(rest, State.MISSING, rack.position(), "rack");
+                        else if (!(finish instanceof Outside)) fault(owner, State.MISSING, rack.position(), "rack");
+                        return;
+                    }
                     case OpenEnd open -> {
                         if (!rest.isEmpty()) stop(rest, State.OPEN_END, open.position(), "");
                         else if (!(finish instanceof Outside) || lastValve < 0 || run.pipes() - lastValve < EXTERNAL_REACH)
