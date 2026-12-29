@@ -144,6 +144,40 @@ class CheckLawTest {
                 assertTrue(cycle.state.offer().givePressure() <= 1.0011 * cycle.still, place.name + ": " + cycle.state.offer() + " over " + cycle.still);
     }
 
+    /**
+     * Two check valves in a row, a plain line of .02 bar at 1 kg/s between them, from each supply into a flow valve or an open line: the first gulp starves the
+     * line between, and both valves still come to the joined line's flow.
+     */
+    @Test
+    void twoValvesInARowPassTheFlow() {
+        var cases = List.of(
+                new Placement("a pump, a flow valve", pump(), taken(3, 1.5 * BAR, .05 * BAR), 1.2 * BAR, 3),
+                new Placement("a pump, a small flow", pump(), taken(1, 1.5 * BAR, .05 * BAR), 1.2 * BAR, 1),
+                new Placement("a tank at 1.5 bar, a flow valve", supply(1.5 * BAR, .02 * BAR), taken(1, .95 * BAR, .02 * BAR), 1.2 * BAR, 1),
+                new Placement("a pump, a long line", pump(), sink(1.2 * BAR, .3 * BAR), 1.2 * BAR, 4.98),
+                new Placement("a level valve, a long line", set(1.82, 130 * BAR), sink(1.75 * BAR, .045 * BAR), 1.75 * BAR, 1.82));
+        for (var place : cases) {
+            double between = .02 * BAR;
+            CheckLaw.State one = null, two = null;
+            double first = 0, second = 0, given = 0;
+            for (int n = 0; n < 150; n++) {
+                double shown = one == null ? place.start : one.offer().givePressure(), most = one == null ? 0 : Math.min(one.offer().giveFlow(), first / CYCLE * (1 - 1e-6));
+                double wanted = two == null ? place.start : two.offer().voidPressure(), room = two == null ? 0 : two.offer().voidFlow();
+                var a = place.up.run(one == null ? place.start : one.offer().voidPressure(), one == null ? 0 : one.offer().voidFlow());
+                var b = new Line(false, p -> Math.min(room, root((p - wanted) / between))).run(shown, most);
+                var c = new Line(true, p -> Math.min(most, root((shown - p) / between))).run(wanted, room);
+                var d = place.down.run(two == null ? place.start : two.offer().givePressure(), two == null ? 0 : Math.min(two.offer().giveFlow(), second / CYCLE * (1 - 1e-6)));
+                first += a.mass() - b.mass();
+                second += c.mass() - d.mass();
+                given = d.mass() / CYCLE;
+                one = one == null ? CheckLaw.State.start(a.still(), b.still()) : CheckLaw.cycle(one, CYCLE, first, a, b);
+                two = two == null ? CheckLaw.State.start(c.still(), d.still()) : CheckLaw.cycle(two, CYCLE, second, c, d);
+                if (n >= 60) assertEquals(place.flow, given, .01 * place.flow, place.name + ", given in cycle " + n);
+            }
+            assertTrue(first + second < 6 * place.flow * CYCLE, place.name + ": " + (first + second) + " kg in the two");
+        }
+    }
+
     @Test
     void aBlockedLineShutsTheValveWithinThreeCyclesAndOpensItAgain() {
         for (var place : placements().subList(0, 4)) {

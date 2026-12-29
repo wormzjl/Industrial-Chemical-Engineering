@@ -17,7 +17,8 @@ package com.wormzjl.icheme.science.plant.port;
  * Of two sides that both hold a flow, the smaller flow is the line's.</li>
  * <li>Where both sides flow the answer goes {@link #DAMPING} of the way: valves side by side answer at once and would overshoot.</li>
  * <li>The flow is corrected to bring the account from outside {@link #LEAST} to {@link #MOST} cycles back to {@link #REST}; over {@link #FULL} cycles
- * the void shuts, as behind a blocked line.</li>
+ * the void shuts, as behind a blocked line, and what is over them leaves in four, however small the flow is by then: of two check valves in a row the second
+ * takes the first one's starved trickle for the flow its line holds, and gave a stock of a hundred cycles of it back at one and a half times that trickle.</li>
  * <li>Before a flow the void stands half way between the two sides' still pressures, or the upstream line runs down to the downstream one's in
  * its first cycle. A shut valve gives its stock at the pressure its source stood at while it came in ({@link State#inlet}), so the stock leaves.</li>
  * <li>Where the downstream side stands no lower than the upstream one can reach, the valve is shut: the void shows the downstream pressure, and
@@ -149,7 +150,7 @@ public final class CheckLaw {
         if(both&&s.pressure()>0){p=s.pressure()+DAMPING*(p-s.pressure());q=s.flow()+DAMPING*(q-s.flow());}
         p=Math.max(FLOOR,p);
         boolean flowDown=twoFlows?a.q()<=b.q():s.flowDown()?!(b.r()>CHANGE*a.r()):b.r()<a.r()/CHANGE;
-        double hold=q*seconds,off=account<LEAST*hold||account>MOST*hold?account-REST*hold:0,more=Math.clamp(off/(4*seconds),-.5*q,.5*q);
+        double hold=q*seconds,off=account<LEAST*hold||account>MOST*hold?account-REST*hold:0,surplus=(account-FULL*hold)/(4*seconds),more=Math.clamp(off/(4*seconds),-.5*q,Math.max(.5*q,surplus));
         // A line that does not hold its flow runs out against a downstream line that has not shown its law: no second gulp before it has.
         boolean closed=a.known()&&!a.holds()&&!b.known()||account>FULL*hold;
         var offer=flowDown
