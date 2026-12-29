@@ -164,6 +164,20 @@ public final class HydroControls {
     }
 
     /**
+     * The low-low level switch of the drum {@code drum}, whose gas must not follow its last oil: the shutoff valves {@code valves} are open once it holds {@link #HOLDS_OIL} percent and shut
+     * under {@link #RUNS_DRY}, {@code what} they let through named by its alarm. It resets by itself; with no reading they shut.
+     */
+    static ProgramDraft lowLow(Drum drum, List<Long> valves, String what) {
+        if (valves.isEmpty()) throw new IllegalArgumentException(drum.tag() + " shuts no valve");
+        var s = new Sheet();
+        s.add(new Block.Tag("level", drum.level(), Dimension.LEVEL_SHARE), 0, 0).add(new Block.Constant("low", Dimension.LEVEL_SHARE, (HOLDS_OIL + RUNS_DRY) / 2), 0, 45)
+                .add(new Compare("holds_oil", Compare.Mode.ABOVE, (HOLDS_OIL - RUNS_DRY) / 2, false), 200, 10, "level", "low");
+        for (int i = 0; i < valves.size(); i++) s.handle("valve_" + (i + 1), ControlOutput.of(valves.get(i), ControlOutput.Kind.VALVE_SWITCH), 440, 20 + 90 * i, "holds_oil");
+        s.lost("dry", "holds_oil", what + " OFF: LOW LEVEL (" + drum.tag() + ")", 440, 20 + 90 * valves.size());
+        return s.draft();
+    }
+
+    /**
      * The low suction permissive of the plunger pump {@code pump} on drive {@code driver}: it runs once its suction line {@code suction} stands over {@link #HEADER_STANDS} and stands under
      * {@link #HEADER_GONE}. The pump behind the drum its water comes from stops on that drum's level; the header's pressure tells the pumps it feeds. {@code follows}: its flow follows an oil's
      * (null: what its drive holds is its page's own).

@@ -205,6 +205,13 @@ public abstract class HydroUnitRig {
         }
     }
 
+    /** The low-low level switch of the drum {@code drum}: it shuts the automated shutoff valves {@code shutoffs}, which let {@code what} through; from a controller box. */
+    private record LowLow(String drum, List<String> shutoffs, String what, BlockPos box) {
+        String title() {
+            return drum + " low-low level";
+        }
+    }
+
     /** A flow in ratio: valve {@code valve} passes {@code share} kg for each kg through the valves and pumps {@code oils}, at most {@code most} kg/s; from a controller box. */
     private record Ratio(String valve, List<String> oils, double share, double most, BlockPos box) {
     }
@@ -246,6 +253,7 @@ public abstract class HydroUnitRig {
     private final List<Skim> skims = new ArrayList<>();
     private final List<Strength> strengths = new ArrayList<>();
     private final List<Fuel> fuels = new ArrayList<>();
+    private final List<LowLow> lowLows = new ArrayList<>();
     private final List<Ratio> ratios = new ArrayList<>();
     private final List<Refill> refills = new ArrayList<>();
     private final Set<BlockPos> held = new HashSet<>();
@@ -997,6 +1005,12 @@ public abstract class HydroUnitRig {
         fuels.add(new Fuel(heater, shutoff, sensed(line, false, "a flowmeter"), high, low, box(x, z)));
     }
 
+    /** The shutoff valves {@code shutoffs} shut while the drum {@code drum} holds no oil, so that its gas does not follow it: {@link HydroControls#lowLow}. {@code what}: what they let through, in capitals. */
+    public void lowLow(String drum, List<String> shutoffs, String what, int x, int z) {
+        for (var valve : shutoffs) if (valves.get(valve).duty() != Duty.SHUTOFF) throw new IllegalArgumentException(valve + " is no shutoff valve");
+        lowLows.add(new LowLow(drum, List.copyOf(shutoffs), what, box(x, z)));
+    }
+
     /** Metered valve {@code valve} passes {@code share} kg for each kg that goes through {@code oils}, metered valves by their meters and pumps by their casings' own flow, at most {@code most} kg/s: {@link HydroControls#ratio}. */
     public void ratio(String valve, List<String> oils, double share, double most, int x, int z) {
         ratios.add(new Ratio(valve, List.copyOf(oils), share, most, box(x, z)));
@@ -1062,6 +1076,7 @@ public abstract class HydroUnitRig {
         for (var k : skims) program(k.box(), HydroControls.skim(readings.get(k.drum() + " level"), readings.get(k.drum() + " boot"), unit(k.drum()).shape().fluidGeometry().bootDepth(), device(k.valve())), k.title());
         for (var k : strengths) program(k.box(), HydroControls.dilute(readings.get(k.reading()), device(k.valve()), k.share(), k.most()), k.reading());
         for (var f : fuels) program(f.box(), HydroControls.fuel(readings.get(f.reading()), device(f.shutoff()), f.high(), f.low()), f.heater() + " fuel permissive");
+        for (var l : lowLows) program(l.box(), HydroControls.lowLow(drum(l.drum()), l.shutoffs().stream().map(this::device).toList(), l.what()), l.title());
         for (var r : ratios) program(r.box(), HydroControls.ratio(r.oils().stream().map(oil -> valves.containsKey(oil) ? readings.get(oil) : casing(oil, "flow_rate")).toList(), device(r.valve()), r.share(), r.most()), r.valve() + " in ratio");
         for (var r : refills) program(r.box(), HydroControls.fill(readings.get(r.pressure()), device(r.valve()), r.set(), r.most(),
                 r.purge() == null ? null : new HydroControls.Vent(device(r.purge()), valves.get(r.purge()).set(), r.most())), r.pressure());
@@ -1220,6 +1235,10 @@ public abstract class HydroUnitRig {
                 metered(f.meter(), f.reading());
                 YardKit.panel(plant, f.box(), Direction.NORTH, false);
             }
+            for (var l : lowLows) {
+                if (!readings.containsKey(l.drum() + " level")) sensor(l.drum() + " level", l.drum(), "level_body");
+                YardKit.panel(plant, l.box(), Direction.NORTH, false);
+            }
             for (var r : ratios) YardKit.panel(plant, r.box(), Direction.NORTH, false);
             for (var q : quenches) YardKit.panel(plant, q.box(), Direction.NORTH, false);
             fitted = true;
@@ -1256,6 +1275,11 @@ public abstract class HydroUnitRig {
         for (var k : skims) if (!wired(k.title(), unit(k.drum()).controller(), valves.get(k.valve()).at(), k.box())) return false;
         for (var k : strengths) if (!wired(k.reading(), k.sample(), valves.get(k.valve()).at(), k.box())) return false;
         for (var f : fuels) if (!wired(f.reading(), f.meter(), valves.get(f.shutoff()).at(), f.box())) return false;
+        for (var l : lowLows) {
+            var hosts = new ArrayList<>(List.of(unit(l.drum()).controller(), l.box()));
+            for (var valve : l.shutoffs()) hosts.add(valves.get(valve).at());
+            if (!wired(l.title(), hosts.toArray(BlockPos[]::new))) return false;
+        }
         for (var r : ratios) {
             var hosts = new ArrayList<>(List.of(valves.get(r.valve()).at(), r.box()));
             for (var oil : r.oils()) hosts.add(valves.containsKey(oil) ? valves.get(oil).at() : unit(oil).controller());

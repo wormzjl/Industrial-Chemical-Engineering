@@ -152,3 +152,20 @@ was run over 66 pairs of numbers in three forms [C]. Of its 110 cases with a det
 - The price *(computed)*: the recycle machine carries the make-up too, 10 % more gas in U-300 and 33 % in U-400, some 110 kW on K-401. The train's last stage goes to 1.05 times 138 bar for 152, some 15 % less, about 160 kW at its 1,080. The two nearly
   cancel, and K-401's and K-301's sizes would have to be looked at.
 - `ROUND_SHARE`, `ROUND_PART` and `GasPocket.round` would then have no user in the test world. A player may still build it the other way.
+
+## 8. U-300 alone on the new sizes (N4, 2026-12-29)
+
+*Measured*: batch `review-hydro-diesel`, 38,200 ticks, commit `4756f6aca`; no missed mark, no safety valve open.
+
+| | |
+|---|---|
+| Come-up | hydrogen to R-301 at tick 501, wash water 504, oil 1,301, levels at their sets 2,701, stripper gas 3,757 |
+| At rest | D-301 46.5 bar, make-up 0.052 kg/s, no purge on pressure; T-302's gas 1.35 ppm of hydrogen sulfide (1.45 on the sheet, limit 5); hottest thermowell 319 C |
+| Make-up out for 600 ticks | D-301 falls to 43.9 bar |
+| Oil out for 600 ticks | 41.4 bar, then 49.7 when the oil is back; the safety valve opens at 52.5 |
+| Wash water out for 600 ticks | P-302 stops: 0 rpm, 0 kW, suction at 1.0 bar. It starts by itself when the water is back; D-301 does not move |
+
+**Valves under a loop that are built open** *(read)*. Quench valves were, and took all of U-400's gas; they are now built shut (`f6b54d949`). Still built at their flow at rest: the make-up valves and purges, whose loop reads a vessel's own gauge from the
+first tick; the exchangers' throttles (E-501, E-503, E-505, U-400's bypass), which wait for a line's probe but only move heat; the two reboilers' condensate valves, at their most on purpose. Level valves and the water make-up are built shut.
+
+**Not covered:** U-600 and U-700 were not run on the new sizes; U-400 and U-500 wait for their new form.

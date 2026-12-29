@@ -320,6 +320,23 @@ final class HydroControlsTest {
         assertEquals("1", box.with(FLOW, 26).runs(ControlOutput.Kind.VALVE_SWITCH, 1), "back by itself");
     }
 
+    /** D-504's low-low switch: the column's feed and its heater's fuel stop on one drum's level, and come back by themselves. */
+    @Test
+    void aDrumThatRunsDryShutsBothItsValves() {
+        var draft = HydroControls.lowLow(new HydroControls.Drum("D-504", DRUM), List.of(VALVE, VALVE + 1), "COLUMN FEED");
+        assertEquals(List.of(ControlOutput.of(VALVE, ControlOutput.Kind.VALVE_SWITCH), ControlOutput.of(VALVE + 1, ControlOutput.Kind.VALVE_SWITCH)),
+                draft.nodes().stream().filter(n -> n.handle() != null).map(n -> n.handle()).toList());
+        assertEquals(2, draft.wires().stream().filter(w -> w.from().equals("holds_oil")).filter(w -> w.to().startsWith("valve_")).count(), "one switch works both");
+        var box = new Box(draft).with(DRUM, 5.9);
+        assertEquals("0", box.runs(ControlOutput.Kind.VALVE_SWITCH, 1));
+        assertEquals("1", box.with(DRUM, 6.1).runs(ControlOutput.Kind.VALVE_SWITCH, 1));
+        assertEquals("1", box.with(DRUM, 3.1).runs(ControlOutput.Kind.VALVE_SWITCH, 1));
+        assertEquals("0", box.with(DRUM, 2.9).runs(ControlOutput.Kind.VALVE_SWITCH, 1));
+        assertEquals(List.of("COLUMN FEED OFF: LOW LEVEL (D-504)"), box.alarms());
+        assertEquals("1", box.with(DRUM, 25).runs(ControlOutput.Kind.VALVE_SWITCH, 1), "back by itself");
+        assertFalse(box.with(DRUM, Double.NaN).scan(ControlOutput.Kind.VALVE_SWITCH).on(), "no reading");
+    }
+
     @Test
     void theStripperSteamFollowsBothOils() {
         var box = new Box(HydroControls.ratio(List.of(FLOW, SECOND_OIL), VALVE, .0369, 1.081)).with(FLOW, 0).with(SECOND_OIL, 0);
@@ -424,6 +441,7 @@ final class HydroControlsTest {
         drafts.put("permissive", HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-504", DRUM), twelve, holds));
         drafts.put("low level", HydroControls.lowLevel("P-402", DRIVE, new HydroControls.Drum("D-406", AHEAD), holds));
         drafts.put("low level alone", HydroControls.lowLevel("P-602", DRIVE, new HydroControls.Drum("D-602", AHEAD), null));
+        drafts.put("low-low level", HydroControls.lowLow(new HydroControls.Drum("D-504", DRUM), List.of(VALVE, VALVE + 1), "COLUMN FEED"));
         drafts.put("low suction", HydroControls.lowSuction("P-302", DRIVE, AHEAD, null));
         drafts.put("low suction in ratio", HydroControls.lowSuction("P-503", DRIVE, AHEAD, new HydroControls.Follows(List.of(FLOW), .068, 1.8, 992.2)));
         drafts.put("skimming", HydroControls.skim(DRUM, AHEAD, .9, VALVE));
