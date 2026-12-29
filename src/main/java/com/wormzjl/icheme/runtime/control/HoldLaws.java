@@ -381,7 +381,7 @@ final class HoldLaws implements Scan.Regulator {
 
     /**
      * The same across check valves ({@code path} not null). The line's loss is the casing's to the first of them and the last one's to the sensor, each as its own network shows it. Across
-     * two in a row the drive takes half the way there in a cadence ({@link #TWO_PART}); across more it comes to rest with no part tried, so it is refused.
+     * two in a row the drive takes half the way there in a cadence ({@link #TWO_PART}); across more no part tried brings it to rest in every load, so it is refused.
      */
     static Scan.Regulated drivePressure(ControlSettings.Action side, double discharge, CheckPath path, double measured, double goal) {
         if (path != null && path.row() > 2) return Scan.Regulated.refusal(ProgramRun.TOO_MANY_BOUNDARIES, Dimension.PRESSURE);

@@ -1,0 +1,30 @@
+{
+  "parent": "icheme:tutorial/boundary/split",
+  "display": {
+    "icon": {
+      "id": "icheme:field_guide",
+      "count": 1
+    },
+    "title": {
+      "translate": "tutorial.icheme.advancement.boundary.delay"
+    },
+    "description": {
+      "translate": "tutorial.icheme.advancement.boundary.delay.description"
+    },
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "icheme:guide_step",
+      "conditions": {
+        "step": "boundary/delay"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "done"
+    ]
+  ]
+}

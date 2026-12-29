@@ -35,7 +35,7 @@ import org.jetbrains.annotations.Nullable;
  * Arithmetic on the server thread; the accounts are facts.
  */
 abstract class UnitCut implements IslandCoordinator.Ports {
-    static final int CYCLE_TICKS = PortAccounts.CYCLE_TICKS;
+    public static final int CYCLE_TICKS = PortAccounts.CYCLE_TICKS;
     /** Below this mass an account gives nothing and has room, kg. */
     static final double TRACE_KG = 1e-6;
     /** A value within this share of the one a plan read leaves the plan where it stands (no wake): the valves' own. */

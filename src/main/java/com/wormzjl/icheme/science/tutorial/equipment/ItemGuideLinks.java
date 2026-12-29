@@ -16,13 +16,14 @@ public final class ItemGuideLinks {
             case "process_simulator" -> "simulator/open";
             case "equipment_constructor" -> "building/site";
             case "fluid_pipe", "pipe_laying_tool", "pipe_rack", "pipeline_sight_glass",
-                    "pipeline_shutoff_valve", "pipeline_check_valve", "orifice_plate", "accessory_wrench" -> "building/lines";
+                    "pipeline_shutoff_valve", "orifice_plate", "accessory_wrench" -> "building/lines";
             case "power_cable", "shaft", "creative_motor", "creative_power", "create_coupling" -> "start/power";
             case "flowmeter", "fluid_void", "waste_outfall" -> "start/cooling";
             case "fluid_reservoir", "liquid_level_gauge" -> "start/tanks";
             case "pressure_control_valve", "pressure_probe", "temperature_probe", "digital_level_meter" -> "control/valve";
             case "fluid_pump", "fluid_compressor" -> "control/pump";
             case "data_cable", "local_controller" -> "control/box";
+            case "pipeline_check_valve" -> "boundary/split";
             case "automated_shutoff_valve" -> "control/program";
             case "inline_filter" -> "control/filter";
             case "dcs" -> "control/console";

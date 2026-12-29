@@ -74,6 +74,10 @@ public final class GuideRender {
             HydrotreatingRender.adsorption(out);
             return;
         }
+        if (args.length > 1 && args[1].equals("boundary")) {
+            HydrotreatingRender.boundary(out);
+            return;
+        }
         if (args.length > 1 && args[1].equals("steam")) {
             SteamRender.render(out);
             return;
