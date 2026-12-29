@@ -547,3 +547,43 @@ With both, the last stock leaves and the ends are up to 5 % off 1.50, the downst
 **In the game** (`UnitBoundaryGameTests`): two drums, a pump and a marked valve pass 0.4978 kg/s on both sides with 12.85 kg in the valve; joined again, the drums' 4,017.36 kg are what they were.
 
 **Open: a solver fault with a plain check valve, not of the cut.** A pump, a plain check valve that points back at it and a flow valve behind, set to 2 kg/s: the network is held ("Phase/device active-set cycle"), built so or turned while running. It should stand still. Marked, the same line stands still and is not held (built so, or turned while running); without the pump, or without the flow valve, plain ones do too.
+
+## 18. The plain check valve that holds its network: cause and proposal (2026-12-29)
+
+By reading only: no fix, nothing built or run. The line is section 17's: water at 150 kPa, a pump of 0.01 m³/s and 500 kPa at no flow, the check valve pointing back, a flow valve set to 2 kg/s, an end at 95 kPa.
+
+**At rest, in the plant.** The pump runs at its shutoff head, 650 kPa before the check valve, and moves nothing. The check valve is shut by 555 kPa. The line behind is still, at 95 kPa. The flow valve stands wide open: it gets less than its set.
+The solver has a set for this: pump on its law at no flow, check valve shut, flow valve open. Each device's own test accepts it *(read, `DeviceModes.nextMode`)*. So no rule of the plant is missing; **the search does not get there**.
+
+**What the search does** *(each rule read; that the passes follow one another so is a candidate, for no pass of this case was traced)*
+
+| Pass | Pump | Check valve | Flow valve | What its point says | The change |
+|---|---|---|---|---|---|
+| start | law → **closed** | not shut | open | its discharge has no way out (`relieveSealedPockets`, decision D58) | |
+| 1 | closed | not shut | open | nothing flows; the pump's 500 kPa beats what the line asks | the pump back on its law |
+| 2 | law | not shut, 10 kg/s the forbidden way | open | more than its set of 2 | the flow valve regulates, **and D58 closes the pump again** (`PassiveStepSolver`, after a flow valve's change) |
+| 3 | closed | not shut | regulates | 2 kg/s out of a line nothing enters: no root (`levelHasNoRoot`) | the flow valve open |
+| 4 | closed | not shut | open | pass 1 again, which converged | "Phase/device active-set cycle" |
+
+No step size changes any of it. A pass changes one device, and a one-way end is shut only where no device moves (decision A272), so the check valve's turn never comes.
+
+**The fault: two rules contradict each other on one pump.** D58 closes a pump whose discharge no line may carry on; `nextMode` opens it where its rise beats the line, and does not ask whether the line may carry on. Alone that is harmless: the pump goes back to its law once and pumps its line up to the shutoff head. But D58 is asked again after *every* change of a flow valve, on a closure the valve has nothing to do with.
+
+**It fits what was measured** (section 17's probe): held at every try, of the 20 refusals it counted 15 on the cycle and 5 on a stalled Newton; the same line without the flow valve stands still at 650,011 Pa, and without the pump it stands still too. A flow valve set above the pump's 10 kg/s would never regulate, so that line should not be held *(prediction, not run)*.
+It is not the check valve's alone: any one-way end behind a pump and a flow valve, such as a line that ends in a generator, takes the same path *(candidate)*.
+
+**Options**
+- **A (recommended): D58 is asked again only where a flow valve closes.** That is what its own comment gives as the reason: "a flow valve that closes can seal a mover's side". One that regulates or opens seals nothing: it passes flow. Pass 3 then has the pump on its law, the valve at 2 kg/s and the check valve crossed the wrong way, which is `starvedBehind`'s case as it stands: it opens the flow valve and shuts the check valve in one change. Pass 4 is the state at rest. It takes a condition from the set of rules and adds none, and holds for flow valves on a tee.
+- **B: the one-way end is shut first where the flow valve's flow is all that end's** (`ControlConstraints.inSeries`). One pass shorter. It is an exception to A272 and does not reach a tee.
+- **C: a closed pump asks D58 before it opens** (`nextMode`), in place of `forwardForbidden`. The two rules agree, but every pump started against a shut line would then stand *closed* at the pressure its line was built with, and never show its shutoff head. The 650 kPa of today would go. Not recommended.
+- **D: another cycle limit, or a start with the check valve shut on a guess.** Not proposed.
+
+**What A may move**: only a solve in which a flow valve leaves the open or the shut mode while a pump's or compressor's side is sealed. Elsewhere D58 finds nothing to close there, and the passes are the same to the bit.
+
+**Written, not built**: `ReversedCheckValveTest`: built against the pump at 2 kg/s (held today) and at 12 (the prediction), turned round while running and back (held today), two flow valves on a tee (not known).
+
+**Runs, at a Gradle turn**
+1. Before the cure: `ReversedCheckValveTest`, and the 2 kg/s case once with a scratch print of each pass's modes and closures, taken out after it. It confirms or refutes the table.
+2. After it: the same class, then what `select` picks. By name in any case, for they are D58's own: `SealedDischargeTest`, `DrySuctionTest`, `PumpAheadOfFlowValveTest`, `RestGaugeTest`, `DeadHeadedLineIslandTest`, `PlainCheckValveTest`.
+
+**Seen beside it, not of this fault:** the pipe behind a shut plain check valve can read a pressure that stands nowhere: 491 kPa on a line that is open to 95, and 134 before the same end. The gauge takes its value along the whole connection between its two ends, the shut valve in the middle included. Only a reading; no flow or state follows from it.
