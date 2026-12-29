@@ -35,7 +35,8 @@ class V3SteamFeedContractTest {
                 input(0.0, List.of(new V3SteamFeedSpec(2, 1.0, 450.0)))));
         assertThrows(IllegalArgumentException.class, () -> V3ColumnProblemResolver.validateInput(
                 input(0.0, List.of(new V3SteamFeedSpec(6, 1.0, 450.0)))));
-        assertThrows(IllegalArgumentException.class, () -> V3ColumnProblemResolver.validateInput(
+        // More steam than feed (100 mol/s): a column as any other.
+        assertDoesNotThrow(() -> V3ColumnProblemResolver.validateInput(
                 input(8_000_000.0, List.of(new V3SteamFeedSpec(5, 101.0, 450.0)))));
         assertThrows(IllegalArgumentException.class, () -> V3ColumnProblemResolver.validateInput(
                 input(8_000_000.0, List.of(new V3SteamFeedSpec(5, 1.0, 395.0)))));
