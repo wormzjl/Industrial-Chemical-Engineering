@@ -276,7 +276,7 @@ The left-out `HydroDieselUnitTest.theUnitIsSizedAgainAndHoldsCokedCatalyst` fail
 
 **The rule** (`ColumnCycle.settle`, `StageFlash.rises`; approved 01:16). Once a cycle's bottoms joined it, the store is what a flash of its contents leaves as liquid, at the bottoms' pressure and with its own heat. One rule for every column, passing or on its table, with no number of its own.
 - What boils off goes where a pass's vapour goes: through the condenser to the gas outlet, the boot and the distillate. It passes no tray. What has no outlet stays. A column without a condenser gives it to the gas outlet hot.
-- It leaves with the cycle's other products, so an outlet's log still has one entry a cycle. Its tags go by the split's own rule.
+- It leaves with the cycle's other products, so an outlet's log still has one entry a cycle. Its tags go by the split's own rule. What the water carries is salt and ions and stays: at first a trace of it left with the steam (4.6e-8 of 29 kg of chloride), and three picked tests said so.
 - The condenser is owed the heat. Its room does not hold the vapour back, for the store is not feed. The largest seen is 58 MJ, 3 s of T-501's condenser.
 - An absorber is left out: its sump stands under its own gas.
 
@@ -327,6 +327,16 @@ This departs from the order ruled (the bottoms first, then the solvent): taking 
 | Treated gas | 8.2 ppm, steady |
 | Overdrawn | none; moles and energy close to 1e-14 |
 
-**Why T-302 lost its treating.** Measured in the log: the overdraws come in every second from tick 9,900 on, and the treated gas goes from 2.4 to 182 ppm between 10,269 and 10,869. Read: the sump's liquid that waits at the gas inlet goes down first and fills the sump's room, so the cycle's own solvent is cut (PRODUCT_FULL, the last status line). OFF_TABLE says that a solve is pending, no more; none was refused. A joined run has to confirm it.
+**Why T-302 lost its treating.** Measured in the log: the overdraws come in every second from tick 9,900 on, and the treated gas goes from 2.4 to 182 ppm between 10,269 and 10,869. Read: the sump's liquid that waits at the gas inlet goes down first and fills the sump's room, so the cycle's own solvent is cut (PRODUCT_FULL, the last status line). The saved end state agrees: the sump holds 636.8 kg of its 633.9, and the last cycle took 1.10 kg/s of the 1.32 set. OFF_TABLE says that a solve is pending, no more; none was refused.
+
+**From that end state with the cure** *(measured on the saved tables, gas and accounts, 300 cycles; the lines stand for themselves as the two valves' laws, not as solved networks)*
+
+| | Treated gas, ppm | Lean, set and settled, kg/s | Rich, kg/s | Sump, kg |
+|---|---|---|---|---|
+| T-302 | 92 in the first cycle, 2.07 from the second on | 1.321, 1.321 | 1.370 | 637 to 329 |
+| T-502 | 1.00 | 6.643, 6.643 | 6.945 | 1806 to 1667 |
+| T-401 | 0.63 | 14.11, 14.11 | 14.66 | 3518 |
+
+A joined run has to confirm it.
 
 **A result that moved.** `anAbsorberComesUpByItselfAndRests`: the rich line rests later. The start's dissolved hydrogen washes out of the sump and the line over some 290 cycles, no longer stirred by the sump's own liquid. The test waits 400 cycles where it waited 200; the line then rests in 169 of 200 (it was 109; the bound is 100). At the old wait it was 64.

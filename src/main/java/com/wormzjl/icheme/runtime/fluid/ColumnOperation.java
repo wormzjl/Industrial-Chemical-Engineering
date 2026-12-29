@@ -1467,7 +1467,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private record Settling(ColumnCycle.Settled liquid,@Nullable TagSet tags) {}
     /**
      * Column {@code u}'s bottoms account once the cycle's {@code products} joined it, as the liquid its flash leaves; null where it is that liquid. What rises joins the cycle's other
-     * products and their tags here, each carrier's share of its tags with it by the split's own rule.
+     * products and their tags here, each carrier's share of its tags with it by the split's own rule; what the water carries is salt and ions, and stays.
      */
     private @Nullable Settling settle(ColumnUnit u,SplitTable t,Setpoints set,List<ColumnUnit.Station> stations,List<Account> products,TagSplit.@Nullable Result shares) {
         int bottom=t.product(Port.BOTTOMS,0);var s=bottom<0?null:station(stations,Port.BOTTOMS,0);if(s==null||s.device()==0)return null;
@@ -1476,9 +1476,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         TagSet stay=null;
         if(shares!=null) {
             var moles=new double[products.size()][];for(int k=0;k<moles.length;k++)moles[k]=(k==bottom?liquid.store():liquid.rose().get(k)).moles();
-            var split=TagSplit.split(tags,tagsOf(s).plus(tags.set(shares.products()[bottom])).kg(),store.moles(),moles,bottom);
+            var pool=tagsOf(s).plus(tags.set(shares.products()[bottom])).kg();var dissolved=new double[pool.length][axis.size()];int water=axis.size()-1;
+            for(int q=0;q<pool.length;q++){dissolved[q][water]=pool[q][water];pool[q][water]=0;}
+            var split=TagSplit.split(tags,pool,store.moles(),moles,bottom);
             for(int k=0;k<moles.length;k++)if(k!=bottom)for(int q=0;q<split.products()[k].length;q++)for(int c=0;c<split.products()[k][q].length;c++)shares.products()[k][q][c]+=split.products()[k][q][c];
-            stay=tags.set(split.products()[bottom]).plus(tags.set(split.kept()));
+            stay=tags.set(split.products()[bottom]).plus(tags.set(split.kept())).plus(tags.set(dissolved));
         }
         for(int k=0;k<products.size();k++)if(liquid.rose().get(k).total()>0)products.set(k,products.get(k).plus(liquid.rose().get(k)));
         return new Settling(liquid,stay);
