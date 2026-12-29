@@ -2445,6 +2445,26 @@ public abstract class HydroUnitRig {
         return columns().stream().mapToDouble(column -> kilograms(columnAccounts(column.plant().column))).sum();
     }
 
+    /** What each column makes of bottoms, kg/s, and what its store of them is: kg, of it water, and the share of its moles that is vapour at its outlet's pressure. */
+    String sumps() {
+        var out = new StringBuilder();
+        for (var column : columns()) {
+            var at = plant.position(column.origin());
+            var unit = plant.world.column(at);
+            var station = unit == null ? null : unit.station(com.wormzjl.icheme.science.plant.column.Port.BOTTOMS, 0);
+            var pressure = plant.world.columnInstrument(at, "COLUMN_PORT:BOTTOMS:0", Sensor.Kind.PRESSURE);
+            var made = plant.world.columnInstrument(at, "COLUMN_PORT:BOTTOMS:0", Sensor.Kind.FLOW);
+            if (station == null || pressure == null || !(station.account().total() > 0)) continue;
+            var model = plant.world.model();
+            double[] n = station.account().moles();
+            int water = model.components().indexOf("Water");
+            var state = model.equilibriumPH(500, pressure.value(), station.account().energy(), n.clone(), () -> { });
+            out.append(String.format(java.util.Locale.ROOT, "; sump makes %.2f kg/s, holds %.0f kg, water %.1f, %.0f C, vapour %.4f, %.0f kg/m3", made == null ? Double.NaN : made.value(), kilograms(List.of(n)), n[water] * model.molecularWeights()[water],
+                    state.temperature() - 273.15, java.util.Arrays.stream(state.vaporAmounts()).sum() / station.account().total(), state.mass() / state.volume()));
+        }
+        return out.toString();
+    }
+
     /** What the absorber holds in its accounts and in its gas space, kg; 0 before its first start. */
     public double absorberHeld() {
         if (absorber == null) return 0;
