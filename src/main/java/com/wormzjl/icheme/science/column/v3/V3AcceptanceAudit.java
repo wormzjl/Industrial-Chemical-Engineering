@@ -31,6 +31,11 @@ public record V3AcceptanceAudit(List<Check> checks, List<String> advisoryEvidenc
         return new V3AcceptanceAudit(checks, with(advisoryEvidence, notice));
     }
 
+    /** This audit with its checks of {@code family} no longer a condition of it, and {@code notice} said instead. */
+    V3AcceptanceAudit without(V3AuditFamily family, String notice) {
+        return new V3AcceptanceAudit(checks.stream().filter(check -> !check.hasFamily(family)).toList(), with(advisoryEvidence, notice));
+    }
+
     /**
      * Evidence with one more line, cut at its bounded length. Full evidence takes no plain line. For a warning its last plain
      * line gives way (a package's own lines alone can nearly fill it), and only where all are warnings the last of them does.

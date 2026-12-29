@@ -91,7 +91,8 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
    share taken), never a feed cut. It closes the condenser duty: energy out less energy in, less the reboiler at the
    table's ratio and the pumparounds as booked.
 4. It trips (`CLOSURE`) where the condenser would heat the overhead or depart more than `TRIP_DEPARTURE` from the
-   solved duty plus what the pumparounds left it. Every trip passes the feed (`PASSING`): the bottoms
+   solved duty plus what the pumparounds left it. A table whose condenser condenses nothing (`SplitTable.idle`: no reflux, no distillate) has no
+   condenser duty; its energy closes at the bottoms. Every trip passes the feed (`PASSING`): the bottoms
    take the feed's moles and energy as taken, with no steam and no duty (an amine solvent takes the reboiler's), bounded by the feed and the bottoms' room, and
    the trip still asks its solve; a table without a bottoms holds instead (takes nothing). Otherwise
    it adds `HIGH_LOAD` where the worst tray stands at `HIGH_LOAD_FRACTION` of flood or more.
@@ -187,8 +188,8 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   steam into the sump is a process feed of water (`V3ColumnInput.withSteamOnAxis`); `Solvent.boiling` is then per mole of feed and steam, and
   `ColumnCycle.boils` counts the steam's heat over it. A reflux ratio parts the condensate as on oil: the distillate is water with its ions.
   The trays' gases are on the rate law, as an absorber's (`V3RatedTrays`).
-  Four rules differ in the cycle:
-  - an idle condenser (`idle`) has no duty; the bottoms' energy closes the balance, and the column passes where the
+  Four rules are its own in the cycle:
+  - with an idle condenser (`idle`) the column passes where the
     reboiler does not boil its feed (`boils`);
   - a passing cycle takes the reboiler's duty into the bottoms, up to the boiling enthalpy (`boiling`): the solved feed's
     enthalpy and the heat V3's own admission asks (`V3SumpBoiling`), so solve and cycle give one answer at the feed solved;

@@ -144,7 +144,7 @@ One rung, inside `V3AttemptLoop.solveSingleProblem` ([column-v3.md](column-v3.md
   states never publish. A side draw takes S/L of the tray's liquid; free water is not
   drawn with it.
 - **Condenser.** The hydrocarbon branch and the water regime (`NONE`, `FREE_WATER`, `ALL_VAPOR`) are separate; one warm
-  correction per rung (`V3AttemptLoop.correctCondenserPhase`).
+  correction per rung (`V3AttemptLoop.correctCondenserPhase`). A drum whose phase alone fails refuses no column ([column-v3.md](column-v3.md), step 4).
 - **Returned water.** `V3ColumnInput#refluxFreeWaterMolPerSecond` (`R_w`, default 0, no wire or saved field) is free water
   a decanting drum returns with the reflux: a liquid water feed to tray one at the drum's enthalpy. It joins the
   authored profile at tray one only (`W_1 = steam + R_w - F_1`); `WaterCondenserSplit` returns it and decants the rest;

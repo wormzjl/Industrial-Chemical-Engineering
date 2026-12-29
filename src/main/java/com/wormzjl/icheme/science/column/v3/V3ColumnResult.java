@@ -66,6 +66,9 @@ public final class V3ColumnResult {
                 Objects.requireNonNull(dutyLedger, "dutyLedger"), trayHydraulics,
                 V3ColumnInspection.fromAccepted(problem, state, acceptanceAudit));
         result.warmSeed = V3NeuralSeed.capture(problem, state, thermo.datasetRevision());
+        if (problem.topology().hasLiquidPhase(problem.topology().condenserNode()) && acceptanceAudit.checks().stream().noneMatch(check -> check.hasFamily(V3AuditFamily.CONDENSER_PHASE))) {
+            result.warmSeed = result.warmSeed.withDrumAsSolved();
+        }
         if (problem.input().foaming() != null) result.foaming = Foaming.of(problem, state, thermo);
         return result;
     }
