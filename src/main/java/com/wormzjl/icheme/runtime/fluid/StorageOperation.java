@@ -71,6 +71,8 @@ public final class StorageOperation extends HoldupCycles<StorageTable.Job, Stora
         DesalterUnit.@Nullable Held asked;
         /** The head over the foot, Pa, and what the last cycle vented and spilled, kg. */
         double head, vented, spilled;
+        /** The density of the gas the last cycle vented, kg/m³ at the atmosphere; NaN for none, or for a cycle before a load. */
+        double ventDensity = Double.NaN;
 
         Run(long unit, long nextCycle) {
             super(unit, nextCycle);
@@ -249,6 +251,7 @@ public final class StorageOperation extends HoldupCycles<StorageTable.Job, Stora
             var vent = layers.draw(StorageTable.ventShare(layers.gas, footprint, seconds), 0, 0);
             var spill = layers.draw(0, layers.band(OIL, layers.top, layers.liquid), layers.band(AQ, layers.top, layers.liquid));
             r.vented = lose(reg, s, vent, kept, false);
+            r.ventDensity = vent == null ? Double.NaN : density(vent.moles(), t.temperature);
             r.spilled = lose(reg, s, spill, kept, true);
             changed |= r.vented > 0 || r.spilled > 0;
             allot(r.unit, spec, layers, s, kept, each);
@@ -532,7 +535,19 @@ public final class StorageOperation extends HoldupCycles<StorageTable.Job, Stora
         return set;
     }
 
+    private double density(double[] moles, double temperature) {
+        double total = 0;
+        for (double n : moles) total += n;
+        return Noise.ventDensity(PortAccounts.mass(weights, moles) / total, temperature);
+    }
+
     // ---------------- reads ----------------
+
+    /** What tank {@code unit}'s last cycle vented: its rate, kg/s, and its density, kg/m³; null for nothing. For the noise. */
+    double @Nullable [] vent(long unit) {
+        var r = runs.get(unit);
+        return r == null || !(r.vented > 0) || !(r.ventDensity > 0) ? null : new double[] {r.vented / coordinator.time().seconds(CYCLE_TICKS), r.ventDensity};
+    }
 
     /** The pressure at tank {@code r}'s {@code nozzle}, Pa: the atmosphere over the liquid, and at the foot the liquid's head, as the last cycle left it. */
     double pressure(long unit, StorageCut.Nozzle nozzle, WorldTopologyLedger.Registration r) {
