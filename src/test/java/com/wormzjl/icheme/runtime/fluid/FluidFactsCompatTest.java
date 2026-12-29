@@ -300,12 +300,20 @@ class FluidFactsCompatTest {
         int m=world.model.componentCount();var held=new double[m];held[m-1]=4e5;held[world.model.components().indexOf("Nitrogen")]=3;
         world.ledger.storage(new StorageUnit(id,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-1.2e8),com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,stationTags(m)),null));
     }
-    /** A check valve something stands in (facts schema 37 appended, batch 2026-12-25-amine-absorption): water with salt. The image {@code schema-37-check-valve} holds it. */
+    /** Two check valves (facts schema 37 appended, batch 2026-12-25-amine-absorption): a unit boundary something stands in, water with salt, and a plain one. The image {@code schema-37-check-valve} holds them. */
     private static void checkValve(EventPathWorld world) {
         long id=0;for(int x=0;x<3;x++){long pipe=world.place(x,64,-320,Kind.PIPE,Direction.EAST,.05);if(x==1)id=pipe;}
-        world.registry.installPipeValve(id,Direction.EAST,PhysicalFluidTopology.Cutoff.CHECK);world.runTo(world.ledger.onlineTick()+20);
+        long plain=0;for(int x=0;x<3;x++){long pipe=world.place(x,64,-324,Kind.PIPE,Direction.EAST,.05);if(x==1)plain=pipe;}
+        world.registry.installPipeValve(id,Direction.EAST,PhysicalFluidTopology.Cutoff.CHECK);world.unitBoundary(id,true);
+        world.registry.installPipeValve(plain,Direction.EAST,PhysicalFluidTopology.Cutoff.CHECK);world.runTo(world.ledger.onlineTick()+20);
         int m=world.model.componentCount();var held=new double[m];held[m-1]=2500;
         world.ledger.check(new CheckUnit(id,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-7.5e5),com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,stationTags(m)),null));
+    }
+    /** The check valves and whether each is a unit boundary, by name. */
+    private static String boundaries(WorldTopologyLedger.Snapshot world) {
+        var text=new StringBuilder();
+        for(var r:new TreeMap<>(world.active()).values())if(CheckCut.fitted(r))text.append(text.isEmpty()?"":";").append(r.device().id()).append('=').append(r.device().unitBoundary());
+        return text.toString();
     }
     /** The check valves something stands in, as {@link #storages}. */
     private static String checks(WorldTopologyLedger.Snapshot world,List<String> axis) {
@@ -2074,7 +2082,7 @@ class FluidFactsCompatTest {
      * {@code schema-37-starting-charge} a registration that names the charge its vessel is placed with (the same batch), every image before it none: the
      * vessel holds what its row says, and no load gives it the charge; {@code schema-37-gas-space} a running and a stopped column with a gas space (the same
      * batch), every image before it none; {@code schema-37-storage-tank} a storage tank's mark and its contents (the same batch), every image before it none;
-     * {@code schema-37-check-valve} what stands in a check valve (the same batch), every image before it nothing.
+     * {@code schema-37-check-valve} what stands in a check valve and which ones are unit boundaries (the same batch), every image before it nothing and none.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         assertTrue(NEWEST.equals("schema-"+FluidFacts.SCHEMA)||NEWEST.startsWith("schema-"+FluidFacts.SCHEMA+"-"),"the newest corpus image "+NEWEST+" is of facts schema "+FluidFacts.SCHEMA);
@@ -2135,6 +2143,9 @@ class FluidFactsCompatTest {
                 }
                 assertEquals(expected.getProperty("storages",""),storages(ledger,savedBasis(image)),folder+": storage tanks");
                 assertEquals(expected.getProperty("checks",""),checks(ledger,savedBasis(image)),folder+": check valves");
+                // An image written before a check valve's mark reads every one plain.
+                if(expected.getProperty("boundaries")!=null)assertEquals(expected.getProperty("boundaries"),boundaries(ledger),folder+": unit boundaries");
+                else assertFalse(boundaries(ledger).contains("MARKED")||boundaries(ledger).contains("JOINING"),folder+": no unit boundary");
                 assertEquals(expected.getProperty("buffers",""),buffers(ledger),folder+": buffer units");
                 assertEquals(expected.getProperty("charged",""),charged(savedFacts(image).registrations()),folder+": starting charges");
                 assertEquals("",charged(ledger.active().values()),folder+": no load gives a vessel its charge again");
@@ -2190,6 +2201,7 @@ class FluidFactsCompatTest {
         props.setProperty("purifiers",purifiers(loaded.world().orElseThrow()));
         props.setProperty("charged",charged(savedFacts(image).registrations()));
         props.setProperty("storages",storages(loaded.world().orElseThrow(),loaded.world().orElseThrow().basis().components()));
+        props.setProperty("boundaries",boundaries(loaded.world().orElseThrow()));
         props.setProperty("checks",checks(loaded.world().orElseThrow(),loaded.world().orElseThrow().basis().components()));
         props.setProperty("buffers",buffers(loaded.world().orElseThrow()));
         props.setProperty("boilers",boilers(loaded.world().orElseThrow()));

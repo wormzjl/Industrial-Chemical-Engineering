@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
@@ -53,10 +54,26 @@ class CheckCutTest {
             for (int x = from; x <= to; x++) w.place(x, Y, z, Kind.PIPE, EAST, BORE);
         }
 
-        long check(int x, int z) {
+        /** A check valve that is no unit boundary, as one is fitted. */
+        long plain(int x, int z) {
             long pipe = w.place(x, Y, z, Kind.PIPE, EAST, BORE);
             assertTrue(w.registry.installPipeValve(pipe, EAST, PhysicalFluidTopology.Cutoff.CHECK));
             return pipe;
+        }
+
+        long check(int x, int z) {
+            long pipe = plain(x, z);
+            assertTrue(w.unitBoundary(pipe, true));
+            return pipe;
+        }
+
+        PhysicalFluidTopology.UnitBoundary mark() {
+            return w.ledger.active().get(id).device().unitBoundary();
+        }
+
+        /** Whether the pipes either side of the valve at {@code x} stand in one network. */
+        boolean joined(int x) {
+            return w.registry.owner(w.registry.at(at(x - 1, 0)).orElseThrow().device().id()).equals(w.registry.owner(w.registry.at(at(x + 1, 0)).orElseThrow().device().id()));
         }
 
         long meter(int x, int z, double kg) {
@@ -386,6 +403,138 @@ class CheckCutTest {
         assertEquals(solves, rig.w.requests, "no line solves");
         assertEquals(2, rig.flow(), .01);
         rig.closes("at rest");
+    }
+
+    /**
+     * The mark set and taken off while water runs. A plain valve holds nothing and stands in one network; marked, it parts it; its mark taken off, it lets nothing more in, passes
+     * on what it holds and joins. Nothing is destroyed at either change, and the books close over the lot.
+     */
+    @Test void markingAndUnmarkingARunningLineDestroysNothing() {
+        var rig = new Rig();
+        rig.source(0, 0);
+        rig.pipes(1, 1, 0);
+        long valve = rig.plain(2, 0);
+        rig.pipes(3, 3, 0);
+        rig.meter(4, 0, 2);
+        rig.pipes(5, 5, 0);
+        rig.sink(6, 0);
+        rig.watch(valve);
+        rig.cycles(10);
+        var destroyed = rig.w.ledger.snapshot().destroyed().moles().clone();
+        assertTrue(rig.joined(2), "one network");
+        assertEquals(PhysicalFluidTopology.UnitBoundary.NONE, rig.mark());
+        assertNull(rig.w.ledger.check(valve), "it holds nothing");
+        assertFalse(rig.w.unitBoundary(valve, false), "nothing to take off");
+        for (int round = 0; round < 2; round++) {
+            assertTrue(rig.w.unitBoundary(valve, true));
+            assertFalse(rig.w.unitBoundary(valve, true), "queued once");
+            assertEquals(PhysicalFluidTopology.UnitBoundary.NONE, rig.mark(), "a queued engine event");
+            rig.w.runTo(rig.w.ledger.onlineTick() + 1);
+            assertEquals(PhysicalFluidTopology.UnitBoundary.MARKED, rig.mark());
+            assertFalse(rig.joined(2), "two networks");
+            rig.cycles(12);
+            assertEquals(2, rig.flow(), .02, "it runs, round " + round);
+            rig.closes("marked, round " + round);
+            double held = rig.kilograms(), came = rig.booked.grossMoles;
+            assertTrue(held > 1);
+            assertTrue(rig.w.unitBoundary(valve, false));
+            rig.w.runTo(rig.w.ledger.onlineTick() + 1);
+            assertEquals(PhysicalFluidTopology.UnitBoundary.JOINING, rig.mark());
+            assertFalse(rig.joined(2), "it still parts its line");
+            assertTrue(rig.kilograms() > .5 * held, "its stock stands");
+            int cycles = 0;
+            for (double last = rig.kilograms(); rig.mark() == PhysicalFluidTopology.UnitBoundary.JOINING; cycles++) {
+                assertTrue(cycles < 30, "still joining with " + rig.kilograms() + " kg");
+                rig.cycles(1);
+                assertTrue(rig.kilograms() <= last, "it takes nothing more: " + last + " to " + rig.kilograms());
+                last = rig.kilograms();
+            }
+            assertEquals(PhysicalFluidTopology.UnitBoundary.NONE, rig.mark());
+            assertTrue(rig.joined(2), "one network again");
+            assertTrue(rig.kilograms() <= CheckCut.TRACE_KG, "what stands in it: " + rig.kilograms());
+            assertTrue(rig.booked.grossMoles > came);
+            rig.closes("joined, round " + round);
+            assertArrayEquals(destroyed, rig.w.ledger.snapshot().destroyed().moles(), "nothing is destroyed on a setting");
+            rig.cycles(5);
+            rig.closes("a line again, round " + round);
+        }
+    }
+
+    /** A joining valve whose line takes nothing holds what it has until the line does; marked again meanwhile it is a boundary again with the same stock. One that never passed anything joins at once. */
+    @Test void aJoiningValveKeepsWhatItsLineDoesNotTake() {
+        var rig = metered(2);
+        rig.cycles(12);
+        rig.edit(rig.metered(4, 0, 0));
+        rig.cycles(8);
+        double held = rig.kilograms();
+        assertTrue(held > 0);
+        assertTrue(rig.w.unitBoundary(rig.id, false));
+        rig.cycles(20);
+        assertEquals(PhysicalFluidTopology.UnitBoundary.JOINING, rig.mark(), "a shut line takes nothing");
+        assertEquals(held, rig.kilograms(), 1e-3 * held);
+        assertTrue(rig.w.unitBoundary(rig.id, true));
+        rig.w.runTo(rig.w.ledger.onlineTick() + 1);
+        assertEquals(PhysicalFluidTopology.UnitBoundary.MARKED, rig.mark());
+        assertEquals(held, rig.kilograms(), 1e-3 * held);
+        assertTrue(rig.w.unitBoundary(rig.id, false));
+        rig.edit(rig.metered(4, 0, 2));
+        rig.cycles(30);
+        assertEquals(PhysicalFluidTopology.UnitBoundary.NONE, rig.mark(), "it joins once the line takes its stock, " + rig.kilograms() + " kg");
+        assertTrue(rig.joined(2));
+        rig.closes("joined late");
+
+        var shut = new Rig();
+        vessels(shut, 1, 1e5, 2e5);
+        shut.cycles(3);
+        assertTrue(shut.w.unitBoundary(shut.id, false));
+        shut.w.runTo(shut.w.ledger.onlineTick() + 3);
+        assertEquals(PhysicalFluidTopology.UnitBoundary.NONE, shut.mark(), "nothing to pass on");
+        assertTrue(shut.joined(2));
+        shut.cycles(5);
+        assertTrue(shut.w.held.isEmpty(), "no held network: " + shut.w.held);
+        assertEquals(0, shut.booked.grossMoles, 0, "and nothing went back");
+    }
+
+    /** One line with a boundary, a joining valve and a plain one: a save keeps each as it is, by its state and by its facts, and the joining one goes on to join. */
+    @Test void aSaveKeepsEachMark() {
+        var rig = new Rig();
+        rig.source(0, 0);
+        rig.pipes(1, 1, 0);
+        long marked = rig.check(2, 0);
+        rig.pipes(3, 3, 0);
+        long plain = rig.plain(4, 0);
+        rig.pipes(5, 5, 0);
+        long leaving = rig.check(6, 0);
+        rig.pipes(7, 7, 0);
+        rig.meter(8, 0, 1);
+        rig.pipes(9, 9, 0);
+        rig.sink(10, 0);
+        rig.watch(marked);
+        rig.cycles(40);
+        assertTrue(rig.w.unitBoundary(leaving, false));
+        rig.w.runTo(rig.w.ledger.onlineTick() + 1);
+        var marks = Map.of(marked, PhysicalFluidTopology.UnitBoundary.MARKED, plain, PhysicalFluidTopology.UnitBoundary.NONE, leaving, PhysicalFluidTopology.UnitBoundary.JOINING);
+        marks.forEach((id, mark) -> assertEquals(mark, rig.w.ledger.active().get(id).device().unitBoundary()));
+        assertEquals(java.util.Set.of(marked, leaving), rig.w.ledger.checks().keySet(), "a plain valve holds nothing");
+        var entries = rig.w.entries();
+        byte[] bytes = FluidCheckpointCodec.encodeTopology(rig.w.ledger.snapshot());
+        var saved = FluidCheckpointCodec.decodeTopology(bytes, rig.w.ledger.onlineTick(), key -> rig.w.model);
+        assertArrayEquals(bytes, FluidCheckpointCodec.encodeTopology(saved), "what is read is what was written, to the bit");
+        var store = FluidCheckpointStore.memory();
+        store.commit(store.prepare(new FluidCheckpointCodec.Checkpoint(entries), Optional.of(rig.w.ledger.snapshot()), rig.w.ledger.onlineTick(), key -> key.on(rig.w.model)));
+        var core = store.image().core().copy();
+        core.putInt("StateFormat", FluidCheckpointCodec.VERSION + 1);
+        CheckpointImages.reseal(core);
+        var facts = FluidCheckpointStore.memory(new FluidCheckpointCodec.Image(core, store.image().packs())).load(core, key -> key.on(rig.w.model), EventPathWorld.CATALOG);
+        assertEquals(FluidCheckpointStore.Route.FACTS, facts.route(), facts.reason());
+        for (var next : List.of(new EventPathWorld(1, saved, entries), new EventPathWorld(1, facts.world().orElseThrow(), facts.checkpoint().islands()))) {
+            marks.forEach((id, mark) -> assertEquals(mark, next.ledger.active().get(id).device().unitBoundary()));
+            for (long id : List.of(marked, leaving)) assertArrayEquals(rig.w.ledger.check(id).stock().account().moles(), next.ledger.check(id).stock().account().moles(), 0, "the stock");
+            next.runTo(next.ledger.onlineTick() + 60L * CYCLE);
+            assertTrue(next.held.isEmpty(), "no held network: " + next.held);
+            assertEquals(PhysicalFluidTopology.UnitBoundary.NONE, next.ledger.active().get(leaving).device().unitBoundary(), "it joined");
+            assertEquals(1, next.checks.law(marked).swings().last(), .02, "the boundary runs on");
+        }
     }
 
     /** A save keeps the stock to the bit, with its state and by its facts alone; loaded, the valve runs on. */

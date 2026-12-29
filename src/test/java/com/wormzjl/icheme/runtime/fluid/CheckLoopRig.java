@@ -8,7 +8,7 @@ import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import java.util.*;
 
 /**
- * The commonest layout of all, for the control system's tests: an open drum of water, its pump, the pump's check valve, or two in a row, then a control valve, to
+ * The commonest layout of all, for the control system's tests: an open drum of water, its pump, the pump's check valve, or two in a row, each a unit boundary, then a control valve, to
  * 0.95 bar; a second valve feeds the drum from 1.5 bar (batch 2026-12-25-amine-absorption, {@code CHECK_VALVE_CUT_PLAN.md} section 15). Placed blocks along x on the event path.
  */
 public final class CheckLoopRig {
@@ -39,6 +39,7 @@ public final class CheckLoopRig {
         for (int i = 0; i < checks; i++) {
             long pipe = pipe(x++);
             assertTrue(w.registry.installPipeValve(pipe, EAST, PhysicalFluidTopology.Cutoff.CHECK));
+            assertTrue(w.unitBoundary(pipe, true));
             if (i == 0) first = pipe;
             pipe(x++);
         }

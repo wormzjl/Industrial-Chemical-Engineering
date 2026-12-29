@@ -586,7 +586,7 @@ class FluidPacketCodecTest {
     @Test void pipeInspectionRoundTripsAndRejectsInvalidMetricValues(){
         var base=generatorMenu("");int count=base.components().size();double[][] n=new double[3][count];n[2][0]=4;
         var info=new FluidView.PipeInfo(new PipeTransfer.Stream(2,n,new double[]{0,0,.5}),
-            List.of(new FluidView.PipeConnection(17,1,2,3,true)),true,true).withCheck(new FluidView.Check(12.5,true,false));
+            List.of(new FluidView.PipeConnection(17,1,2,3,true)),true,true).withCheck(new FluidView.Check(PhysicalFluidTopology.UnitBoundary.MARKED,12.5,true,false));
         var data=new FluidNetwork.MenuData(TopologyCompiler.Kind.PIPE,base.view().withPipeInfo(info),base.controls(),
             base.components(),base.presets(),"",base.materialNames(),base.molecularWeights());
         var gson=new Gson();var copy=FluidNetwork.MenuData.of(data.staticData(0),FluidNetwork.decodeLive(gson.toJson(live(data))));

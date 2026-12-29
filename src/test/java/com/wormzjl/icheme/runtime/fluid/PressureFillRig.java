@@ -117,9 +117,10 @@ public final class PressureFillRig {
     public void run(boolean on) { running = on; w.coordinator.controlsMoved(List.of(w.registry.owner(compressor))); }
     private boolean running = true;
 
-    /** A check valve in the pipe behind the make-up valve: what it feeds is another network from there on. */
+    /** A check valve that is a unit boundary in the pipe behind the make-up valve: what it feeds is another network from there on. */
     public PressureFillRig checked() {
         if (!w.registry.installPipeValve(pipe, EAST, PhysicalFluidTopology.Cutoff.CHECK)) throw new IllegalStateException("No check valve");
+        w.unitBoundary(pipe, true);
         cadence();
         return this;
     }

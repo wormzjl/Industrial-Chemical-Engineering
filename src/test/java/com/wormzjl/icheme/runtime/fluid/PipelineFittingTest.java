@@ -59,21 +59,19 @@ class PipelineFittingTest {
 
     @Test void allSixDirectionsPassForwardAndBlockReverseWithoutChangingPipeOrOwnedContents() {
         for(var axis:Direction.values())for(boolean reverse:List.of(false,true)) {
-            var world=line(axis,reverse?100000:200000,reverse?200000:100000,1);var before=stock(world);var original=valve(world);
+            var world=line(axis,reverse?100000:200000,reverse?200000:100000);var before=stock(world);var original=valve(world);
             var unrestricted=new PassiveStepSolver(model).solve(graph(world),.1,NOOP);
             assertTrue(reverse?unrestricted.massFlows()[0]<0:unrestricted.massFlows()[0]>0,"baseline must actually permit both directions");
             assertTrue(world.registry.installPipeValve(3,axis,Cutoff.CHECK));
             assertFalse(world.registry.installPipeValve(3,axis,Cutoff.CHECK));
-            world.registry.applyPending();
+            world.registry.applyPending();var network=graph(world);
             assertEquals(before,stock(world));assertEquals(original.id(),valve(world).id());assertEquals(original.geometry(),valve(world).geometry());
             assertEquals(2,valve(world).contacts().size());
             for(var d:Direction.values())assertEquals(d==axis||d==opposite(axis),valve(world).mechanicallyConnects(d));
-            assertNotEquals(world.registry.owner(1),world.registry.owner(5),"its two sides are two networks");
+            assertTrue(network.pipes().stream().allMatch(p->p.forbiddenDirections()!=0));
+            var result=new PassiveStepSolver(model).solve(network,.1,NOOP);
+            for(double flow:result.massFlows())if(reverse)assertEquals(0,flow,1e-10);else assertTrue(flow>0);
             assertTrue(world.commands.isEmpty(),"install does not force a solve");
-            world.runTo(1500);world.assertKeptUp(axis+" "+reverse);
-            double moved=nitrogen(world,5)-nitrogen(before.get(5L));
-            if(reverse){assertEquals(0,moved,1e-9);assertEquals(nitrogen(before.get(1L)),nitrogen(world,1),1e-9);}
-            else{assertTrue(moved>5,axis+": "+moved+" mol came through");assertTrue(nitrogen(world,1)<nitrogen(before.get(1L))-5);}
         }
     }
 
@@ -89,17 +87,15 @@ class PipelineFittingTest {
         var store=FluidCheckpointStore.memory();store.commit(store.prepare(checkpoint,Optional.of(world.ledger.snapshot()),world.ledger.onlineTick(),key->key.on(model)));
         var image=store.image();var loaded=FluidCheckpointStore.memory(image).load(image.core(),key->key.on(model));var saved=loaded.world().orElseThrow();
         assertArrayEquals(FluidCheckpointCodec.encodeTopology(world.ledger.snapshot()),FluidCheckpointCodec.encodeTopology(saved));
-        assertEquals(Set.copyOf(world.coordinator.snapshots().stream().map(s->s.graph().pipes()).toList()),Set.copyOf(loaded.checkpoint().islands().stream().map(s->s.snapshot().graph().pipes()).toList()),"the lines of both its networks persist");
+        assertEquals(graph(world).pipes(),loaded.checkpoint().islands().getFirst().snapshot().graph().pipes(),"permanent scientific restrictions persist too");
         var reload=new EventPathWorld(0,saved,loaded.checkpoint().islands());
         reload.registry.applyPending();assertEquals(Direction.WEST,valve(reload).facing());assertEquals(before,stock(reload));
-        assertNotEquals(reload.registry.owner(1),reload.registry.owner(5));
-        assertEquals(reload.registry.owner(5),reload.registry.portOwner(CheckCut.port(3,true)),"turned round, its inlet is on the other line");
+        for(double flow:new PassiveStepSolver(model).solve(graph(reload),.1,NOOP).massFlows())assertEquals(0,flow,1e-10);
         assertTrue(reload.commands.isEmpty());
     }
 
-    @Test void reopeningSolidClosuresCannotOpenARestrictedPipeAndInvalidCodesAreRejected() {
-        var world=line(Direction.NORTH,200000,100000);world.registry.installPipeValve(3,Direction.NORTH,Cutoff.CHECK);world.registry.applyPending();
-        var graph=new PassiveNetwork(graph(world).reservoirs(),graph(world).pipes().stream().map(p->p.withForbiddenDirections(2)).toList());
+    @Test void reopeningSolidClosuresCannotOpenTheCheckValveAndInvalidCodesAreRejected() {
+        var world=line(Direction.NORTH,200000,100000);world.registry.installPipeValve(3,Direction.NORTH,Cutoff.CHECK);world.registry.applyPending();var graph=graph(world);
         var closed=new PassiveNetwork(graph.reservoirs(),graph.pipes().stream().map(p->p.withBlockedDirections(3)).toList());
         var reopened=NetworkReduction.reopened(closed);
         for(int i=0;i<graph.pipes().size();i++) {
@@ -114,11 +110,79 @@ class PipelineFittingTest {
         assertTrue(assertThrows(IllegalArgumentException.class,()->FluidCheckpointCodec.decodeTopology(bad,0,key->key.on(model))).getMessage().contains("unknown Cutoff CHECX"));
     }
 
-    @Test void opposedCheckValvesPassNothingEitherWay() {
+    @Test void checkNodesRetainPressureAndRestrictionsSurviveDrivenEndSwapping() {
+        for(var pumpFacing:List.of(Direction.EAST,Direction.WEST)) {
+            var records=new ArrayList<Device>();var stocks=new HashMap<Long,PassiveNetwork.Reservoir>();
+            for(int x=0;x<7;x++) {
+                long id=x+1;var kind=x==0||x==6?Kind.RESERVOIR:x==4?Kind.PUMP:Kind.PIPE;
+                var device=Device.builder(id,new Position(DIM,x,64,0),com.wormzjl.icheme.fluid.support.FluidTestSupport.mechanical(kind),kind==Kind.PUMP?pumpFacing:Direction.EAST,new PipeResistance.Geometry(1,.05,.000045,0),kind==Kind.PUMP?new FlowControl.Pump(.01,500000):new FlowControl.Passive()).build();
+                if(x==2)device=device.withCutoff(Direction.EAST,Cutoff.CHECK);
+                records.add(device);if(kind==Kind.RESERVOIR)stocks.put(id,new PassiveNetwork.Reservoir(id,64,model.initialNitrogenCharge(1,298.15,200000,NOOP)));
+            }
+            var network=PhysicalFluidTopology.compile(records,stocks).islands().getFirst().graph();
+            int node=-1;for(int i=0;i<network.reservoirs().size();i++)if(network.reservoirs().get(i).id()==3)node=i;
+            assertTrue(node>=0,"check valve keeps a pressure node between independently driven sections");
+            if(pumpFacing==Direction.WEST) {
+                var driven=network.pipes().stream().filter(p->p.control() instanceof FlowControl.Pump).findFirst().orElseThrow();
+                assertEquals(1,driven.forbiddenDirections(),"a discharge facing back through the check is blocked, even after swapping the run");
+            }
+        }
+        for(boolean reverse:List.of(false,true)) {
+            var world=line(Direction.EAST,reverse?100000:200000,reverse?200000:100000);
+            world.registry.installPipeValve(3,Direction.EAST,Cutoff.CHECK);
+            world.registry.installPipeValve(4,Direction.WEST,Cutoff.CHECK);world.registry.applyPending();
+            assertTrue(graph(world).pipes().stream().anyMatch(p->p.forbiddenDirections()==3),"opposed check valves block both directions in their connecting run");
+            for(double flow:new PassiveStepSolver(model).solve(graph(world),.1,NOOP).massFlows())assertEquals(0,flow,1e-10);
+        }
+    }
+
+    /** The same as a unit boundary (batch 2026-12-25-amine-absorption): its two sides are two networks, and what passes stands in it on the way. */
+    @Test void aUnitBoundaryPassesForwardAndBlocksReverseInAllSixDirections() {
+        for(var axis:Direction.values())for(boolean reverse:List.of(false,true)) {
+            var world=line(axis,reverse?100000:200000,reverse?200000:100000,1);var before=stock(world);var original=valve(world);
+            var unrestricted=new PassiveStepSolver(model).solve(graph(world),.1,NOOP);
+            assertTrue(reverse?unrestricted.massFlows()[0]<0:unrestricted.massFlows()[0]>0,"baseline must actually permit both directions");
+            assertTrue(world.registry.installPipeValve(3,axis,Cutoff.CHECK));
+            assertTrue(world.unitBoundary(3,true));
+            world.registry.applyPending();
+            assertEquals(before,stock(world));assertEquals(original.id(),valve(world).id());assertEquals(original.geometry(),valve(world).geometry());
+            assertEquals(2,valve(world).contacts().size());
+            for(var d:Direction.values())assertEquals(d==axis||d==opposite(axis),valve(world).mechanicallyConnects(d));
+            assertNotEquals(world.registry.owner(1),world.registry.owner(5),"its two sides are two networks");
+            assertTrue(world.commands.isEmpty(),"install does not force a solve");
+            world.runTo(1500);world.assertKeptUp(axis+" "+reverse);
+            double moved=nitrogen(world,5)-nitrogen(before.get(5L));
+            if(reverse){assertEquals(0,moved,1e-9);assertEquals(nitrogen(before.get(1L)),nitrogen(world,1),1e-9);}
+            else{assertTrue(moved>5,axis+": "+moved+" mol came through");assertTrue(nitrogen(world,1)<nitrogen(before.get(1L))-5);}
+        }
+    }
+
+    @Test void reversingAUnitBoundaryComposesWithPendingDiameterEditsAndRoundTripsTheCompleteCheckpoint() {
+        var world=line(Direction.EAST,200000,100000);world.registry.installPipeValve(3,Direction.EAST,Cutoff.CHECK);world.unitBoundary(3,true);world.registry.applyPending();
+        var before=stock(world);world.registry.togglePipeCutoff(3);
+        var record=world.registry.registrations().get(3L);var g=record.device().geometry();
+        world.registry.submit(List.of(new WorldTopologyLedger.Edit(3,new WorldTopologyLedger.Registration(record.device().withGeometry(new PipeResistance.Geometry(g.length(),.25,g.roughness(),g.minorLoss())),record.spec(),record.revision()+1))),world.ledger.nextIdentity(),null);
+        world.registry.togglePipeCutoff(3);world.registry.togglePipeCutoff(3);
+        assertEquals(Direction.WEST,valve(world).facing());assertEquals(.25,valve(world).geometry().diameter());
+        assertEquals(Direction.EAST,world.ledger.active().get(3L).device().facing(),"committed direction changes only on the schedule");
+        var checkpoint=new FluidCheckpointCodec.Checkpoint(world.entries());
+        var store=FluidCheckpointStore.memory();store.commit(store.prepare(checkpoint,Optional.of(world.ledger.snapshot()),world.ledger.onlineTick(),key->key.on(model)));
+        var image=store.image();var loaded=FluidCheckpointStore.memory(image).load(image.core(),key->key.on(model));var saved=loaded.world().orElseThrow();
+        assertArrayEquals(FluidCheckpointCodec.encodeTopology(world.ledger.snapshot()),FluidCheckpointCodec.encodeTopology(saved));
+        assertEquals(Set.copyOf(world.coordinator.snapshots().stream().map(s->s.graph().pipes()).toList()),Set.copyOf(loaded.checkpoint().islands().stream().map(s->s.snapshot().graph().pipes()).toList()),"the lines of both its networks persist");
+        var reload=new EventPathWorld(0,saved,loaded.checkpoint().islands());
+        reload.registry.applyPending();assertEquals(Direction.WEST,valve(reload).facing());assertEquals(before,stock(reload));
+        assertEquals(UnitBoundary.MARKED,valve(reload).unitBoundary(),"turned round it keeps its mark");
+        assertNotEquals(reload.registry.owner(1),reload.registry.owner(5));
+        assertEquals(reload.registry.owner(5),reload.registry.portOwner(CheckCut.port(3,true)),"turned round, its inlet is on the other line");
+        assertTrue(reload.commands.isEmpty());
+    }
+
+    @Test void opposedUnitBoundariesPassNothingEitherWay() {
         for(boolean reverse:List.of(false,true)) {
             var world=line(Direction.EAST,reverse?100000:200000,reverse?200000:100000,1);
             world.registry.installPipeValve(3,Direction.EAST,Cutoff.CHECK);
-            world.registry.installPipeValve(4,Direction.WEST,Cutoff.CHECK);world.registry.applyPending();var before=stock(world);
+            world.registry.installPipeValve(4,Direction.WEST,Cutoff.CHECK);world.unitBoundary(3,true);world.unitBoundary(4,true);world.registry.applyPending();var before=stock(world);
             assertNotEquals(world.registry.owner(1),world.registry.owner(5));
             assertEquals(world.registry.portOwner(CheckCut.port(3,false)),world.registry.portOwner(CheckCut.port(4,false)),"both open into the run between them");
             // The vessel that stands higher fills the run between the two, no more: neither valve lets anything out of it.

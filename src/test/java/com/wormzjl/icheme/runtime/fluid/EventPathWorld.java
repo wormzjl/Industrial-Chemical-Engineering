@@ -321,7 +321,7 @@ class EventPathWorld {
         if(reactors!=null)reactors.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
         if(purifiers!=null)purifiers.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
         if(storages!=null)storages.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
-        if(checks!=null)checks.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
+        if(checks!=null){checks.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));checks.join(edits->registry.submit(edits,ledger.nextIdentity(),null));}
         if(electric!=null&&ledger.onlineTick()%ElectricStores.CADENCE==0)electric.cadence();
         ledger.tick();coordinator.tick();
         if(ledger.hasPendingEvents()){registry.applyPending();coordinator.pumpIfUseful();}
@@ -336,6 +336,8 @@ class EventPathWorld {
         }
         coordinator.pump();
     }
+    /** Marks check valve {@code id} a unit boundary or takes the mark off, as FluidWorldAuthority.unitBoundary does; whether it queued an edit. */
+    boolean unitBoundary(long id,boolean on){var edit=checks.mark(id,on);if(edit!=null)registry.submit(List.of(edit),ledger.nextIdentity(),null);return edit!=null;}
     void runTo(long tick){while(ledger.onlineTick()<tick)tick();}
     /** The island's committed tick, status, nodes and pipes, one per line. */
     String describe(long island) {

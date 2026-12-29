@@ -4,6 +4,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -257,16 +258,19 @@ class DeviceColumnTest {
         assertEquals(Set.of(), texts.missing);
     }
 
-    /** A check valve's two lines, what it holds and whether it passes, stand whole and in line at every width, in each of its three states. */
+    /** A check valve's unit boundary, and of one that parts its line the two lines more, stand whole and in line at every width, in each of its marks and states, for an editor and a reader. */
     @Test
-    void aCheckValvesTwoLinesFitTheDoorAtEverySupportedWidth() {
+    void aCheckValvesRowsFitTheDoorAtEverySupportedWidth() {
         var texts = new HeatControlColumnTest.Recording();
-        for (boolean[] state : new boolean[][]{{true, true}, {true, false}, {false, true}}) {
-            var group = DeviceColumn.checkValve("123.4", state[0], state[1], texts);
-            assertEquals(2, group.rows().size());
-            assertEquals("kg", assertInstanceOf(Column.Reading.class, group.rows().getFirst()).unit());
-            var words = assertInstanceOf(Column.Words.class, group.rows().getLast()).value();
-            assertEquals(texts.get("check_valve_flow." + (!state[0] ? "shut" : state[1] ? "passes" : "unsettled")), words);
+        for (var mark : PhysicalFluidTopology.UnitBoundary.values()) for (boolean edit : new boolean[]{true, false}) for (Boolean asked : new Boolean[]{null, true, false})
+            for (boolean[] state : new boolean[][]{{true, true}, {true, false}, {false, true}}) {
+            var group = DeviceColumn.checkValve(mark, asked, edit, "123.4", state[0], state[1], texts);
+            var selector = assertInstanceOf(Column.Selector.class, group.rows().getFirst());
+            boolean on = asked != null ? asked : mark == PhysicalFluidTopology.UnitBoundary.MARKED;
+            assertEquals(on, selector.on().latched());
+            assertEquals(edit, selector.target().active(), "a reader's switch is still");
+            assertInstanceOf(Column.Paragraph.class, group.rows().get(1), "the line that says what it does");
+            assertEquals(mark == PhysicalFluidTopology.UnitBoundary.NONE ? 2 : mark == PhysicalFluidTopology.UnitBoundary.MARKED ? 4 : 5, group.rows().size(), "the stock's lines on a valve that parts its line only");
             for (int width = 300; width <= 790; width += 7) {
                 var column = Column.place(List.of(group), 10, 74, FluidGuiLayout.side(width) - 10, M, Column.Metrics.COMPACT);
                 for (var p : column.rows()) {
@@ -275,6 +279,10 @@ class DeviceColumnTest {
                 }
                 assertInLine(column, "check valve at " + width);
             }
+            if (mark == PhysicalFluidTopology.UnitBoundary.NONE) continue;
+            assertEquals("kg", assertInstanceOf(Column.Reading.class, group.rows().get(group.rows().size() - 2)).unit());
+            var words = assertInstanceOf(Column.Words.class, group.rows().getLast()).value();
+            assertEquals(texts.get("check_valve_flow." + (!state[0] ? "shut" : state[1] ? "passes" : "unsettled")), words);
         }
         assertEquals(Set.of(), texts.missing);
     }
