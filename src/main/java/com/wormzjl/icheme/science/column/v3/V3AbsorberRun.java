@@ -45,7 +45,7 @@ public final class V3AbsorberRun {
                     : input.foaming().with(last.foaming().condensingOil(), last.foaming().carriedOverMolPerSecond());
             V3ColumnOutcome outcome = V3AbsorberEfficiencies.solveOn(input.copy().foaming(foaming).build(), last.profile(), last.efficiencies(), control, solved);
             if (outcome instanceof V3ColumnOutcome.Success || outcome instanceof V3ColumnOutcome.Failure failure && V3ColumnCalculator.endsTheRequest(failure)) {
-                return answer(outcome, solved.get(), 1);
+                return answer(outcome, solved.get(), solved.get() == null ? 1 : solved.get().passes());
             }
             passes = 1;
         }

@@ -2496,8 +2496,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         submit(r,new Pending(trigger,tick,set,new Asked(DriftBands.reference(state,designDemand,set,like),held,Beside.of(r))),job,tick);
     }
     /**
-     * The solves of one state, the first with those that settle it, an absorber's trays may take: 6 of a step's at the most, and what the
-     * fifth leaves open is under 1 % of the treated gas's acid gas (probe of 756 steps, {@code ABSORBER_RUN_REVIEW.md} section 5).
+     * The jobs of one state, the first with those that settle it, an absorber's trays may take. A job goes on for five passes
+     * ({@code V3AbsorberEfficiencies.solveOn}), where a step took 6 at the most and what the fifth left open was under 1 % of the treated gas's acid gas
+     * (probe of 756 steps, {@code ABSORBER_RUN_REVIEW.md} section 5): a second job is rare.
      */
     static final int PROFILE_SOLVES=5;
     private static final Condition.Active UNSETTLED=new Condition.Active(Condition.ADVISORY,"the trays' profile did not settle in "+PROFILE_SOLVES+" solves: the last one stands");
