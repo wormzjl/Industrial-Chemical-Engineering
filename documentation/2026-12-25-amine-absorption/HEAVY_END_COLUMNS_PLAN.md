@@ -5,7 +5,7 @@
 **In short**
 - **Both columns exist. What fails is their cold start, and in both for one reason:** the first seed gives every tray the feed's own composition, and this feed has no vapour root at the seed's temperatures. "Vapour" then returns the liquid, every K is 1, and the seed separates nothing.
 - **S** ends there: the first grid (4 trays, no steam) is a column of one fluid from the condenser to the sump. The 8 trays are never tried. The rise in pressure does run, and its anchor at 0.2 MPa ends on the same root.
-- **F** starts with four of its six nodes so and two separated. Newton has to take the residue out of the upper trays through some 20 e-folds, and stops on the way. A feed 2.6 K hotter solves.
+- **F** starts with four of its six nodes so and two separated. Newton has to take the residue out of the upper trays through some 20 e-folds, and stops on the way. A feed 2.6 K hotter solved in the plant thread's run; on the plain chain it fails too (section 8).
 - **Proposal: a K for the seed that does not need a vapour root** (option A), in the seed's own stage. It makes the rise in pressure and the hotter dry start candidates for removal.
 
 **Marks.** *Measured*: in a stored run. *Read*: in the code. *Computed*: by the hand model (`tmp/heavy-end/`, Peng-Robinson on the package's constants, not the mod's solver). *Candidate*: not established.
@@ -111,7 +111,7 @@ Run 2 answers: that S's first iterate has x − y = 0 on every node, F's on four
 
 After A, and only then: the two tests, `V3StripperStartTest`, `V3VacuumStartupTest`, `V3ColdStartTest`, and what `select` picks.
 
-## 7. Option A as written, not compiled and not run
+## 7. Option A as written
 
 - **Where:** `V3ColumnInitializer.phaseRatios` itself. Its callers are the first seed of a grid without steam (once, and twice in each of its sweeps) and the material projection, which serves the recovery and the step to the next grid. A node the topology gives one phase keeps its 1.0.
 - **What:** a node whose liquid and vapour are one fluid takes Wilson's K, bounded as the others (`boundedRatio`).
@@ -122,3 +122,27 @@ After A, and only then: the two tests, `V3StripperStartTest`, `V3VacuumStartupTe
 - A third test, `theFirstSeedOfAHeavyOilGivesNoNodeOneFluid`: every node of both first seeds has two compositions.
 
 **Open, not in this step:** where the rise in pressure ends without an answer, the caller returns the first chain's failure, so the message does not say that the rise was tried.
+
+## 8. Option A as run, 2026-12-29: both columns solve, three pinned tests fail, ruling asked
+
+**Before (`8f2e92f22`), measured.** S is refused by the audit (tray 2 one fluid). F does not converge at 4 trays. F at reflux 4 and F with a feed 2.6 K hotter fail too. Each at both closures.
+
+**With A (`b169223c9`), measured.** The three tests pass, and all eight probe cases solve on `cold/stage-continuation`, with no rise in pressure. Of the 1,695 tests picked since `e823c20b5` four fail; one is the Chinese text that waits for the translation commit.
+
+| Test | What it pins | Before | Now |
+|---|---|---|---|
+| `V3ColumnCalculatorTest.fiftyCelsiusPartialCondenserSeedIncludesEthaneInLiquidAndEquilibriumBalances` | each component balance of the seed within 1e-9 mol/s | 1.1e-13 at most | 1.5e-8 at most, 7 of 576 rows over |
+| `V3BlockJacobianAssemblerTest`, `capped-condenser` | the seed's condenser vapour reaches the steam's cap | vapour 180 mol/s | 35 mol/s, cap not reached |
+| `V3CondenserPhaseTransitionTest`, cutoff 0 | a condenser phase transition on the way | recorded | none; the column solves, two-phase, accepted |
+
+**What the first shows** *(measured, the seed alone; the old figures from the old initializer class over the same build)*: the seed's inside flow runs away on many trays.
+
+| Medium crude, first seed | Largest liquid flow before, mol/s | Now |
+|---|---|---|
+| 30 trays, 250 kPa, 725 mol/s of feed; 13 of 32 nodes start on one fluid | 1,053 | 6.6e7 |
+| 30 trays, 110 kPa; one node starts on one fluid | 3.5e7 | 4.4e7 |
+| 4 trays, 110 kPa | 1,037 | 1,322 |
+
+So the runaway is older than A; trays of one fluid hid it at 250 kPa. Most chains start at 4 trays. The literature preset's warm start begins at 15: 280 band factorizations for 204 *(the old figure from a run before later column commits, so A as its cause is a candidate)*.
+
+**Options, not ruled:** (A) keep the seed's K and bound the inside flow in the search of the seed's traffic; the bound is an assumption, to be proposed after a probe of good seeds; (B) keep it and restate the three pins; (C) take it out. Proposed: A, and the third pin restated as solved, two-phase and accepted.
