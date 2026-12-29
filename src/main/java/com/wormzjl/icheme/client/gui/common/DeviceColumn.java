@@ -70,6 +70,17 @@ public final class DeviceColumn {
         return measure.width(shortened) <= width - 6 ? shortened : t.get("phase_tab." + key);
     }
 
+    /**
+     * A pipe's check valve (batch 2026-12-25-amine-absorption), two lines: what it holds, as shown, in kilograms, and in words whether it passes and,
+     * while its flow has not come to rest, that it has not settled.
+     */
+    public static Column.Group checkValve(String held, boolean passes, boolean settled, HeatControlColumn.Texts t) {
+        String state = passes ? settled ? "passes" : "unsettled" : "shut";
+        return new Column.Group(t.get("device_group.check_valve"), t.get("device_group.check_valve.hint"), List.of(
+                new Column.Reading("check:held", t.get("check_valve_holds"), held, "kg", t.get("check_valve_holds.hint")),
+                new Column.Words(t.get("check_valve_flow"), t.get("check_valve_flow." + state), t.get("check_valve_flow." + state + ".hint"))));
+    }
+
     /** A sensor a control valve's Sensor group lists: its label ("FT-0012 / FLOW"), its hover (where it is), whether it is selected, its action key. */
     public record SensorChoice(String label, @Nullable String hint, boolean selected, String key) {
     }

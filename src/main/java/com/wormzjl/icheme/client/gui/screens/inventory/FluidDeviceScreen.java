@@ -2511,6 +2511,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                         List.of(new Column.Paragraph(route == null ? tr("overview.waiting") : route, MUTED,
                                 tr("overview.diverter_route.hint")))));
             }
+            // A pipe's check valve (batch 2026-12-25-amine-absorption).
+            var pipeInfo = menu.clientData().view().pipeInfo();
+            if (pipe() && pipeInfo != null && pipeInfo.check() != null)
+                extra.add(DeviceColumn.checkValve(value(pipeInfo.check().kilograms()), pipeInfo.check().passes(), pipeInfo.check().settled(), FluidDeviceScreen::tr));
             var filter = menu.clientData().view().filter();
             if (filter != null && !filter.captured().empty()) {
                 var sizes = new ArrayList<Column.Row>();

@@ -726,7 +726,11 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * reads over the interval (D11, {@link PipeTransfer#netMassKg}): equal to the contents' where nothing ran backward.
      */
     public record PipeInfo(PipeTransfer.Stream contents,List<PipeConnection> connections,boolean junction,boolean changedDirection,Reading reading,
-                           double netMassKg,double netMoles){
+                           double netMassKg,double netMoles,@org.jetbrains.annotations.Nullable Check check){
+        /** A pipe without a check valve. */
+        public PipeInfo(PipeTransfer.Stream contents,List<PipeConnection> connections,boolean junction,boolean changedDirection,Reading reading,double netMassKg,double netMoles){
+            this(contents,connections,junction,changedDirection,reading,netMassKg,netMoles,null);
+        }
         public PipeInfo(PipeTransfer.Stream contents,List<PipeConnection> connections,boolean junction,boolean changedDirection){this(contents,connections,junction,changedDirection,null);}
         /** Transport in one direction only: the net is all of {@code contents}. */
         public PipeInfo(PipeTransfer.Stream contents,List<PipeConnection> connections,boolean junction,boolean changedDirection,Reading reading){
@@ -739,8 +743,14 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
             if(!Double.isFinite(netMassKg)||netMassKg<0||!Double.isFinite(netMoles)||netMoles<0)throw new IllegalArgumentException("Invalid pipe net transport");
         }
         public static PipeInfo empty(int components){return new PipeInfo(new PipeTransfer.Stream(0,new double[3][components],new double[3]),List.of(),false,false);}
-        public PipeInfo withReading(Reading value){return new PipeInfo(contents,connections,junction,changedDirection,value,netMassKg,netMoles);}
-        public PipeInfo withConnections(List<PipeConnection> value){return new PipeInfo(contents,value,junction,changedDirection,reading,netMassKg,netMoles);}
+        public PipeInfo withReading(Reading value){return new PipeInfo(contents,connections,junction,changedDirection,value,netMassKg,netMoles,check);}
+        /** This pipe with its check valve's reading. */
+        public PipeInfo withCheck(@org.jetbrains.annotations.Nullable Check value){return new PipeInfo(contents,connections,junction,changedDirection,reading,netMassKg,netMoles,value);}
+        public PipeInfo withConnections(List<PipeConnection> value){return new PipeInfo(contents,value,junction,changedDirection,reading,netMassKg,netMoles,check);}
+    }
+    /** A pipe's check valve (batch 2026-12-25-amine-absorption), display data: what it holds, kg; whether it passes; whether its flow has settled. */
+    public record Check(double kilograms,boolean passes,boolean settled) {
+        public Check {if(!Double.isFinite(kilograms)||kilograms<0)throw new IllegalArgumentException("Invalid check valve reading");}
     }
     /**
      * A hydraulic observation. A pipe carries its line-gauge temperature and pressure at the block. A mover carries the

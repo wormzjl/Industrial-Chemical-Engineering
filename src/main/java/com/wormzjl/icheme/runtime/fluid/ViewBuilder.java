@@ -519,6 +519,8 @@ final class ViewBuilder {
             if(dischargeReading!=null) view=view.withPipeInfo(view.pipeInfo().withReading(dischargeReading));
             else if(registration.device().kind()==TopologyCompiler.Kind.PIPE&&!(registration.device().control() instanceof FlowControl.Mover))
                 view=view.withPipeInfo(view.pipeInfo().withReading(lineReading(id,view)));
+            // A check valve's pipe reads its upstream line; the valve's own two lines beside it.
+            if(CheckCut.valve(active)){var c=authority.checks.shown(id);view=view.withPipeInfo(view.pipeInfo().withCheck(new FluidView.Check(c.kilograms(),c.passes(),c.settled())));}
         }
         if(registration.device().kind()==TopologyCompiler.Kind.VOID) {
             var sources=new ArrayList<IslandCoordinator.Snapshot>();
