@@ -69,6 +69,8 @@ import java.util.function.Supplier;
 @GameTestHolder("icheme_fluid_test")
 @PrefixGameTestTemplate(false)
 public final class HydroReactorGameTests {
+    /** The rounds a column's bottoms take to their rest: the resins, of which a bed turns the least, go round some 70 % at a time. */
+    private static final int ROUNDS = 25;
     /**
      * Online ticks a wait may take before the test fails and cleans up; the cycles in a row the steady reactor reads the sheet's rises. The test server ticks as
      * fast as it can and a table is solved on a worker, so a table can take some thousand ticks here.
@@ -132,10 +134,10 @@ public final class HydroReactorGameTests {
         for (int z = 0; z < rises.length; z++) rises[z] = read.get(TrickleBedUnit.zone(z, TrickleBedUnit.RISE));
         var states = java.util.Collections.nCopies(rises.length, HydroCatalysts.LOADED);
         if (before != null) {
-            // The column's bottoms are the two beds' oils together, each compound with what it holds on both: five rounds, as a bed leaves under a fifth of what comes in.
+            // The column's bottoms are the two beds' oils together, each compound with what it holds on both.
             var fed = left(before.design(), before.states(), before.supplies(), catalog, model);
             var both = fed;
-            for (int round = 0; round < 5; round++) {
+            for (int round = 0; round < ROUNDS; round++) {
                 if (round > 0) both = fed.plus(left(design, states, supplies, catalog, model));
                 charge = charge.withTags(carried(charge, both));
                 supplies.put(Role.FEED, new Supply(charge, sized.bore(lines.get(0)), true));

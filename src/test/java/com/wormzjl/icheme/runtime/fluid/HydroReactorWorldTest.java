@@ -51,6 +51,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * void. What the engine reads is compared with the bed solved on the same streams as the sheet solves it. Tables are solved at once.
  */
 final class HydroReactorWorldTest {
+    /** The rounds a column's bottoms take to their rest: the resins, of which a bed turns the least, go round some 70 % at a time. */
+    private static final int ROUNDS = 25;
     private static final int Y = 64;
     private static final FluidThermodynamics MODEL = FluidTestSupport.networkModel();
 
@@ -77,14 +79,14 @@ final class HydroReactorWorldTest {
 
         /**
          * This bench on the bottoms of a column that takes its own oil and {@code before}'s, on {@code states} and on {@code beforeStates}: its own flow and compounds,
-         * each with what it holds on the two beds' oils together. Four rounds: a bed leaves under a fifth of what comes in.
+         * each with what it holds on the two beds' oils together.
          */
         Bench recycled(Bench before, List<CatalystState> beforeStates, List<CatalystState> states) {
             var oil = feed.stream();
             var fed = cycle(before, beforeStates).effluent();
             var bench = this;
             var both = fed;
-            for (int round = 0; round < 5; round++) {
+            for (int round = 0; round < ROUNDS; round++) {
                 if (round > 0) both = fed.plus(cycle(bench, states).effluent());
                 bench = new Bench(name, design, new Supply(oil.withTags(carried(oil, both)), feed.bore()), hydrogen, quench, effluentBore, voidPressure, sulfurLimit);
             }

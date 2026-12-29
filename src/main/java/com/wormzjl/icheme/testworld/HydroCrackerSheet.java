@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -25,8 +26,14 @@ import static com.wormzjl.icheme.testworld.HydroCrackerUnit.*;
 final class HydroCrackerSheet {
     private HydroCrackerSheet() {}
 
-    /** The catalyst's contents of a treated oil against the crude unit's product: an estimate that starts R-502 on clean oil, for one that still holds its sulfur and nitrogen turns nothing. */
-    private static final Flowsheet.Crude TREATED_OIL = new Flowsheet.Crude("treated oil", HydroUnitSheets.inOrder(Map.entry("sulfur", .005), Map.entry("nitrogen", .01)));
+    /** A treated oil's contents against the crude unit's product: R-502 turns nothing on oil that still holds its sulfur and nitrogen. */
+    private static final Map<String, Double> TREATED_OIL = HydroUnitSheets.inOrder(Map.entry("sulfur", .005), Map.entry("nitrogen", .01), Map.entry("hindered_sulfur", 0.0), Map.entry("refractory_sulfur", 0.0));
+    /**
+     * The hydrogen a treated cut has taken up, kg/kg. An estimate without it takes that hydrogen from the loop's gas in the first pass, some 180 mol/s; the purge's 20 mol/s a pass then fill the loop
+     * again, in steps so alike that the solver may read them as a gain without end.
+     */
+    private static final Map<String, Double> TAKEN = HydroUnitSheets.inOrder(Map.entry("crude_pc01", .0104), Map.entry("crude_pc02", .0104), Map.entry("crude_pc03", .0104), Map.entry("crude_pc04", .0104),
+            Map.entry("crude_pc05", .0103), Map.entry("crude_pc06", .0067), Map.entry("crude_pc07", .0073), Map.entry("crude_pc08", .0095), Map.entry("crude_pc09", .0107));
 
     /**
      * The loops' first estimates, mol/s: the streams of the fresh sheet at its rest (2026-12-29). From poorer ones an early trial step of the solver leaves T-502 without a solution, and the loop then
@@ -164,6 +171,9 @@ final class HydroCrackerSheet {
 
     /** A line's first estimate: {@code amounts}, mol/s, at K and Pa, its oil nearly clean. */
     private static Flowsheet.Feed estimate(Map<String, Double> amounts, double temperature, double pressure) {
-        return new Flowsheet.Feed(temperature, pressure, amounts, List.of(), new JsonObject(), TREATED_OIL);
+        var taken = new LinkedHashMap<>(TAKEN);
+        taken.keySet().retainAll(amounts.keySet());
+        return new Flowsheet.Feed(temperature, pressure, amounts, List.of(), new JsonObject(),
+                new Flowsheet.Crude("treated oil", TREATED_OIL, new JsonObject(), Map.of(), Map.of("hydrogen_taken", taken)));
     }
 }
