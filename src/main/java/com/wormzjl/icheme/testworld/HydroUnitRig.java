@@ -34,7 +34,9 @@ import com.wormzjl.icheme.science.integrity.Metallurgy;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.science.catalyst.CatalystState;
 import com.wormzjl.icheme.science.plant.column.Condition;
+import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.plant.column.OperationView.Phase;
+import com.wormzjl.icheme.science.plant.column.Port;
 import com.wormzjl.icheme.science.reactor.ReactorDesign;
 import com.wormzjl.icheme.world.item.CatalystItem;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
@@ -1817,11 +1819,42 @@ public abstract class HydroUnitRig {
     /** How far a wash water may lie from its set at rest, as a share of it. */
     static final double WASH_BAND = .05;
 
-    /** Whether {@code column} runs on a solved table and turns no feed away. */
-    static boolean runs(Section column) {
+    /** The share of its feed on the sheet, by mass, a column counts as running from. */
+    static final double RUNNING_FEED = .9;
+
+    /**
+     * Whether {@code column} runs on a solved table, turns no feed away and has its oil: at least {@link #RUNNING_FEED} of its feed on the sheet. A column that takes all that comes, less than
+     * its set, runs turned down.
+     */
+    private boolean runs(Section column) {
         var view = column.view();
-        return view != null && view.phase() == com.wormzjl.icheme.science.plant.column.OperationView.Phase.RUNNING && !view.refused()
-                && view.conditions().stream().noneMatch(c -> c.condition() == com.wormzjl.icheme.science.plant.column.Condition.PASSING);
+        return onTable(view) && fedShare(column, view) >= RUNNING_FEED;
+    }
+
+    /** Whether the column of {@code view} runs on a solved table with nothing but its feed to limit it. */
+    static boolean onTable(@Nullable OperationView view) {
+        if (view == null || view.refused()) return false;
+        var phase = view.phase();
+        if (phase != Phase.RUNNING && phase != Phase.LIMITED) return false;
+        return view.conditions().stream().map(Condition.Active::condition).noneMatch(c -> c == Condition.PASSING
+                || c.rank == Condition.Rank.LIMIT && c != Condition.FEED_SHORT);
+    }
+
+    /** What {@code column} took in its last cycle over its feed on the sheet, by mass; NaN before a first cycle. */
+    private double fedShare(Section column, @Nullable OperationView view) {
+        if (view == null) return Double.NaN;
+        var model = plant.world.model();
+        double sheet = 0;
+        for (var part : sized.column(column.tag()).feed().entrySet()) sheet += part.getValue() * model.molecularWeights()[model.components().indexOf(part.getKey())];
+        for (var stream : view.streams()) if (stream.port() == Port.FEED) return stream.massRate() / sheet;
+        return Double.NaN;
+    }
+
+    /** Each column's feed as a share of the sheet's, for a review. */
+    public String columnFeeds() {
+        var out = new StringBuilder();
+        for (var column : columns()) out.append(String.format(java.util.Locale.ROOT, "; %s takes %.0f %% of its sheet's feed", column.tag(), 100 * fedShare(column, column.view())));
+        return out.toString();
     }
 
     /** What {@link #set} waits for. */

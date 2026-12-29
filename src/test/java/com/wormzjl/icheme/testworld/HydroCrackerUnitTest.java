@@ -2,10 +2,14 @@ package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
+import com.wormzjl.icheme.science.flowsheet.sizing.DesignBasis;
+import com.wormzjl.icheme.science.flowsheet.sizing.DrumSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.HeaterSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.ReactorSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.ValveSizing;
 import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
+import com.wormzjl.icheme.science.fluid.network.Separation;
+import com.wormzjl.icheme.science.fluid.transport.MixtureViscosity;
 import com.wormzjl.icheme.science.machine.Motor;
 import com.wormzjl.icheme.science.machine.Npsh;
 import org.junit.jupiter.api.BeforeAll;
@@ -59,6 +63,20 @@ final class HydroCrackerUnitTest {
         var duty = HydroCrackerUnit.SIZED.shape(HydroCrackerUnit.OIL_PUMP).duty();
         double needs = Npsh.rated(duty.flow() / 3600, Motor.ratedSpeed(2), 1).required(fresh.stream(HydroCrackerUnit.RECYCLE_OIL).state().volume());
         assertTrue(needs < .8 * HydroCrackerRig.SKIRT, () -> "P-502 needs " + needs + " m");
+    }
+
+    /** D-501's wash water leaves the oil of both stages at the level the rig holds, at the design flow its size is rated at, by the law the running drum follows. */
+    @Test
+    void theWashWaterSettlesAtTheSeparatorsLevel() {
+        var oil = fresh.stream("separator oil 1");
+        var water = fresh.stream(HydroCrackerUnit.SOUR_WATER);
+        var size = (DrumSizing.Size) HydroCrackerUnit.SIZED.size(HydroCrackerUnit.TREATER_SEPARATOR);
+        var load = HydroSizing.on(() -> DrumSizing.Load.of(fresh.stream(LoopAbsorber.GAS), oil, water, null, DesignBasis.DEFAULT, HydroSizing.thermo(), new MixtureViscosity.Workspace()));
+        var drum = size.shape().fluidGeometry();
+        double held = drum.volumeAt(size.diameter() * HydroCrackerRig.SEPARATOR_LEVEL / 100) - drum.bootCapacity();
+        double[] numbers = Separation.numbers(drum, Separation.DROPS, new Separation.Layer(held, load.oilDensity(), load.oilViscosity(), load.oil(), load.oil()),
+                new Separation.Layer(drum.bootCapacity(), load.waterDensity(), load.waterViscosity(), load.water(), load.water()));
+        assertTrue(numbers[0] >= 1, () -> "the drops need " + 1 / numbers[0] + " times the oil's area");
     }
 
     @Test
