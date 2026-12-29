@@ -1229,3 +1229,25 @@ The one failed pass left is the step in which the row has warmed past 9 kg/s: th
 
 *Run*: 2,330 tests of the picks since `2d9caac01`, two failed, neither by this rule. One is the Chinese text the translation commit brings. The other, `ReactorCutTest.theInletPortsFollowTheBedsDropWithoutAnEdit`, fails with the same two figures on the solver without the rule
 (107,265.8 and 100,047.8 Pa at the feed's and the hydrogen's port on the way down). *Candidate*: `e7b1e4ad2`, since when a bed's drop follows what its last cycle took. No reference moved.
+
+## 30. Two compressors with a bypass round the second never start (2026-12-29, traced, nothing built)
+
+**Expected.** Nitrogen at 21.8 bar, compressors of 0.04 and 0.0226 m³/s, each to three times its suction, into 112.2 bar. A line with a check valve goes round the second. It helps while the second stands; once that runs, its discharge shuts the valve, and the row gives what it gives without the line: 0.916 kg/s.
+
+**What the code did** (*measured* on the rule of section 29). No flow, and no hold. Two causes, each enough by itself:
+- **The second machine is switched off by the plant's layout, before any solve.** `TopologyCompiler.invalidPumps` looks from a mover's one side to its other through every pipe, valve and mover, and stops at vessels alone. Where it gets there, `PhysicalFluidTopology.control` gives the machine no displacement, and its page
+  says "pump needs two ports without a zero-storage bypass". The rule dates from 2026-09-16. It asks neither which way a check valve lets through nor whether a valve is shut. It also stops a machine beside a second one in parallel, one with a shut valve round it, and one with a spillback to its suction.
+- **The first machine is asked for the header's pressure through the bypass**, where the machines are switched on after the lines were built. `DeviceModes.emptyLine` stops at the next mover, but goes round it by the line: 90.4 bar against a limit of 43.6.
+
+*Measured* in scratch copies, kg/s to the header: running from the start / switched on later; one figure alone is the start.
+
+| Round the second machine | Now | Without the loop search | And with the walk ended at the next running mover |
+|---|---|---|---|
+| Check valve | no flow / no flow | 0.916 / no flow | 0.916 / 0.916 kg/s |
+| A third compressor | no flow | 0.917 / 0.917 | 0.917 / 0.917 |
+| A shut flow valve | no flow | 0.916 / 0.916 | 0.916 / 0.916 |
+| A plain pipe | no flow | the second turns its gas round the pipe, nothing goes on | the same |
+| Spillback at 100 bar, header at 80, 0.4 kg/s taken | no flow | 0.400, and 0.474 back | the same |
+| Spillback at 100 bar, header at 112.2 | no flow | **held in its first step** (a fitting at 1,053 bar) | the same |
+
+**Proposed.** The layout keeps only its check of two ports and leaves what a line round a machine does to the solver; the walk of an empty line ends without an answer at a running mover that draws from it, whichever way it gets there. First the held spillback is traced: today that plant stands still with a message, and without the search it would be held.

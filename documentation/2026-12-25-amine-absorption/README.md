@@ -625,3 +625,4 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
   until the next interval, and a part leaves with the oil. Seen at U-500's D-502 with a sixth of D-501's wash water carried over. Not built.
 - Refusals older than this batch that name no remedy, not touched: `Refusal`'s, `ColumnDesign.misfit` ("has no free row"), `V3ColumnProblemResolver.STEAM_WITH_WATER_ON_AXIS` and `ColumnSolve`'s "no feed" and "the feed's / the steam's enthalpy has no temperature".
 - Table II of Weiland 1993 prints no ion size for a protonated amine; the script takes the carbamate's.
+- A mover with any line round it that passes no vessel is switched off by the layout, check valve, shut valve or machine in parallel alike ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 30: traced, a form proposed, nothing built).
