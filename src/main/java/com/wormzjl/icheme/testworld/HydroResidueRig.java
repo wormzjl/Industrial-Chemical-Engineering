@@ -22,43 +22,23 @@ import static net.minecraft.core.Direction.*;
 
 /**
  * U-400, the residue hydrotreater, as a plant (batch 2026-12-23-test-world-hydroprocessing, P5): {@link HydroResidueUnit#SIZED}'s
- * equipment laid west to east in the order the oil passes it, north up, the spawn on the north.
+ * equipment laid west to east in the order the oil passes it, north up, the spawn on the north. From the west: the feed pump P-401, the
+ * heater H-401 with the reactors R-401 and R-402 south of it, the make-up's compression south of those, the exchangers E-402 and E-401,
+ * the separator D-401, the gas cooler A-401, the separator D-402 with the absorber T-401 beside it and the recycle compressor K-401 to
+ * its south, the let-down drums D-403 and D-404, the surge drum D-405 with the pump P-402, the heater H-402; east of them the columns
+ * T-402 and T-403, each a section with its own condenser, receiver and reflux pump.
  *
- * <pre>
- *  north, the spawn's side; a character is 2 blocks by 4, x from 0, z from -30; m a motor; the residue comes from the west
- *                                      P-404
- *                                        m
- *                                           A-401                steam    A-402
- *             fuel gas                     ##########              |      ###
- *               |                          ##########              |      ###
- *               |                          ##########              |      ###
- *     P-401  H-401 R-401 R-402 E-402 E-401            D-402 D-403  | D-405###  D-406 P-403
- *      ##    #####    #####   #   #    ##              ##   ##   ##  ##        ##
- *      ##    #####    #####   #   #    ##              ##   ##   ##  ##        ##
- *      m     #####    #####       #    ##              ##   ##  D-404          ##
- *                                     D-401                                       P-402
- *                                            K-401          T-401                  m#
- *                                            #####          ###                    m
- *                                            #mm##
- *                                             mm
- *
- *                                                   |   | |      |    |     |   |    |
- *                                                         sour fuel oil     off gas  distillate
- *                                  make-up          purge        flash gas      water
- *                                                   (between sour water and flash gas: lean solvent, rich solvent; west of the purge: wash water)
- * </pre>
- * The oil goes through R-401, whose beds take its metals, then R-402, whose beds take its sulfur; cold gas comes in between them. The effluent runs in the exchangers' shells on their north side,
+ * <p>The oil goes through R-401, whose beds take its metals, then R-402, whose beds take its sulfur; cold gas comes in between them. The effluent runs in the exchangers' shells on their north side,
  * round the hydrogen's first, which is the hotter, then part of it round E-401 through its bypass; the residue and the hydrogen enter their tubes from the south, where the bundles are drawn. D-401 parts the effluent hot. Its gas takes the wash water, is
  * cooled into D-402, leaves its hydrogen
  * sulfide to the solvent in T-401, gives the purge to U-800, goes to K-401 and back west, takes the make-up, then gives both reactors' quench and the gas between them.
- * Each separator's oil is let down into a drum of its own, D-403 and D-404; both oils join the steam on its way into D-405, whose oil is the
- * fuel oil. D-405's vapour and D-403's gas are condensed in A-402 into D-406; its oil leaves on P-402. No drum here stands above another:
- * every oil is moved by the pressure it is let down from, but the distillate, for which D-406 stands on 4 m legs; A-402 is over it, so the condensate runs down.
- * P-403 lifts the water from D-406's boot into the sour water's line to U-700, under which D-406 stands; P-404 brings the wash water from U-700's header to the loop's pressure.
+ * Each separator's oil is let down into a drum of its own, D-403 and D-404; both oils and D-403's gas go to T-402, where steam strips the hydrogen sulfide and the naphtha out. T-402's oil gathers in
+ * D-405, which stands at the column's pressure and gives P-402 its head; P-402 sends it through H-402 into T-403, which makes the distillate and the fuel oil. Each column's receiver parts its water into
+ * the sour water's line to U-700; P-404 brings the wash water from U-700's header to the loop's pressure.
  */
 public final class HydroResidueRig extends HydroUnitRig {
     /** The box: the make-up's compression stands west of the feed. */
-    public static final BlockPos BELOW = new BlockPos(-20 - width(TRAIN), 0, -34), ABOVE = new BlockPos(170, 44, 43);
+    public static final BlockPos BELOW = new BlockPos(-20 - width(TRAIN), 0, -34), ABOVE = new BlockPos(212, 44, 43);
     /**
      * The recycle compressor's motor, kW, and its base speed, rpm. The frame takes 0.0319 m³ a turn, so its set flow, 0.219 m³/s, needs 411 rpm; at the sheet's rise it takes 433 kW there, 10,040 N·m.
      * A motor gives its full torque up to its base speed: 560 kW based at 410 rpm is 13,040 N·m.
@@ -67,10 +47,10 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** The drums' levels, percent of their height, two or three minutes of the oil: the drums stand in series, and each fills to its set before the next gets any. The water's in a boot, percent of its depth. */
     public static final double LEVEL = 25, BOOT_LEVEL = 50;
     /**
-     * The sets of D-402, D-404 and D-406, percent of their height. The three are sized by their gas. D-402 gets 1.66 l/s of oil: at 10 % it took 3.14 m³ and
-     * 9,500 ticks at factor 4 to come to its set, at 2.5 % 0.39 m³ and 1,200 (measured, computed). D-406 at 5 % holds 0.31 m³, a minute of P-402's flow.
+     * The sets of D-402 and D-404, percent of their height. Both are sized by their gas. D-402 gets 1.66 l/s of oil: at 10 % it took 3.14 m³ and
+     * 9,500 ticks at factor 4 to come to its set, at 2.5 % 0.39 m³ and 1,200 (measured, computed).
      */
-    private static final double COLD_LEVEL = 2.5, SMALL_LEVEL = 10, OVERHEAD_LEVEL = 5;
+    private static final double COLD_LEVEL = 2.5, SMALL_LEVEL = 10;
     /** Where D-402's safety valve opens, Pa. */
     private static final double RELIEF_PRESSURE = relief(COLD_PRESSURE);
     /** The solvent's two ends on the south edge, from the base. */
@@ -79,14 +59,15 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final BlockPos MAKEUP_END = trainEnd(BELOW.getX(), 40), PURGE_END = new BlockPos(101, 0, 40);
     /** Its waters' three, the wash water from U-700's header and the two sour waters to its drum. */
     static final BlockPos WASH_END = new BlockPos(97, 0, 40), SOUR_END = new BlockPos(113, 0, 40), OVERHEAD_WATER_END = new BlockPos(157, 0, 40);
-    /** The fuel oil's level valve; the pressure valves of the two flashes' gas are the sheet's V-404 and the lines' own. */
-    static final String FUEL_OIL_VALVE = "LV-405";
-    /** The heater's fuel gas line. */
-    static final String FUEL = "FUEL GAS";
+    /** The heaters' fuel gas lines, and H-402's shutoff valve. */
+    static final String FUEL = "FUEL GAS", COLUMN_FUEL = "COLUMN FUEL GAS", FUEL_SHUTOFF = "XV-402";
+    /** The columns' steam, each its own supply beside its column. */
+    static final String STRIPPER_STEAM_LINE = "STRIPPER STEAM", FRACTIONATOR_STEAM_LINE = "COLUMN STEAM";
     /** The products by their lines' names, and the unit's other outlets. */
-    private static final List<String> OILS = List.of(FUEL_OIL, DISTILLATE), OUTLETS = List.of(RELIEF, LoopAbsorber.PURGE, SOUR_WATER, FLASH_GAS, FUEL_OIL, OFF_GAS, OVERHEAD_WATER, DISTILLATE);
+    private static final List<String> OUTLETS = List.of(RELIEF, LoopAbsorber.PURGE, SOUR_WATER, FLASH_GAS, FUEL_OIL, OFF_GAS, NAPHTHA, OVERHEAD_WATER, DISTILLATE, FRACTIONATOR_WATER,
+            FRACTIONATOR_GAS);
     /** Every drum, for the unit's inventory. */
-    public static final List<String> DRUM_TAGS = List.of(HOT_SEPARATOR, COLD_SEPARATOR, HOT_FLASH, COLD_FLASH, STEAM_FLASH, OVERHEAD_DRUM);
+    public static final List<String> DRUM_TAGS = List.of(HOT_SEPARATOR, COLD_SEPARATOR, HOT_FLASH, COLD_FLASH, SURGE_DRUM);
 
     /** Whether the catalyst is 1,000 h old, with the inlet and the make-up it needs. */
     public final boolean aged;
@@ -121,19 +102,54 @@ public final class HydroResidueRig extends HydroUnitRig {
         plant.hold();
         rack();
         units();
+        columnsPlaced();
         lines();
         controlled();
+        columnsFinished();
         install();
-        powered(HEATER, GAS_COOLER, OVERHEAD_COOLER);
+        powered(HEATER, GAS_COOLER, COLUMN_HEATER);
         powered(TRAIN.coolers().toArray(String[]::new));
         holds(CHARGE_PUMP, FEED_VOLUME);
         holds(COMPRESSOR, RECYCLE_VOLUME);
-        holds(DISTILLATE_PUMP, DISTILLATE_VOLUME);
-        holds(WATER_PUMP, WATER_VOLUME);
+        holds(OIL_PUMP, OIL_VOLUME);
     }
 
-    /** The drums' saddles, m, over the lines out of their boots, and the two standing flashes' skirts; A-402's bundle, over D-406, so the condensate runs down. */
-    private static final int SADDLES = 4, SKIRTS = 3, CONDENSER_SUPPORT = 12;
+    /** The drums' saddles, m, over the lines out of their boots, and the standing flash's skirt; the two columns', over D-405's inlet and over the fuel oil's way to the rack. */
+    private static final int SADDLES = 4, SKIRTS = 3, COLUMN_SKIRTS = 10;
+    /** The columns' bases in the row. */
+    private static final BlockPos STRIPPER_BASE = new BlockPos(152, 0, 0), FRACTIONATOR_BASE = new BlockPos(196, 0, 0);
+
+    /** T-402 and T-403, each with its condenser, receiver and reflux pump, laid from a base of its own; their feeds, bottoms and T-402's gas and water end open for the unit's lines. */
+    private void columnsPlaced() {
+        var catalog = MaterialRuntime.active();
+        section(STRIPPER, racked() ? placeOf(STRIPPER) : STRIPPER_BASE, HydroResidueUnit.stripper(catalog, sized));
+        section(FRACTIONATOR, racked() ? placeOf(FRACTIONATOR) : FRACTIONATOR_BASE, HydroResidueUnit.fractionator(catalog, sized));
+        for (var column : sections) {
+            var rig = column.tools();
+            rig.skirt = COLUMN_SKIRTS;
+            rig.openBottoms = true;
+            rig.openOffgas = rig.openWater = column.tag().equals(STRIPPER);
+            rig.layout(true, true);
+        }
+    }
+
+    private void section(String tag, BlockPos at, CrudeUnitPlant.Options options) {
+        var beside = plant.beside(at, Service::residueColumn);
+        sections.add(new Section(tag, beside, new CrudeUnitPlant.Rig(beside, options)));
+    }
+
+    /** The columns' own lines at their bores, and the ends their rigs set: the steam, and what goes to a tank beside its column. */
+    private void columnsFinished() {
+        for (var column : sections) column.tools().finish();
+        var stripper = sections.getFirst().tools();
+        var fractionator = sections.getLast().tools();
+        ends.put(STRIPPER_STEAM_LINE, stripper.steam);
+        ends.put(FRACTIONATOR_STEAM_LINE, fractionator.steam);
+        ends.put(NAPHTHA, Objects.requireNonNull(stripper.ends.get("distillate")));
+        ends.put(DISTILLATE, Objects.requireNonNull(fractionator.ends.get("distillate")));
+        ends.put(FRACTIONATOR_WATER, Objects.requireNonNull(fractionator.ends.get("water")));
+        ends.put(FRACTIONATOR_GAS, Objects.requireNonNull(fractionator.ends.get("offgas")));
+    }
 
     /** The reactors' catalyst, fresh or aged, R-401's then R-402's. */
     private void loaded() {
@@ -151,15 +167,15 @@ public final class HydroResidueRig extends HydroUnitRig {
             for (var tag : List.of(HYDROGEN_EXCHANGER, FEED_EXCHANGER)) byPlan(tag, (front, x, z) -> exchanger(tag, front, x, z));
             // An open line joins the two, so they are one gas space.
             charged(ABSORBER.takesFrom(), HOT_SEPARATOR, COLD_SEPARATOR);
-            for (var tag : List.of(HOT_SEPARATOR, COLD_SEPARATOR, HOT_FLASH, OVERHEAD_DRUM)) byPlan(tag, (front, x, z) -> drum(tag, front, SADDLES, x, z));
-            for (var tag : List.of(COLD_FLASH, STEAM_FLASH)) byPlan(tag, (front, x, z) -> standing(tag, front, SKIRTS, x, z));
+            for (var tag : List.of(HOT_SEPARATOR, COLD_SEPARATOR, HOT_FLASH, SURGE_DRUM)) byPlan(tag, (front, x, z) -> drum(tag, front, SADDLES, x, z));
+            byPlan(COLD_FLASH, (front, x, z) -> standing(COLD_FLASH, front, SKIRTS, x, z));
+            byPlan(COLUMN_HEATER, (front, x, z) -> heater(COLUMN_HEATER, front, x, z));
             byPlan(GAS_COOLER, (front, x, z) -> cooler(GAS_COOLER, front, x, z));
-            byPlan(OVERHEAD_COOLER, (front, x, z) -> cooler(OVERHEAD_COOLER, front, CONDENSER_SUPPORT, x, z));
             // Its four nozzles to the rack.
             var at = placeOf(ABSORBER.tag());
             absorber(ABSORBER, ABSORBER.design(MaterialRuntime.active(), streams, ABSORBER.pressure()), Heading.SOUTH, at.getX(), at.getZ());
             byPlan(COMPRESSOR, (front, x, z) -> compressor(COMPRESSOR, front, COMPRESSOR_KILOWATTS, COMPRESSOR_SPEED, x, z));
-            for (var tag : List.of(DISTILLATE_PUMP, WATER_PUMP)) byPlan(tag, (front, x, z) -> pump(tag, front, x, z));
+            byPlan(OIL_PUMP, (front, x, z) -> pump(OIL_PUMP, front, x, z));
             byPlan(WASH_PUMP, (front, x, z) -> plunger(WASH_PUMP, front, WASH_KILOGRAMS / SourWaterUnit.WATER_DENSITY, HOT_PRESSURE, x, z));
             train(TRAIN, streams, 0);
             return;
@@ -181,12 +197,9 @@ public final class HydroResidueRig extends HydroUnitRig {
         compressor(COMPRESSOR, Heading.NORTH, COMPRESSOR_KILOWATTS, COMPRESSOR_SPEED, 86, 21);
         drum(HOT_FLASH, Heading.SOUTH, SADDLES, 117, 0);
         standing(COLD_FLASH, Heading.NORTH, SKIRTS, 126, 0);
-        standing(STEAM_FLASH, Heading.NORTH, SKIRTS, 135, 0);
-        // The condenser over its drum: the condensate runs down.
-        cooler(OVERHEAD_COOLER, Heading.NORTH, CONDENSER_SUPPORT, 144, -18);
-        drum(OVERHEAD_DRUM, Heading.SOUTH, SADDLES, 155, 0);
-        pump(DISTILLATE_PUMP, Heading.NORTH, 163, 15);
-        pump(WATER_PUMP, Heading.NORTH, 163, 4);
+        drum(SURGE_DRUM, Heading.SOUTH, SADDLES, 168, 22);
+        pump(OIL_PUMP, Heading.NORTH, 160, 24);
+        heater(COLUMN_HEATER, Heading.NORTH, 178, 24);
         plunger(WASH_PUMP, Heading.NORTH, WASH_KILOGRAMS / SourWaterUnit.WATER_DENSITY, HOT_PRESSURE, 76, -31);
         train(TRAIN, streams, BELOW.getX());
     }
@@ -199,10 +212,9 @@ public final class HydroResidueRig extends HydroUnitRig {
         var out = new LinkedHashMap<String, Lead>();
         out.put(LoopAbsorber.RICH, atLimit(LoopAbsorber.RICH, sink(), -7, true));
         out.put(LoopAbsorber.LEAN, atLimit(LoopAbsorber.LEAN, generator(), -10, true));
-        out.put(DISTILLATE, atLimit(DISTILLATE, sink(), -13, false));
-        out.put(FUEL_OIL, atLimit(FUEL_OIL, sink(), -16, false));
-        out.put(OFF_GAS, atLimit(OFF_GAS, sink(), -19, false));
-        out.put(STEAM, atLimit(STEAM, generator(), -22, false));
+        out.put(FUEL_OIL, atLimit(FUEL_OIL, sink(), -13, false));
+        out.put(OFF_GAS, atLimit(OFF_GAS, sink(), -16, false));
+        out.put(COLUMN_FUEL, atLimit(COLUMN_FUEL, generator(), -19, false));
         out.put(WASH_WATER, atLimit(WASH_WATER, generator(), 6, true));
         out.put(SOUR_WATER, atLimit(SOUR_WATER, sink(), 9, true));
         out.put(OVERHEAD_WATER, atLimit(OVERHEAD_WATER, sink(), 12, true));
@@ -221,7 +233,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         out.put(FEED, edge(FEED, generator(), -18, 0, 3, EAST, 4));
         out.put(FUEL, edge(FUEL, generator(), 10, 0, -14, SOUTH, 4));
         out.put(WASH_WATER, openEdge(WASH_WATER, generator(), WASH_END, NORTH, 4));
-        out.put(STEAM, edge(STEAM, generator(), 131, 0, -20, SOUTH, 4));
+        out.put(COLUMN_FUEL, edge(COLUMN_FUEL, generator(), 186, 0, 40, NORTH, 4));
         out.put(MAKEUP, openEdge(MAKEUP, generator(), MAKEUP_END, NORTH, 4));
         out.put(LoopAbsorber.PURGE, openEdge(LoopAbsorber.PURGE, sink(), PURGE_END, NORTH, 4));
         out.put(RELIEF, edge(RELIEF, sink(), 109, 0, 40, NORTH, 4));
@@ -229,10 +241,9 @@ public final class HydroResidueRig extends HydroUnitRig {
         out.put(LoopAbsorber.LEAN, openEdge(LoopAbsorber.LEAN, generator(), LEAN_END, NORTH, 4));
         out.put(LoopAbsorber.RICH, openEdge(LoopAbsorber.RICH, sink(), RICH_END, NORTH, 4));
         out.put(FLASH_GAS, edge(FLASH_GAS, sink(), 127, 0, 40, NORTH, 4));
-        out.put(FUEL_OIL, edge(FUEL_OIL, sink(), 137, 0, 40, NORTH, 4));
+        out.put(FUEL_OIL, edge(FUEL_OIL, sink(), 192, 0, 40, NORTH, 4));
         out.put(OFF_GAS, edge(OFF_GAS, sink(), 149, 0, 40, NORTH, 4));
         out.put(OVERHEAD_WATER, openEdge(OVERHEAD_WATER, sink(), OVERHEAD_WATER_END, NORTH, 4));
-        out.put(DISTILLATE, edge(DISTILLATE, sink(), 167, 0, 40, NORTH, 4));
         return out;
     }
 
@@ -284,19 +295,24 @@ public final class HydroResidueRig extends HydroUnitRig {
         var coldFlashIn = lead(COLD_FLASH, Role.SIDE);
         var coldFlashGas = lead(COLD_FLASH, Role.VAPOUR_OUTLET);
         var coldFlashOil = lead(COLD_FLASH, Role.LIQUID_OUTLET);
-        var steamFlashIn = lead(STEAM_FLASH, Role.SIDE);
-        var steamFlashGas = lead(STEAM_FLASH, Role.VAPOUR_OUTLET);
-        var steamFlashOil = lead(STEAM_FLASH, Role.LIQUID_OUTLET);
-        var overheadIn = lead(OVERHEAD_COOLER, Role.PROCESS_INLET);
-        var overheadOut = lead(OVERHEAD_COOLER, Role.PROCESS_OUTLET, front(OVERHEAD_COOLER).getOpposite());
-        var overheadDrumIn = lead(OVERHEAD_DRUM, Role.SIDE);
-        var overheadGas = lead(OVERHEAD_DRUM, Role.VAPOUR_OUTLET);
-        var overheadOil = lead(OVERHEAD_DRUM, Role.LIQUID_OUTLET);
-        var overheadBoot = lead(OVERHEAD_DRUM, Role.BOOT_DRAIN, EAST);
-        var distillateIn = lead(DISTILLATE_PUMP, Role.SUCTION);
-        var distillateOut = lead(DISTILLATE_PUMP, Role.DISCHARGE);
-        var waterIn = lead(WATER_PUMP, Role.SUCTION);
-        var waterOut = lead(WATER_PUMP, Role.DISCHARGE);
+        var stripper = sections.getFirst();
+        var fractionator = sections.getLast();
+        var stripperFeed = open(stripper.tools().feedLine, CrudeUnitPlant.out(stripper.plant().column, Role.FEED, 0));
+        var strippedOut = open(Objects.requireNonNull(stripper.tools().bottomsLine), CrudeUnitPlant.out(stripper.plant().column, Role.BOTTOMS, 0));
+        var offGas = open(Objects.requireNonNull(stripper.tools().offgasLine), CrudeUnitPlant.out(stripper.plant().drum, Role.VAPOUR_OUTLET, 0));
+        var overheadWater = open(Objects.requireNonNull(stripper.tools().waterLine), CrudeUnitPlant.out(stripper.plant().drum, Role.BOOT_DRAIN, 0));
+        var fractionatorFeed = open(fractionator.tools().feedLine, CrudeUnitPlant.out(fractionator.plant().column, Role.FEED, 0));
+        var fuelOil = open(Objects.requireNonNull(fractionator.tools().bottomsLine), CrudeUnitPlant.out(fractionator.plant().column, Role.BOTTOMS, 0));
+        var surgeIn = lead(SURGE_DRUM, Role.SIDE);
+        var surgeGas = lead(SURGE_DRUM, Role.VAPOUR_OUTLET);
+        var surgeOil = lead(SURGE_DRUM, Role.LIQUID_OUTLET);
+        var oilIn = lead(OIL_PUMP, Role.SUCTION);
+        var oilOut = lead(OIL_PUMP, Role.DISCHARGE);
+        var firedIn = lead(COLUMN_HEATER, Role.CONVECTION_INLET);
+        var firedOver = lead(COLUMN_HEATER, Role.CONVECTION_OUTLET);
+        var firedRadiant = lead(COLUMN_HEATER, Role.RADIANT_INLET);
+        var firedOut = lead(COLUMN_HEATER, Role.RADIANT_OUTLET);
+        var firedFuel = lead(COLUMN_HEATER, Role.FUEL);
         var washIn = lead(WASH_PUMP, Role.SUCTION);
         var washOut = lead(WASH_PUMP, Role.DISCHARGE);
         trainLeads();
@@ -332,56 +348,56 @@ public final class HydroResidueRig extends HydroUnitRig {
         branch(INTERSTAGE, TREAT_GAS, secondHydrogen, false, sized.bore(INTERSTAGE), GASES);
         line(SOUR_WATER, coldBoot, at.get(SOUR_WATER), sized.bore(SOUR_WATER), LIQUIDS);
 
-        // The two oils: each let down into its own drum, then both onto the steam's way into the flash.
+        // The two oils: each let down into its own drum, then both and the hot drum's gas into T-402's feed line.
         line("hot oil 2", hotOil, hotFlashIn, sized.bore("hot oil 2"), LIQUIDS);
         line("cold oil 2", coldOil, coldFlashIn, sized.bore("cold oil 2"), LIQUIDS);
-        line(STEAM, at.get(STEAM), steamFlashIn, sized.bore("flash feed"), GASES);
-        tee("hot oil 3", hotFlashOil, STEAM, false, sized.bore("hot oil 3"), LIQUIDS);
-        tee("cold oil 3", coldFlashOil, STEAM, false, sized.bore("cold oil 3"), LIQUIDS);
+        line("hot oil 3", hotFlashOil, stripperFeed, sized.bore(STRIPPER_FEED), LIQUIDS);
+        tee("cold oil 3", coldFlashOil, "hot oil 3", false, sized.bore("cold oil 3"), LIQUIDS);
+        tee("hot flash gas 2", hotFlashGas, "hot oil 3", false, sized.bore("hot flash gas 2"), GASES);
         line(FLASH_GAS, coldFlashGas, at.get(FLASH_GAS), sized.bore(FLASH_GAS), GASES);
-        line(FUEL_OIL, steamFlashOil, at.get(FUEL_OIL), sized.bore(FUEL_OIL), LIQUIDS);
 
-        line("overhead 1", steamFlashGas, overheadIn, sized.bore("overhead 1"));
-        tee("hot flash gas 2", hotFlashGas, "overhead 1", true, sized.bore("hot flash gas 2"), GASES);
-        line("overhead 2", overheadOut, overheadDrumIn, sized.bore("overhead 2"));
-        line(OFF_GAS, overheadGas, at.get(OFF_GAS), sized.bore(OFF_GAS), GASES);
-        line(WATER_SUCTION, overheadBoot, waterIn, sized.bore(WATER_SUCTION));
-        line("distillate 1", overheadOil, distillateIn, sized.bore("distillate 1"));
-        line(DISTILLATE, distillateOut, at.get(DISTILLATE), sized.bore(DISTILLATE), LIQUIDS);
-        // D-406 stands under the sour water's line: with the pump at rest nothing comes back.
-        line(OVERHEAD_WATER, waterOut, at.get(OVERHEAD_WATER), sized.bore(OVERHEAD_WATER), LIQUIDS);
-        check(WATER_PUMP + " CHECK", OVERHEAD_WATER);
+        // T-402's bottoms to its surge drum, whose gas joins the column's own; P-402 lifts them through H-402 to T-403.
+        line(OFF_GAS, offGas, at.get(OFF_GAS), sized.bore(OFF_GAS), GASES);
+        line(STRIPPED, strippedOut, surgeIn, sized.bore(STRIPPED));
+        tee(SURGE_GAS, surgeGas, OFF_GAS, true, SURGE_GAS_BORE);
+        line("stripped oil 2", surgeOil, oilIn, sized.bore("stripped oil 2"));
+        line("stripped oil 3", oilOut, firedIn, sized.bore("stripped oil 3"), LIQUIDS);
+        line("crossover 2", firedOver, firedRadiant, sized.bore("stripped oil 3"));
+        line(FRACTIONATOR_FEED, firedOut, fractionatorFeed, sized.bore(FRACTIONATOR_FEED));
+        line(COLUMN_FUEL, at.get(COLUMN_FUEL), firedFuel, Objects.requireNonNull(sized.fires().get(COLUMN_HEATER)).fuelBore(), GASES);
+        line(FUEL_OIL, fuelOil, at.get(FUEL_OIL), sized.bore(FUEL_OIL), LIQUIDS);
+        line(OVERHEAD_WATER, overheadWater, at.get(OVERHEAD_WATER), sized.bore(OVERHEAD_WATER), LIQUIDS);
         // Last, across the whole unit: it goes round what stands.
         line(WASH_WATER, at.get(WASH_WATER), washIn, SourWaterUnit.branch(WASH_KILOGRAMS), LIQUIDS);
     }
 
     /** The valves and what works them (the plan's table of P4a). */
     private void controlled() {
-        valve(STEAM, STEAM, true, Duty.FLOW, STEAM_KILOGRAMS);
         valve(INTERSTAGE, INTERSTAGE, false, Duty.FLOW, INTERSTAGE_FLOW);
         valve(RELIEF, RELIEF, true, Duty.PRESSURE, RELIEF_PRESSURE);
         valve(LoopAbsorber.PURGE, LoopAbsorber.PURGE, true, Duty.FLOW, streams.get(LoopAbsorber.PURGE).mass());
         // The let-downs beside the drums they fill: what flashes over the valve has a short way.
         valve(HOT_LETDOWN, "hot oil 2", false, Duty.LEVEL, 0);
         valve(COLD_LETDOWN, "cold oil 2", false, Duty.LEVEL, 0);
-        valve(HOT_OIL_VALVE, "hot oil 3", false, Duty.LEVEL, 0);
+        valve(HOT_OIL_VALVE, "hot oil 3", true, Duty.LEVEL, 0);
         valve(COLD_OIL_VALVE, "cold oil 3", false, Duty.LEVEL, 0);
-        valve(FUEL_OIL_VALVE, FUEL_OIL, false, Duty.LEVEL, 0);
         valve(FLASH_GAS_VALVE, "hot flash gas 2", true, Duty.PRESSURE, FLASH_PRESSURE);
         valve(FLASH_GAS, FLASH_GAS, true, Duty.PRESSURE, FLASH_PRESSURE);
-        valve(OFF_GAS, OFF_GAS, true, Duty.PRESSURE, OVERHEAD_PRESSURE);
+        valve(SURGE_GAS, SURGE_GAS, true, Duty.PRESSURE, STRIPPER_PRESSURE);
+        valve(FUEL_SHUTOFF, COLUMN_FUEL, true, Duty.SHUTOFF, 0);
         valve(SOUR_WATER, SOUR_WATER, true, Duty.LEVEL, 0);
         treated(RECYCLE);
         level(HOT_SEPARATOR, HOT_LETDOWN, LEVEL);
         level(COLD_SEPARATOR, COLD_LETDOWN, COLD_LEVEL);
         level(HOT_FLASH, HOT_OIL_VALVE, LEVEL);
         level(COLD_FLASH, COLD_OIL_VALVE, SMALL_LEVEL);
-        level(STEAM_FLASH, FUEL_OIL_VALVE, LEVEL);
         boot(COLD_SEPARATOR, SOUR_WATER, BOOT_LEVEL);
-        var desk = desk(DISTILLATE_PUMP, 161, 24);
-        lowLevel(DISTILLATE_PUMP, OVERHEAD_DRUM, OVERHEAD_LEVEL, SPARE * DISTILLATE_VOLUME, desk.getX(), desk.getZ());
-        desk = desk(WATER_PUMP, 168, 5);
-        lowBoot(WATER_PUMP, OVERHEAD_DRUM, BOOT_LEVEL, SPARE * WATER_VOLUME, desk.getX(), desk.getZ());
+        var desk = desk(OIL_PUMP, 156, 38);
+        lowLevel(OIL_PUMP, SURGE_DRUM, LEVEL, SPARE * OIL_VOLUME, desk.getX(), desk.getZ());
+        // Without oil in its coils H-402 burns nothing.
+        double stripped = streams.get(STRIPPED).mass();
+        desk = desk(COLUMN_HEATER, 176, 38);
+        fuel(COLUMN_HEATER, FUEL_SHUTOFF, "stripped oil 3", FUEL_ON * stripped, FUEL_OFF * stripped, desk.getX(), desk.getZ());
         desk = desk(WASH_PUMP, 72, -27);
         lowSuction(WASH_PUMP, WASH_WATER, desk.getX(), desk.getZ());
         desk = desk(TRAIN.frames().getLast(), 104, 14);
@@ -397,16 +413,17 @@ public final class HydroResidueRig extends HydroUnitRig {
         desk = desk(SECOND_REACTOR, 33, 14);
         quenches(SECOND_REACTOR, COMPRESSOR, streams.get(TREAT_GAS), REACTOR, INTERSTAGE, oil, first + streams.get(INTERSTAGE).mass(), SECOND_FLOWS, List.of(outlets.get(2), outlets2.get(0), outlets2.get(1)),
                 aged ? COKED_INLETS_2 : INLETS_2, over(outlets2), desk.getX(), desk.getZ());
-        // The steam strips the oil that comes: without oil it would only fill D-405, and A-402 and D-406 behind it, with water.
-        desk = desk(STEAM_FLASH, 131, 14);
-        ratio(STEAM, List.of(HOT_OIL_VALVE, COLD_OIL_VALVE), STEAM_SHARE, STEAM_KILOGRAMS, desk.getX(), desk.getZ());
         // The bypass holds the oil out of E-401; the heater adds what the reactor's inlet needs beyond it.
         desk = desk(FEED_EXCHANGER, 53, 14);
         cascade(BYPASS, "feed 2", FEED_PREHEAT, EFFLUENT, BYPASS_AHEAD, BYPASS_LEAST, BYPASS_MOST, desk.getX(), desk.getZ());
     }
 
-    /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 1,060 mol/s of treated gas at 323 K and 138 bar, its 2.35 kg/s of distillate, D-406's 1.01 kg/s of water. */
-    static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .2188, DISTILLATE_VOLUME = .00283, WATER_VOLUME = .00102;
+    /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 1,060 mol/s of treated gas at 323 K and 138 bar, its 29.8 kg/s of stripped oil at 540 K. */
+    static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .2188, OIL_VOLUME = .0358;
+    /** Of the stripped oil's flow, what H-402 is lit over and shut under. */
+    private static final double FUEL_ON = .3, FUEL_OFF = .2;
+    /** The bore of D-405's gas line, m: what the oil flashes between T-402's sump and the drum, next to nothing. */
+    static final double SURGE_GAS_BORE = .05;
     /** The most E-401's bypass is asked for, kg/s, over the 23 it needs with the effluent 42 K hotter than at rest. To be read again at the plant: over what the valve passes wide open the loop moves nothing. */
     static final double BYPASS_MOST = 25;
     /** What the bypass passes at the effluent's temperature behind E-402, before the loop on feed 2 trims it: 14, 18.6 and 22.4 kg/s at 600, 620 and 650 K on the clean surface (computed). */
@@ -439,24 +456,18 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final double BYPASS_BORE = .3;
     /** The relief's bore, m, over the sheet's 0.05: 4 kg/s of hot gas passes it at some 60 m/s, five times what the make-up's compression gives. */
     static final double RELIEF_BORE = .1;
-    /** The flash's steam, kg/s, as the sheet has it. */
-    static final double STEAM_KILOGRAMS = STEAM_FLOW * .01801528;
-    /** Its share of the oil that D-403 and D-404 let down to D-405, kg/kg, as the sheet has it. */
-    static final double STEAM_SHARE = .0351;
     /** The wash water, kg/s, which its pump's drive holds. */
     static final double WASH_KILOGRAMS = WASH_FLOW * .01801528;
 
     /** The most make-up, kg/s: what its own compression gives ({@link #train}). It holds D-402's pressure: D-402, T-401 and the lines to K-401 are one gas space. */
     static final double MAKEUP_MOST = SPARE * MAKEUP_FLOW * .00201588;
 
-    /** What the steam stands at behind its valve, Pa. */
-    static final double STEAM_MAIN = 4e5;
     @Override
     HydroControls.Limits limits() {
         return HydroControls.RESIDUE;
     }
 
-    /** What the unit's edge takes its products at, Pa: the gases at pressure a fuel gas main, the rest tanks at the ground: the steam flash and the overhead drum stand at 1.6 and 1.4 bar. */
+    /** What the unit's edge takes its products at, Pa: the gases at pressure a fuel gas main, the rest tanks at the ground: T-403 stands at 1.6 bar. */
     static final double MAIN = 3e5, TANK = 1.05e5;
     private final Map<String, FlowStream> streams = sheet("U-400", simulatorCase());
 
@@ -487,8 +498,8 @@ public final class HydroResidueRig extends HydroUnitRig {
     protected void settings() {
         boundaries();
         cools(GAS_COOLER, COLD_TEMPERATURE);
-        cools(OVERHEAD_COOLER, OVERHEAD_TEMPERATURE);
         tools.fire(unit(HEATER), inlet());
+        tools.fire(unit(COLUMN_HEATER), FRACTIONATOR_INLET);
     }
 
     @Override
@@ -502,7 +513,7 @@ public final class HydroResidueRig extends HydroUnitRig {
 
     @Override
     protected List<String> products() {
-        return List.of(FUEL_OIL, OFF_GAS, OVERHEAD_WATER, DISTILLATE);
+        return List.of(FUEL_OIL, DISTILLATE, NAPHTHA, OFF_GAS, OVERHEAD_WATER);
     }
 
     /** The supplies at the settled sheet's own streams, open, and the products' voids. */
@@ -511,13 +522,12 @@ public final class HydroResidueRig extends HydroUnitRig {
         loopEnds(streams);
         supply(FEED, source(streams.get(FEED)), sized.bore(FEED), true);
         waterEnds(List.of(WASH_WATER), List.of(SOUR_WATER, OVERHEAD_WATER));
-        supply(STEAM, new FluidDeviceSpec(1, STEAM_TEMPERATURE, STEAM_MAIN, tools.only(catalog, "Water")), sized.bore("flash feed"), true);
-        supply(FUEL, new FluidDeviceSpec(1, 298.15, CrudeUnitPlant.FUEL_SUPPLY, tools.only(catalog, "Methane")), sized.fires().get(HEATER).fuelBore(), true);
+        for (var fuel : Map.of(FUEL, HEATER, COLUMN_FUEL, COLUMN_HEATER).entrySet())
+            supply(fuel.getKey(), new FluidDeviceSpec(1, 298.15, CrudeUnitPlant.FUEL_SUPPLY, tools.only(catalog, "Methane")), sized.fires().get(fuel.getValue()).fuelBore(), true);
         sink(RELIEF, RELIEF_BORE, MAIN, tools.only(catalog, "Hydrogen"));
         sink(FLASH_GAS, sized.bore(FLASH_GAS), MAIN, tools.only(catalog, "Hydrogen"));
         sink(OFF_GAS, sized.bore(OFF_GAS), TANK, tools.only(catalog, "Hydrogen"));
-        // The distillate at the edge's pressure: into a tank it would run from D-406 through P-402, whatever the pump's level loop asks.
-        for (var oil : OILS) sink(oil, sized.bore(oil), oil.equals(DISTILLATE) ? DISTILLATE_PRESSURE : TANK, shares(streams.get(oil)));
+        sink(FUEL_OIL, sized.bore(FUEL_OIL), TANK, shares(streams.get(FUEL_OIL)));
     }
 
     /** D-401's temperature, K; 0 before it holds anything. */
@@ -563,6 +573,11 @@ public final class HydroResidueRig extends HydroUnitRig {
         return Arrays.stream(flows).mapToObj(f -> String.format(Locale.ROOT, "%.3f", f)).toList().toString();
     }
 
+    /** A bed's pressure drop as its cycle read it, bar; NaN where it read none. */
+    private static double dropped(com.wormzjl.icheme.runtime.fluid.ReactorOperation.@org.jetbrains.annotations.Nullable Shown shown) {
+        return shown == null || shown.readings() == null ? Double.NaN : shown.readings().pressureDrop() / 1e5;
+    }
+
     /** The unit in one line, from the published readings: bar, degrees C, kg/s, percent. */
     public String status() {
         var out = new StringBuilder();
@@ -572,22 +587,27 @@ public final class HydroResidueRig extends HydroUnitRig {
         }
         var shown = cycle(REACTOR);
         var wells = shown == null || shown.readings() == null ? "none" : Arrays.stream(shown.readings().wellKelvin()).mapToObj(k -> String.format(Locale.ROOT, "%.0f", k - 273.15)).toList().toString();
-        out.append(String.format(Locale.ROOT, "boots %.1f %.1f %%; K-401 %.4f m3/s %s; P-401 %.4f m3/s %s; P-402 %.5f m3/s %s; feed 2 %.0f C charge %.0f C hydrogen 2 %.0f C; R-401 feed %.2f hydrogen %.3f converting %s wells %s %s", levelPercent(COLD_SEPARATOR, true),
-                levelPercent(OVERHEAD_DRUM, true), driven(COMPRESSOR), duty(COMPRESSOR), driven(CHARGE_PUMP), duty(CHARGE_PUMP), driven(DISTILLATE_PUMP), duty(DISTILLATE_PUMP), temperature("feed 2") - 273.15, temperature(CHARGE) - 273.15, temperature(HYDROGEN) - 273.15, charged(), hydrogenIn(),
+        out.append(String.format(Locale.ROOT, "boot %.1f %%; K-401 %.4f m3/s %s; P-401 %.4f m3/s %s; P-402 %.5f m3/s %s; feed 2 %.0f C charge %.0f C hydrogen 2 %.0f C; R-401 feed %.2f hydrogen %.3f converting %s wells %s %s", levelPercent(COLD_SEPARATOR, true),
+                driven(COMPRESSOR), duty(COMPRESSOR), driven(CHARGE_PUMP), duty(CHARGE_PUMP), driven(OIL_PUMP), duty(OIL_PUMP), temperature("feed 2") - 273.15, temperature(CHARGE) - 273.15, temperature(HYDROGEN) - 273.15, charged(), hydrogenIn(),
                 shown != null && shown.converting(), wells, shown == null ? "none" : shown.conditions() + " " + shown.notices()));
         var second = cycle(SECOND_REACTOR);
         var secondWells = second == null || second.readings() == null ? "none" : Arrays.stream(second.readings().wellKelvin()).mapToObj(k -> String.format(Locale.ROOT, "%.0f", k - 273.15)).toList().toString();
         var valves1 = shown == null ? new double[0] : shown.quenchKilogramsPerSecond();
         var valves2 = second == null ? new double[0] : second.quenchKilogramsPerSecond();
-        out.append(String.format(Locale.ROOT, " quench %s; R-402 feed %.2f hydrogen %.3f wells %s %s cold gas %.3f quench %s", kilograms(valves1), second == null ? 0 : second.feedKilogramsPerSecond(), second == null ? 0 : second.hydrogenKilogramsPerSecond(),
-                secondWells, second == null ? "none" : second.conditions(), passing(valves.get(INTERSTAGE).at()), kilograms(valves2)));
-        out.append(String.format(Locale.ROOT, "; buffers %.1f kg accounts %.1f kg; bypass %.2f; D-402 H2 %.2f%% C1-C3 %.3f%%; recycle line %.2f bar; kg/s feed %.2f wash %.3f makeup %.4f steam %.3f", buffers(), accounts(REACTOR), passing(valves.get(BYPASS).at()), 100 * gasShare(COLD_SEPARATOR, "Hydrogen"), 100 * lightShare(),
-                linePressure(RECYCLE) / 1e5, crossing(FEED), crossing(WASH_WATER), crossing(MAKEUP), crossing(STEAM)));
+        out.append(String.format(Locale.ROOT, " drop %.2f quench %s; R-402 feed %.2f hydrogen %.3f wells %s %s drop %.2f cold gas %.3f quench %s", dropped(shown), kilograms(valves1), second == null ? 0 : second.feedKilogramsPerSecond(), second == null ? 0 : second.hydrogenKilogramsPerSecond(),
+                secondWells, second == null ? "none" : second.conditions(), dropped(second), passing(valves.get(INTERSTAGE).at()), kilograms(valves2)));
+        out.append(String.format(Locale.ROOT, "; buffers %.1f kg accounts %.1f kg; bypass %.2f; D-402 H2 %.2f%% C1-C3 %.3f%%; recycle line %.2f bar; kg/s feed %.2f wash %.3f makeup %.4f steam %.3f %.3f", buffers(), accounts(REACTOR), passing(valves.get(BYPASS).at()), 100 * gasShare(COLD_SEPARATOR, "Hydrogen"), 100 * lightShare(),
+                linePressure(RECYCLE) / 1e5, crossing(FEED), crossing(WASH_WATER), crossing(MAKEUP), crossing(STRIPPER_STEAM_LINE), crossing(FRACTIONATOR_STEAM_LINE)));
         for (var line : List.of("effluent 5", "hot gas 1", "hot gas 3")) {
             var reading = reading(line);
             out.append(String.format(Locale.ROOT, " %s %.3f", line, reading == null ? Double.NaN : reading.massFlow()));
         }
         for (var stream : OUTLETS) out.append(String.format(Locale.ROOT, " %s %.4f", stream.toLowerCase(Locale.ROOT), crossing(stream)));
+        for (var column : sections) {
+            var view = column.view();
+            out.append("; ").append(column.tag()).append(' ').append(view == null ? "stands" : view.phase() + " " + view.conditions().stream().map(c -> c.condition().name()).toList() + (view.refused() ? " REFUSED " + view.engine() : ""));
+        }
+        out.append(String.format(Locale.ROOT, "; fractionator feed %.0f C stripped oil %.2f", temperature(FRACTIONATOR_FEED) - 273.15, crossing(FUEL_OIL) + crossing(DISTILLATE))).append(";");
         return out.append(washing()).append(absorbed()).append(trainStatus()).append("; ").append(hydrogen(List.of(REACTOR, SECOND_REACTOR), List.of(HOT_SEPARATOR, COLD_SEPARATOR))).toString();
     }
 
@@ -603,14 +623,14 @@ public final class HydroResidueRig extends HydroUnitRig {
 
     /** What the unit takes less what it gives, kg since its first tick, its fuel gas aside. */
     public double imbalance() {
-        double sum = booked(FEED) + booked(WASH_WATER) + booked(MAKEUP) + booked(STEAM) + booked(LoopAbsorber.LEAN) + booked(LoopAbsorber.RICH);
+        double sum = booked(FEED) + booked(WASH_WATER) + booked(MAKEUP) + booked(STRIPPER_STEAM_LINE) + booked(FRACTIONATOR_STEAM_LINE) + booked(LoopAbsorber.LEAN) + booked(LoopAbsorber.RICH);
         for (var stream : OUTLETS) sum += booked(stream);
         return sum;
     }
 
     /** What the unit keeps, kg: its drums' contents, the coke on the catalyst and what the reactors' and the absorber's nozzles hold in account. */
     public double held() {
-        double sum = coke(REACTOR) + accounts(REACTOR) + coke(SECOND_REACTOR) + accounts(SECOND_REACTOR) + absorberHeld();
+        double sum = coke(REACTOR) + accounts(REACTOR) + coke(SECOND_REACTOR) + accounts(SECOND_REACTOR) + absorberHeld() + columnHeld();
         for (var tag : DRUM_TAGS) sum += state(tag) == null ? 0 : state(tag).mass();
         return sum;
     }

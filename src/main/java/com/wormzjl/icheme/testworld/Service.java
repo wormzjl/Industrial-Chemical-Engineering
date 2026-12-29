@@ -136,17 +136,27 @@ enum Service {
     /** What U-400's line {@code name} carries. */
     static @Nullable Service residue(String name) {
         return switch (name) {
-            case HydroResidueUnit.FEED, "feed 1", "feed 2", "crossover", HydroResidueUnit.CHARGE, "hot oil 2", "hot oil 3", HydroResidueUnit.FUEL_OIL -> HEAVY_OIL;
+            case HydroResidueUnit.FEED, "feed 1", "feed 2", "crossover", HydroResidueUnit.CHARGE, "hot oil 2", "hot oil 3", HydroResidueUnit.STRIPPED, "stripped oil 2", "stripped oil 3", "crossover 2", HydroResidueUnit.FRACTIONATOR_FEED,
+                    HydroResidueUnit.FUEL_OIL -> HEAVY_OIL;
             case HydroResidueUnit.BETWEEN, HydroResidueUnit.EFFLUENT, HydroResidueUnit.BYPASS, "effluent 2", "effluent 5", "hot gas 1", "hot gas 3" -> EFFLUENT;
             case LoopAbsorber.LEAN, LoopAbsorber.RICH -> SOLVENT;
             case HydroResidueUnit.MAKEUP, "make-up 1", "make-up 2", "make-up 3", "make-up 4", "make-up 5", "make-up 6", HydroUnitRig.SPILLBACK, LoopAbsorber.GAS, LoopAbsorber.PURGE, HydroResidueUnit.RECYCLE, HydroResidueUnit.TREAT_GAS, HydroResidueUnit.HYDROGEN,
                     HydroResidueUnit.QUENCH, HydroResidueUnit.QUENCH_2, HydroResidueUnit.INTERSTAGE -> HYDROGEN;
-            case HydroResidueRig.FUEL, HydroUnitRig.RELIEF, HydroResidueUnit.FLASH_GAS, HydroResidueUnit.OFF_GAS -> FUEL_GAS;
-            case "cold oil 2", "cold oil 3", "overhead 1", "overhead 2", "hot flash gas 2", "distillate 1", HydroResidueUnit.DISTILLATE -> OIL;
-            case HydroResidueUnit.STEAM -> STEAM;
+            case HydroResidueRig.FUEL, HydroResidueRig.COLUMN_FUEL, HydroUnitRig.RELIEF, HydroResidueUnit.FLASH_GAS, HydroResidueUnit.OFF_GAS, HydroResidueUnit.SURGE_GAS -> FUEL_GAS;
+            case "cold oil 2", "cold oil 3", "hot flash gas 2" -> OIL;
             case HydroResidueUnit.WASH_WATER, HydroResidueUnit.WASHED -> WATER;
-            case HydroResidueUnit.SOUR_WATER, HydroResidueUnit.WATER_SUCTION, HydroResidueUnit.OVERHEAD_WATER -> WASTE_WATER;
+            case HydroResidueUnit.SOUR_WATER, HydroResidueUnit.OVERHEAD_WATER -> WASTE_WATER;
             default -> null;
+        };
+    }
+
+    /** What the line {@code name} of U-400's T-402 or T-403 carries, by the names a column's rig lays it under. */
+    static @Nullable Service residueColumn(String name) {
+        return switch (name) {
+            case "feed", CrudeUnitPlant.BOTTOMS -> HEAVY_OIL;
+            case "offgas" -> FUEL_GAS;
+            case "water" -> WASTE_WATER;
+            default -> column(name);
         };
     }
 

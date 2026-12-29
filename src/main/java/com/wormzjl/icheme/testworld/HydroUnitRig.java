@@ -268,6 +268,44 @@ public abstract class HydroUnitRig {
         plant.material = Metallurgy.STAINLESS_STEEL;
     }
 
+    /** A column of the unit with its condenser, receiver and reflux pump: its tag, the plant from its base, and the rig that lays it. */
+    record Section(String tag, PlantBuilder plant, CrudeUnitPlant.Rig tools) {
+        BlockPos origin() {
+            return plant.column.origin();
+        }
+
+        com.wormzjl.icheme.science.plant.column.@Nullable OperationView view() {
+            return plant.world.columnView(plant.position(origin()));
+        }
+    }
+
+    /** The columns of a unit of several, each laid from a base of its own ({@link PlantBuilder#beside}); empty where {@link #tools} lays the unit's only one. */
+    final List<Section> sections = new ArrayList<>();
+
+    /** The unit's columns with a condenser; none before they are placed. */
+    List<Section> columns() {
+        return !sections.isEmpty() ? sections : plant.column == null ? List.of() : List.of(new Section(Objects.requireNonNullElse(columnTag(), "the column"), plant, tools));
+    }
+
+    /** Every rig that lays or wires a part of the unit. */
+    List<CrudeUnitPlant.Rig> rigs() {
+        var out = new ArrayList<>(List.of(tools));
+        for (var s : sections) out.add(s.tools());
+        return out;
+    }
+
+    /** The motors of the unit, and the pieces its columns' assemblies take in ({@link CrudeUnitPlant.Rig#members}). */
+    List<Vessel> allMotors() {
+        var out = new ArrayList<Vessel>();
+        for (var rig : rigs()) out.addAll(rig.motors);
+        out.addAll(motors.values());
+        return out;
+    }
+
+    List<BlockPos> members() {
+        return rigs().stream().flatMap(rig -> rig.members().stream()).toList();
+    }
+
     // ---- the units -------------------------------------------------------------------------------------------------------
 
     /** {@code shape} at the offset ({@code x}, {@code y}, {@code z}) from the plant's base, its box clear of the lines. */
@@ -1337,7 +1375,7 @@ public abstract class HydroUnitRig {
     /** The programs of every box and the loop on the column's feed, all on. */
     private void programs() {
         for (var l : feeds) {
-            var column = Objects.requireNonNull(socket(plant.column.origin()));
+            var column = Objects.requireNonNull(socket(columns().getFirst().origin()));
             YardKit.loop(plant.world, panel(l.box()), new ControlSettings(l.drum() + " level", true, readings.get(l.drum() + " level"), column.host(), Sensor.Unit.HEIGHT_PERCENT, l.percent(), ControlSettings.Action.OUTLET));
         }
         for (var c : cascades) program(c.box(), c.ahead() != null ? HydroControls.cascade(readings.get(c.reading()), readings.get(c.hot()), device(c.valve()), c.kelvin(), c.ahead(), c.least(), c.most())
@@ -1389,7 +1427,7 @@ public abstract class HydroUnitRig {
     private HydroControls.@Nullable Takes takes(Permit k) {
         var b = k.takes();
         if (b == null) return null;
-        long column = Objects.requireNonNull(socket(plant.column.origin())).host();
+        long column = Objects.requireNonNull(socket(columns().getFirst().origin())).host();
         return new HydroControls.Takes(com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(column, "bottoms_flow_rate"), b.share(), b.most(), b.density(), b.high(), b.low(), "BOTTOMS");
     }
 
@@ -1484,7 +1522,7 @@ public abstract class HydroUnitRig {
     public boolean installed() {
         for (var v : valves.values())
             if (!plant.world.committedDevice(tools.id(v.at())).map(d -> d.control() instanceof FlowControl.ControlValve).orElse(false)) return false;
-        return plant.valvesInstalled();
+        return plant.valvesInstalled() && columns().stream().allMatch(column -> column.plant().valvesInstalled());
     }
 
     private boolean fitted;
@@ -1497,9 +1535,11 @@ public abstract class HydroUnitRig {
     public boolean fitted() {
         if (!installed()) return false;
         // The motors' power cables come last and end in their sockets' cells: the data cables go round those.
-        var ends = tools.powerEnds();
-        if (ends == null) return false;
-        plant.reserved.addAll(ends);
+        for (var rig : rigs()) {
+            var ends = rig.powerEnds();
+            if (ends == null) return false;
+            plant.reserved.addAll(ends);
+        }
         if (!fitted) {
             for (var l : levels) sensor(l.reading(), l.drum(), l.boot() ? "level_boot" : "level_body");
             for (var l : feeds) {
@@ -1558,7 +1598,7 @@ public abstract class HydroUnitRig {
         }
         // By its valve too: a drum's level may work two, one that fills it and one that lets out what is left over.
         for (var l : levels) if (!wired(l.reading() + " to " + l.valve(), unit(l.drum()).controller(), valves.get(l.valve()).at())) return false;
-        for (var l : feeds) if (!wired(l.drum() + " level to the feed", unit(l.drum()).controller(), l.box(), plant.column.origin())) return false;
+        for (var l : feeds) if (!wired(l.drum() + " level to the feed", unit(l.drum()).controller(), l.box(), columns().getFirst().origin())) return false;
         for (var c : cascades) {
             var hosts = new ArrayList<>(List.of(c.probe(), valves.get(c.valve()).at(), c.box()));
             if (c.hotProbe() != null) hosts.add(c.hotProbe());
@@ -1575,7 +1615,7 @@ public abstract class HydroUnitRig {
             if (k.meter() != null) hosts.add(k.meter());
             for (var tag : new String[]{k.reactor(), k.drum(), k.holds()}) if (tag != null) hosts.add(unit(tag).controller());
             if (k.reactor() != null && series.containsKey(k.reactor())) hosts.add(unit(series.get(k.reactor())).controller());
-            if (k.takes() != null) hosts.add(plant.column.origin());
+            if (k.takes() != null) hosts.add(columns().getFirst().origin());
             if (!wired(k.title(), driver == null ? null : tools.drivePort(driver.id()), k.pump() + "'s drive", hosts.toArray(BlockPos[]::new))) return false;
         }
         for (var w : washes) {
@@ -1628,7 +1668,9 @@ public abstract class HydroUnitRig {
         for (var f : flows.entrySet()) if (tools.plant.world.shafts().driverOf(tools.fluidId(unit(f.getKey()))) == null) return false;
         boolean driven = true;
         for (var f : flows.entrySet()) driven &= tools.regulate(unit(f.getKey()), f.getValue(), 0);
-        return built = beds.isEmpty() & fitted() & tools.motorsWired() & driven;
+        boolean wired = fitted();
+        for (var rig : rigs()) wired &= rig.motorsWired();
+        return built = beds.isEmpty() & wired & driven;
     }
 
     /** The online tick {@link #set} set the plant at, -1 before. */
@@ -1647,8 +1689,8 @@ public abstract class HydroUnitRig {
     public final boolean set() {
         if (setAt >= 0) return true;
         if (!ready()) return false;
-        if ((plant.column != null || absorber != null) && checked++ % 20 != 0) return false;
-        if (plant.column != null && !(tools.complete() && tools.prepareColumnDrives())) return false;
+        if ((!columns().isEmpty() || absorber != null) && checked++ % 20 != 0) return false;
+        for (var column : columns()) if (!(column.tools().complete() && column.tools().prepareColumnDrives())) return false;
         var open = unjoined();
         if (open != null) throw new IllegalStateException(open);
         if (absorber != null && !absorbs(unit(absorber.tag()))) return false;
@@ -1657,9 +1699,9 @@ public abstract class HydroUnitRig {
         controls();
         programs();
         for (var tag : flows.keySet()) if (!permitted(tag)) tools.drive(unit(tag), true);
-        if (plant.column != null) {
+        for (var column : columns()) {
             String[] refused = {null};
-            tools.start(refused);
+            column.tools().start(refused);
             if (refused[0] != null) throw new IllegalStateException(refused[0]);
         }
         setAt = plant.world.onlineTick();
@@ -1714,7 +1756,7 @@ public abstract class HydroUnitRig {
         if (sheet == null) return null;
         var at = new LinkedHashMap<String, BlockPos>();
         units.forEach((tag, vessel) -> at.put(tag, vessel.origin()));
-        if (plant.column != null && columnTag() != null) at.put(columnTag(), plant.column.origin());
+        if (!sections.isEmpty() || columnTag() != null) for (var column : columns()) at.put(column.tag(), column.origin());
         return sheet.places(at);
     }
 
@@ -1738,7 +1780,7 @@ public abstract class HydroUnitRig {
         for (var w : washes) out.put("wash water by " + w.pump(), () -> passing(gauges.get(w.line())) >= FULL * washed(w));
         double feed = charge();
         oils().forEach((tag, rate) -> out.put("oil on " + tag, () -> cycle(tag) != null && cycle(tag).feedKilogramsPerSecond() >= FULL * rate));
-        if (plant.column != null) out.put("the column on its table", this::columnRuns);
+        for (var column : columns()) out.put((sections.isEmpty() ? "the column" : column.tag()) + " on its table", () -> runs(column));
         for (var product : products()) out.put(product, () -> crossing(product) >= MADE * feed);
         out.put("levels at their sets", () -> offLevels().isEmpty());
         return out;
@@ -1769,9 +1811,9 @@ public abstract class HydroUnitRig {
     /** How far a wash water may lie from its set at rest, as a share of it. */
     static final double WASH_BAND = .05;
 
-    /** Whether the plant's column runs on a solved table and turns no feed away. */
-    private boolean columnRuns() {
-        var view = plant.world.columnView(plant.position(plant.column.origin()));
+    /** Whether {@code column} runs on a solved table and turns no feed away. */
+    static boolean runs(Section column) {
+        var view = column.view();
         return view != null && view.phase() == com.wormzjl.icheme.science.plant.column.OperationView.Phase.RUNNING && !view.refused()
                 && view.conditions().stream().noneMatch(c -> c.condition() == com.wormzjl.icheme.science.plant.column.Condition.PASSING);
     }
@@ -1779,18 +1821,18 @@ public abstract class HydroUnitRig {
     /** What {@link #set} waits for. */
     public String missing() {
         var out = new ArrayList<String>();
-        if (built) return (plant.column == null ? "" : "the column complete: " + plant.faults() + " ") + (absorber == null ? "" : absorber.tag() + " started: " + refused);
+        if (built) return columns().stream().map(column -> column.tag() + " complete: " + column.plant().faults() + " ").collect(java.util.stream.Collectors.joining()) + (absorber == null ? "" : absorber.tag() + " started: " + refused);
         if (!beds.isEmpty()) out.add("the units of " + beds.keySet());
         if (!installed()) out.add("the valves");
         else if (!fitted()) out.add("the data socket of " + unbound + ", " + cabled + " cabled");
-        if (!tools.motorsWired()) out.add("the motors' power");
+        for (var rig : rigs()) if (!rig.motorsWired()) out.add("the motors' power");
         for (var f : flows.entrySet()) if (!tools.regulate(unit(f.getKey()), f.getValue(), 0)) out.add(f.getKey() + "'s drive");
         return String.join(", ", out);
     }
 
-    /** The data socket at {@code at}; the main column's by the column, whose origin holds no block of its own. */
+    /** The data socket at {@code at}; a column's by the column, whose origin holds no block of its own. */
     private com.wormzjl.icheme.runtime.control.@Nullable DataPort socket(BlockPos at) {
-        return plant.column != null && at.equals(plant.column.origin()) ? PlantBuilder.port(plant, at, CableMedium.DATA) : YardKit.port(plant, at);
+        return columns().stream().anyMatch(column -> at.equals(column.origin())) ? PlantBuilder.port(plant, at, CableMedium.DATA) : YardKit.port(plant, at);
     }
 
     /** The socket the last {@link #wired} found not yet bound. */
@@ -2213,7 +2255,7 @@ public abstract class HydroUnitRig {
             var state = state(tag);
             if (state != null) for (var phase : state.phaseMoles()) sum += phase[at];
         }
-        for (var moles : columnAccounts(plant.column)) sum += moles[at];
+        for (var column : columns()) for (var moles : columnAccounts(column.plant().column)) sum += moles[at];
         for (var moles : checkAccounts()) sum += moles[at];
         return sum;
     }
@@ -2398,9 +2440,9 @@ public abstract class HydroUnitRig {
 
     private final Map<String, Double> elsewhere = new java.util.TreeMap<>();
 
-    /** What the plant's column holds in its accounts, kg; 0 while it stands. */
+    /** What the plant's columns hold in their accounts, kg; 0 while they stand. */
     public double columnHeld() {
-        return kilograms(columnAccounts(plant.column));
+        return columns().stream().mapToDouble(column -> kilograms(columnAccounts(column.plant().column))).sum();
     }
 
     /** What the absorber holds in its accounts and in its gas space, kg; 0 before its first start. */

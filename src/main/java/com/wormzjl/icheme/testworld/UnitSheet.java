@@ -77,8 +77,8 @@ record UnitSheet(Map<String, Cell> cells) {
         s.right(2, 0, HydroResidueUnit.CHARGE_PUMP, HydroResidueUnit.FEED_EXCHANGER, HydroResidueUnit.HEATER, HydroResidueUnit.REACTOR, HydroResidueUnit.SECOND_REACTOR, HydroResidueUnit.HYDROGEN_EXCHANGER,
                 HydroResidueUnit.HOT_SEPARATOR, HydroResidueUnit.WASH_MIXER, HydroResidueUnit.GAS_COOLER, HydroResidueUnit.COLD_SEPARATOR);
         s.right(3, 4, HydroResidueUnit.BYPASS_SPLIT, HydroResidueUnit.BYPASS_MIXER, HydroResidueUnit.HOT_LETDOWN, HydroResidueUnit.HOT_FLASH, HydroResidueUnit.COLD_FLASH, HydroResidueUnit.COLD_LETDOWN);
-        s.right(4, 0, HydroResidueUnit.HOT_OIL_VALVE, HydroResidueUnit.COLD_OIL_VALVE, HydroResidueUnit.STEAM_MIXER, HydroResidueUnit.STEAM_FLASH, HydroResidueUnit.FLASH_GAS_VALVE, HydroResidueUnit.OVERHEAD_MIXER,
-                HydroResidueUnit.OVERHEAD_COOLER, HydroResidueUnit.OVERHEAD_DRUM, HydroResidueUnit.DISTILLATE_PUMP, HydroResidueUnit.WATER_PUMP);
+        s.right(4, 0, HydroResidueUnit.HOT_OIL_VALVE, HydroResidueUnit.FLASH_GAS_VALVE, HydroResidueUnit.COLD_OIL_VALVE, HydroResidueUnit.FEED_MIXER, HydroResidueUnit.STRIPPER, HydroResidueUnit.SURGE_DRUM,
+                HydroResidueUnit.OIL_PUMP, HydroResidueUnit.COLUMN_HEATER, HydroResidueUnit.FRACTIONATOR);
         return s.sheet();
     }
 

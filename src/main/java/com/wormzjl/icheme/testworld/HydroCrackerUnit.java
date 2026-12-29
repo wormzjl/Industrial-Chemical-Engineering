@@ -310,7 +310,7 @@ public final class HydroCrackerUnit {
 
     /** T-501's design on {@code s}: the sheet's column at {@link HydroUnit#DESIGN_MARGIN} times its feed, side draws and stripping steam, at the sized diameter. */
     public static V3ColumnInput column(MaterialCatalog catalog, HydroUnit.Sized s) {
-        return HydroUnit.design(catalog, s, HydroCrackerSheet.column(HydroUnit.DESIGN_MARGIN), new V3SteamFeedSpec(TRAYS + 1, HydroUnit.DESIGN_MARGIN * STEAM_FLOW, STEAM_TEMPERATURE));
+        return HydroUnit.design(catalog, s.column(COLUMN), HydroCrackerSheet.column(HydroUnit.DESIGN_MARGIN), new V3SteamFeedSpec(TRAYS + 1, HydroUnit.DESIGN_MARGIN * STEAM_FLOW, STEAM_TEMPERATURE));
     }
 
     /** T-501's rig on {@code s}, laid as {@link HydroUnit#options(MaterialCatalog, HydroUnit.Sized)} lays T-301's, its feed from H-503. */

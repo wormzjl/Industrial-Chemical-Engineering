@@ -241,8 +241,12 @@ A subagent's search of open sources, in place of the Lababidi paper. Its full re
 
 **U-400's two product columns.** T-403's drum gives no gas at its set points: its condenser is a total one. Its gas outlet stays open for what a disturbed column gives.
 
+**What U-400's oils are measured against.** At least 97 % of the feed less the sulfur that left it. The limit guards that the unit makes oil and not gas. Sulfur gone as hydrogen sulfide is no oil lost, and how much there is
+depends on the crude. Over the whole feed the oils are 96.9 % on fresh catalyst; over the feed less its sulfur 99.2 %.
+
 **Open**
 | | What the model does | What a real bed does |
 |---|---|---|
 | A bed holds no heat | its temperatures answer a change of inlet, gas or quench in the next cycle | some hundred tonnes of catalyst hold them back for minutes, so a bed's swing is damped. The slow closing of the quench valve stands in for a part of it |
 | A bed after a load of the world | shows no pressure drop until its first cycle: its state is solved again, not saved | - |
+| A bed's drop follows the flow of its last cycle | cold oil meets a drop larger than the pressure in front of the bed; the line stops for a cycle, the drop falls to none, the oil comes again. U-400's R-402 at 59 C: 6.4 bar where 1.5 bar stand | the flow settles where the drop meets the pressure there is. Approved: the drop as a resistance the step sees (the column thread's) |

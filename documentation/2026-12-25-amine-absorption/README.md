@@ -610,6 +610,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: U-500's feed loop had never worked: a motor's power cable had replaced a cell of its data cable. The motors' cable ends are kept free, a cable replaces nothing, and a rig refuses a data cable that no longer joins its sockets. D-504 holds its level, T-501 runs on its table and gives every product; P-502's suction leg stays full of gas (open).
 - 2026-12-29: the column audit's own flash of a drum asks the plain flash where liquid and vapour start as one fluid: a fractionator whose naphtha has no light ends is accepted (COLUMN_FAULTS_REVIEW, section 8).
 - 2026-12-29: R-502's gas valve is on U-500's sheet as V-502, 0.2 m, holding K-501's header at 138 bar for R-501 ([HYDROPROCESSING_DESIGN_BASIS.md](HYDROPROCESSING_DESIGN_BASIS.md), section 8)
+- 2026-12-29: U-400 has its two product columns, T-402 and T-403, sized, built and joined; from cold it misses its mark at 6,000 ticks for two named causes ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.15)
 
 ## Open items
 

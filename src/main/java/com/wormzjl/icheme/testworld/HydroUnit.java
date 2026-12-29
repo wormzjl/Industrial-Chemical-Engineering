@@ -150,17 +150,34 @@ public final class HydroUnit {
      * @param pumps  each pump's duty by tag
      * @param lines  each stream's line by its name, the column's own as {@code T-301/overhead}
      * @param fires  each fired heater's by tag
-     * @param column its column, or null
+     * @param columns its columns by tag, most units' one or none
      * @param fresh  the streams that leave, on fresh catalyst
      * @param coked  the same on aged catalyst
      */
-    public record Sized(Map<String, UnitSize> units, Map<String, Pump> pumps, Map<String, LineSizing.Size> lines, Map<String, Fire> fires, @Nullable Column column,
+    public record Sized(Map<String, UnitSize> units, Map<String, Pump> pumps, Map<String, LineSizing.Size> lines, Map<String, Fire> fires, Map<String, Column> columns,
                         Map<String, Product> fresh, Map<String, Product> coked) {
+        /** A unit of one column, whatever its tag. */
+        public Sized(Map<String, UnitSize> units, Map<String, Pump> pumps, Map<String, LineSizing.Size> lines, Map<String, Fire> fires, Column column, Map<String, Product> fresh, Map<String, Product> coked) {
+            this(units, pumps, lines, fires, Map.of("", column), fresh, coked);
+        }
+
+        /** The unit's only column, null where it has none. @throws IllegalStateException for a unit of several */
+        public @Nullable Column column() {
+            if (columns.size() > 1) throw new IllegalStateException("Several columns: " + columns.keySet());
+            return columns.isEmpty() ? null : columns.values().iterator().next();
+        }
+
+        /** Column {@code tag}; the unit's only one by any tag. */
+        public Column column(String tag) {
+            return Objects.requireNonNull(columns.containsKey(tag) || columns.size() > 1 ? columns.get(tag) : column(), tag);
+        }
+
         public Sized {
             units = ordered(units);
             pumps = ordered(pumps);
             lines = ordered(lines);
             fires = ordered(fires);
+            columns = ordered(columns);
             fresh = ordered(fresh);
             coked = ordered(coked);
         }
@@ -360,14 +377,13 @@ public final class HydroUnit {
      * diameter. Its rates per mole of feed are the sheet's.
      */
     public static V3ColumnInput stripper(MaterialCatalog catalog, Sized s) {
-        return design(catalog, s, HydroUnitSheets.stripper(), new V3SteamFeedSpec(TRAYS + 1, DESIGN_MARGIN * STEAM_FLOW, STEAM_TEMPERATURE));
+        return design(catalog, s.column(STRIPPER), HydroUnitSheets.stripper(), new V3SteamFeedSpec(TRAYS + 1, DESIGN_MARGIN * STEAM_FLOW, STEAM_TEMPERATURE));
     }
 
-    /** The column of {@code s} on the sheet's {@code settings}, its feed {@link #DESIGN_MARGIN} times the sheet's; its draws and {@code steam} hold the margin already. */
-    static V3ColumnInput design(MaterialCatalog catalog, Sized s, String settings, V3SteamFeedSpec steam) {
+    /** {@code column} on the sheet's {@code settings}, its feed {@link #DESIGN_MARGIN} times the sheet's; its draws and {@code steam} hold the margin already. */
+    static V3ColumnInput design(MaterialCatalog catalog, Column column, String settings, V3SteamFeedSpec steam) {
         var pack = catalog.requirePackage(FluidMaterialCatalog.networkPackage(catalog));
         double[] feed = new double[pack.components().size()];
-        var column = Objects.requireNonNull(s.column());
         column.feed().forEach((id, n) -> {
             int i = pack.components().indexOf(id);
             if (i < 0) throw new IllegalStateException("The network package holds no " + id);
@@ -445,7 +461,7 @@ public final class HydroUnit {
         var products = new LinkedHashMap<String, Double>();
         tower.products().forEach((line, stream) -> products.put(line, s.bore(stream)));
         var lines = Map.of("overhead", s.bore(SheetSizing.member(tower.tag(), "overhead")), "receiver out", s.bore(SheetSizing.member(tower.tag(), "receiver out")),
-                "reflux", Math.max(s.bore(SheetSizing.member(tower.tag(), "pump out")), s.bore(SheetSizing.member(tower.tag(), "reflux"))), CrudeUnitPlant.CONDENSER_WATER, Objects.requireNonNull(s.column()).condenserWater());
+                "reflux", Math.max(s.bore(SheetSizing.member(tower.tag(), "pump out")), s.bore(SheetSizing.member(tower.tag(), "reflux"))), CrudeUnitPlant.CONDENSER_WATER, s.column(tower.tag()).condenserWater());
         IChemE.LOGGER.info("hydro_unit layout tag={} column={} box={}..{}", tower.tag(), CrudeUnitPlant.describe(column), layout.below().toShortString(), layout.above().toShortString());
         // No pumparound: the cooler's shape is asked for and never placed.
         return new CrudeUnitPlant.Options(1, any -> input, ColumnComponents.Condenser.EXCHANGER, condenser, null, condenser, kettle, s.bore(tower.feed()), CrudeUnitPlant.STEAM_BORE, 0, 0, true, false,

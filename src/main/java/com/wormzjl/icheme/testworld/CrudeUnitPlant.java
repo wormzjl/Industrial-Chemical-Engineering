@@ -1394,6 +1394,10 @@ public final class CrudeUnitPlant {
         public boolean openOffgas;
         /** That pipe, the line's last; null without one. */
         public @Nullable BlockPos offgasLine;
+        /** Whether the receiver's water leaves by a pipe ({@link #waterLine}) for the caller to pipe on, not to a void: set before the layout. */
+        public boolean openWater;
+        /** That pipe, the line's last; null without one. */
+        public @Nullable BlockPos waterLine;
         /** Whether the bottoms of a column without a kettle leave by a pipe ({@link #bottomsLine}) for the caller to pipe on, not to a void: set before the layout. */
         public boolean openBottoms;
         /** That line's last pipe, else null. */
@@ -1628,7 +1632,8 @@ public final class CrudeUnitPlant {
             if (vacuum == null) {
                 if (openOffgas) offgasLine = line(drum, Role.VAPOUR_OUTLET, 0, true, null, "offgas");
                 else sinks.add(line(drum, Role.VAPOUR_OUTLET, 0, true, sink, "offgas"));
-                if (parts) sinks.add(line(drum, Role.BOOT_DRAIN, 0, true, sink, "water"));
+                if (openWater) waterLine = line(drum, Role.BOOT_DRAIN, 0, true, null, "water");
+                else if (parts) sinks.add(line(drum, Role.BOOT_DRAIN, 0, true, sink, "water"));
             }
             // The condenser's water: a generator into its tubes, out into a void (the trim's, with air then water).
             // With the plant's own tower, its loop runs through the tubes instead (laid with the units' lines, layLoop).
@@ -1989,6 +1994,10 @@ public final class CrudeUnitPlant {
                 }
                 if (offgasLine != null && line.getKey().equals("offgas")) {
                     for (int k : options.shutoffs() ? new int[]{0, 2, 4} : new int[]{0, 2}) resizeLine(front(plant.drum, Role.VAPOUR_OUTLET, 0).relative(out(plant.drum, Role.VAPOUR_OUTLET, 0), k), line.getValue());
+                    continue;
+                }
+                if (waterLine != null && line.getKey().equals("water")) {
+                    for (int k : options.shutoffs() ? new int[]{0, 2, 4} : new int[]{0, 2}) resizeLine(front(plant.drum, Role.BOOT_DRAIN, 0).relative(out(plant.drum, Role.BOOT_DRAIN, 0), k), line.getValue());
                     continue;
                 }
                 if (openBottoms && line.getKey().equals(BOTTOMS)) {

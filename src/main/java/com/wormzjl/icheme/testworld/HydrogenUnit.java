@@ -101,7 +101,7 @@ public final class HydrogenUnit {
     // ---- what the simulator gave ------------------------------------------------------------------------------------------
 
     /** Every unit and line as Size all gave it. */
-    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(), lines(), Map.of(), null, products(), products());
+    public static final HydroUnit.Sized SIZED = new HydroUnit.Sized(units(), Map.of(), lines(), Map.of(), Map.of(), products(), products());
 
     private static Map<String, UnitSize> units() {
         var out = new LinkedHashMap<String, UnitSize>();
