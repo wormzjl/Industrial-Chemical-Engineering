@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 from region import chunks, section
 
 GROUND = {'air', 'cave_air', 'dirt', 'grass_block', 'bedrock', 'barrier', 'iron_block', 'beacon', 'stone', 'structure_block', 'command_block', 'lime_stained_glass',
-          'red_stained_glass', 'stone_button', 'equipment_interior', 'light_gray_stained_glass', 'gray_stained_glass'}
+          'red_stained_glass', 'stone_button', 'equipment_interior', 'light_gray_stained_glass', 'gray_stained_glass', 'lectern'}
 FLAT = {'gray_concrete': '#a8adb2', 'smooth_stone': '#c9c9c4', 'data_cable': '#e07b00', 'power_cable': '#7a3b9a', 'creative_power': '#7a3b9a', 'fluid_generator': '#1c9c4c', 'fluid_void': '#b3342d',
         'shaft': '#555555', 'local_controller': '#0b5ea8', 'dcs': '#0b5ea8', 'display_panel': '#101820', 'process_simulator': '#0b8ea8', 'alarm_beacon': '#d02020'}
 STEEL, LANE = '#8a929a', {2: (0, -1), 3: (0, 1), 4: (-1, 0), 5: (1, 0)}

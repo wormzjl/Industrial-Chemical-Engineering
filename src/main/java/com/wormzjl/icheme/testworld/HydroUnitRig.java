@@ -421,7 +421,8 @@ public abstract class HydroUnitRig {
     /** The end of the line {@code stream} at the battery limit, {@code across} blocks from the rack's centre line, on the ground: {@link #edge}, or {@code open} between units ({@link #openEdge}). */
     Lead atLimit(String stream, BlockState end, int across, boolean open) {
         var at = limit.offset(UnitPlan.at(side, 1, across));
-        return open ? openEdge(stream, end, at, outward(), UnitPlan.LIMIT - 2) : edge(stream, end, at.getX(), 0, at.getZ(), outward(), UnitPlan.LIMIT - 2);
+        // A block short of the pieces' own clear boxes, which reach one into the strip.
+        return open ? openEdge(stream, end, at, outward(), UnitPlan.LIMIT - 3) : edge(stream, end, at.getX(), 0, at.getZ(), outward(), UnitPlan.LIMIT - 3);
     }
 
     /** The end of the line {@code stream} at the unit's far edge, past its rack's end. */
@@ -695,6 +696,8 @@ public abstract class HydroUnitRig {
         joins.put(stream, new End(at, way.getOpposite()));
         var cells = IntStream.rangeClosed(0, pipes).mapToObj(k -> at.relative(way, k)).toList();
         hold(new Lead(at, cells), stream);
+        // The line between the units comes straight up to it.
+        if (plant.inside(at.relative(way.getOpposite()))) plant.reserved.add(at.relative(way.getOpposite()));
         return new Lead(at, cells.subList(1, cells.size()));
     }
 
@@ -854,6 +857,7 @@ public abstract class HydroUnitRig {
     /** The same, no pipe of the route over the height {@code top}; {@code kind}: what a line carries that takes the rack on a long way, null: it takes none. */
     private void onto(String name, Lead from, String host, boolean first, double bore, int top, @Nullable Integer kind) {
         var path = lines.get(host);
+        var tried = new ArrayList<String>();
         for (int k = RUN; k < path.size() - RUN; k++) {
             int i = first ? k : path.size() - 1 - k;
             if (!clear(path, i)) continue;
@@ -868,6 +872,7 @@ public abstract class HydroUnitRig {
                     route = kind != null && rides(start, t) ? plant.ride(start, t, Set.of(from.meets(), at), bore, List.of(rack), List.of(name))
                             : PlantBuilder.Way.of(plant.path(start, t, Set.of(from.meets(), at), true, top));
                 } catch (IllegalStateException none) {
+                    tried.add(none.getMessage());
                     continue;
                 }
                 var cells = new ArrayList<>(from.cells().subList(0, from.cells().size() - 1));
@@ -879,7 +884,7 @@ public abstract class HydroUnitRig {
                 return;
             }
         }
-        throw new IllegalStateException("No tee for " + name + " on " + host);
+        throw new IllegalStateException("No tee for " + name + " on " + host + ", " + path.size() + " pipes from " + path.getFirst().toShortString() + " to " + path.getLast().toShortString() + ": " + (tried.isEmpty() ? "no clear pipe with a free side" : String.join("; ", tried)));
     }
 
     private final Set<BlockPos> tees = new HashSet<>();

@@ -145,6 +145,18 @@ final class PipeRack {
         return tiers.get(seat.tier());
     }
 
+    /** The stations that the line being laid passes over, as its way to them is blocked ({@link PlantBuilder#ride}). */
+    private final Set<Integer> shunned = new HashSet<>();
+
+    /** The line being laid passes over {@code station} from now on, until {@link #laid}; false where it does already. */
+    boolean shun(int station) {
+        return shunned.add(station);
+    }
+
+    void laid() {
+        shunned.clear();
+    }
+
     /** What lies on the rack, to come {@link #back} to. */
     record Mark(Map<Integer, List<Lane>> lanes, Map<Integer, Set<Integer>> turns, Set<BlockPos> ends, Map<String, List<Held>> held) {
     }
@@ -260,6 +272,10 @@ final class PipeRack {
         try {
             return ride(tier, line, own, wide, a, b);
         } catch (IllegalStateException none) {
+            if (shunned.contains(own.lane().from()) || shunned.contains(own.lane().to())) {
+                held.put(line, places);
+                throw none;
+            }
             boolean up = Math.abs(own.lane().from() - station(a)) + Math.abs(own.lane().to() - station(b)) <= Math.abs(own.lane().to() - station(a)) + Math.abs(own.lane().from() - station(b));
             var low = new Gate(own.lane().from(), own.low(), 2 * column(up ? a : b) >= width);
             var high = new Gate(own.lane().to(), own.high(), 2 * column(up ? b : a) >= width);
@@ -275,13 +291,14 @@ final class PipeRack {
         for (int k = 0; k < 4; k++) {
             boolean besideOut = (k & 1) != 0, besideIn = (k & 2) != 0;
             if (besideOut && !out.end() || besideIn && !in.end()) continue;
+            if (!besideOut && out.end() && shunned.contains(out.station()) || !besideIn && in.end() && shunned.contains(in.station())) continue;
             try {
                 return ride(tier, line, own, wide, besideIn ? in.beside() : in, besideOut ? out.beside() : out, a, b);
             } catch (IllegalStateException refused) {
                 if (none == null) none = refused;
             }
         }
-        throw none;
+        throw none != null ? none : new IllegalStateException("No free way onto the tier at " + tier);
     }
 
     private Run ride(int tier, @Nullable String line, @Nullable Held own, int wide, Gate in, Gate out, BlockPos a, BlockPos b) {
@@ -350,7 +367,7 @@ final class PipeRack {
         for (int k = 0; k <= last - first; k++) for (int s : new int[]{wanted + k, wanted - k}) {
             if (s <= first || s >= last || leg(s) || roads.stream().anyMatch(road -> road.holds(s) || !road.holds(wanted) && road.from() <= Math.max(s, wanted) && road.to() >= Math.min(s, wanted)) || other != null && Math.abs(s - other) < APART) continue;
             int at = s;
-            if (closed.stream().noneMatch(t -> Math.abs(t - at) < APART)) return s;
+            if (!shunned.contains(s) && closed.stream().noneMatch(t -> Math.abs(t - at) < APART)) return s;
         }
         throw new IllegalStateException("No free station on the tier at " + tier + " near " + wanted);
     }

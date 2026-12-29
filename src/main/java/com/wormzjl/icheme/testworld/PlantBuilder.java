@@ -547,16 +547,31 @@ public final class PlantBuilder {
      */
     Way ride(BlockPos from, BlockPos to, Set<BlockPos> joins, double bore, List<PipeRack> racks, List<String> names) {
         if (racks.isEmpty() || racks.size() != names.size()) throw new IllegalArgumentException(racks.size() + " racks and " + names.size() + " names");
-        var taken = new ArrayList<PipeRack.Run>();
         try {
-            return ride(from, to, joins, bore, racks, names, taken);
-        } catch (IllegalStateException none) {
-            for (int k = 0; k < taken.size(); k++) racks.get(k).release(taken.get(k));
-            throw none;
+            for (int turn = 1; ; turn++) {
+                var taken = new ArrayList<PipeRack.Run>();
+                int kept = crossings.size();
+                // Where the way to a station, or from it, is blocked the line takes the next one.
+                var way = new BlockPos[1];
+                try {
+                    return ride(from, to, joins, bore, racks, names, taken, way);
+                } catch (IllegalStateException none) {
+                    for (int k = 0; k < taken.size(); k++) racks.get(k).release(taken.get(k));
+                    uncross(kept);
+                    if (way[0] == null || turn == STATIONS) throw none;
+                    var rack = racks.get(taken.size() - 1);
+                    if (!rack.shun(Math.clamp(rack.station(way[0]), rack.first, rack.last))) throw none;
+                }
+            }
+        } finally {
+            racks.forEach(PipeRack::laid);
         }
     }
 
-    private Way ride(BlockPos from, BlockPos to, Set<BlockPos> joins, double bore, List<PipeRack> racks, List<String> names, List<PipeRack.Run> taken) {
+    /** How many stations a line tries. */
+    private static final int STATIONS = 16;
+
+    private Way ride(BlockPos from, BlockPos to, Set<BlockPos> joins, double bore, List<PipeRack> racks, List<String> names, List<PipeRack.Run> taken, BlockPos[] tried) {
         var cells = new ArrayList<BlockPos>();
         var options = new ArrayList<Integer>();
         var at = from;
@@ -565,17 +580,21 @@ public final class PlantBuilder {
             // Off this rack towards the next one, or towards the line's end.
             var run = rack.ride(names.get(k), bore, at, k + 1 < racks.size() ? racks.get(k + 1).nearest(at) : to);
             taken.add(run);
+            tried[0] = run.before();
             for (int i = 0; i < run.cells().size(); i++) {
                 var cell = run.cells().get(i);
+                if (rack.station(cell) != rack.station(run.before())) tried[0] = run.after();
                 if (run.options().get(i) != PipeRack.PLAIN) {
                     if (bay(cell)) crossings.add(cell.immutable());
                 } else if (!level.getBlockState(cell).isAir() || devices.contains(cell) || reserved.contains(cell) || kept.contains(cell)) throw new IllegalStateException("The way under the rack is taken at " + cell.toShortString());
             }
+            tried[0] = run.before();
             plain(cells, options, path(at, run.before(), k == 0 ? joins : Set.of(), true, Math.max(at.getY(), run.before().getY())));
             cells.addAll(run.cells());
             options.addAll(run.options());
             at = run.after();
         }
+        tried[0] = at;
         plain(cells, options, path(at, to, joins, true, Math.max(at.getY(), to.getY())));
         if (new HashSet<>(cells).size() != cells.size()) throw new IllegalStateException("A line by the rack crosses itself");
         return new Way(cells, options);

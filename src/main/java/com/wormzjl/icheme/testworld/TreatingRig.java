@@ -139,13 +139,14 @@ public final class TreatingRig extends HydroUnitRig {
             out.put(pump.lean(), atLimit(pump.lean(), sink(), across, true));
             across += 3;
         }
-        out.put(TreatingUnit.STEAM, atFarEnd(TreatingUnit.STEAM, generator(), -9));
-        out.put(TreatingUnit.CONDENSATE, atFarEnd(TreatingUnit.CONDENSATE, sink(), -6));
-        out.put(TreatingUnit.ACID_GAS, atFarEnd(TreatingUnit.ACID_GAS, sink(), -3));
-        out.put(TreatingUnit.NITROGEN, atFarEnd(TreatingUnit.NITROGEN, generator(), 0));
-        out.put(TreatingUnit.VENT, atFarEnd(TreatingUnit.VENT, sink(), 3));
-        out.put(TreatingUnit.WATER_MAKEUP, atFarEnd(TreatingUnit.WATER_MAKEUP, generator(), 6));
-        out.put(TreatingUnit.SOLUTION_MAKEUP, atFarEnd(TreatingUnit.SOLUTION_MAKEUP, generator(), 9));
+        // Beside the rack's end, not before it, where the lines it carries come down.
+        out.put(TreatingUnit.STEAM, atFarEnd(TreatingUnit.STEAM, generator(), -11));
+        out.put(TreatingUnit.CONDENSATE, atFarEnd(TreatingUnit.CONDENSATE, sink(), -8));
+        out.put(TreatingUnit.ACID_GAS, atFarEnd(TreatingUnit.ACID_GAS, sink(), -5));
+        out.put(TreatingUnit.NITROGEN, atFarEnd(TreatingUnit.NITROGEN, generator(), 5));
+        out.put(TreatingUnit.VENT, atFarEnd(TreatingUnit.VENT, sink(), 8));
+        out.put(TreatingUnit.WATER_MAKEUP, atFarEnd(TreatingUnit.WATER_MAKEUP, generator(), 11));
+        out.put(TreatingUnit.SOLUTION_MAKEUP, atFarEnd(TreatingUnit.SOLUTION_MAKEUP, generator(), 14));
         return out;
     }
 

@@ -212,12 +212,13 @@ public final class SourWaterRig extends HydroUnitRig {
         line("stripped 1", bottoms, cleanIn, sized.bore("stripped 1"), LIQUIDS);
         line("stripped 2", cleanOut, coolerIn, SourWaterUnit.STRIPPED_BORE, LIQUIDS);
         line("stripped 3", coolerOut, washIn, SourWaterUnit.STRIPPED_BORE);
-        tee(SourWaterUnit.SOFT_WATER, at.get(SourWaterUnit.SOFT_WATER), "stripped 3", true, SOFT_BORE, LIQUIDS);
-        line(SourWaterUnit.VENT, washGas, at.get(SourWaterUnit.VENT), NITROGEN_BORE, GASES);
-        tee(SourWaterUnit.WASH_NITROGEN, at.get(SourWaterUnit.WASH_NITROGEN), SourWaterUnit.VENT, true, NITROGEN_BORE, GASES);
+        // The pump's own lines before those that pass it on their way to the drum.
         line("wash 1", washOut, washSuction, sized.bore("wash 1"));
         branch(SourWaterUnit.STRIPPED, "wash 1", at.get(SourWaterUnit.STRIPPED), true, EXCESS_BORE);
         line(SourWaterUnit.WASH, washDischarge, at.get(SourWaterUnit.WASH), SourWaterUnit.TRUNK, LIQUIDS);
+        tee(SourWaterUnit.SOFT_WATER, at.get(SourWaterUnit.SOFT_WATER), "stripped 3", true, SOFT_BORE, LIQUIDS);
+        line(SourWaterUnit.VENT, washGas, at.get(SourWaterUnit.VENT), NITROGEN_BORE, GASES);
+        tee(SourWaterUnit.WASH_NITROGEN, at.get(SourWaterUnit.WASH_NITROGEN), SourWaterUnit.VENT, true, NITROGEN_BORE, GASES);
 
         // Joined, the units' own level valves let their waters down.
         if (!joined) valve(SourWaterUnit.FEED, SourWaterUnit.FEED, true, Duty.FLOW, sourFlow());

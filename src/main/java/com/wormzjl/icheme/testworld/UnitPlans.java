@@ -144,7 +144,9 @@ final class UnitPlans {
     private static UnitPlan sourWater(Feet feet, UnitPlan plan) {
         row(plan, feet, Row.NORTH, SourWaterUnit.FEED_PUMP, SourWaterUnit.DRUM, SourWaterUnit.EXCHANGER);
         plan.next(Row.NORTH, SourWaterUnit.STRIPPER, Kind.COLUMN, WATER_STRIPPER, after(plan, SourWaterUnit.EXCHANGER));
-        row(plan, feet, Row.SOUTH, SourWaterUnit.WASH_PUMP, SourWaterUnit.WASH_DRUM);
+        row(plan, feet, Row.SOUTH, SourWaterUnit.WASH_PUMP);
+        // What is left over of the stripped water leaves the line between the two.
+        plan.next(Row.SOUTH, SourWaterUnit.WASH_DRUM, kind(SourWaterUnit.WASH_DRUM), feet.of(SourWaterUnit.WASH_DRUM, Row.SOUTH), after(plan, SourWaterUnit.WASH_PUMP) + UnitPlan.TEES);
         // The soft water and the pump's spillback join the line between the two.
         plan.next(Row.SOUTH, SourWaterUnit.WASH_COOLER, Kind.COOLER, feet.of(SourWaterUnit.WASH_COOLER, Row.SOUTH), after(plan, SourWaterUnit.WASH_DRUM) + UnitPlan.TEES);
         return plan.rack(TO_FAR_END);

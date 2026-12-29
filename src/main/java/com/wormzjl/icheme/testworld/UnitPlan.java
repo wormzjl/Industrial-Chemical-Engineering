@@ -207,7 +207,7 @@ final class UnitPlan {
 
     /** How far out from the limit a line's end lies: a column's at its shell, another piece's at its middle. */
     private int station(String end) {
-        if (end.equals(LIMIT_END)) return LIMIT - 1;
+        if (end.equals(LIMIT_END)) return LIMIT - 2;
         if (end.equals(FAR_END)) return rack + VERGE - 2;
         var item = item(end);
         return item.kind() == Kind.COLUMN && item.foot().x0() < 0 ? item.d0() - item.foot().x0() : (item.d0() + item.d1()) / 2;
