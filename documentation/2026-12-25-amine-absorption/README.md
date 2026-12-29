@@ -627,6 +627,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-30: The lean solvent reaches its absorbers: an empty line that takes nothing at the pressure offered is no low pressure (the check valve had offered 29 bar to an absorber at 46 for good), and the review's marks ask for the solvent's and the acid gas's flows, not their first filling: CHECK_VALVE_CUT_PLAN section 19.2.
 - 2026-12-30: The fifth joined run held no network but did not come up: R-502 gets no oil. P-502 draws 17 % of vapour, boiled out of water that T-501's bottoms account never loses; T-502 takes 8 % too much solvent, for a trace of nitrogen moves the whole liquid with it. Both cures are in the column code ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.17). The hydrogen unit's sulfide reading reads the pipe.
 - 2026-12-30: The joined review is red on any error line the mod logs, counts them by unit and kind, and saves the world at the first of a kind (at most four saves). The fifth run had 1,384 of them that its report did not name.
+- 2026-12-30: The sixth joined run: no network held, no error line, all three absorbers treat at their set solvent, R-502 has its oil. Still red: U-400's product columns get less than their set feed, and U-500's T-501 surges ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.18).
 
 ## Open items
 

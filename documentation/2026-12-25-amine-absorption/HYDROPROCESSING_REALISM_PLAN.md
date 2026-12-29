@@ -528,3 +528,19 @@ R-402's drop on the first cold oil stops the feed pump for some 900 ticks (secti
 **The same fault makes liquid from nothing.** *Measured* in the fifth run's log: 1,382 lines `OVERDRAWN` at the bottoms of T-302 and T-502, some 700 and 1,870 kg given that the accounts did not hold; none at T-401. *Read*: the share is up to the whole bottoms account, taken after the outlet's plan was made on it. It covers T-302's rich solvent, 0.6 to 1.1 kg/s over its lean from tick 9,669 on. *Candidate* for its lost treating (78.8 ppm at the end): the liquid put back counts against a full sump's room, and the cycle's own solvent is cut.
 
 X-801's tail gas showed no hydrogen sulfide reading: the rig read a line's block as a vessel. It reads the pipe's contents now; not yet seen in a run.
+
+### 6.18 The sixth joined run: the amine circuit stands, two units' fractionators do not (2026-12-30, on `bea70900f`)
+
+*Measured*, to tick 12,700 of the world. No network held, no error line of the mod. Red: "U-400 has not reached [T-402 on its table, T-403 on its table]". Every other mark of the six units was reached.
+
+| Absorber | Lean solvent, set, kg/s | Treated gas, limit 10 ppm H2S |
+|---|---|---|
+| T-302 | 1.321, 1.320 | 1.6 |
+| T-401 | 14.107, 14.106 | 0.6 |
+| T-502 | 6.643, 6.643 | 0.7 |
+
+U-600: rich loading 0.289, reboiler 6.57 MW, acid gas 0.782 kg/s of 0.908, both still rising. X-801's tail gas: 0.1 ppm H2S.
+
+- **P-502** needs no change. Its box orders the flow and its drive finds the speed on the density at the suction: 79 % was right for the cold water in its leg. The drive went from 2,428 to 2,843 rpm by itself as hot oil came; oil on R-502 at tick 7,600.
+- **U-400.** From tick 9,673 neither product column is refused or passing. Both are `LIMITED`, for they get less than their set feed: T-402 takes 29.5 kg/s, where its three oils make 31.0 on the sheet. The reactors take in some 35.4 kg/s and give 32.3. The fresh catalyst holds 4.7 t of coke, laid in some 10 h of its own clock, which is 2.2 kg/s on average. *Candidate*: that coke is the whole gap; the rate at the end was not measured.
+- **U-500's T-501 does not run steadily**, though its mark was reached at tick 1,200, before any oil. Its feed line gave less than the column asked from tick 9,073 to 10,873 while D-504 filled from 10 to 38 %. At the end it passes 106 kg/s, H-503 heats that to some 250 C instead of 360, and the column passes its feed: naphtha 15.6 kg/s for 5.3 on the sheet. *Candidate*: at 360 C the two-phase line chokes itself, and once the heater falls behind, the cooler and denser oil surges through. Its solves were refused from tick 6,673 on ("total steam rate must not exceed the feed rate").
