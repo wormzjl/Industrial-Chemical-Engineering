@@ -193,7 +193,9 @@ final class MoverSuction {
             locked[edge]=!(head>band);
         }
     }
-    /** Whether the pump on connection {@code edge} is vapour-locked in this solve ({@link #vapourLocks}). */
+    /** Locks the pump on connection {@code edge} for the rest of the solve: it has a root neither on its law nor on its suction limit ({@link DeviceModes#cavitates}). */
+    void lock(int edge){solver.constants.vapourLocked[edge]=true;}
+    /** Whether the pump on connection {@code edge} is vapour-locked in this solve ({@link #vapourLocks}, {@link #lock}). */
     boolean vapourLocked(int edge){return edge<solver.constants.vapourLocked.length&&solver.constants.vapourLocked[edge];}
     /**
      * Owner decision D15: the suction head the line of liquid pump connection {@code edge} has at no flow over the limit

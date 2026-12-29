@@ -7,7 +7,7 @@ N is [NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), C is [COLUMN_FAULTS_R
 ## Summary
 
 - Fourteen cures in fourteen commits: eight in the network's solver, six in the running columns. Each lies in the stage its fault is in and has its own test.
-- P-502's fast start on a leg of water is not cured. The drive's ramp carries it.
+- P-502's fast start on a leg of water is cured: the pump stands bound while its leg vents, then lifts. The ramp alone did not carry it.
 - No joined run has ended on all fourteen when this is written: the sixth ran on `bea70900f`, which holds the first ten. The run that counts for the merge runs on `f06d55844`, which holds them all.
 
 **What the sixth run showed** *(measured by the plant thread)*
@@ -50,7 +50,7 @@ N is [NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), C is [COLUMN_FAULTS_R
 | 12 | Found with row 10 | An outlet's account stopped at 0 while its line kept what it took: mass was made | The station owes it, and the next make pays it | `d2f480061` | C 13 |
 | 13 | Two error lines of T-302, at 1e-45 mol | Any amount above 0 counted as an overdraw | One under the dust of its stream is owed, and no error | `1777321dd` | C 13 |
 | 14 | T-501's solves refused from tick 6,673 | A check refused more steam than feed, and a wet feed's water counts as steam | The check is gone, in the solver and in the design editor | `d786cda52`, its test `06cd6a3b9` | C 15 |
-| 15 | P-502 held when it starts fast on cold water | The first oil boils the water in the leg; the pump finds no state on its law or its limit | None. The drive's ramp carries it | `2ea8815c5` (documents) | C 14 |
+| 15 | P-502 held when it starts fast on cold water | The first oil boils the water in the leg; the pump finds no state on its law or its limit | A pump with neither state is shut for the solve; the leg vents and it lifts | the commit after `63bc86e4f` | C 14 |
 
 ## Open
 
