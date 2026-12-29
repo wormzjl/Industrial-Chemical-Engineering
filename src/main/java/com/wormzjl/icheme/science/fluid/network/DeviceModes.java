@@ -476,7 +476,9 @@ final class DeviceModes {
             for(int e=0;e<graph.pipes().size();e++) {
                 var line=graph.pipes().get(e);boolean forward=line.first()==at;if(e==edge||!forward&&line.second()!=at)continue;
                 int next=forward?line.second():line.first();
-                if(seen[next]||line.control() instanceof FlowControl.Mover||setShut(line.control(),false)||!PassiveStepSolver.boundaryAllowed(graph,line,forward?1:-1))continue;
+                // A running mover that draws from the line takes it on from there: what its first machine lifts to is that mover's matter, though a line goes round it too.
+                if(line.control() instanceof FlowControl.Mover mover){if(forward&&mover.targetVolumeFlow()>0)return Double.NaN;continue;}
+                if(seen[next]||setShut(line.control(),false)||!PassiveStepSolver.boundaryAllowed(graph,line,forward?1:-1))continue;
                 seen[next]=true;if(placeholder(graph,next)){reached.add(next);continue;}
                 var end=graph.reservoirs().get(next);
                 double asks=end.state().pressure()-PortStreams.columnEndPressure(model,first,pipe.firstPort(),suction,density)+density*GRAVITY*(end.elevation()-first.elevation());

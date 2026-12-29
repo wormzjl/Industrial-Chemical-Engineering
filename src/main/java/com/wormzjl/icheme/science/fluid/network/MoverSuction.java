@@ -33,13 +33,19 @@ final class MoverSuction {
     /**
      * Owner decisions D59 (4) and D14: whether the suction end of connection {@code edge} stands more than {@code band} (Pa)
      * under the pressure its suction limit holds it at ({@link #suctionLimit}), read on {@code states} at suction volume flow
-     * {@code volumeFlow} (m3/s), so the mode test and the limit's row read one limit ({@link #margin}); false where the
+     * {@code volumeFlow} (m3/s, of which the liquid's share counts, {@link #liquidShare}), so the mode test and the limit's row read one limit ({@link #margin}); false where the
      * connection is not a liquid pump or its suction has no vapour pressure to stand at.
      */
     boolean starved(StepEquations equations,int edge,List<FluidThermodynamics.State> states,double volumeFlow,double band) {
         var pipe=equations.graph.pipes().get(edge);int a=pipe.first();
-        return margin(equations.graph,edge,PortStreams.endPressure(model,equations.graph.reservoirs().get(a),pipe.firstPort(),states.get(a)),breakdown(equations.graph,edge,volumeFlow),-band)<-band;
+        return margin(equations.graph,edge,PortStreams.endPressure(model,equations.graph.reservoirs().get(a),pipe.firstPort(),states.get(a)),breakdown(equations.graph,edge,volumeFlow*liquidShare(pipe,states.get(a))),-band)<-band;
     }
+    /**
+     * The liquid's share of the volume pump connection {@code pipe} draws from its first node in state {@code s}: that of the mixture through a BULK port, all
+     * of it through any other and where there is no gas. A pump's breakdown NPSH is a law of the liquid that enters its wheel, so its suction limit is read at that
+     * liquid's volume flow; what the gas does to the head has its own law ({@link com.wormzjl.icheme.science.machine.GasEntrainment}).
+     */
+    static double liquidShare(PassiveNetwork.Pipe pipe,FluidThermodynamics.State s) {return pipe.firstPort()==PassiveNetwork.PhasePort.BULK?1-s.vaporVolume()/s.volume():1;}
     /**
      * How far {@code pressure} stands above the suction limit of the pump on connection {@code edge} with {@code breakdown}
      * of breakdown NPSH ({@link #suctionLimitPressure}) (Pa), for a test against {@code enough}: the margin itself where it

@@ -262,3 +262,8 @@ The left-out `HydroDieselUnitTest.theUnitIsSizedAgainAndHoldsCokedCatalyst` fail
 
 **Tests.** `StageFlashTest`: a hot feed with water and hydrogen leaves a liquid at the outlet's pressure, its hydrogen in the gas and its water in the boot; a cold dry feed goes down whole; a column without a condenser; ions; the boiling point.
 `ColumnCycleTest`: each outlet's stream, no boot, no distillate, the condenser's water and air, a full outlet, the reboiler, each with moles and energy closed.
+
+**Open rows** (2026-12-29, not in the tree).
+- U-400's T-402 and T-403 are refused on states of the unit's start (*measured* by direct call on the feed of tick 6,801). A column is first solved without its steam; there 27 % of T-402's feed is vapour, but 24 % is hydrogen and hydrogen sulfide that no condenser condenses, so the start does not stand, and the hotter start of `dryStartKelvin` counts that gas as vapour.
+  Approved: count only the vapour a condenser can condense, and try the hotter start wherever the ladder without steam fails. Tried in direct runs: T-402 solves 30 to 170 K of heat colder, T-403 at 80 K colder. With two or three times the gas and a feed under about 515 K the steam's ramp still fails, in patches.
+- What a request that stays refused costs with the second run of this section, in ladders and Newton iterations, is not counted.

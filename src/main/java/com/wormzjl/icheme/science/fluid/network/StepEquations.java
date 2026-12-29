@@ -1965,7 +1965,7 @@ final class StepEquations implements SparseNewton.Equations {
             // on the trial; the row has a slope in the flow on both branches (the old lesser-of with the supplier's no-flow pressure
             // was flat above it, and its double root at no flow stalled a 150 kPa crude line's Newton). At a tie the pressure branch.
             // The head is free, and the hydraulic row with the suction line's sets the flow.
-            case PUMP_SUCTION_LIMIT->{double pressure=(PortStreams.endPressure(model,graph.reservoirs().get(a),pipe.firstPort(),st[a])-solver.suctions.suctionLimit(this,edge,flow/suction.density))/pressureScale;yield -flow>pressure?-flow:pressure;}
+            case PUMP_SUCTION_LIMIT->{double pressure=(PortStreams.endPressure(model,graph.reservoirs().get(a),pipe.firstPort(),st[a])-solver.suctions.suctionLimit(this,edge,flow/suction.density*MoverSuction.liquidShare(pipe,st[a])))/pressureScale;yield -flow>pressure?-flow:pressure;}
             // A fitted bypass's regulating valve holds the target's energy balance in place of its mass target (section 10, stage 2).
             case VALVE_REGULATING->{var valve=(FlowControl.Valve)pipe.control();if(valve.pressureControl())yield (st[a].pressure()-valve.targetPressure())/pressureScale;
                 if(mixed(edge))yield mixResidual(mixRows[edge],x,st,tr);

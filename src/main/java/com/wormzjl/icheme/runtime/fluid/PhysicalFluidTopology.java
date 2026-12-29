@@ -915,11 +915,12 @@ public final class PhysicalFluidTopology {
         // A pipe carrying a pressure safety valve keeps its pressure node, as an inline check does: the valve reads it.
         for(var d:physical.values())if(d.kind==TopologyCompiler.Kind.PIPE&&!d.parts()&&reliefs.containsKey(d.id)&&reliefs.get(d.id).face()!=null)kept.add(d.id);
         var reliefPipes=new HashSet<Long>();
-        var compiled=TopologyCompiler.compile(nodes,links,kept);var byLink=new HashMap<Long,TopologyCompiler.Link>();for(var link:links)byLink.put(link.id(),link);
+        var compiled=TopologyCompiler.compile(nodes,links,kept,oneWayOutlets(links,linkDirections,outletLinks,physical));var byLink=new HashMap<Long,TopologyCompiler.Link>();for(var link:links)byLink.put(link.id(),link);
         var diagnostics=new HashMap<Long,String>();
         for(long link:compiled.deadEndLinks())diagnostics.put(linkOwner.get(link),"NO FLOW: dead-end pipe");
         for(long link:compiled.unanchoredLinks())diagnostics.put(linkOwner.get(link),"NO FLOW: no reservoir or boundary");
-        for(long pump:compiled.invalidPumpCycles())diagnostics.put(pump,"ERROR: pump needs two ports without a zero-storage bypass");
+        compiled.switchedOff().forEach((mover,loop)->diagnostics.put(mover,loop?"ERROR: switched off, for what this machine discharges can come back to its own suction through lines and valves alone and would heat without end; put a cooler in that loop, behind the machine or in the return line"
+                :"ERROR: this machine needs one line at its suction and one at its discharge"));
         var groups=new ArrayList<>(compiled.islands());var included=new HashSet<Long>();groups.forEach(included::addAll);
         for(var d:physical.values())if(d.boundary()&&!included.contains(d.id)&&!unitVessel(d,outlets))groups.add(Set.of(d.id));
         var retained=new HashMap<Long,TopologyCompiler.Node>();for(var node:compiled.retainedNodes())retained.put(node.id(),node);
@@ -1022,7 +1023,7 @@ public final class PhysicalFluidTopology {
                         } else {
                             if(farValve!=null){pipes.add(new PassiveNetwork.Pipe(pipeId,to,middle,halves,farValve).withPorts(farPort,PassiveNetwork.PhasePort.BULK).withActuatorArea(halves.getFirst().area()).withForbiddenDirections(closed(reservoirs.get(to).id(),farValve)));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!reliefStart,Half.ENTERS);}
                             else if(far==null||!farDriven&&!farSink){pipes.add(new PassiveNetwork.Pipe(pipeId,to,middle,halves,new FlowControl.Passive()).withPorts(farPort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!reliefStart,Half.ENTERS);}
-                            else{pipes.add(new PassiveNetwork.Pipe(pipeId,to,middle,halves,far.stillOutlet()?far.control:control(far,compiled.invalidPumpCycles())).withPorts(farPort,PassiveNetwork.PhasePort.BULK).withActuatorArea(halves.getFirst().area()));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!reliefStart,Half.ENTERS);}
+                            else{pipes.add(new PassiveNetwork.Pipe(pipeId,to,middle,halves,far.stillOutlet()?far.control:control(far,compiled.switchedOff().keySet())).withPorts(farPort,PassiveNetwork.PhasePort.BULK).withActuatorArea(halves.getFirst().area()));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!reliefStart,Half.ENTERS);}
                         }
                         if(far!=null&&far.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(far.id,k->new HashMap<>()).put(pipeId,tankContacts.get(farLink.id()));
                     } else {
@@ -1045,7 +1046,7 @@ public final class PhysicalFluidTopology {
                         var halves=sections.stream().map(g->scaled(g,.5)).toList();
                         pipes.add(new PassiveNetwork.Pipe(pipeId,from,middle,halves,outlet.control).withActuatorArea(halves.getFirst().area()));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,outletStart,Half.ENTERS);
                         pipeId=runIdentity(run,linkOwner,1);if(!pipeIdentities.add(pipeId))throw new IllegalStateException("Compiled pipe identity collision");
-                        pipes.add(new PassiveNetwork.Pipe(pipeId,to,middle,halves,control(far,compiled.invalidPumpCycles())).withPorts(farPort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!outletStart,Half.ENTERS);
+                        pipes.add(new PassiveNetwork.Pipe(pipeId,to,middle,halves,control(far,compiled.switchedOff().keySet())).withPorts(farPort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!outletStart,Half.ENTERS);
                     } else {
                         pipes.add(new PassiveNetwork.Pipe(pipeId,from,to,sections,outlet.control).withPorts(PassiveNetwork.PhasePort.BULK,farPort)
                                 .withForbiddenDirections(checkRestrictions(start,end,startLink,endLink,points,outletEnd)).withActuatorArea((outletStart?sections.getFirst():sections.getLast()).area()));
@@ -1067,7 +1068,7 @@ public final class PhysicalFluidTopology {
                     if(driven) {
                         int middle=reservoirs.size();reservoirs.add(junction(virtual--,.5*(reservoirs.get(a).elevation()+reservoirs.get(b).elevation()),seed,ambient));
                         var halves=sections.stream().map(g->scaled(g,.5)).toList();
-                        pipes.add(new PassiveNetwork.Pipe(pipeId,source,middle,halves,control(feeder,compiled.invalidPumpCycles())).withPorts(sourcePort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,burnerEnd,Half.ENTERS);
+                        pipes.add(new PassiveNetwork.Pipe(pipeId,source,middle,halves,control(feeder,compiled.switchedOff().keySet())).withPorts(sourcePort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,burnerEnd,Half.ENTERS);
                         pipeId=runIdentity(run,linkOwner,1);if(!pipeIdentities.add(pipeId))throw new IllegalStateException("Compiled pipe identity collision");
                         pipes.add(new PassiveNetwork.Pipe(pipeId,middle,sink,halves,sinkValve).withPorts(PassiveNetwork.PhasePort.BULK,sinkPort).withActuatorArea(halves.getLast().area()));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,burnerEnd,Half.LEAVES);
                         // The half into a blanketed vessel is that vessel's connection: its face, as any tank connection has.
@@ -1088,12 +1089,12 @@ public final class PhysicalFluidTopology {
                     if(fromStart&&fromEnd) {
                         int middle=reservoirs.size();reservoirs.add(junction(virtual--,.5*(reservoirs.get(a).elevation()+reservoirs.get(b).elevation()),seed,ambient));
                         var halves=sections.stream().map(g->scaled(g,.5)).toList();
-                        pipes.add(new PassiveNetwork.Pipe(pipeId,a,middle,halves,control(start,compiled.invalidPumpCycles())).withPorts(startPort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,true,Half.ENTERS);
+                        pipes.add(new PassiveNetwork.Pipe(pipeId,a,middle,halves,control(start,compiled.switchedOff().keySet())).withPorts(startPort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,true,Half.ENTERS);
                         pipeId=runIdentity(run,linkOwner,1);if(!pipeIdentities.add(pipeId))throw new IllegalStateException("Compiled pipe identity collision");
-                        pipes.add(new PassiveNetwork.Pipe(pipeId,b,middle,halves,control(end,compiled.invalidPumpCycles())).withPorts(endPort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,false,Half.ENTERS);
+                        pipes.add(new PassiveNetwork.Pipe(pipeId,b,middle,halves,control(end,compiled.switchedOff().keySet())).withPorts(endPort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,false,Half.ENTERS);
                     } else {
                         // The ports follow the ends through the swap: a run driven from its end is stated from b to a.
-                        pipes.add(new PassiveNetwork.Pipe(pipeId,fromEnd?b:a,fromEnd?a:b,sections,fromStart?control(start,compiled.invalidPumpCycles()):fromEnd?control(end,compiled.invalidPumpCycles()):new FlowControl.Passive())
+                        pipes.add(new PassiveNetwork.Pipe(pipeId,fromEnd?b:a,fromEnd?a:b,sections,fromStart?control(start,compiled.switchedOff().keySet()):fromEnd?control(end,compiled.switchedOff().keySet()):new FlowControl.Passive())
                                 .withPorts(fromEnd?endPort:startPort,fromEnd?startPort:endPort)
                                 .withForbiddenDirections(checkRestrictions(start,end,startLink,endLink,points,fromEnd)));
                         mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!fromEnd);
@@ -1194,7 +1195,7 @@ public final class PhysicalFluidTopology {
             }
             // A check valve is no node, and belongs to the network of each of its sides.
             var ids=new TreeSet<Long>();for(long id:members){var valve=physical.containsKey(id)?null:physical.get(UnitPorts.device(id));if(physical.containsKey(id)||valve!=null&&valve.parts())ids.add(valve==null?id:valve.id);}
-            Optional<String> error=ids.stream().filter(compiled.invalidPumpCycles()::contains).findFirst().map(id->diagnostics.get(id));
+            Optional<String> error=ids.stream().filter(compiled.switchedOff()::containsKey).findFirst().map(id->diagnostics.get(id));
             for(int e=0;e<pipes.size();e++){var pipe=pipes.get(e);if(pipe.control() instanceof FlowControl.Valve&&!reliefPipes.contains(pipe.id())){var actuator=physical.get(reservoirs.get(pipe.first()).id());if(actuator!=null)pipes.set(e,pipe.withActuatorArea(actuator.geometry().area()));}}
             for(int p=0;p<pipes.size();p++){
                 var pipe=pipes.get(p);var measurementPoints=new ArrayList<PassiveNetwork.Pipe.ObservationPoint>();
@@ -1373,11 +1374,22 @@ public final class PhysicalFluidTopology {
         for(var segment:run.segments())hash=(hash^owners.get(segment.linkId()))*0x100000001b3L;
         hash=(hash^part)*0x100000001b3L;return (hash&Long.MAX_VALUE)==0?1:hash&Long.MAX_VALUE;
     }
-    private static FlowControl control(Device device,Set<Long> invalidPumps) {
-        if(device.control instanceof FlowControl.Pump pump&&invalidPumps.contains(device.id))return new FlowControl.Pump(0,pump.maximumAddedPressure());
-        if(device.control instanceof FlowControl.Compressor compressor&&invalidPumps.contains(device.id))return compressor.withDisplacement(0);
-        if(device.control instanceof FlowControl.Machine machine&&invalidPumps.contains(device.id))return machine.withSpeed(0);
+    private static FlowControl control(Device device,Set<Long> switchedOff) {
+        if(device.control instanceof FlowControl.Pump pump&&switchedOff.contains(device.id))return new FlowControl.Pump(0,pump.maximumAddedPressure());
+        if(device.control instanceof FlowControl.Compressor compressor&&switchedOff.contains(device.id))return compressor.withDisplacement(0);
+        if(device.control instanceof FlowControl.Machine machine&&switchedOff.contains(device.id))return machine.withSpeed(0);
         return device.control;
+    }
+    /** The link by which flow leaves each mover and each inline check valve ({@link TopologyCompiler#compile}). */
+    private static Map<Long,Long> oneWayOutlets(List<TopologyCompiler.Link> links,Map<Long,Direction> directions,Set<Long> outletLinks,Map<Long,Device> physical) {
+        var outlets=new HashMap<Long,Long>();
+        for(var link:links)for(boolean first:new boolean[]{true,false}) {
+            var d=physical.get(first?link.first():link.second());if(d==null)continue;
+            var kind=d.hydraulicKind();boolean mover=kind==TopologyCompiler.Kind.PUMP||kind==TopologyCompiler.Kind.COMPRESSOR,check=d.cutoff==Cutoff.CHECK&&!d.parts();
+            var out=directions.get(link.id());if(out!=null&&!first)out=opposite(out);
+            if(mover?outletLinks.contains(link.id()):check&&out==d.facing)outlets.put(d.id,link.id());
+        }
+        return outlets;
     }
     private static boolean positiveSide(Device device,Point neighbor){var p=device.position;var d=device.facing;return (neighbor.x-p.x)*d.x+(neighbor.y-p.y)*d.y+(neighbor.z-p.z)*d.z>0;}
     /**
