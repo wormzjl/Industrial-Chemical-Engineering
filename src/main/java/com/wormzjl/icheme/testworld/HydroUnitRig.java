@@ -362,9 +362,19 @@ public abstract class HydroUnitRig {
     void on(RefineryPlot.Place place) {
         if (place.lot.plan().width != Objects.requireNonNull(plan).width) throw new IllegalStateException(place.lot.name() + " was placed beside a rack " + plan.width + " wide, its plot has one of " + place.lot.plan().width);
         rack = place.rack();
+        name = place.lot.name();
         joined = true;
         // Where its signal cable leaves, on top of the rack.
         for (var at : place.trunk()) if (plant.inside(at)) plant.reserved.add(at);
+    }
+
+    /** The unit's name on the world's plot; null elsewhere. */
+    private @Nullable String name;
+
+    /** Where the line between the units that begins or ends at {@code stream}'s end comes on the unit's rack or off it. */
+    Set<BlockPos> doors(String stream) {
+        if (name == null) return Set.of();
+        return rack.doors(UnitPlan.over(RackLines.carriedAs(name, stream)), 2 * rack.column(joins.get(stream).at()) >= rack.width);
     }
 
     /** The rack, before anything else is built: a unit alone has it over its own ground, a unit in the row none. */
@@ -696,6 +706,7 @@ public abstract class HydroUnitRig {
         joins.put(stream, new End(at, way.getOpposite()));
         var cells = IntStream.rangeClosed(0, pipes).mapToObj(k -> at.relative(way, k)).toList();
         hold(new Lead(at, cells), stream);
+        plant.kept.addAll(doors(stream));
         // The line between the units comes straight up to it.
         if (plant.inside(at.relative(way.getOpposite()))) plant.reserved.add(at.relative(way.getOpposite()));
         return new Lead(at, cells.subList(1, cells.size()));
@@ -869,7 +880,8 @@ public abstract class HydroUnitRig {
                 PlantBuilder.Way route;
                 try {
                     var start = from.cells().getLast();
-                    route = kind != null && rides(start, t) ? plant.ride(start, t, Set.of(from.meets(), at), bore, List.of(rack), List.of(name))
+                    // A line whose pieces stand near each other goes beside the rack, wherever its tee lies.
+                    route = kind != null && rides(start, t) && rack.carries(name) ? plant.ride(start, t, Set.of(from.meets(), at), bore, List.of(rack), List.of(name))
                             : PlantBuilder.Way.of(plant.path(start, t, Set.of(from.meets(), at), true, top));
                 } catch (IllegalStateException none) {
                     tried.add(none.getMessage());
@@ -879,6 +891,10 @@ public abstract class HydroUnitRig {
                 var options = new ArrayList<>(Collections.nCopies(cells.size(), -1));
                 cells.addAll(route.cells());
                 options.addAll(route.options());
+                if (new HashSet<>(cells).size() != cells.size()) {
+                    tried.add("a way back through its own first pipes");
+                    continue;
+                }
                 lay(name, new PlantBuilder.Way(cells, options), from.meets(), at, bore);
                 tees.add(at);
                 return;
@@ -922,7 +938,7 @@ public abstract class HydroUnitRig {
 
     /** A line {@code name} of bore {@code bore} from the line {@code inlet}, near its end, onto the line {@code outlet}, near its start; both stand already. Its second pipe, straight and free for a valve. */
     public BlockPos link(String name, String inlet, String outlet, double bore) {
-        return link(name, inlet, outlet, bore, Integer.MAX_VALUE, LIQUIDS);
+        return link(name, inlet, outlet, bore, Integer.MAX_VALUE, LIQUIDS, false);
     }
 
     /**
@@ -935,7 +951,7 @@ public abstract class HydroUnitRig {
 
     /** The same, a long one by the rack: a compressor's spillback is a gas. */
     void spillback(String name, String discharge, String drum, double bore, double pressure, int kind) {
-        valve(name, name, link(name, discharge, drum, bore, 3 * RUN, kind), Duty.PRESSURE, pressure);
+        valve(name, name, link(name, discharge, drum, bore, 3 * RUN, kind, true), Duty.PRESSURE, pressure);
     }
 
     /** The mass flow through valve {@code name}, kg/s, as its page shows it. */
@@ -951,20 +967,22 @@ public abstract class HydroUnitRig {
 
     /** The same, its tee no later than the pipe {@code last} of the inlet's line, or the first after it that has room. */
     public BlockPos link(String name, String inlet, String outlet, double bore, int last) {
-        return link(name, inlet, outlet, bore, last, LIQUIDS);
+        return link(name, inlet, outlet, bore, last, LIQUIDS, false);
     }
 
-    /** The same, a long one by the rack; its tee no later than the pipe {@code last} of the inlet's line, or the first after it that has room. */
-    private BlockPos link(String name, String inlet, String outlet, double bore, int last, int kind) {
+    /** The same, a long one by the rack; its tee no later than the pipe {@code last} of the inlet's line, or the first after it that has room. {@code probed}: a
+     * pressure probe goes on top of its valve and looks along the line ({@link #sighted}). */
+    private BlockPos link(String name, String inlet, String outlet, double bore, int last, int kind, boolean probed) {
         var from = lines.get(inlet);
         int end = from.size() - 1 - RUN, near = Math.min(last, end);
+        var why = new ArrayList<String>();
         for (int tried = 0; tried <= end - RUN; tried++) {
             int i = tried <= near - RUN ? near - tried : RUN + tried;
             if (!clear(from, i)) continue;
             var at = from.get(i);
             var along = PlantBuilder.toward(at, from.get(i + 1)).getAxis();
             for (var side : Direction.values()) {
-                if (side.getAxis() == along) continue;
+                if (side.getAxis() == along || probed && side.getAxis() == Direction.Axis.Y) continue;
                 var cells = new ArrayList<BlockPos>();
                 boolean free = true;
                 for (int k = 1; k <= 3 && free; k++) {
@@ -972,17 +990,21 @@ public abstract class HydroUnitRig {
                     free = plant.free(cell, PlantBuilder.around(at.relative(side, k - 1), at.relative(side, k + 1))) && !plant.kept.contains(cell);
                     cells.add(cell);
                 }
-                if (!free || !open(cells, 1)) continue;
+                if (!free || !open(cells, 1) || probed && !sighted(cells, 1)) continue;
+                // The line itself may not rise beside its valve.
+                var sight = probed ? List.of(cells.getFirst().above(), cells.getLast().above()).stream().filter(plant.kept::add).toList() : List.<BlockPos>of();
                 try {
                     tee(name, new Lead(at, cells), outlet, true, bore, kind);
                 } catch (IllegalStateException none) {
+                    sight.forEach(plant.kept::remove);
+                    why.add(none.getMessage());
                     continue;
                 }
                 tees.add(at);
                 return at.relative(side, 2);
             }
         }
-        throw new IllegalStateException("No line " + name + " from " + inlet + " to " + outlet);
+        throw new IllegalStateException("No line " + name + " from " + inlet + ", " + from.stream().map(BlockPos::toShortString).toList() + ", to " + outlet + ": " + (why.isEmpty() ? "no clear pipe with a free side" : String.join("; ", why)));
     }
 
     // ---- the valves and their controls ----------------------------------------------------------------------------------
@@ -1035,9 +1057,9 @@ public abstract class HydroUnitRig {
         return true;
     }
 
-    /** Whether a pressure probe on top of a valve on pipe {@code i} of {@code path} can be reached: it looks along the line, so nothing stands on the pipes beside the valve. */
+    /** Whether a pressure probe on top of a valve on pipe {@code i} of {@code path} can be reached: it looks along the line, so that lies level there and nothing stands on the pipes beside the valve. */
     private boolean sighted(List<BlockPos> path, int i) {
-        for (var beside : List.of(path.get(i - 1), path.get(i + 1))) if (beside.getY() == path.get(i).getY() && !plant.level.getBlockState(beside.above()).isAir()) return false;
+        for (var beside : List.of(path.get(i - 1), path.get(i + 1))) if (beside.getY() != path.get(i).getY() || !plant.level.getBlockState(beside.above()).isAir()) return false;
         return true;
     }
 
@@ -1049,7 +1071,7 @@ public abstract class HydroUnitRig {
         for (var side : Direction.values()) {
             var beside = at.relative(side);
             if (!beside.equals(path.get(i - 1)) && !beside.equals(path.get(i + 1))) plant.kept.add(beside);
-            else if (duty == Duty.PRESSURE && beside.getY() == at.getY()) plant.kept.add(beside.above());
+            else if (duty == Duty.PRESSURE) plant.kept.add(beside.above());
         }
     }
 

@@ -131,11 +131,29 @@ final class PipeRack {
         return new RackTiers.Slot(lane.column(), lane.position(), lane.width(), lane.from(), lane.to(), ends.contains(at(lane.from(), lane.column(), lane.tier())), ends.contains(at(lane.to(), lane.column(), lane.tier())));
     }
 
+    /** Where the line {@code line}, not laid yet, comes on and off at its kept places from the side {@code high} of the last column or the other: the way across under the lowest tier and the block beside the rack. */
+    Set<BlockPos> doors(String line, boolean high) {
+        var out = new HashSet<BlockPos>();
+        for (var place : held.getOrDefault(line, List.of())) for (boolean low : new boolean[]{true, false}) {
+            if (low ? place.low() : place.high()) continue;
+            var lane = place.lane();
+            int s = low ? lane.from() : lane.to(), y = lane.tier() - 1;
+            if (lane.tier() == tiers.getFirst()) for (int c = lane.column(); c >= 0 && c < width; c += high ? 1 : -1) out.add(at(s, c, y));
+            out.add(at(s, high ? width : -1, y));
+        }
+        return out;
+    }
+
     /** The lanes of {@code tier} that no line may take: those laid and those kept. */
     private List<Lane> closed(int tier) {
         var out = new ArrayList<>(lanes.get(tier));
         for (var places : held.values()) for (var place : places) if (place.lane().tier() == tier) out.add(place.lane());
         return out;
+    }
+
+    /** Whether the rack was planned with the line {@code line}. */
+    boolean carries(String line) {
+        return lines.containsKey(line);
     }
 
     /** The height of the tier that {@code line} takes. */

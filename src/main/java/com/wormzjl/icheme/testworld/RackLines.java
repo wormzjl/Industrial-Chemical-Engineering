@@ -322,6 +322,13 @@ final class RackLines {
         return out;
     }
 
+    /** The stream that {@code unit}'s {@code stream} is on its rack beyond the limit, which is planned by that name ({@link UnitPlans#between}). */
+    static String carriedAs(String unit, String stream) {
+        if (stream.equals(LoopAbsorber.LEAN)) for (var pump : TreatingUnit.LEAN_PUMPS) if (pump.unit().equals(unit)) return pump.lean();
+        for (var header : Header.values()) for (var branch : branches(header, (name, of) -> name.equals(unit) && of.equals(stream) ? new End(BlockPos.ZERO, Direction.EAST) : null)) return header.stream;
+        return stream;
+    }
+
     /** The end that {@code unit} left open for {@code stream}; null where it does not stand or has none. */
     private @Nullable End end(String unit, String stream) {
         return units.containsKey(unit) ? units.get(unit).joins.get(stream) : null;
@@ -337,6 +344,7 @@ final class RackLines {
         for (var unit : units.values()) {
             for (Collection<BlockPos> cells : List.of(unit.plant.devices, unit.plant.reserved)) for (var at : cells) if (plant.inside(at)) plant.reserved.add(at);
             for (var at : unit.plant.kept) if (plant.inside(at)) plant.kept.add(at);
+            for (var stream : unit.joins.keySet()) plant.kept.removeAll(unit.doors(stream));
             // The unit kept the block before each open end free for the line that comes to it here.
             for (var end : unit.joins.values()) plant.reserved.remove(end.at().relative(end.out()));
         }

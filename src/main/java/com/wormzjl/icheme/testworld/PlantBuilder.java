@@ -551,18 +551,21 @@ public final class PlantBuilder {
         try {
             for (int turn = 1; ; turn++) {
                 var taken = new ArrayList<PipeRack.Run>();
-                int kept = crossings.size();
+                int bays = crossings.size();
+                var own = new ArrayList<BlockPos>();
                 // Where the way to a station, or from it, is blocked the line takes the next one.
                 var way = new BlockPos[1];
                 try {
-                    return ride(from, to, joins, bore, racks, names, taken, way);
+                    return ride(from, to, joins, bore, racks, names, taken, way, own);
                 } catch (IllegalStateException none) {
                     for (int k = 0; k < taken.size(); k++) racks.get(k).release(taken.get(k));
-                    uncross(kept);
+                    uncross(bays);
                     if (first == null) first = none;
                     if (taken.isEmpty() || turn == STATIONS) throw first;
                     var rack = racks.get(taken.size() - 1);
                     if (!rack.shun(Math.clamp(rack.station(way[0]), rack.first, rack.last))) throw first;
+                } finally {
+                    own.forEach(kept::remove);
                 }
             }
         } finally {
@@ -573,7 +576,7 @@ public final class PlantBuilder {
     /** How many stations a line tries. */
     private static final int STATIONS = 16;
 
-    private Way ride(BlockPos from, BlockPos to, Set<BlockPos> joins, double bore, List<PipeRack> racks, List<String> names, List<PipeRack.Run> taken, BlockPos[] tried) {
+    private Way ride(BlockPos from, BlockPos to, Set<BlockPos> joins, double bore, List<PipeRack> racks, List<String> names, List<PipeRack.Run> taken, BlockPos[] tried, List<BlockPos> own) {
         var cells = new ArrayList<BlockPos>();
         var options = new ArrayList<Integer>();
         var at = from;
@@ -595,6 +598,8 @@ public final class PlantBuilder {
                     if (bay(cell)) crossings.add(cell.immutable());
                 } else if (!level.getBlockState(cell).isAir() || devices.contains(cell) || reserved.contains(cell) || kept.contains(cell)) throw new IllegalStateException("The way under the rack is taken at " + cell.toShortString());
             }
+            // The line's other pipes keep out of its own way across.
+            for (int i = 0; i < run.cells().size(); i++) if (run.options().get(i) == PipeRack.PLAIN && kept.add(run.cells().get(i))) own.add(run.cells().get(i));
             tried[0] = run.before();
             plain(cells, options, path(at, run.before(), k == 0 ? joins : Set.of(), true, Math.max(at.getY(), run.before().getY())));
             cells.addAll(run.cells());
