@@ -89,7 +89,7 @@ At each cycle, from the two sides' last solves:
 2. **Where the two laws meet** is the flow and the pressure of the joined line. For turbulent lines and pump curves that is right in one step.
 3. **Who hands what over.** The larger r holds its flow the harder.
    - *Upstream larger*: the void shows the pressure, wide open. The generator gives the flow, at up to a tenth over the shown pressure and never over E upstream.
-   - *Downstream larger*: the generator stands at the pressure, wide open, and gives what the line draws. The void takes that flow, down to a tenth under the pressure.
+   - *Downstream larger*: the generator stands at the pressure, wide open, and gives what the line draws, up to 0.998 of the account. The void takes that flow, down to a tenth under the pressure.
    - It changes over at 1.5 times, so it does not flutter. Either way the first error shrinks by the smaller of gain and 1/gain.
 4. **Six tenths of the way each cycle**, where both sides flow. Side by side, several valves answer at once and would overshoot.
 5. **The flow's correction** brings the account back to 1.5 cycles from outside 1.25 to 2, by at most half of the flow.
@@ -207,16 +207,22 @@ The purges have no check valve, so the loops stay joined through them. One behin
 
 **Formats**: a section `CheckFacts` appended to `FactsSection.ALL`, schema 37; its cycle's state in the topology state, number 63 after the tank's 62. An older save has no account: its check valves start empty and its networks are compiled anew. No fact is lost.
 
-## 10. From the tank's commits
+## 10. On the tank's commits
 
-| | |
+The owner keeps the tank ("Keep the new tank code", ruling of 10:15): it is proved and merged, beside the check valve. So nothing is picked apart. This is built on the merged tank.
+
+| Commit | For the check valve |
 |---|---|
-| Needed | of `686b3310c` its change in `IslandCoordinator`: a wide-open outlet's rest rule. Its hooks in `LoggedUnitCut` and its `HEAD_STEP` are not |
-| Harmless | `e5cc99bfd`, 16 slots: a check valve uses 2. It renames port nodes in the saved state, so it wants a state number of its own, as the tank's 62 |
-| Not needed | the table, `HoldupCycles`, everything `Storage…` |
-| Independent | `d80571040`, the absorber's five passes: column files only |
+| `686b3310c`, rest rules | **Shared.** `IslandCoordinator.portPlanned` lets an outlet stand while its valve is wide open: every check valve whose downstream side sets the flow rests by it. The tank's proof proves it. Not shared: `HEAD_STEP`; `UnitCut.stepped` gets the check valve's own bound as an argument |
+| `132932042`, `StorageCut` | **Two patterns.** `through`: past a held network at once. `OFFERED`: a wide-open generator offers 0.998 of what it may give, or its makeup may not stand from cycle to cycle. Section 3.3 must do the same, so a check valve that hands the flow up offers 0.998 of its account |
+| `e5cc99bfd`, 16 slots | **Shared identities.** A check valve uses slots 0 and 1 of its pipe's own id |
+| `1c0622300`, wiring | **The same places** in `WorldTopologyLedger`, `FluidFacts`, `PhysicalRegistry`, `FluidWorldAuthority`; one more entry in each. State 63 after its 62; facts schema stays 37 |
+| `7777e20f5`, tests | `EventPathWorld` runs a second cut beside the desalters: a check valve's goes in the same way. `StorageRig` is the model for a rig |
+| `36b792472`, tables and cycles; `64b2e8c6a`, releases; `440b70d78`, `2f3ea7c99` | Nothing: a check valve has no contents to flash, no air, no level and no nozzles |
+| `d80571040`, the absorber's five passes | Nothing: column files only. It merges with the tank |
 
-The owner keeps the tank (ruling of 10:15), so nothing need be picked apart: prove and merge the tank, then build this on top. If this must come first: a branch from the plant's tip with `d80571040` picked, and the one file of `686b3310c`. The whole commit does not pick cleanly: it edits a method that `36b792472` moved into `LoggedUnitCut`.
+- **What the tank's proof must show first** for this one's sake: that a line rests at a wide-open outlet, and that a held line comes back past cycles that ran on without it.
+- **The two side by side** *(inferred)*: a tank ends its lines' networks by itself. A check valve behind a tank's pump is a second end in the same line, with the pump alone between them. Both keep one grid, so no slice is cut unevenly.
 
 ## 11. The build
 
@@ -272,4 +278,3 @@ The owner keeps the tank (ruling of 10:15), so nothing need be picked apart: pro
 5. Four or more pumps side by side on a stiff line: build the joint answer now, or state the limit: **state it**; none of our plants has one.
 6. Check valves on the three purges, which part the loops from each other: **yes**, with the four on the sour waters.
 7. The valve's page: how much it holds and whether it passes: **both**, two lines.
-8. Order with the tank: **the tank first**, for its rest rule, its slots and state 62.
