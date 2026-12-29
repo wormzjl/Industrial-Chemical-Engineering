@@ -147,7 +147,27 @@ it solved in 6 of 6. It is the column solver's start on a feed with a heavy end,
 - **The recycle runs away on fixed side draws**: with too little turned a pass T-501's bottoms, and so R-502's feed, grew to 96 and 135 kg/s. Held on a set flow, with the bleed on T-501's level, every sheet closed.
 - R-502 on aged catalyst wants more than 398 C at its inlet and has 18 K to its alarm: more catalyst is to be sized.
 
-### 6.6 Proposal: saturation diffuses like every other reaction (for the owner; nothing changed)
+### 6.6 Proposal: saturation diffuses like every other reaction (withdrawn 2026-12-29: it does not cure the heat)
+
+**The proposal's numbers were wrong.** The hand calculation below gave a diesel's cuts 0.19 to 0.38 of the pellet. The law tool with the term in it *(computed, `tools/catalyst-law/law.mjs`, change kept in `tmp/unbuilt/saturation-pores.patch`)* gives 0.998:
+saturation is slow (13 % in 0.6 h), so the molecules reach the whole pellet. The Thiele modulus is 0.08, where the hand calculation had 2.6 to 5.2, most likely a slip of units. The refit moves the constant from 0.2326 to 0.2328 per hour.
+
+| Share of the pellet reached | Each cut as its own molecule (form 1) | Held by resins, 2.6 nm (form 2, all of it) |
+|---|---|---|
+| Diesel, 345 C | 0.998 | 0.987 |
+| Gas oil, 370 C, 12 MPa of hydrogen | 0.98 | 0.91 |
+| Residue, 358 C, 12.5 MPa | 0.91 to 0.94 | 0.77 |
+| Residue, 390 C | 0.89 to 0.92 | 0.74 |
+
+The trials of 6.3 wanted 0.5 to 0.1 for residue. Hydrogen in check a would fall from 1.77 to about 1.71 wt% with form 1 and to 1.60 at most with form 2 (source: 0.75 to 1.0); in check b from 2.53 to about 2.46 and 2.31 (source: 1.67) *(inferred, a straight line
+through the two trials)*.
+
+**Saturation is not all of the misfit** *(inferred from the same line)*. With no saturation at all the checks would still use about 1.05 and 1.70 wt%: they also remove more sulfur than the units did (90 % for 75 to 78, and 100 % for 93).
+
+**What could slow it on residue** *(candidates, none checked)*: nitrogen, resins and asphaltenes held on the hydrogenation sites, which the model counts for cracking but not here; the first order in hydrogen, fitted at 5 MPa and used at 12.5; the capacity of the heavy cuts, which is a fit. Each needs a source first.
+
+What follows is the proposal as it was written; its table of rates does not hold, its table of the equilibrium does.
+
 
 **What is wrong** *(read)*. The record `saturation` says `"size": "own"`, as the sulfur and nitrogen records do. Their rates go through the pellet's pores: `BedKinetics.constant` takes the molecule's size, the oil's viscosity and the pellet, and slows the rate by the
 share of the pellet it reaches. The march of `BedSolve` (lines 1099 to 1108) does not do it for saturation: every cut saturates at the full rate, whatever its size, the pellet's or the oil's viscosity. Its constant, a fit on one light-oil point, hides the diffusion of that oil.

@@ -549,6 +549,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - - 2026-12-29: T-601, T-302 and T-701 are sized on package R's chemistry, their kettles and A-601 with a fifth to spare; the five cases are made again (`TEST_WORLD_TREATING_PLAN.md` 11)
 - - 2026-12-29: U-300 alone passes on the new sizes with its three outages (`MAKEUP_PRESSURE_REVIEW.md` 8); first sizes of U-400 and U-500 and the model's checks: the residue uses twice a real unit's hydrogen, by saturation (`HYDROPROCESSING_REALISM_PLAN.md` 6)
 - - 2026-12-29: the low-low level switch of a drum is written for U-500's new rig (`HydroControls.lowLow`, `HydroUnitRig.lowLow`): one switch shuts the column's feed and its heater's fuel; no rig uses it yet, no Gradle run
+- - 2026-12-29: the saturation proposal is withdrawn: with the pellet's pores in the law tool a diesel's cuts reach 0.998 of the pellet and a residue's 0.89 to 0.94, so the form cures nothing; the hand calculation behind it was wrong. No code changed.
 
 ## Open items
 
