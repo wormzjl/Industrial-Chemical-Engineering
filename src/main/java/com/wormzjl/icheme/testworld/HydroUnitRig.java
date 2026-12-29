@@ -1776,7 +1776,7 @@ public abstract class HydroUnitRig {
     }
 
     /** The share of its full rate a reactor's oil counts as on at, and the share of the unit's feed a product counts as made at. */
-    private static final double FULL = .95, MADE = 1e-4;
+    static final double FULL = .95, MADE = 1e-4;
 
     /** What a unit reaches on its way up, for a review to watch: the hydrogen at each pump's mark, each reactor's oil at its full rate, the column running, each product, the levels at their sets. */
     public Map<String, java.util.function.BooleanSupplier> marks() {
@@ -1787,6 +1787,7 @@ public abstract class HydroUnitRig {
         oils().forEach((tag, rate) -> out.put("oil on " + tag, () -> cycle(tag) != null && cycle(tag).feedKilogramsPerSecond() >= FULL * rate));
         for (var column : columns()) out.put((sections.isEmpty() ? "the column" : column.tag()) + " on its table", () -> runs(column));
         for (var product : products()) out.put(product, () -> crossing(product) >= MADE * feed);
+        if (absorber != null) for (var stream : List.of(LoopAbsorber.LEAN, LoopAbsorber.RICH)) out.put(stream + " of " + absorber.tag(), () -> crossing(stream) >= FULL * absorber.pump().flow());
         out.put("levels at their sets", () -> offLevels().isEmpty());
         return out;
     }

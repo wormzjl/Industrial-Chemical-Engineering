@@ -311,6 +311,22 @@ public final class TreatingRig extends HydroUnitRig {
         return out;
     }
 
+    /** The share of the design's acid gas that counts as made: what the loops' sulfur gives goes with their crude and their beds. */
+    private static final double ACID = .5;
+
+    /**
+     * What treats is a flow: each absorber's solvent and the rich solvent at their full rates, and the acid gas out of the regenerator. The first filling of a lean line once stood for its solvent through three
+     * runs in which none came.
+     */
+    @Override
+    public Map<String, java.util.function.BooleanSupplier> marks() {
+        var out = super.marks();
+        for (var pump : TreatingUnit.LEAN_PUMPS) out.put(pump.lean(), () -> crossing(pump.lean()) >= FULL * asked(pump));
+        out.put(TreatingUnit.RICH, () -> crossing(TreatingUnit.RICH) >= FULL * TreatingUnit.LEAN_PUMPS.stream().mapToDouble(this::asked).sum());
+        out.put(TreatingUnit.ACID_GAS, () -> crossing(TreatingUnit.ACID_GAS) >= ACID * TreatingUnit.SIZED.fresh().get(TreatingUnit.ACID_GAS).mass());
+        return out;
+    }
+
     /** The supplies, open, and the products' voids. */
     private void boundaries() {
         var catalog = MaterialRuntime.active();
@@ -409,6 +425,8 @@ public final class TreatingRig extends HydroUnitRig {
         out.append(String.format(Locale.ROOT, "; D-602 %.2f bar level %.1f loading %.4f strength %.4f", pressure(TreatingUnit.SURGE_DRUM) / 1e5, levelPercent(TreatingUnit.SURGE_DRUM, false), loading(TreatingUnit.SURGE_DRUM), strength()));
         for (var pump : TreatingUnit.LEAN_PUMPS)
             out.append(String.format(Locale.ROOT, "; %s %s rise %.1f bar back %.3f kg/s, %.1f C at the absorber", pump.tag(), duty(pump.tag()), rise(pump.tag()) / 1e5, through(pump.spillback()), temperature(pump.lean()) - 273.15));
+        out.append(String.format(Locale.ROOT, "; rich loading %.4f, reboiler %.2f MW", loading(TreatingUnit.FLASH_DRUM), view == null ? Double.NaN
+                : view.duties().stream().filter(d -> d.kind() == com.wormzjl.icheme.science.plant.column.OperationView.DutyKind.REBOILER).mapToDouble(com.wormzjl.icheme.science.plant.column.OperationView.Duty::booked).sum() / 1e6));
         out.append(String.format(Locale.ROOT, "; D-602 at %.2f C", state(TreatingUnit.SURGE_DRUM) == null ? Double.NaN : state(TreatingUnit.SURGE_DRUM).temperature() - 273.15));
         out.append("; kg/s");
         for (var stream : IN) out.append(String.format(Locale.ROOT, " %s %.3f", stream, crossing(stream)));
