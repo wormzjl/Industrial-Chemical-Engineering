@@ -530,5 +530,5 @@ U-500'S RACK at its fullest place, 10 blocks out from the battery limit; 3 bays
 - **The world on its plot, built whole** *(measured, `review-refinery`, 2026-12-29 23:08)*: six units, 19 lines on the racks (all found in the ninth order), twenty check valves marked unit boundaries, six stations cabled with no socket unbound.
   A west unit's rack counted its legs from its far end while its lines' places were given counting from the limit, so a kept place could come on at a leg: the legs now stand where that count has them. A line keeps off its own cells laid before.
   Nothing ran in it: the settings were not put in.
-- **The player's world is this plot** (`ReactionTestWorld.started`). The row's code and its tests still stand, unused by it.
+- **The player's world is this plot** (`ReactionTestWorld.started`). The row is gone with its code and its tests. U-300, U-600, U-700 and U-800 still can stand alone without a rack, for their game tests.
 - **To be seen at the first run:** whether three quench lines and the make-up find clear pipe for their tees on U-400's treat gas line, and three on U-500's; no tee stands on a rack.

@@ -64,7 +64,10 @@ public final class RackReviewWorld {
         joins(helper, "review-rack-u500", (level, limit) -> HydroCrackerRig.racked(level, limit, List.of(), List.of()), HydroCrackerRig::build);
     }
 
-    /** Every unit that has a rig by its rack on the refinery plot, with its roads, the main rack, the lines between them and the control room, cabled; nothing is set. */
+    /** The check valves that part the units: one on each of the 19 lines between them, and U-800's own ahead of what it buys. */
+    private static final int BOUNDARIES = 20;
+
+    /** Every unit by its rack on the refinery plot, with its roads, the main rack, the lines between them and the control room, cabled; nothing is set. */
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-refinery")
     public static void theUnitsStandOnTheirPlot(GameTestHelper helper) {
         if (ReviewBatch.skipped(helper, "review-refinery")) return;
@@ -74,8 +77,7 @@ public final class RackReviewWorld {
         var fitted = new HashSet<ReactionTestWorld.Built<?>>();
         try {
             world[0] = RefineryWorld.build(helper.getLevel(), spawn(helper), ReactionTestWorld.UNITS);
-            long racked = ReactionTestWorld.UNITS.stream().filter(unit -> unit.byRack() != null).count();
-            if (world[0].units.size() < racked) failure[0] = "only " + world[0].units.stream().map(u -> u.unit.name()).toList() + " built (refinery_world lines in the log)";
+            if (world[0].units.size() < ReactionTestWorld.UNITS.size()) failure[0] = "only " + world[0].units.stream().map(u -> u.unit.name()).toList() + " built (refinery_world lines in the log)";
         } catch (RuntimeException e) {
             failure[0] = "build: " + e.getMessage();
             IChemE.LOGGER.error("refinery_review build failed", e);
@@ -97,7 +99,14 @@ public final class RackReviewWorld {
         }).thenExecute(() -> {
             var wrong = new ArrayList<String>();
             if (failure[0] != null) wrong.add(failure[0]);
-            else world[0].unjoined().forEach((where, what) -> wrong.add(where + ": " + what));
+            else {
+                world[0].unjoined().forEach((where, what) -> wrong.add(where + ": " + what));
+                var marks = world[0].boundaries();
+                if (marks.size() != BOUNDARIES) wrong.add(marks.size() + " unit boundaries of " + BOUNDARIES);
+                marks.forEach((valve, marked) -> {
+                    if (!marked) wrong.add(valve + " bears no unit boundary mark");
+                });
+            }
             if (world[0] != null) {
                 for (var unit : world[0].units) {
                     UnitRun.pieces(unit.rig);
@@ -111,7 +120,7 @@ public final class RackReviewWorld {
     }
 
     /** The plot's spawn, its ground clear north of the test's own structure block. */
-    private static BlockPos spawn(GameTestHelper helper) {
+    static BlockPos spawn(GameTestHelper helper) {
         var level = helper.getLevel();
         var plot = RefineryWorld.ground(BlockPos.ZERO);
         var corner = helper.absolutePos(new BlockPos(-plot.x0() + 48, 0, -plot.z1() - 22));

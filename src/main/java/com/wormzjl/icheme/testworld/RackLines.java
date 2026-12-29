@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.testworld.HydroUnitRig.End;
 import com.wormzjl.icheme.testworld.RefineryPlot.Place;
@@ -216,7 +217,7 @@ final class RackLines {
     private final Map<String, List<BlockPos>> lines = new LinkedHashMap<>();
     private final Map<String, Double> bores = new LinkedHashMap<>();
     private final Map<String, Route> routes = new LinkedHashMap<>();
-    /** The check valves at the battery limits: each is to be marked a unit boundary (step 8 of the batch), so that the units are solved apart. */
+    /** The check valves at the battery limits: each is marked a unit boundary, so that the units are solved apart. */
     final List<Boundary> boundaries = new ArrayList<>();
     /** Each line's meter at its unit's battery limit, by the line's name. */
     final Map<String, UUID> meters = new LinkedHashMap<>();
@@ -479,6 +480,13 @@ final class RackLines {
     }
 
     /** The chunks the lines are laid in. */
+    /** Each of {@link #boundaries} by its name, and whether the network that stands takes it for a unit's boundary. */
+    Map<String, Boolean> marked() {
+        var out = new LinkedHashMap<String, Boolean>();
+        for (var valve : boundaries) out.put(valve.name(), plant.world.at(plant.position(valve.at())).flatMap(r -> plant.world.committedDevice(r.device().id())).filter(d -> d.unitBoundary() == PhysicalFluidTopology.UnitBoundary.MARKED).isPresent());
+        return out;
+    }
+
     List<ChunkPos> chunks() {
         return plant.chunks();
     }

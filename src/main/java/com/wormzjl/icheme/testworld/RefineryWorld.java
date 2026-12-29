@@ -18,8 +18,7 @@ import java.util.Map;
 
 /**
  * The reaction test world's units on their refinery plot ({@link RefineryPlot}; batch 2026-12-25-amine-absorption, {@code TEST_WORLD_LAYOUT_PLAN.md}, step L2): the roads, each unit beside its own rack, the main
- * rack with the lines between the units, and the control room with a station and a process simulator for each unit and three big screens. {@link ReactionTestWorld} builds the row until every unit has a rig that
- * stands by its rack ({@link Unit#byRack}); then it builds this, and the row goes.
+ * rack with the lines between the units, and the control room with a station and a process simulator for each unit and three big screens. {@link ReactionTestWorld} builds it at its first load.
  */
 public final class RefineryWorld {
     /** The units that stand, in the order given. */
@@ -37,7 +36,7 @@ public final class RefineryWorld {
     }
 
     /**
-     * Those of {@code units} that have a rig by the rack, each in its place of the plot whose spawn is {@code spawn}, a clear cell on the ground. Each is tried by itself: a fault is logged and leaves the others. The
+     * {@code units}, each in its place of the plot whose spawn is {@code spawn}, a clear cell on the ground. Each is tried by itself: a fault is logged and leaves the others. The
      * chunks of the units are held until their settings are in or their plants are released, those of the lines between them until {@link #release}.
      */
     public static RefineryWorld build(ServerLevel level, BlockPos spawn, List<Unit<?>> units) {
@@ -45,9 +44,7 @@ public final class RefineryWorld {
         plot.pave(level);
         var rigs = new LinkedHashMap<Unit<?>, HydroUnitRig>();
         for (var unit : units) try {
-            var rig = rig(level, unit, plot.place(unit.name()));
-            if (rig != null) rigs.put(unit, rig);
-            else IChemE.LOGGER.warn("refinery_world unit={} has no rig beside its rack yet; its place stays empty", unit.name());
+            rigs.put(unit, rig(level, unit, plot.place(unit.name())));
         } catch (RuntimeException e) {
             IChemE.LOGGER.error("refinery_world unit={} build failed", unit.name(), e);
         }
@@ -76,10 +73,9 @@ public final class RefineryWorld {
         return new RefineryWorld(out, lines);
     }
 
-    /** {@code unit} built at {@code place}; null where it has no rig by the rack. */
-    private static <R extends HydroUnitRig> @Nullable R rig(ServerLevel level, Unit<R> unit, RefineryPlot.Place place) {
-        if (unit.byRack() == null) return null;
-        var rig = unit.byRack().apply(level, place.limit());
+    /** {@code unit} built at {@code place}. */
+    private static <R extends HydroUnitRig> R rig(ServerLevel level, Unit<R> unit, RefineryPlot.Place place) {
+        var rig = unit.rig().apply(level, place.limit());
         rig.on(place);
         try {
             unit.build().accept(rig);
@@ -128,6 +124,11 @@ public final class RefineryWorld {
     /** Lets the chunks of the lines between the units go; each unit's go with its plant. */
     public void release() {
         if (lines != null) lines.release();
+    }
+
+    /** The check valves at the units' battery limits that were marked unit boundaries, by their names, and whether each bears the mark. */
+    public Map<String, Boolean> boundaries() {
+        return lines == null ? Map.of() : lines.marked();
     }
 
     /** What does not stand or is not joined, by the unit's name or "between the units"; empty: nothing. */

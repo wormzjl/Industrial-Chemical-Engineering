@@ -36,7 +36,7 @@ import static net.minecraft.core.Direction.*;
  * </pre>
  * The solvent goes round without a booster pump: D-601's pressure lifts it into the column, and the column's, with the kettle on high saddles, brings it back through both
  * exchangers to D-602. Alone, the unit takes a rich stream of its own and gives its lean solvent to voids that stand at the absorbers' pressures, behind valves that pass what
- * the absorbers ask; in the reaction test world its solvent's ends are left open for {@link TreatingLines}, and the absorbers' own valves are the only ones. A lean pump runs at a set flow, a fifth over that; what the valve leaves goes back to D-602.
+ * the absorbers ask; in the reaction test world its solvent's ends are left open for {@link RackLines}, and the absorbers' own valves are the only ones. A lean pump runs at a set flow, a fifth over that; what the valve leaves goes back to D-602.
  *
  * <p>The offsets below are from the regenerator's column. Its rig ({@link CrudeUnitPlant.Rig}) stands on the same builder; its feed and its kettle's product and heat are this unit's.
  */

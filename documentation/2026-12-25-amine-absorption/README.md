@@ -621,6 +621,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: a pump's suction limit is read at the liquid's own flow, so water that reaches a pump running on gas no longer holds it ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 34)
 - 2026-12-29: a machine with a check valve, a second machine or a cooled spillback round it runs; the layout switches off only a loop of lines and valves alone, and says to put a cooler in it ([NETWORK_FAULTS_REVIEW.md](NETWORK_FAULTS_REVIEW.md), section 35)
 - 2026-12-29: The reaction test world a player makes is the refinery plot: six units by their racks, 19 lines between them, the control room; built whole in `review-refinery`, not run with its settings in
+- 2026-12-29: The row of the reaction test world is gone, with its line builders and their tests: the plot is the only form. `review-refinery` asks that each of the 20 check valves between the units bears its unit boundary mark; `review-reaction-start` (new) makes the world as its first load does, until all settings are in. U-800's beds are filled to what they hold (992 items since its set is 3.2 m; its GameTest is green). In the joined world the hydrogen loops of U-500 and U-400 go held 500 and 600 ticks after the settings; the column thread has the saves.
 
 ## Open items
 
