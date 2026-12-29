@@ -267,6 +267,7 @@ The owner keeps the tank ("Keep the new tank code", ruling of 10:15): it is prov
 | **A. Every check valve, always, by section 3** | all of the above; the solver's slope | one rule. Works where players put one. The owner's choice as he said it |
 | B. Every check valve, plain lag or secant | the three make-ups and the import break | nothing: ruled out |
 | C. Only where a flow or level valve or a displacement pump stands in the same run, without a branch between. Else the mask of today | two check valves that look alike act differently. P-403 and the make-ups stay joined | half the size; no solver change; no joining again, since it asks what is built and not what a valve does. A wide-open valve there still has a gain of 0.005. Enough for U-700 |
+| **D. Only where its builder marks it a unit boundary**; else the mask of today. **The owner's choice**, 2026-12-29, in place of A (section 16) | the builder has to know that he may mark one; two check valves act differently, and their pages say which is which | the parting stands where two units meet, and inside a unit the exact joined solve stays |
 
 **I would take A**, in this order: steps 1 and 2 with their tests first. If the slope cannot be had cheaply or proves unsteady, C is what is left, on the same steps 3 to 8 with a law of a few lines.
 
@@ -368,7 +369,7 @@ With both, the last stock leaves and the ends are up to 5 % off 1.50, the downst
 
 ## 15. A control loop across a check valve (2026-12-29), written, not compiled and not run
 
-**Ruled** (the owner: "Control across split"): a loop reaches over a check valve, and every check valve parts its line, whatever is wired. A drum, its pump, the pump's check valve and then the level valve is the commonest layout there is, and a player cannot see that the engine parts the line there.
+**Ruled** (the owner: "Control across split"): a loop reaches over a check valve, whatever is wired. (When this was written every check valve parted its line; since section 16 only a marked one does, and the rest of this section is about those.) A drum, its pump, the pump's check valve and then the level valve is the commonest layout there is, and a player cannot see that the engine parts the line there.
 
 **The rule**
 1. One process is one network, or networks that check valves alone join, any number in a row, all pointing the same way (`PhysicalRegistry.reach`, found once per change of the networks). A unit, an exchanger's other side, and the lines of two pumps beside each other stay NOT SAME PROCESS.
@@ -424,3 +425,45 @@ With both, the last stock leaves and the ends are up to 5 % off 1.50, the downst
 **A correction to section 14's first text**: a program with a Hold block was no way round. Its native pair asked for one network as the plain loop did.
 
 **What the run must show**: `CheckLawTest` (its old numbers unchanged, and `twoValvesInARowPassTheFlow`), `CheckLoopLawTest`, `CheckLoopWorldTest`, `PressureFillLawTest`, `CheckCutTest`, `ControlColumnsTest`, `GasPocketTest`, `DriveLawTest`, `HeatMoverLawTest`, and what `select` picks. The drive is tested between stated lines only: no test world of this kind runs a shaft.
+
+## 16. Only a marked unit boundary parts its line (2026-12-29), written, not compiled and not run
+
+**Ruled** (the owner): "the objective is you put split on unit boundaries when possible, with internal split where things goes really bad as a backup", and of the ways to tell them apart: "Builder marks it".
+
+**The mark**: `PhysicalFluidTopology.UnitBoundary`, a fact on the pipe's registration, saved by name inside schema 37. `NONE` is the default, for every valve that is fitted. `Device.parts` asks it, and with that the compile, the registry's `divides`, the cut, the loops' reach and the page.
+
+| | Plain | Marked |
+|---|---|---|
+| Networks | one; the valve closes its runs one way | two |
+| Solve | in the step, exact | each side alone, what passes comes a cycle or two later |
+| Holds | nothing | 1.25 to 2 cycles of flow |
+| Code | the compile's of before stage 2, line for line | sections 13 to 15 |
+
+**Marking a running line**: a queued event. The valve starts as a newly fitted one: shut until both its lines have told, so the line behind stands for two cycles.
+
+**Taking the mark off destroys nothing**, and the cut's own states do it:
+1. A queued event sets `JOINING`. The valve still parts. Its void takes nothing more.
+2. The law hears of no upstream line. It has that case already: it offers the whole stock at the pressure its source stood at. The generator shows the upstream line's standing pressure where that is higher, for that is what will push once the two are one.
+3. Once it holds 1e-6 kg or less, under which no port gives anything, a second event sets `NONE` and the two networks are one.
+4. That last trace stays the valve's stock. It is the start of the next stock if the valve is marked again, and is booked as destroyed only if the valve is taken off its pipe.
+
+| The line *(computed, `join.mjs`, 100 cycles at rest, then unmarked)* | Held, kg | Left after 1, 2, 3 cycles, kg | Joined after |
+|---|---|---|---|
+| open, 8 to 2 bar, 3.9 kg/s | 100 | 22; 0.045; 9e-5 | 4 cycles |
+| flow valve of 2 kg/s behind | 51 | 11; 0.022; 4e-5 | 4 |
+| flow valve before | 55 | 15; 0.030; 6e-5 | 4 |
+| flow valves on both sides | 52 | 12; 0.023; 5e-5 | 4 |
+| pump before, flow valve behind | 77 | 37; 0.074; 2e-4 | 4 |
+| into a line under vacuum, 1 kg/s | 28 | 8; 0.016; 3e-5 | 4 |
+
+- **The upstream line stands still while it joins**, 4 cycles or 20 s of play. Tried with the law still hearing it: 4 to 7 cycles, since the law then holds the stock back for a flow that does not come.
+- **Where the line behind takes nothing** the valve stays `JOINING` with its upstream side shut until it does, and its page says so. No time limit: any would destroy the stock or put it where nothing pushed it.
+- Marked again meanwhile, it is a boundary again with the stock it has.
+
+**The page**: "Unit boundary", Off and On, sent at once and shown as pending until the engine answers; under it "When on, the two sides of the valve are calculated separately, and what passes reaches the other side a few seconds later." The two lines on the stock stand on a valve that parts only. While it joins: "Joining: the valve takes nothing more and passes on what it holds. Then its two sides are one line again."
+
+**To the bit**: `PlainCheckValveTest` holds four lines (gas forward, gas held back, a pump through its check valve and a flow valve, a pump against one) against what commit `c14eeb0b6`, the last before the cut, gave after 40 cycles, every vessel's moles and energy as hexadecimal numbers. **The stored result is not made yet**: it takes one run of that class at that commit, where it compiles as it stands, and a copy of the file it writes to `src/test/resources/check-valve/plain-c14eeb0b6.txt`. The older tests of the mask in `PipelineFittingTest` stand again as they were; stage 2's versions of them stand beside them on a marked valve.
+
+**What the run must show**, besides the lists of sections 14 and 15: `PlainCheckValveTest`; in `CheckCutTest` `markingAndUnmarkingARunningLineDestroysNothing`, `aJoiningValveKeepsWhatItsLineDoesNotTake` and `aSaveKeepsEachMark`; `DeviceColumnTest`; `FluidFactsCompatTest`, whose new image now holds a marked and a plain valve.
+
+**The test world**: `PlantBuilder.installCheck` places plain valves. Which are marked is the plant thread's step.
