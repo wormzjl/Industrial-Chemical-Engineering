@@ -196,7 +196,7 @@ public final class HydroUnitSheets {
     }
 
     /** The solver's settings where the reactors make light gas, which only a 1 % purge takes out: twice the passes, since it settles over many rounds of the loop. */
-    private static final FlowsheetSolver.Settings SLOW_LOOP = new FlowsheetSolver.Settings(FlowsheetSolver.Settings.DEFAULT.flowTolerance(), FlowsheetSolver.Settings.DEFAULT.temperatureTolerance(),
+    static final FlowsheetSolver.Settings SLOW_LOOP = new FlowsheetSolver.Settings(FlowsheetSolver.Settings.DEFAULT.flowTolerance(), FlowsheetSolver.Settings.DEFAULT.temperatureTolerance(),
             2 * FlowsheetSolver.Settings.DEFAULT.maxPasses(), FlowsheetSolver.Settings.DEFAULT.lowestFactor(), FlowsheetSolver.Settings.DEFAULT.highestFactor());
 
     /** The reactor's first estimate of its effluent: the oil fed, the loop's hydrogen, the sulfide its sulfur makes and {@code water}. */
@@ -502,7 +502,7 @@ public final class HydroUnitSheets {
     }
 
     /** A reactor's settings on the sheet, as {@link #reactor(double, double, List, List, double, Function)} orders it. */
-    private static String reactor(double diameter, double pressure, List<Bed> beds, List<Double> quench, double capacity, double hours) {
+    static String reactor(double diameter, double pressure, List<Bed> beds, List<Double> quench, double capacity, double hours) {
         var zones = new StringJoiner(",");
         for (var bed : beds) zones.add("{\"height\":" + bed.height() + ",\"catalyst\":\"" + bed.catalyst() + "\"}");
         var valves = new StringJoiner(",");
@@ -512,7 +512,7 @@ public final class HydroUnitSheets {
 
     /** The catalysts {@code beds} name, each once: the test world's own ({@link HydroCatalysts}), else the catalog's. */
     @SafeVarargs
-    private static List<Flowsheet.Catalyst> library(MaterialCatalog catalog, List<Bed>... beds) {
+    static List<Flowsheet.Catalyst> library(MaterialCatalog catalog, List<Bed>... beds) {
         var out = new LinkedHashMap<String, Flowsheet.Catalyst>();
         for (var reactor : beds) for (var bed : reactor) out.computeIfAbsent(bed.catalyst(), name -> new Flowsheet.Catalyst(name, design(catalog, name)));
         return List.copyOf(out.values());
@@ -543,7 +543,7 @@ public final class HydroUnitSheets {
         return "{\"outlets\":[{\"id\":\"" + id + "\",\"share\":" + share + "},{\"id\":\"" + rest + "\"}]}";
     }
 
-    private static String heater(double temperature, double radiant, double convection) {
+    static String heater(double temperature, double radiant, double convection) {
         return "{\"coils\":\"series\",\"target\":\"outlet\",\"temperature\":" + temperature + ",\"radiant_drop\":" + radiant + ",\"convection_drop\":" + convection + "}";
     }
 
@@ -556,7 +556,7 @@ public final class HydroUnitSheets {
         return "{\"pressure_mode\":\"set\",\"pressure\":" + pressure + "}";
     }
 
-    private static Flowsheet.Feed oil(Oil oil, double pressure) {
+    static Flowsheet.Feed oil(Oil oil, double pressure) {
         return new Flowsheet.Feed(oil.temperature(), pressure, oil.amounts(), List.of(), new JsonObject(), CONTENTS);
     }
 
