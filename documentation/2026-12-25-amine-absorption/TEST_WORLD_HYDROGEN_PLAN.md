@@ -484,6 +484,28 @@ column's thread); the liquid that stands apart from a slow gas (section 10 there
 
 **Waits for the owner:** what gives the loops their first hydrogen: built holding it, which needs an exception to D54 and a saved field, or filled by their compressors, which needs another limit than 6,000 ticks for the marks. After that the final runs: every unit alone once, the joined world once.
 
+## The purges' main has a relief (2026-12-30)
+
+*Expected*: the line before X-801 has one way out that takes what comes. *It did*: every end of it had a set flow. In the seventh joined run ([HYDROPROCESSING_REALISM_PLAN.md](HYDROPROCESSING_REALISM_PLAN.md), 6.20) the units drew little hydrogen, X-801 took little feed, and the purges drove the line to 79 and 143 bar.
+
+| End of the line | Set, kg/s | Asked or offered at tick 3,900 | At tick 4,700 |
+|---|---|---|---|
+| Raw hydrogen, the most it may give | 10.79 | shut, its supply at 25 bar | shut |
+| U-300's purge | 0.0055 | 0.0113 | 0.0022 |
+| U-400's purge | 0.0519 | 0.2852 | 0.0227 |
+| U-500's purge | 0.0571 | 0.0706 | 0.0984 |
+| X-801's feed | none: 9.1 on its sheet | 0.3614 | 0.1126 |
+
+A purge's offer is what its boundary's check valve can give of its stock, so it may pass the unit's own set for a while.
+
+**X-801 can not be told to take more.** Its feed's ask is no setting: `PurifierCut.wanted` replaces what the product's and the tail gas's lines took, so an adsorber whose product stands takes nothing. A spare on it, or its valve on the line's pressure, would fill the beds' stock with gas that has no way out.
+
+**Built**: a relief on the purges' line, `HydrogenRig.PURGE_RELIEF`, a pressure valve to the fuel gas as each loop has one. It opens at 28 bar, by the loops' own rule from the raw gas's 25, so it never lets that out. Its line is 0.1 m: every purge with the spare at 53 m/s and 3 bar. The raw gas's valve stays as it was; it gives what the line lacks.
+
+*Computed*, the two saved networks with the relief on them, on the solver as it stands: all three purges pass their offers, X-801 gets its ask, the line holds 28 bar, and 6 and 11 g/s go to the fuel gas.
+
+*Measured*: `review-reaction-build` lays the line and makes every joint. The game test `hydrogen-unit` passes on it: U-800 alone, full product at tick 2,901, the import shut at 3,001, the relief shut all along. The joined world has not run with it.
+
 ## Tests
 
 - `HydrogenUnitTest`: balances, purity and recovery, sizes made again, stored case. Each unit's test: its train's temperatures, that a stage less would be too hot, its frames' volumes and motors (`HydroChecks.compresses`). `HydrogenLinesTest`: the routes.

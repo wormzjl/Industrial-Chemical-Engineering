@@ -33,6 +33,9 @@ import static net.minecraft.core.Direction.*;
  * The adsorbers' product is the header (owner, 2026-12-28: a refinery's stands at low pressure): the set gives at its set pressure and takes the feed that makes it, so what the units' make-up compressors draw
  * sets the raw gas's flow by itself. The raw gas's valve holds only the most it may take. A hydrogen import stands behind a check valve half a bar under the product: it carries the units until the adsorbers
  * give, and whenever they draw more than those make.
+ *
+ * <p>The adsorbers take the feed that replaces what their product's line took, and no setting of theirs asks for more. So the loops' purges can bring more than they take while the units draw little hydrogen: a relief
+ * on the purges' line gives the rest to the fuel gas, over the raw gas's own pressure, so it never lets that out.</p>
  */
 public final class HydrogenRig extends HydroUnitRig {
     /** The box. */
@@ -41,6 +44,9 @@ public final class HydrogenRig extends HydroUnitRig {
     static final BlockPos HEADER_END = new BlockPos(32, 0, -27), PURGES_END = new BlockPos(12, 0, -27);
     /** The raw gas's supply over its valve, and what takes the tail gas, under the pressure the beds are let down to, Pa. */
     static final double RAW_SUPPLY = 25e5, TAIL_MAIN = 1.3e5;
+    /** The purges' relief: the pressure it opens at, Pa, over what the raw gas's supply can bring the line to; its line's bore, m; the fuel gas main behind it, Pa. */
+    static final String PURGE_RELIEF = "PURGE RELIEF";
+    static final double RELIEF_PRESSURE = relief(RAW_SUPPLY), RELIEF_BORE = .1, FUEL_MAIN = 3e5;
     /** What takes the header's hydrogen where the unit stands alone, Pa: under the import, as a frame's suction draws from it too. */
     private static final double HEADER_SINK = HydrogenUnit.IMPORT_PRESSURE - 1e5;
 
@@ -90,6 +96,7 @@ public final class HydrogenRig extends HydroUnitRig {
         var purges = racked() ? atLimit(HydrogenUnit.PURGES, generator(), -8, true) : openEdge(HydrogenUnit.PURGES, generator(), PURGES_END, SOUTH, 4);
         var header = racked() ? atLimit(HydrogenUnit.HEADER, sink(), -12, true) : openEdge(HydrogenUnit.HEADER, sink(), HEADER_END, SOUTH, 4);
         var imported = racked() ? atLimit(HydrogenUnit.IMPORT, generator(), -16, false) : edge(HydrogenUnit.IMPORT, generator(), 38, 0, -27, SOUTH, 4);
+        var relief = racked() ? atLimit(PURGE_RELIEF, sink(), -20, false) : edge(PURGE_RELIEF, sink(), 22, 0, -27, SOUTH, 4);
         var feed = lead(HydrogenUnit.ADSORBERS, Role.FEED);
         var product = lead(HydrogenUnit.ADSORBERS, Role.PRODUCT);
         var regeneration = lead(HydrogenUnit.ADSORBERS, Role.REGENERATION_OUTLET);
@@ -97,6 +104,7 @@ public final class HydrogenRig extends HydroUnitRig {
 
         line(HydrogenUnit.RAW, raw, feed, sized.bore(HydrogenUnit.FEED), GASES);
         tee(HydrogenUnit.PURGES, purges, HydrogenUnit.RAW, false, PURGES_BORE);
+        branch(PURGE_RELIEF, HydrogenUnit.PURGES, relief, false, RELIEF_BORE);
         line(HydrogenUnit.TAIL, regeneration, tail, sized.bore(HydrogenUnit.TAIL));
         line(HydrogenUnit.HEADER, product, header, sized.bore(HydrogenUnit.HEADER));
         tee(HydrogenUnit.IMPORT, imported, HydrogenUnit.HEADER, true, sized.bore(HydrogenUnit.HEADER));
@@ -104,6 +112,7 @@ public final class HydrogenRig extends HydroUnitRig {
 
         // The most it may take.
         valve(HydrogenUnit.RAW, HydrogenUnit.RAW, true, Duty.FLOW, SPARE * rawKilograms());
+        valve(PURGE_RELIEF, PURGE_RELIEF, true, Duty.PRESSURE, RELIEF_PRESSURE);
         gauge(HydrogenUnit.HEADER);
         // Joined, each unit's own compressors draw its make-up and its own valve lets its purge out.
         if (joined) return;
@@ -115,7 +124,7 @@ public final class HydrogenRig extends HydroUnitRig {
     static final double PURGES_BORE = .05;
 
     /** The loops' purges as one, mol/s; what the loops take, kg/s; the raw gas at the sheet's rate, kg/s. */
-    private static Map<String, Double> purges() {
+    static Map<String, Double> purges() {
         var out = new LinkedHashMap<String, Double>();
         for (var loop : HydrogenUnit.LOOPS) loop.purge().forEach((id, n) -> out.merge(id, n, Double::sum));
         return out;
@@ -167,6 +176,7 @@ public final class HydrogenRig extends HydroUnitRig {
                 HydrogenUnit.PURGE_RATIO, HydrogenUnit.EQUALIZATIONS, true)));
         supply(HydrogenUnit.RAW, new FluidDeviceSpec(1, HydrogenUnit.RAW_TEMPERATURE, RAW_SUPPLY, fractions(HydrogenUnit.RAW_GAS)), sized.bore(HydrogenUnit.FEED), true);
         sink(HydrogenUnit.TAIL, sized.bore(HydrogenUnit.TAIL), TAIL_MAIN, fractions(HydrogenUnit.RAW_GAS));
+        sink(PURGE_RELIEF, RELIEF_BORE, FUEL_MAIN, fractions(purges()));
         supply(HydrogenUnit.IMPORT, new FluidDeviceSpec(1, HydrogenUnit.IMPORT_TEMPERATURE, HydrogenUnit.IMPORT_PRESSURE, fractions(HydrogenUnit.HYDROGEN)), sized.bore(HydrogenUnit.HEADER), true);
         if (joined) return;
         supply(HydrogenUnit.PURGES, new FluidDeviceSpec(1, TreatingUnit.LEAN_TEMPERATURE, HydroUnit.ABSORBER.pressure(), fractions(purges())), PURGES_BORE, true);
@@ -268,7 +278,7 @@ public final class HydrogenRig extends HydroUnitRig {
             if (bed != null) out.append(String.format(Locale.ROOT, " purity %s recovery %s cycle %.0f s speed %s of %s m/s", bed.purity(), bed.recovery(), bed.seconds(), bed.speed(), bed.lift()));
         }
         out.append(String.format(Locale.ROOT, "; header %.2f bar, import %.4f kg/s %.0f kg, %.0f C; kg/s", header() / 1e5, imports(), imported(), temperature(HydrogenUnit.HEADER) - 273.15));
-        for (var stream : List.of(HydrogenUnit.RAW, HydrogenUnit.PURGES, HydrogenUnit.IMPORT, HydrogenUnit.TAIL, HydrogenUnit.HEADER)) out.append(String.format(Locale.ROOT, " %s %.3f", stream, crossing(stream)));
+        for (var stream : List.of(HydrogenUnit.RAW, HydrogenUnit.PURGES, PURGE_RELIEF, HydrogenUnit.IMPORT, HydrogenUnit.TAIL, HydrogenUnit.HEADER)) out.append(String.format(Locale.ROOT, " %s %.3f", stream, crossing(stream)));
         out.append(String.format(Locale.ROOT, "; H2S ppm purges %.1f tail %.1f", 1e6 * sulfide(HydrogenUnit.PURGES), 1e6 * sulfide(HydrogenUnit.TAIL)));
         return out.toString();
     }
@@ -291,7 +301,7 @@ public final class HydrogenRig extends HydroUnitRig {
     /** What the unit took in less what it gave since its first tick, kg. */
     public double imbalance() {
         double sum = 0;
-        for (var stream : List.of(HydrogenUnit.RAW, HydrogenUnit.PURGES, HydrogenUnit.IMPORT, HydrogenUnit.TAIL, HydrogenUnit.HEADER)) sum += booked(stream);
+        for (var stream : List.of(HydrogenUnit.RAW, HydrogenUnit.PURGES, PURGE_RELIEF, HydrogenUnit.IMPORT, HydrogenUnit.TAIL, HydrogenUnit.HEADER)) sum += booked(stream);
         return sum;
     }
 }

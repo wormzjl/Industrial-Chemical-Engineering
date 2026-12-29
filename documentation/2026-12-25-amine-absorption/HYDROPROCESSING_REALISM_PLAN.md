@@ -574,3 +574,32 @@ The water boils in E-506 and fills the line with steam. When less came, the line
 
 **The mark "on its table"** (ruled 02:06): a solved table, nothing refused or passed, no limit but a short feed, and at least 90 % of the sheet's feed by mass. A review says each column's share.
 
+### 6.20 The seventh joined run, on `f06d55844`: red, by a check valve's outlet and one mark (2026-12-30)
+
+| Asked | Result |
+|---|---|
+| Builds; settings in | yes; all six units |
+| Comes up by itself | not wholly: every mark but "oil on R-502" |
+| Runs to rest | not shown: the review ends at tick 12,700 |
+| Networks held | none |
+| Error lines | 33, all "check status=OVERDRAWN": valve 16481 (U-400's purge) 17 at tick 3,900, valve 16417 (U-500's purge) 16 at tick 4,700 |
+
+**Columns at the end** (share of the sheet's feed, phase): T-301 100 % running; T-402 102 % and T-403 91 % limited by a short feed; T-501 86 % running; T-601 100 % running; T-701 88 % running. The marks were reached at ticks 5,385, 7,457, 5,857, 8,257, 7,228 and 4,428; T-501 and T-701 are under the mark's 90 % again at the end.
+
+**Loops** (lean solvent, its set, kg/s; H2S in the treated gas, ppm): T-302 1.321, 1.320, 1.7; T-401 14.107, 14.106, 0.6; T-502 6.740, 6.643, 0.9. U-600: rich loading 0.313, reboiler 6.55 MW, acid gas 0.871 kg/s. X-801's tail gas 0.1 ppm.
+
+**T-501 runs on its table**: with D-501 at 35 % it makes 8.5 kg/s of jet fuel and 10.7 of diesel at the end, both still rising; the sixth run ended at 1.9 and 2.5.
+
+**The mark that is missing**: R-502's oil counts from 95 % of its full rate, some 37.6 of 39.6 kg/s. It came between ticks 6,043 and 6,643 and stood between 34.0 and 36.2 kg/s from tick 9,600 on. T-501's sump makes 34.6 to 36.8 kg/s and the bleed takes up to 2.6 of it. *Candidate*: fresh catalyst turns more of the oil in one pass than the sheet's, so less goes round.
+
+**The overdrawn valves** *(measured: both saved networks solved again by themselves give the same flows)*. The purges of U-300, U-400 and U-500 and the raw hydrogen meet in one main before X-801. All five have a set flow, one more than the main's balances leave free, so one valve has to stand open. `ControlConstraints.standing` picks it once, before the solve, as if every other valve passed its set.
+
+| | Tick 3,900 | Tick 4,700 |
+|---|---|---|
+| The main | 79 bar | 143 bar |
+| X-801 asks, kg/s | 0.3614 | 0.1126 |
+| Shut, for the main stands above them | raw hydrogen, U-300, U-500 | raw hydrogen, U-300, U-400 |
+| Picked to stand open | U-400's purge, set 0.2852 | U-500's purge, set 0.0984 |
+| It passes, over what the valve held | 1.265 | 1.142 |
+
+With the others shut the open one brings all that X-801 asks, over its set and over its stock, and `DeviceModes.nextMode` lets a valve that stands pass more than its set. Asked again without the shut valves, the same rule picks X-801's inlet to stand open and the purge to regulate, in both saves. The rule dates from 24 December (`6e022c7b7`); neither it nor `CheckCut` changed since the sixth run. The solver's cure is the column thread's (ruled 02:47); the main's relief is in [TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md).
