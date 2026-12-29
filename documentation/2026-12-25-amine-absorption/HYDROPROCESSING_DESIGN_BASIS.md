@@ -100,6 +100,7 @@ Pressures: set = 1 + (working − 1) / 0.90 in bar, computed by S1's rule; round
 | U-400 | Alarm **425 °C**, the top of the working range. Oil stopped at **440 °C**, 14 K under the design temperature | S6, S15; 440 is judgement |
 | all | If depressuring is ever built: 6.9 bar/min, with 20.7 bar/min behind it, at 28 K over normal or 427 °C | S3 |
 | treating beds | Rise at most **28 K** as the aim, **42 K** as the limit (U-300, U-400); 28 K in R-501 | S11, S12 |
+| U-400 | Since section 7: at rest no bed rises more than **25 K**, the first (metals) beds 10 to 15 K, **70 to 110 K over all beds**; 42 K stays the limit | R1; the upper sum computed from R3's hydrogen |
 | R-502 | Rise at most **22 K** (14 K if the catalyst counts as very active); 8 K today is good | S12 |
 | all | Each quench valve on its bed's inlet temperature. Quench at most **half of the reactor's gas** in normal running, and at most half of what valve and compressor can give | S3, S10, S17 |
 | U-400 | Space velocity **0.32 /h**: 388 m³ of catalyst against today's 264 | S18; computed |
@@ -152,7 +153,7 @@ S9, S10, S12, S15, S22, S23, S25 and S26 were then checked in the page's own tex
 ## 5. Not found
 
 - **Quench share of the gas as a general range**, and any for residue or diesel: S10's plant and, since 2026-12-29, one vacuum gas oil unit (section 6). A general range and a residue or diesel unit are still not found.
-- **Residue desulfurization: the rise per bed, and the alarm and shutdown limits.** S11's guide is for hydrotreating in general. Best: Lababidi and others, Chem. Eng. Technol. 21 (1998) 193, an atmospheric residue unit with four reactors in series, https://doi.org/10.1002/(SICI)1521-4125(199802)21:2<193::AID-CEAT193>3.0.CO;2-T (paywalled); Alvarez, Ancheyta, Appl. Catal. A 2008, https://doi.org/10.1016/j.apcata.2008.09.010 (paywalled).
+- **Residue desulfurization: the rise per bed** is found since 2026-12-29 (section 7); **its alarm and shutdown set points are still not found.** Earlier note: S11's guide is for hydrotreating in general. Best: Lababidi and others, Chem. Eng. Technol. 21 (1998) 193, an atmospheric residue unit with four reactors in series, https://doi.org/10.1002/(SICI)1521-4125(199802)21:2<193::AID-CEAT193>3.0.CO;2-T (paywalled); Alvarez, Ancheyta, Appl. Catal. A 2008, https://doi.org/10.1016/j.apcata.2008.09.010 (paywalled).
 - **A safety valve margin stated for a hydroprocessing loop**, and the purge on flow control. The relief standard itself (API 520 part 1) was not opened; it is sold.
 - **Shutdown limits for a diesel hydrotreater**; start and end of run temperatures of a diesel unit.
 - **Make-up compressors as pistons, in a source that is not a maker's.**
@@ -182,3 +183,45 @@ S27. A. Alvarez, J. Ancheyta, "Simulation and analysis of different quenching al
 - *The model's heat per mole of sulfur removed* against 251 kJ/mol.
 
 **Lababidi and others 1998** (section 5): the file supplied on 2026-12-29 holds one page, the paper's last (page 200, notation and references). Not used; the residue unit's bed rise and limits are still not found.
+
+## 7. A second search for the residue unit (2026-12-29, after the owner's "find something else")
+
+A subagent's search of open sources, in place of the Lababidi paper. Its full report with every place in every source: `tmp/residue-basis-search/report.md` (scratch, not tracked); what follows is what the design uses. *Own text*: seen in the source's own text or figure. *Reader*: a page reader's word only. *Computed*: arithmetic on the source's numbers.
+
+**Sources**
+- R1 "Modeling and Simulation of Reaction and Fractionation Systems for the Industrial Residue Hydrotreating Process", Processes 8 (2020) 32, https://www.mdpi.com/2227-9717/8/1/32 (open). Plant data of a running unit, plotted.
+- R2 US patent 3,562,800 (1971), asphaltene hydrodesulfurization with a hydrogen quench, https://patents.google.com/patent/US3562800A/en. Pilot data of its day; the scan loses digits.
+- R3 US patent 10,266,779 (2019), fixed bed hydrotreatment with by-passable reactors, https://patents.google.com/patent/US10266779B2/en. Its example 1 is the known practice. Probably the licensor of S8: S8 and R3 count as one voice.
+- R4 US patent 4,017,382 (1977), hydrodesulfurization with upstaged reactor zones, https://patents.google.com/patent/US4017382A/en. Reader only.
+- R5, R6 two articles of one consultant on reactor runaways (2023), https://www.digitalrefining.com/article/1002911/ and https://www.digitalrefining.com/article/1002948/. Reader only; not on residue units; one voice.
+
+| | Value | Source, how read |
+|---|---|---|
+| Rise per reactor, a running residue unit of four reactors with one bed each | 10 to 12 K, 11 to 13 K, 22 to 25 K, 22 to 24 K; **67 to 71 K in all** | R1 figure 13, own figure read by eye; sum computed |
+| Rise in residue pilots | 9 to 19 K | R2, own text and reader |
+| Cooling | recycle hydrogen between reactors and between beds | R1, R2, own text |
+| Quench, a pilot of four beds | 492 Nm3/m3 beside 844 at the inlet: **37 % of all the reactor's gas** | R2 example 5, own text; share computed |
+| Temperature | **360 C fresh, 420 C at the end of the run**, 390 C as the mean | R3 example 1, own text |
+| Fresh catalyst, a pilot | inlet 353 C, mean 358 C | R2 example 6 |
+| Space velocity | 0.17 /h (93 % of the sulfur, 11 months); 0.53 /h (about 76 %) | R3; R2 |
+| Pressure | hydrogen 150 bar, total 140 to 200 bar; pilots 141 to 174 bar | R3; R2 |
+| Gas | 739 to 844 Nm3/m3 at 81 to 88 % hydrogen | R2 |
+| Hydrogen used | 1.67 wt% of the feed at 93 % of the sulfur; 80 to 105 Nm3/m3 at about 76 % | R3 table 4; R2 |
+| Removed | sulfur 93 % (computed), metals over 90 %; run of 11 months | R3 |
+| Run ends | at 420 to 421 C | R3, R4 |
+| Hydroprocessing in general | an excursion is a sudden rise of 8 K or more; about 450 C is hazardous in any reactor; a hydrotreater may depressure by hand, a hydrocracker automatically; to half the pressure in 15 minutes | R5, R6, reader only |
+
+**Two check points for the model's residue catalyst**
+| | Fresh, a pilot (R2 example 6) | A whole run, a design case (R3 example 1) |
+|---|---|---|
+| Oil | Kuwait reduced crude, half of the crude; 16 ppm nickel, 54 ppm vanadium; sulfur about 4.1 to 4.6 wt% (the digit is lost) | Middle Eastern atmospheric residues, 4.0 wt% sulfur, 100 ppm metals |
+| Conditions | mean 358 C, 142 bar gauge, 0.53 /h, 752 Nm3/m3 at 88 % hydrogen, day 7 | mean 390 C over the run, hydrogen 150 bar, 0.17 /h |
+| Result | **1.11 wt% of sulfur left** (75 to 78 % removed); nickel 4.7, vanadium 6.1 ppm left (86 % together) | 93 % of the sulfur, over 90 % of the metals |
+
+**What it changes**
+- **The rise.** 28 K is a ceiling of hydrotreating in general (S11), not a residue unit's normal rise. For U-400 at rest: no bed over 25 K, the metals beds at 10 to 15 K. The sum over all beds 70 K by R1; by R3's 1.67 wt% of hydrogen at about 60 kJ a mole and 4.5 kJ/(kg K) of oil and gas it comes to about 110 K (*computed*): so 70 to 110 K. Six beds at 28 K, 168 K, would be twice a plant's.
+- **The inlet.** 353 to 360 C for fresh catalyst is confirmed by a second, independent source. The simulator's first sizing of U-400 wants 290 to 315 C: the model's residue catalyst is 40 to 60 K too active, or its rise too large. The check points above say which.
+- **Confirmed:** 0.32 /h (between 0.17 and 0.53), 138 bar (the low edge), the alarm at 425 C (runs end at 420), a quench of at most half of the gas (37 % found).
+- **Still judgement:** the oil stopped at 440 C (10 K under what R5 calls hazardous). Six beds in two vessels is neither found nor contradicted.
+
+**Not found:** a running residue unit's quench flow; alarm and trip set points stated for a residue unit; the 540 C+ cut's conversion; a diesel unit's run temperatures and shutdown limits. Paywalled and still the best: Lababidi 1998 (section 5); Alvarez, Ancheyta, Appl. Catal. A 2008, https://doi.org/10.1016/j.apcata.2008.09.010. Open but too large for the reader: https://publications.aston.ac.uk/id/document/110600.
