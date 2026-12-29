@@ -1,0 +1,201 @@
+package com.wormzjl.icheme.testworld;
+
+import com.wormzjl.icheme.testworld.ControlYard.Box;
+import com.wormzjl.icheme.testworld.PipeRack.Span;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The plot of the reaction test world laid out as a refinery (batch 2026-12-25-amine-absorption, {@code TEST_WORLD_LAYOUT_PLAN.md}, section 1): the main rack from north to south with a road on each side, the
+ * units on both sides of it with their own racks square to it, a road round them all, and the spawn at the south end. It holds places only, worked out from the units' plans ({@link UnitPlan}).
+ *
+ * <p>Across the corridor, from the west units' ground to the east units': {@link #CLEAR}, a road, {@link #OFF_ROAD}, the main rack, {@link #OFF_ROAD}, a road, {@link #CLEAR}.
+ */
+final class RefineryPlot {
+    /** Free blocks between a unit's ground and a road, a road's width, and between a road and the main rack. */
+    static final int CLEAR = 4, ROAD = 6, OFF_ROAD = 3;
+    /** The main rack's bays across and its tiers over the ground: liquids on the lower, gases on the upper, each a block over the unit racks' own. */
+    static final int RACK = 10, LIQUIDS = 6, GASES = 8;
+    /** Blocks from one unit's ground to the other across the corridor, and between two units of a side: a road in the middle of them. */
+    static final int CORRIDOR = 2 * (CLEAR + ROAD + OFF_ROAD) + RACK, BETWEEN = 20;
+    /** Free blocks between the last unit and the spawn. */
+    static final int SOUTH = 30;
+    /** Clear height over a road: what crosses it runs on the racks. */
+    static final int ROOM = 5;
+    /** The most a unit's ground may be on a side: past it the insurers part a unit in two. */
+    static final int LARGEST = 200;
+
+    enum Side {WEST, EAST}
+
+    /** A unit by its name, the side of the main rack it stands on and its plan. */
+    record Lot(String name, Side side, UnitPlan plan) {
+        int deep() {
+            return plan.deep();
+        }
+
+        /** Blocks along the main rack. */
+        int length() {
+            return plan.south() - plan.north() + 1;
+        }
+    }
+
+    /** A lot in its place: its rack's centre line {@code z}, and the first block of its ground by the corridor, {@code x}. */
+    final class Place {
+        final Lot lot;
+        final int x, z;
+
+        private Place(Lot lot, int x, int z) {
+            this.lot = lot;
+            this.x = x;
+            this.z = z;
+        }
+
+        /** The block {@code d} out from the battery limit and {@code across} from the centre line, on the ground. */
+        BlockPos at(int d, int across) {
+            return new BlockPos(lot.side() == Side.WEST ? x - d : x + d, spawn.getY(), z + across);
+        }
+
+        /** Where {@code tag}'s origin stands: its blocks are then those of its place in the plan. */
+        BlockPos origin(String tag) {
+            var item = lot.plan().item(tag);
+            var foot = item.foot();
+            int ground = lot.side() == Side.WEST ? x - item.d1() - foot.x0() : x + item.d0() - foot.x0();
+            return new BlockPos(ground, spawn.getY(), z + item.z0() - foot.z0());
+        }
+
+        /** The unit's ground, one block high. */
+        Box ground() {
+            return Box.of(at(0, lot.plan().north()), at(lot.deep() - 1, lot.plan().south()));
+        }
+
+        /** The ground {@code item} takes, one block high. */
+        Box ground(UnitPlan.Item item) {
+            return Box.of(at(item.d0(), item.z0()), at(item.d1(), item.z1()));
+        }
+
+        /** The unit's own rack: from a block beside the main rack over the corridor's road to its far end. */
+        PipeRack rack() {
+            int a = at(UnitPlan.RACK_FIRST, 0).getX(), b = at(lot.plan().rack(), 0).getX(), near = at(-CLEAR - 1, 0).getX(), far = at(-CLEAR - ROAD, 0).getX();
+            return new PipeRack(true, Math.min(a, b), Math.max(a, b), z + UnitPlan.RACK_NORTH, UnitPlan.RACK_SOUTH - UnitPlan.RACK_NORTH + 1, spawn.getY(), List.of(new Span(Math.min(near, far), Math.max(near, far))),
+                    spawn.getY() + UnitPlan.LOWER, spawn.getY() + UnitPlan.UPPER);
+        }
+
+        /** Its Control station: in the clear strip between its battery limit and the corridor's road, south of its rack, its panel to the road. */
+        UnitStation.Stand station() {
+            return new UnitStation.Stand(at(-2, UnitPlan.RACK_SOUTH + 5), lot.side() == Side.WEST ? Direction.EAST : Direction.WEST);
+        }
+    }
+
+    final BlockPos spawn;
+    private final List<Place> places = new ArrayList<>();
+    private final int north, last;
+
+    /** {@code lots}, each side's from north to south, with the spawn {@link #SOUTH} blocks south of the last; the north edges of the two sides are in line. */
+    RefineryPlot(List<Lot> lots, BlockPos spawn) {
+        this.spawn = spawn;
+        int longest = 0;
+        for (var side : Side.values()) longest = Math.max(longest, length(lots, side));
+        last = spawn.getZ() - SOUTH - 1;
+        north = last - longest + 1;
+        for (var side : Side.values()) {
+            int z = north;
+            for (var lot : lots) {
+                if (lot.side() != side) continue;
+                places.add(new Place(lot, side == Side.WEST ? spawn.getX() - CORRIDOR / 2 - 1 : spawn.getX() + CORRIDOR / 2, z - lot.plan().north()));
+                z += lot.length() + BETWEEN;
+            }
+        }
+    }
+
+    private static int length(List<Lot> lots, Side side) {
+        int sum = -BETWEEN;
+        for (var lot : lots) if (lot.side() == side) sum += lot.length() + BETWEEN;
+        return Math.max(sum, 0);
+    }
+
+    List<Place> places() {
+        return List.copyOf(places);
+    }
+
+    Place place(String unit) {
+        return places.stream().filter(p -> p.lot.name().equals(unit)).findFirst().orElseThrow(() -> new IllegalArgumentException("No unit " + unit));
+    }
+
+    /** The main rack: past the centre line of the unit farthest north and of the one farthest south. */
+    PipeRack mainRack() {
+        int a = places.stream().mapToInt(p -> p.z).min().orElseThrow() - PipeRack.LEGS, b = places.stream().mapToInt(p -> p.z).max().orElseThrow() + PipeRack.LEGS;
+        var over = crossings().stream().filter(road -> road.x0() < spawn.getX() && spawn.getX() < road.x1()).map(road -> new Span(road.z0(), road.z1())).toList();
+        return new PipeRack(false, a, b, spawn.getX() - RACK / 2, RACK, spawn.getY(), over, spawn.getY() + LIQUIDS, spawn.getY() + GASES);
+    }
+
+    // ---- the roads ---------------------------------------------------------------------------------------------------------
+
+    /** The two roads of the corridor, down to the spawn. */
+    private List<Box> corridorRoads() {
+        int south = spawn.getZ() - 4, west = spawn.getX() - CORRIDOR / 2 + CLEAR, east = spawn.getX() + CORRIDOR / 2 - CLEAR - ROAD;
+        return List.of(road(west, west + ROAD - 1, north - CLEAR - ROAD, south), road(east, east + ROAD - 1, north - CLEAR - ROAD, south));
+    }
+
+    /** Between each two units of a side, from the road outside under the main rack to the corridor's far road; or to its own side's road, where a unit's rack across the corridor comes in at the same place. */
+    private List<Box> crossings() {
+        var out = new ArrayList<Box>();
+        for (var place : places) {
+            int z = place.z + place.lot.plan().south() + 1 + (BETWEEN - ROAD) / 2;
+            if (places.stream().noneMatch(p -> p.lot.side() == place.lot.side() && p.z > place.z)) continue;
+            boolean met = places.stream().anyMatch(p -> p.lot.side() != place.lot.side() && p.z + UnitPlan.RACK_NORTH - OFF_ROAD < z + ROAD && z <= p.z + UnitPlan.RACK_SOUTH + OFF_ROAD);
+            // The corridor's roads from west to east: -14 to -9 and 8 to 13 from the rack's middle.
+            int inner = RACK / 2 + OFF_ROAD, outer = inner + ROAD, far = spawn.getX() + (place.lot.side() == Side.WEST ? met ? -inner - 1 : outer - 1 : met ? inner : -outer);
+            int edge = place.lot.side() == Side.WEST ? west() - CLEAR - ROAD : east() + CLEAR + ROAD;
+            out.add(road(Math.min(edge, far), Math.max(edge, far), z, z + ROAD - 1));
+        }
+        return out;
+    }
+
+    /** All the roads, each one block high on the ground: round the plot, the corridor's two, one between each two units of a side. */
+    List<Box> roads() {
+        int x0 = west() - CLEAR - ROAD, x1 = east() + CLEAR + ROAD, z0 = north - CLEAR - ROAD, z1 = last + CLEAR + ROAD;
+        var out = new ArrayList<>(List.of(road(x0, x1, z0, z0 + ROAD - 1), road(x0, x1, z1 - ROAD + 1, z1), road(x0, x0 + ROAD - 1, z0, z1), road(x1 - ROAD + 1, x1, z0, z1)));
+        out.addAll(corridorRoads());
+        out.addAll(crossings());
+        return out;
+    }
+
+    /** Lays the roads: the ground's top block under them. */
+    void pave(ServerLevel level) {
+        for (var road : roads()) for (var at : BlockPos.betweenClosed(road.low().below(), road.high().below())) level.setBlock(at, Blocks.GRAY_CONCRETE.defaultBlockState(), Block.UPDATE_CLIENTS);
+    }
+
+    private Box road(int x0, int x1, int z0, int z1) {
+        return new Box(x0, spawn.getY(), z0, x1, spawn.getY(), z1);
+    }
+
+    /** The first and the last x of the units' ground. */
+    private int west() {
+        return places.stream().mapToInt(p -> p.ground().x0()).min().orElseThrow();
+    }
+
+    private int east() {
+        return places.stream().mapToInt(p -> p.ground().x1()).max().orElseThrow();
+    }
+
+    /**
+     * The box the main rack and the lines between the units are laid in: the corridor and the strip of each unit's ground where its battery limit lies. Its chunks are held while those lines are laid, with the
+     * units' own; no unit's box covers it.
+     */
+    Box corridor(int height) {
+        var rack = mainRack();
+        return new Box(spawn.getX() - CORRIDOR / 2 - UnitPlan.LIMIT, spawn.getY(), rack.first - 1, spawn.getX() + CORRIDOR / 2 - 1 + UnitPlan.LIMIT, spawn.getY() + height, rack.last + 1);
+    }
+
+    /** All the ground the world takes, {@code height} blocks high: the units, the roads and the spawn with its row of simulators. */
+    Box ground(int height) {
+        int x0 = west() - CLEAR - ROAD, x1 = Math.max(east() + CLEAR + ROAD, ReactionTestWorld.simulator(spawn, places.size() - 1).getX());
+        return new Box(x0, spawn.getY(), north - CLEAR - ROAD, x1, spawn.getY() + height, spawn.getZ() + 4);
+    }
+}

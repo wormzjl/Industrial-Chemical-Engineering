@@ -419,6 +419,58 @@ class PipeRackGeometryTest {
         }
     }
 
+    /** A bay draws concrete under its posts only where it stands on something solid: a hanging bay's posts end on their plates at the same places, one on a rack runs on down. */
+    @Test
+    void aHangingBayHasNoPedestals() {
+        for (int neighbours : new int[]{0, 1 << 4, 1 << 2 | 1 << 3 | 1 << 4 | 1 << 5}) for (int x = 0; x < 2; x++) {
+            var standing = footed(neighbours, x, true);
+            var hanging = footed(neighbours, x, false);
+            assertFalse(standing.hung());
+            assertTrue(hanging.hung());
+            assertTrue(concrete(standing) > 0, "it stands on pedestals");
+            assertEquals(0, concrete(hanging), "it hangs");
+            assertEquals(1, RackGeometry.polygons(hanging, List.of()).stream().mapToDouble(p -> bounds(p.positions())[4]).max().orElseThrow(), 1e-6, "its posts reach the girders");
+            assertEquals(0, RackGeometry.polygons(hanging, List.of()).stream().mapToDouble(p -> bounds(p.positions())[1]).min().orElseThrow(), 1e-6, "its plates lie at its foot");
+            // Over another bay nothing is asked of what lies under that.
+            assertFalse(footed(neighbours | 1, x, false).hung());
+            assertEquals(0, concrete(footed(neighbours | 1, x, false)));
+        }
+        // What stands under the cell is kept from the last look where it is not known.
+        RackGeometry.Neighbours unknown = new RackGeometry.Neighbours() {
+            @Override
+            public RackGeometry.Rack rack(int face) {
+                return null;
+            }
+
+            @Override
+            public boolean known(int face) {
+                return face != 0;
+            }
+        };
+        int hung = footed(0, 0, false).steel();
+        assertTrue(RackGeometry.framed(GRID, RackGeometry.gridSteel(unknown, face -> null, 0, 0, hung, 0), RackGeometry.BEAM_TOP).hung());
+        assertFalse(RackGeometry.framed(GRID, RackGeometry.gridSteel(unknown, face -> null, 0, 0, 0, 0), RackGeometry.BEAM_TOP).hung());
+    }
+
+    private static RackGeometry.Rack footed(int neighbours, int x, boolean footing) {
+        var around = new RackGeometry.Neighbours() {
+            @Override
+            public RackGeometry.Rack rack(int face) {
+                return (neighbours & 1 << face) != 0 ? GRID : null;
+            }
+
+            @Override
+            public boolean footing() {
+                return footing;
+            }
+        };
+        return RackGeometry.framed(GRID, RackGeometry.gridSteel(around, face -> null, x, 0, 0, 0), RackGeometry.BEAM_TOP);
+    }
+
+    private static long concrete(RackGeometry.Rack rack) {
+        return RackGeometry.polygons(rack, List.of()).stream().filter(p -> p.material() == Mesh.Material.CONCRETE).count();
+    }
+
     /** A bay with grid bays beyond the faces in {@code neighbours}; a bay with one above sees the same footprint up there. */
     private static RackGeometry.Rack gridFrame(int neighbours, int x, int z) {
         RackGeometry.Neighbours around = face -> (neighbours & 1 << face) != 0 ? GRID : null;

@@ -63,6 +63,13 @@ final class UnitStation {
         this.board = board;
     }
 
+    /** Where a station stands and which way its panel looks, its alarms' box beside it. */
+    record Stand(BlockPos at, Direction front) {
+        BlockPos board() {
+            return at.relative(front.getClockWise(), BOARD);
+        }
+    }
+
     /** Where the station of a unit whose box has the corners {@code low} and {@code high} stands. */
     static BlockPos at(BlockPos low, BlockPos high) {
         return new BlockPos(Math.floorDiv(low.getX() + high.getX(), 2), low.getY(), low.getZ() - NORTH);
@@ -81,13 +88,22 @@ final class UnitStation {
 
     /** The station of the unit {@code plant}, which shows {@code shown}; {@code board}: with a controller box for its alarms beside it. */
     static UnitStation build(String unit, PlantBuilder plant, java.util.function.Supplier<Shown> shown, List<String> trends, boolean board) {
-        var at = at(plant.low, plant.high);
-        var site = new PlantBuilder(plant.level, at, new BlockPos(plant.low.getX(), at.getY(), at.getZ()).subtract(at), plant.high.subtract(at));
+        return build(unit, plant, shown, trends, board, new Stand(at(plant.low, plant.high), Direction.NORTH));
+    }
+
+    /** The same at {@code stand}. */
+    static UnitStation build(String unit, PlantBuilder plant, java.util.function.Supplier<Shown> shown, List<String> trends, boolean board, Stand stand) {
+        var at = stand.at();
+        var beside = stand.board();
+        // The unit's box and the station.
+        var low = new BlockPos(Math.min(plant.low.getX(), Math.min(at.getX(), beside.getX())), at.getY(), Math.min(plant.low.getZ(), Math.min(at.getZ(), beside.getZ())));
+        var high = new BlockPos(Math.max(plant.high.getX(), Math.max(at.getX(), beside.getX())), plant.high.getY(), Math.max(plant.high.getZ(), Math.max(at.getZ(), beside.getZ())));
+        var site = new PlantBuilder(plant.level, at, low.subtract(at), high.subtract(at));
         ForcedChunks.claim(plant.level, plant, site.chunks());
-        for (var cell : board ? List.of(at, at.above(), at.east(BOARD)) : List.of(at, at.above()))
+        for (var cell : board ? List.of(at, at.above(), beside) : List.of(at, at.above()))
             if (!plant.level.getBlockState(cell).isAir()) throw new IllegalStateException("No clear ground for the Control station at " + cell.toShortString());
         if (!plant.level.getBlockState(at.below()).isFaceSturdy(plant.level, at.below(), Direction.UP)) throw new IllegalStateException("No ground for the Control station at " + at.toShortString());
-        return new UnitStation(unit, plant, shown, trends, site, YardKit.panel(site, at, Direction.NORTH, true), board ? YardKit.panel(site, at.east(BOARD), Direction.NORTH, false) : null);
+        return new UnitStation(unit, plant, shown, trends, site, YardKit.panel(site, at, stand.front(), true), board ? YardKit.panel(site, beside, stand.front(), false) : null);
     }
 
     /**

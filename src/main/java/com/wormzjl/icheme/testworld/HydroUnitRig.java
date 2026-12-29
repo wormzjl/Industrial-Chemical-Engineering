@@ -616,6 +616,30 @@ public abstract class HydroUnitRig {
         lay(name, between(name, from.cells().getLast(), to.cells().getLast(), Set.of(from.meets(), to.meets()), from, to), from.meets(), to.meets(), bore);
     }
 
+    /** The unit's own pipe rack, which stands before any line is laid; null in a unit that has none. */
+    @Nullable PipeRack rack;
+
+    /** The line {@code name} from {@code from} to {@code to} at bore {@code bore}, m, by the unit's rack on its tier {@code tier}, the lowest 0. */
+    void racked(String name, Lead from, Lead to, double bore, int tier) {
+        var by = Objects.requireNonNull(rack, "a unit without a rack");
+        PlantBuilder.Way way;
+        try {
+            way = plant.ride(from.cells().getLast(), to.cells().getLast(), Set.of(from.meets(), to.meets()), bore, List.of(by), List.of(by.tiers().get(tier)));
+        } catch (IllegalStateException none) {
+            throw new IllegalStateException(name + " by the rack: " + none.getMessage(), none);
+        }
+        var cells = new ArrayList<>(from.cells().subList(0, from.cells().size() - 1));
+        var options = new ArrayList<>(Collections.nCopies(cells.size(), -1));
+        cells.addAll(way.cells());
+        options.addAll(way.options());
+        var back = new ArrayList<>(to.cells().subList(0, to.cells().size() - 1));
+        Collections.reverse(back);
+        cells.addAll(back);
+        options.addAll(Collections.nCopies(back.size(), -1));
+        if (new HashSet<>(cells).size() != cells.size()) throw new IllegalStateException(name + " crosses its own run");
+        lay(name, new PlantBuilder.Way(cells, options), from.meets(), to.meets(), bore);
+    }
+
     /** {@code from}'s cells, the route from its last to {@code to}'s last, and {@code to}'s cells back. */
     private List<BlockPos> between(String name, BlockPos a, BlockPos b, Set<BlockPos> joins, Lead from, Lead to) {
         List<BlockPos> route;
@@ -634,9 +658,14 @@ public abstract class HydroUnitRig {
     }
 
     private void lay(String name, List<BlockPos> cells, BlockPos before, BlockPos after, double bore) {
+        lay(name, PlantBuilder.Way.of(cells), before, after, bore);
+    }
+
+    private void lay(String name, PlantBuilder.Way way, BlockPos before, BlockPos after, double bore) {
+        var cells = way.cells();
         for (var at : cells) if (tools.largest(at) < bore) throw new IllegalStateException(name + " at " + bore + " m is over its nozzle's " + tools.largest(at));
-        plant.lay(name, cells, before, after, bore);
-        lines.put(name, List.copyOf(cells));
+        plant.lay(name, way, before, after, bore);
+        lines.put(name, cells);
         bores.put(name, bore);
         int bends = 0;
         for (int i = 1; i < cells.size() - 1; i++) if (!PlantBuilder.straight(cells, i)) bends++;
@@ -701,12 +730,12 @@ public abstract class HydroUnitRig {
 
     private final Set<BlockPos> tees = new HashSet<>();
 
-    /** Whether pipe {@code i} of {@code path} is straight, no nozzle's run, and it and its neighbours carry no valve and no tee. */
+    /** Whether pipe {@code i} of {@code path} is straight, no nozzle's run, and it and its neighbours carry no valve and no tee and lie on no rack. */
     private boolean clear(List<BlockPos> path, int i) {
         if (i < 1 || i > path.size() - 2 || !PlantBuilder.straight(path, i)) return false;
         for (int k = i - 1; k <= i + 1; k++) {
             var at = path.get(k);
-            if (tees.contains(at) || valves.values().stream().anyMatch(v -> v.at().equals(at))) return false;
+            if (tees.contains(at) || plant.racked.contains(at) || valves.values().stream().anyMatch(v -> v.at().equals(at))) return false;
         }
         return true;
     }
@@ -2185,6 +2214,7 @@ public abstract class HydroUnitRig {
     /** The reading of line {@code name} at its end: its last pipe that has one, as the pipe at an equipment's nozzle may have none; null before the first. */
     FluidWorldAuthority.@Nullable InstrumentReading reading(String name) {
         for (var at : lines.get(name).reversed()) {
+            if (plant.level.getBlockState(at).is(ModBlocks.PIPE_RACK.get())) continue;
             var reading = plant.world.instrumentPipeReading(tools.id(at));
             if (reading != null) return reading;
         }
@@ -2272,7 +2302,7 @@ public abstract class HydroUnitRig {
             if (Boolean.FALSE.equals(takes.get(path.getLast()))) wrong.add(name + " ends where its stream begins");
             for (int i = 0; i < path.size() - 1; i++) {
                 var way = PlantBuilder.toward(path.get(i), path.get(i + 1));
-                var device = plant.world.at(plant.position(path.get(i))).map(r -> r.device()).orElse(null);
+                var device = plant.world.at(plant.position(name, path.get(i))).map(r -> r.device()).orElse(null);
                 if (device != null && device.hydraulicKind() == TopologyCompiler.Kind.VALVE && !device.facing().name().equals(way.name()))
                     wrong.add("the valve on " + name + " at " + path.get(i).subtract(plant.base).toShortString() + " gives " + device.facing() + ", its stream goes " + way);
             }
@@ -2313,7 +2343,7 @@ public abstract class HydroUnitRig {
     static void unlaid(PlantBuilder plant, Map<String, List<BlockPos>> lines, Map<String, Double> bores, List<String> wrong) {
         lines.forEach((name, path) -> {
             for (int i = 0; i < path.size(); i++) {
-                var r = plant.world.at(plant.position(path.get(i))).orElse(null);
+                var r = plant.world.at(plant.position(name, path.get(i))).orElse(null);
                 if (r == null) wrong.add(name + " has no pipe at " + path.get(i).toShortString());
                 else if (r.device().geometry().diameter() != bores.get(name)) wrong.add(name + " is " + r.device().geometry().diameter() + " m at " + path.get(i).toShortString());
                 else if (i > 0 && (r.device().joints() & 1 << PlantBuilder.toward(path.get(i), path.get(i - 1)).ordinal()) == 0) wrong.add(name + " is open at " + path.get(i).toShortString());

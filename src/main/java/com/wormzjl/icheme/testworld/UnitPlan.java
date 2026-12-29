@@ -1,0 +1,216 @@
+package com.wormzjl.icheme.testworld;
+
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.ProcessUnit;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Where a unit's equipment stands beside its pipe rack, worked out from its sizes and the distances a refinery keeps (batch 2026-12-25-amine-absorption, {@code TEST_WORLD_LAYOUT_PLAN.md}, sections 2 and 8).
+ * It holds places only. What is given is the order: each item takes the first place out from the battery limit that keeps its distance from all that stand already, so a unit sized again keeps its order and
+ * its distances.
+ *
+ * <p>{@code d} counts blocks out from the battery limit, 0 the first of the unit's ground; {@code z} counts them from the rack's centre line, north below 0. The rack takes {@link #RACK_NORTH} to
+ * {@link #RACK_SOUTH}. A unit west of the main rack has its {@code d} to the west, one east of it to the east: nothing is turned, only told off the other way.
+ */
+final class UnitPlan {
+    /** The rack across: eight bays, four on each side of the centre line. */
+    static final int RACK_NORTH = -4, RACK_SOUTH = 3;
+    /** Its first bay: it reaches over the corridor to a block short of the main rack ({@link RefineryPlot}). */
+    static final int RACK_FIRST = -12;
+    /** Its tiers over the ground: process on the lower, gas and utilities on the upper. */
+    static final int LOWER = 5, UPPER = 7;
+    /** Free blocks between the rack and what stands beside it; a pump stands closer, under the rack's edge. */
+    static final int OFF_RACK = 3, PUMP_OFF_RACK = 1;
+    /** The ground of the lines' valves, meters and tees at the battery limit, and the free ground round the unit. */
+    static final int LIMIT = 6, VERGE = 4;
+    /** Free blocks round a fired heater: from anything, from a compressor, from the column it feeds. */
+    static final int HEATER = 15, HEATER_COMPRESSOR = 22, HEATER_COLUMN = 10;
+    /** Free blocks round a compressor, between two vessels, round a pump. */
+    static final int COMPRESSOR = 7, VESSEL = 2, PUMP = 1;
+    /** The motor a compressor's place is kept for, kW, and a plunger pump's: over every drive the units have. */
+    private static final double COMPRESSOR_MOTOR = 1000, PLUNGER_MOTOR = 500;
+
+    enum Kind {HEATER, REACTOR, VESSEL, COOLER, COMPRESSOR, PUMP, COLUMN}
+
+    enum Row {NORTH, SOUTH}
+
+    /** The blocks a piece takes on the ground, from its origin: x and z, both ends in it. */
+    record Foot(int x0, int x1, int z0, int z1) {
+        Foot {
+            if (x1 < x0 || z1 < z0) throw new IllegalArgumentException("An empty foot");
+        }
+
+        /** A plot of ground {@code along} the rack and {@code across} it, its origin its low corner. */
+        static Foot plot(int along, int across) {
+            return new Foot(0, along - 1, 0, across - 1);
+        }
+
+        /** {@code shape}'s as it stands, a pump's or a compressor's with the shaft and the motor on its driven end. */
+        static Foot of(EquipmentShape shape) {
+            int[] e = HydroUnitRig.body(shape);
+            int x0 = e[0], x1 = e[1], z0 = e[4], z1 = e[5];
+            double kilowatts = switch (shape.kind()) {
+                case PUMP -> PlantBuilder.motorKilowatts(shape);
+                case PLUNGER_PUMP -> PLUNGER_MOTOR;
+                case COMPRESSOR -> COMPRESSOR_MOTOR;
+                default -> 0;
+            };
+            if (kilowatts > 0) for (var shaft : ShapeRasterizer.shafts(shape)) {
+                if (shaft.role() != EquipmentShape.ShaftEnd.Role.DRIVEN_INPUT) continue;
+                var design = UnitDesign.of(EquipmentShape.Kind.MOTOR);
+                double size = design.snap(kilowatts);
+                var heading = shaft.dx() != 0 ? EquipmentShape.Heading.EAST : EquipmentShape.Heading.NORTH;
+                int[] m = HydroUnitRig.body(EquipmentShape.designed(EquipmentShape.Kind.MOTOR, size, design.defaultLength(size), heading, 0, ProcessUnit.Bank.ONE));
+                // Beyond the coupling the shaft's block, then the motor's length; to its sides the motor about the shaft.
+                int length = 1 + (shaft.dx() != 0 ? m[1] - m[0] : m[5] - m[4]) + 1, half = (shaft.dx() != 0 ? m[5] - m[4] : m[1] - m[0]) / 2 + 1;
+                int ex = shaft.cell().x() + shaft.dx() * length, ez = shaft.cell().z() + shaft.dz() * length;
+                x0 = Math.min(x0, shaft.dx() != 0 ? ex : shaft.cell().x() - half);
+                x1 = Math.max(x1, shaft.dx() != 0 ? ex : shaft.cell().x() + half);
+                z0 = Math.min(z0, shaft.dz() != 0 ? ez : shaft.cell().z() - half);
+                z1 = Math.max(z1, shaft.dz() != 0 ? ez : shaft.cell().z() + half);
+            }
+            return new Foot(x0, x1, z0, z1);
+        }
+
+        int along() {
+            return x1 - x0 + 1;
+        }
+
+        int across() {
+            return z1 - z0 + 1;
+        }
+    }
+
+    /** A piece in its place: the blocks {@code d0} to {@code d1} out from the limit and {@code z0} to {@code z1} across, all in it; {@code feeds}: of a heater, the column it stands nearer to. */
+    record Item(String tag, Kind kind, Foot foot, int d0, int d1, int z0, int z1, @Nullable String feeds) {
+        /** The free blocks between the two, corner to corner; under 0 where they stand on one another. */
+        double gap(Item other) {
+            int d = Math.max(other.d0 - d1, d0 - other.d1) - 1, z = Math.max(other.z0 - z1, z0 - other.z1) - 1;
+            return d < 0 && z < 0 ? Math.max(d, z) : Math.hypot(Math.max(d, 0), Math.max(z, 0));
+        }
+
+        /** The free blocks the two keep between them. */
+        int keeps(Item other) {
+            if (kind == Kind.HEATER || other.kind == Kind.HEATER) {
+                if (tag.equals(other.feeds) || other.tag.equals(feeds)) return HEATER_COLUMN;
+                if (kind == Kind.REACTOR || other.kind == Kind.REACTOR) return VESSEL;
+                return kind == Kind.COMPRESSOR || other.kind == Kind.COMPRESSOR ? HEATER_COMPRESSOR : HEATER;
+            }
+            if (kind == Kind.COMPRESSOR || other.kind == Kind.COMPRESSOR) return COMPRESSOR;
+            return kind == Kind.PUMP || other.kind == Kind.PUMP ? PUMP : VESSEL;
+        }
+    }
+
+    private final Map<String, Item> items = new LinkedHashMap<>();
+    private int rack;
+
+    Collection<Item> items() {
+        return items.values();
+    }
+
+    Item item(String tag) {
+        var item = items.get(tag);
+        if (item == null) throw new IllegalArgumentException("No place for " + tag + ": " + items.keySet());
+        return item;
+    }
+
+    /** The rack's last bay out from the limit; 0 before {@link #rack(int)}. */
+    int rack() {
+        return rack;
+    }
+
+    /** How many blocks the unit's ground goes out: from the limit to {@link #VERGE} past what stands farthest. */
+    int deep() {
+        return Math.max(rack, items.values().stream().mapToInt(Item::d1).max().orElseThrow()) + VERGE + 1;
+    }
+
+    /** The ground's first and last block across, {@link #VERGE} past what stands there. */
+    int north() {
+        return Math.min(RACK_NORTH, items.values().stream().mapToInt(Item::z0).min().orElseThrow()) - VERGE;
+    }
+
+    int south() {
+        return Math.max(RACK_SOUTH, items.values().stream().mapToInt(Item::z1).max().orElseThrow()) + VERGE;
+    }
+
+    // ---- the order ---------------------------------------------------------------------------------------------------------
+
+    /** {@code tag} next in {@code row}, by the rack's edge, not nearer to the limit than {@code from}. */
+    UnitPlan next(Row row, String tag, Kind kind, Foot foot, int from) {
+        return next(row, tag, kind, foot, from, 0, null);
+    }
+
+    /** The same, {@code back} blocks farther from the rack; {@code feeds}: of a heater, the column it may stand nearer to. */
+    UnitPlan next(Row row, String tag, Kind kind, Foot foot, int from, int back, @Nullable String feeds) {
+        for (int d = Math.max(from, LIMIT); ; d++) {
+            var item = beside(row, tag, kind, foot, d, back, feeds);
+            if (!clear(item)) continue;
+            return add(item);
+        }
+    }
+
+    /** A make-up stage next in the south row: the frame {@code frame} by the rack's edge and its cooler {@code cooler} behind it, their middles in line. */
+    UnitPlan stage(String frame, Foot machine, String cooler, Foot bundle, int from) {
+        for (int d = Math.max(from, LIMIT); ; d++) {
+            var first = beside(Row.SOUTH, frame, Kind.COMPRESSOR, machine, d, 0, null);
+            int middle = d + machine.along() / 2 - bundle.along() / 2;
+            var second = beside(Row.SOUTH, cooler, Kind.COOLER, bundle, middle, machine.across() + COMPRESSOR, null);
+            if (middle < LIMIT || !clear(first) || !clear(second)) continue;
+            add(first);
+            return add(second);
+        }
+    }
+
+    /** The rack from the main rack to {@code beyond} blocks past the last of the two rows. */
+    UnitPlan rack(int beyond) {
+        rack = items.values().stream().mapToInt(Item::d1).max().orElseThrow() + beyond;
+        return this;
+    }
+
+    /** The reactors in one line across the rack's end: {@code north} beside the way out of the rack on the one side and, where the unit has two, {@code south} on the other. */
+    UnitPlan reactors(String north, Foot foot, @Nullable String south, @Nullable Foot second) {
+        if (rack == 0) throw new IllegalStateException("The rack comes first");
+        for (int d = rack + 1 + OFF_RACK; ; d++) {
+            var a = item(north, Kind.REACTOR, foot, d, RACK_NORTH - foot.across(), null);
+            var b = south == null || second == null ? null : item(south, Kind.REACTOR, second, d, RACK_SOUTH + 1, null);
+            if (!clear(a) || b != null && !clear(b)) continue;
+            add(a);
+            return b == null ? this : add(b);
+        }
+    }
+
+    /** Heater {@code tag} in the far corner outside its reactor {@code reactor}, their middles in line, as near to it as the others let it. */
+    UnitPlan corner(String tag, Foot foot, String reactor) {
+        var own = item(reactor);
+        boolean north = own.z1() < 0;
+        int d = Math.max(rack + 1 + OFF_RACK, (own.d0() + own.d1() + 1) / 2 - foot.along() / 2);
+        for (int out = VESSEL; ; out++) {
+            var item = item(tag, Kind.HEATER, foot, d, north ? own.z0() - out - foot.across() : own.z1() + 1 + out, null);
+            if (clear(item)) return add(item);
+        }
+    }
+
+    private Item beside(Row row, String tag, Kind kind, Foot foot, int d, int back, @Nullable String feeds) {
+        int off = back + (kind == Kind.PUMP ? PUMP_OFF_RACK : OFF_RACK);
+        return item(tag, kind, foot, d, row == Row.NORTH ? RACK_NORTH - off - foot.across() : RACK_SOUTH + 1 + off, feeds);
+    }
+
+    private static Item item(String tag, Kind kind, Foot foot, int d, int z, @Nullable String feeds) {
+        return new Item(tag, kind, foot, d, d + foot.along() - 1, z, z + foot.across() - 1, feeds);
+    }
+
+    private boolean clear(Item item) {
+        return items.values().stream().allMatch(other -> item.gap(other) >= item.keeps(other));
+    }
+
+    private UnitPlan add(Item item) {
+        if (items.putIfAbsent(item.tag(), item) != null) throw new IllegalArgumentException(item.tag() + " stands twice");
+        return this;
+    }
+}

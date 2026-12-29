@@ -1,0 +1,253 @@
+package com.wormzjl.icheme.testworld;
+
+import com.wormzjl.icheme.testworld.ControlYard.Box;
+import com.wormzjl.icheme.testworld.RefineryPlot.Lot;
+import com.wormzjl.icheme.testworld.RefineryPlot.Side;
+import com.wormzjl.icheme.testworld.UnitPlan.Foot;
+import com.wormzjl.icheme.testworld.UnitPlan.Item;
+import com.wormzjl.icheme.testworld.UnitPlan.Kind;
+import net.minecraft.core.BlockPos;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.function.Function;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * The reaction test world as a refinery (batch 2026-12-25-amine-absorption, {@code TEST_WORLD_LAYOUT_PLAN.md}): the distances of its section 2 and the plot of its section 1, asked of the blocks each piece takes
+ * at its present size. The distances are written out here a second time on purpose: the plan's own constants are what this holds.
+ */
+final class ReactionLayoutTest {
+    private static final BlockPos SPAWN = new BlockPos(13, -59, -7);
+    private final RefineryPlot plot = new RefineryPlot(UnitPlans.lots(), SPAWN);
+
+    /** The world's units with every piece {@code more} blocks larger each way. */
+    private static List<Lot> grown(int more) {
+        return List.of(new Lot("U-500", Side.WEST, UnitPlans.cracker(grown(HydroCrackerUnit.SIZED, more))), new Lot("U-400", Side.WEST, UnitPlans.residue(grown(HydroResidueUnit.SIZED, more))),
+                new Lot("U-300", Side.WEST, UnitPlans.diesel(grown(HydroUnit.SIZED, more))), new Lot("U-800", Side.EAST, UnitPlans.hydrogen(grown(HydrogenUnit.SIZED, more))),
+                new Lot("U-600", Side.EAST, UnitPlans.treating(grown(TreatingUnit.SIZED, more))), new Lot("U-700", Side.EAST, UnitPlans.sourWater(grown(SourWaterUnit.SIZED, more))));
+    }
+
+    private static Function<String, Foot> grown(HydroUnit.Sized sized, int more) {
+        var feet = UnitPlans.feet(sized);
+        return tag -> {
+            var foot = feet.apply(tag);
+            return new Foot(foot.x0(), foot.x1() + more, foot.z0(), foot.z1() + more);
+        };
+    }
+
+    /** The free blocks between two boxes on the ground, corner to corner; under 0 where they meet. */
+    private static double apart(Box a, Box b) {
+        int x = Math.max(b.x0() - a.x1(), a.x0() - b.x1()) - 1, z = Math.max(b.z0() - a.z1(), a.z0() - b.z1()) - 1;
+        return x < 0 && z < 0 ? Math.max(x, z) : Math.hypot(Math.max(x, 0), Math.max(z, 0));
+    }
+
+    private static double rule(Item a, Item b) {
+        var kinds = List.of(a.kind(), b.kind());
+        if (kinds.contains(Kind.HEATER)) {
+            var pair = List.of(a.tag(), b.tag());
+            // A heater stands by what it feeds.
+            if (pair.contains("H-503") && pair.contains("T-501")) return 10;
+            if (kinds.contains(Kind.REACTOR)) return 2;
+            return kinds.contains(Kind.COMPRESSOR) ? 22 : 15;
+        }
+        if (kinds.contains(Kind.COMPRESSOR)) return 7;
+        return kinds.contains(Kind.PUMP) ? 1 : 2;
+    }
+
+    private static List<String> tooNear(RefineryPlot plot) {
+        var wrong = new ArrayList<String>();
+        for (var place : plot.places()) {
+            var items = List.copyOf(place.lot.plan().items());
+            for (int i = 0; i < items.size(); i++) for (int j = 0; j < i; j++) {
+                double free = apart(place.ground(items.get(i)), place.ground(items.get(j))), asked = rule(items.get(i), items.get(j));
+                if (free < asked) wrong.add(items.get(i).tag() + " stands " + free + " from " + items.get(j).tag() + ", " + asked + " asked");
+            }
+        }
+        return wrong;
+    }
+
+    /** Heaters 15 from all but what they feed and 22 from compressors, compressors 7, vessels 2, pumps 1: as sized, and with every piece one, two and three blocks larger each way. */
+    @Test
+    void everyPieceKeepsItsDistance() {
+        assertEquals(List.of(), tooNear(plot));
+        for (int more = 1; more <= 3; more++) assertEquals(List.of(), tooNear(new RefineryPlot(grown(more), SPAWN)), more + " blocks larger");
+    }
+
+    /** The order beside each rack does not depend on the sizes. */
+    @Test
+    void aLargerPieceKeepsTheOrder() {
+        for (var larger : new RefineryPlot(grown(3), SPAWN).places()) {
+            var plan = plot.place(larger.lot.name()).lot.plan();
+            for (boolean north : new boolean[]{true, false}) assertEquals(order(plan, north), order(larger.lot.plan(), north), larger.lot.name());
+        }
+    }
+
+    private static List<String> order(UnitPlan plan, boolean north) {
+        return plan.items().stream().filter(i -> i.z1() < 0 == north && i.kind() != Kind.HEATER && i.kind() != Kind.COOLER).sorted(Comparator.comparingInt(Item::d0)).map(Item::tag).toList();
+    }
+
+    /** What stands beside a rack is 3 off it, a pump 1; the rack reaches past every piece of its two rows. */
+    @Test
+    void theRackIsClear() {
+        for (var place : plot.places()) {
+            var rack = place.rack();
+            int north = rack.side, south = rack.side + rack.width - 1;
+            assertEquals(8, rack.width);
+            for (var item : place.lot.plan().items()) {
+                var ground = place.ground(item);
+                double free = apart(new Box(rack.first, SPAWN.getY(), north, rack.last, SPAWN.getY(), south), ground);
+                assertTrue(free >= (item.kind() == Kind.PUMP ? 1 : 3), item.tag() + " stands " + free + " from its rack");
+                if (item.kind() != Kind.REACTOR && item.kind() != Kind.HEATER) assertTrue(rack.first <= ground.x0() && ground.x1() <= rack.last, item.tag() + " is past the rack's end");
+            }
+        }
+    }
+
+    /** An exchanger's bundle is drawn away from the rack, its shell's length and one block: nothing stands there. */
+    @Test
+    void everyBundleCanBeDrawn() {
+        for (var place : plot.places()) for (var item : place.lot.plan().items()) {
+            if (!item.tag().startsWith("E-")) continue;
+            boolean north = item.z1() < 0;
+            int out = item.foot().across() + 1;
+            var drawn = Box.of(place.at(item.d0(), north ? item.z0() - out : item.z1() + 1), place.at(item.d1(), north ? item.z0() - 1 : item.z1() + out));
+            for (var other : place.lot.plan().items()) assertTrue(!drawn.intersects(place.ground(other)), item.tag() + "'s bundle meets " + other.tag());
+        }
+    }
+
+    /** The places in the world are the plan's: each piece's blocks counted from its origin, and nothing over the unit's own ground. */
+    @Test
+    void aPiecesOriginStandsInItsPlace() {
+        for (var place : plot.places()) for (var item : place.lot.plan().items()) {
+            var origin = place.origin(item.tag());
+            var foot = item.foot();
+            assertEquals(place.ground(item), Box.of(origin.offset(foot.x0(), 0, foot.z0()), origin.offset(foot.x1(), 0, foot.z1())), item.tag());
+            var ground = place.ground();
+            assertTrue(ground.contains(place.ground(item).low()) && ground.contains(place.ground(item).high()), item.tag() + " is off its unit's ground");
+        }
+    }
+
+    /** Each piece of a unit's sizes stands, but those the ground of a column holds and U-500's that its one loop has no more. */
+    @Test
+    void everySizedPieceStands() {
+        assertEquals(List.of(), missing("U-300", HydroUnit.SIZED));
+        assertEquals(List.of(HydroResidueUnit.STEAM_FLASH, HydroResidueUnit.OVERHEAD_COOLER, HydroResidueUnit.OVERHEAD_DRUM, HydroResidueUnit.DISTILLATE_PUMP, HydroResidueUnit.WATER_PUMP).stream().sorted().toList(),
+                missing("U-400", HydroResidueUnit.SIZED));
+        assertEquals(List.of(), missing("U-600", TreatingUnit.SIZED));
+        assertEquals(List.of(), missing("U-700", SourWaterUnit.SIZED));
+        assertEquals(List.of(), missing("U-800", HydrogenUnit.SIZED));
+    }
+
+    private List<String> missing(String unit, HydroUnit.Sized sized) {
+        var placed = new HashSet<String>();
+        plot.place(unit).lot.plan().items().forEach(i -> placed.add(i.tag()));
+        // A column's members go by its tag and their own name; a valve lies in its line.
+        return sized.units().keySet().stream().filter(tag -> tag.matches("[A-Z]-\\d+") && !tag.startsWith("V-") && !placed.contains(tag)).sorted().toList();
+    }
+
+    // ---- the plot ------------------------------------------------------------------------------------------------------------
+
+    @Test
+    void theUnitsStandOnBothSidesOfTheMainRack() {
+        assertEquals(List.of("U-500", "U-400", "U-300", "U-800", "U-600", "U-700"), plot.places().stream().map(p -> p.lot.name()).toList());
+        var units = ReactionTestWorld.UNITS.stream().map(ReactionTestWorld.Unit::name).toList();
+        assertTrue(units.containsAll(plot.places().stream().map(p -> p.lot.name()).toList()) && units.size() == plot.places().size(), "the world's units");
+        for (var a : plot.places()) {
+            var ground = a.ground();
+            assertTrue(ground.x1() - ground.x0() < 200 && ground.z1() - ground.z0() < 200, a.lot.name() + " is over 200 on a side: " + ground);
+            for (var b : plot.places()) if (a != b) assertTrue(apart(ground, b.ground()) >= (a.lot.side() == b.lot.side() ? 20 : 36), a.lot.name() + " and " + b.lot.name());
+        }
+        assertEquals(30, SPAWN.getZ() - plot.places().stream().mapToInt(p -> p.ground().z1()).max().orElseThrow() - 1);
+    }
+
+    /** A road carries no equipment, no unit's ground, no leg of a rack and no Control station. */
+    @Test
+    void theRoadsAreFree() {
+        var legs = new ArrayList<BlockPos>();
+        var racks = new ArrayList<PipeRack>(List.of(plot.mainRack()));
+        plot.places().forEach(p -> racks.add(p.rack()));
+        for (var rack : racks) for (var at : rack.bays()) if (at.getY() == SPAWN.getY()) legs.add(at);
+        for (var road : plot.roads()) {
+            assertTrue(Math.min(road.x1() - road.x0(), road.z1() - road.z0()) == 5, "six wide: " + road);
+            for (var at : legs) assertFalse(road.contains(at), "a leg on the road at " + at);
+            for (var place : plot.places()) {
+                assertFalse(road.intersects(place.ground()), "a road over " + place.lot.name());
+                assertFalse(road.contains(place.station().at()) || road.contains(place.station().board()), place.lot.name() + "'s station");
+            }
+        }
+        // Over a road nothing is lower than five blocks: the lowest tier.
+        for (var rack : racks) assertTrue(rack.tiers().getFirst() - SPAWN.getY() >= RefineryPlot.ROOM);
+    }
+
+    /** A unit's rack ends one block beside the main rack, a block lower at each tier, so each is a frame of its own and a line steps up by one between them. */
+    @Test
+    void aUnitsRackComesToTheMainRack() {
+        var main = plot.mainRack();
+        assertEquals(10, main.width);
+        for (var place : plot.places()) {
+            var rack = place.rack();
+            int gap = place.lot.side() == Side.WEST ? main.side - rack.last : rack.first - (main.side + main.width - 1);
+            assertEquals(2, gap, place.lot.name());
+            assertTrue(main.first <= rack.side && rack.side + rack.width - 1 <= main.last, place.lot.name() + " is past the main rack's end");
+            for (int k = 0; k < 2; k++) assertEquals(1, main.tiers().get(k) - rack.tiers().get(k));
+        }
+    }
+
+    /** Legs every six blocks, and twelve at the most over a road. */
+    @Test
+    void noRackSpansTooFar() {
+        var racks = new ArrayList<PipeRack>(List.of(plot.mainRack()));
+        plot.places().forEach(p -> racks.add(p.rack()));
+        for (var rack : racks) {
+            int last = rack.first;
+            assertTrue(rack.leg(rack.first) && rack.leg(rack.last), "a leg at each end");
+            for (int s = rack.first; s <= rack.last; s++) if (rack.leg(s)) {
+                assertTrue(s - last <= 12, "no leg from " + last + " to " + s);
+                last = s;
+            }
+        }
+    }
+
+    /** The Control stations stand at their units' limits, by the corridor's road, clear of the racks and in the ground the world holds. */
+    @Test
+    void theStationsStandByTheRoad() {
+        var ground = plot.ground(44);
+        for (var place : plot.places()) {
+            var stand = place.station();
+            for (var at : List.of(stand.at(), stand.board())) {
+                assertFalse(place.ground().contains(at));
+                assertTrue(ground.contains(at));
+                for (var bay : place.rack().bays()) assertFalse(bay.getX() == at.getX() && bay.getZ() == at.getZ(), place.lot.name() + "'s station under its rack");
+                assertTrue(at.getX() - SPAWN.getX() < 18 && at.getX() - SPAWN.getX() >= -18, "in the corridor");
+            }
+            assertEquals(1, Math.abs(stand.front().getStepX()));
+        }
+        assertTrue(ground.contains(SPAWN));
+        for (var road : plot.roads()) assertTrue(ground.contains(road.low()) && ground.contains(road.high()));
+    }
+
+    /** From each unit to each other a line rides the three racks in turn: off one it finds the next. */
+    @Test
+    void aLineGoesFromUnitToUnitByTheRacks() {
+        for (var a : plot.places()) for (var b : plot.places()) {
+            if (a == b) continue;
+            for (int k = 0; k < 2; k++) {
+                var main = plot.mainRack();
+                PipeRack from = a.rack(), to = b.rack();
+                var off = from.ride(from.tiers().get(k), .15, a.at(3, 6), main.nearest(a.at(3, 6)));
+                assertTrue(main.first <= main.station(off.after()) && main.station(off.after()) <= main.last);
+                assertEquals(a.lot.side() == Side.WEST ? -1 : main.width, main.column(off.after()), "it ends in the gap beside the main rack");
+                var along = main.ride(main.tiers().get(k), .15, off.after(), to.nearest(off.after()));
+                assertEquals(main.tiers().get(k) - 1, along.before().getY());
+                assertEquals(off.after().getY(), along.before().getY(), "it goes over on its height");
+                var on = to.ride(to.tiers().get(k), .15, along.after(), b.at(3, 6));
+                assertEquals(along.after().getY(), on.before().getY());
+                assertEquals(b.lot.side() == Side.WEST ? -1 : main.width, main.column(on.before()));
+            }
+        }
+    }
+}
