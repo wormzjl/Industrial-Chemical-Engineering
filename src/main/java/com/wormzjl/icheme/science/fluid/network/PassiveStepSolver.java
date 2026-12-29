@@ -1030,8 +1030,10 @@ public final class PassiveStepSolver {
                 if(deviceNext==FlowControl.Mode.VALVE_REGULATING){var dp=graph.pipes().get(deviceChange);int law=DeviceModes.lawBelowSuctionLimit(graph,modes,deviceChange,deviceNext,flows,equations.drawn(deviceChange,0,equations.cachedTransport[dp.first()],flows[deviceChange]).density());if(law>=0)modes.set(law,FlowControl.Mode.MOVER_LAW);}
                 // A flow valve that opens takes the pumps its shut line held closed back onto their law.
                 if(deviceBefore==FlowControl.Mode.CLOSED&&flowValve(graph.pipes().get(deviceChange)))devices.lawBehindOpening(graph,modes,boundaryClosed,deviceChange);
-                // A flow valve that closes can seal a mover's side (owner decision D58).
-                if(flowValve(graph.pipes().get(deviceChange)))relieveSealedPockets(graph,modes,boundaryClosed);
+                // A flow valve that closes can seal a mover's side (owner decision D58). One that regulates or opens seals none: asked after its change too, the rule closed a pump
+                // before a check valve that points back at it each time the valve behind regulated, the next pass opened the pump, and the search came back to its first pass
+                // (batch 2026-12-25-amine-absorption, CHECK_VALVE_CUT_PLAN.md section 18).
+                if(deviceNext==FlowControl.Mode.CLOSED&&flowValve(graph.pipes().get(deviceChange)))relieveSealedPockets(graph,modes,boundaryClosed);
             }
             // A passive connection showing a direction its own boundary forbids, next to a device that has just decided it
             // cannot run in its current mode, is that device's symptom: a pump held above its shutoff head pushes its whole
@@ -2868,7 +2870,7 @@ public final class PassiveStepSolver {
      * law it would stand at its rise at no flow, which places a sealed discharge at the mover's shutoff pressure and a
      * sealed suction that far below its discharge, outside the package's range for a compressor or a strong pump. Repeated
      * until no running mover has a sealed side, since one closing can seal another; an island without one keeps its modes
-     * exactly. Decided at the start of the solve and when a flow valve changes. A mover on its law prescribes no flow, so
+     * exactly. Decided at the start of the solve and when a flow valve closes. A mover on its law prescribes no flow, so
      * every pocket's level keeps a row (hold F8 was a mover at its target flow into a sealed pocket).
      */
     private static void relieveSealedPockets(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed) {

@@ -550,7 +550,7 @@ With both, the last stock leaves and the ends are up to 5 % off 1.50, the downst
 
 ## 18. The plain check valve that holds its network: cause and proposal (2026-12-29)
 
-By reading only: no fix, nothing built or run. The line is section 17's: water at 150 kPa, a pump of 0.01 m³/s and 500 kPa at no flow, the check valve pointing back, a flow valve set to 2 kg/s, an end at 95 kPa.
+By reading. Option A is approved and written, not compiled and not run; the table is the search before it (`d1fbfae77`). The line is section 17's: water at 150 kPa, a pump of 0.01 m³/s and 500 kPa at no flow, the check valve pointing back, a flow valve set to 2 kg/s, an end at 95 kPa.
 
 **At rest, in the plant.** The pump runs at its shutoff head, 650 kPa before the check valve, and moves nothing. The check valve is shut by 555 kPa. The line behind is still, at 95 kPa. The flow valve stands wide open: it gets less than its set.
 The solver has a set for this: pump on its law at no flow, check valve shut, flow valve open. Each device's own test accepts it *(read, `DeviceModes.nextMode`)*. So no rule of the plant is missing; **the search does not get there**.
@@ -578,12 +578,14 @@ It is not the check valve's alone: any one-way end behind a pump and a flow valv
 - **C: a closed pump asks D58 before it opens** (`nextMode`), in place of `forwardForbidden`. The two rules agree, but every pump started against a shut line would then stand *closed* at the pressure its line was built with, and never show its shutoff head. The 650 kPa of today would go. Not recommended.
 - **D: another cycle limit, or a start with the check valve shut on a guess.** Not proposed.
 
+**A as written**: one condition at the call after a device's change in `PassiveStepSolver`. What counts as sealed (D58) is untouched.
+
 **What A may move**: only a solve in which a flow valve leaves the open or the shut mode while a pump's or compressor's side is sealed. Elsewhere D58 finds nothing to close there, and the passes are the same to the bit.
 
 **Written, not built**: `ReversedCheckValveTest`: built against the pump at 2 kg/s (held today) and at 12 (the prediction), turned round while running and back (held today), two flow valves on a tee (not known).
 
 **Runs, at a Gradle turn**
-1. Before the cure: `ReversedCheckValveTest`, and the 2 kg/s case once with a scratch print of each pass's modes and closures, taken out after it. It confirms or refutes the table.
+1. Before the cure, on the tree at `d1fbfae77`: `ReversedCheckValveTest`, and the 2 kg/s case once with a scratch print of each pass's modes and closures, taken out after it. It confirms or refutes the table.
 2. After it: the same class, then what `select` picks. By name in any case, for they are D58's own: `SealedDischargeTest`, `DrySuctionTest`, `PumpAheadOfFlowValveTest`, `RestGaugeTest`, `DeadHeadedLineIslandTest`, `PlainCheckValveTest`.
 
 **Seen beside it, not of this fault:** the pipe behind a shut plain check valve can read a pressure that stands nowhere: 491 kPa on a line that is open to 95, and 134 before the same end. The gauge takes its value along the whole connection between its two ends, the shut valve in the middle included. Only a reading; no flow or state follows from it.

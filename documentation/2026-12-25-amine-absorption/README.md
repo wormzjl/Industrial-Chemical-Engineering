@@ -565,6 +565,7 @@ Tool: [tools/amine-absorption/](../../tools/amine-absorption/README.md). Papers 
 - 2026-12-29: why two columns do not start on the residue unit's oils, by reading and a hand model, nothing built ([HEAVY_END_COLUMNS_PLAN.md](HEAVY_END_COLUMNS_PLAN.md)): the cold seed gives a tray the whole feed's composition, which has no vapour root there, so it starts separating nothing; four options, two tests and the baseline runs
 - 2026-12-29: the first of them written, not compiled and not run ([HEAVY_END_COLUMNS_PLAN.md](HEAVY_END_COLUMNS_PLAN.md), section 7): a node of the cold seed whose liquid and vapour are one fluid starts from Wilson's K, as the feed flash does
 - 2026-12-29: why a plain check valve that points back at a running pump holds its network, by reading, nothing built ([CHECK_VALVE_CUT_PLAN.md](CHECK_VALVE_CUT_PLAN.md), section 18): two rules close and open the pump in turn, and the check valve's turn never comes; four options and an unbuilt test
+- 2026-12-29: its cure written, not compiled and not run (section 18): the solver asks whether a pump's side is sealed again only where a flow valve closes
 
 ## Open items
 
