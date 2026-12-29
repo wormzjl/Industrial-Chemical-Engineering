@@ -39,7 +39,7 @@ import static net.minecraft.core.Direction.*;
  * <p>The treating row (north) holds R-501, the common effluent's way through A-501 to D-501, the absorber T-502 and the one recycle compressor K-501; the cracking row (south) R-502, D-504, T-501 and
  * P-502, which sends T-501's bottoms round.
  *
- * <p>T-501 gives its bottoms by the level it holds. P-502 takes its set flow of them, at most {@link #RECYCLE_SHARE}; the bleed's valve holds the pressure of P-502's suction line and so passes the rest.
+ * <p>T-501 gives its bottoms by the level it holds. P-502 takes {@link #RECYCLE_SHARE} of what their line passes, at most its set flow; the bleed's valve holds the pressure of P-502's suction line and so passes the rest.
  * Both reactors' gas comes off K-501's discharge: R-501's behind a flow valve, R-502's what is left. D-504's low-low level shuts T-501's feed and H-503's fuel together, so that the drum's gas
  * at 8 bar never follows its last oil into a column at 1.6.
  */
@@ -361,7 +361,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         double recycle = mass(RECYCLE_OIL);
         desk = desk(OIL_PUMP);
         permissive(OIL_PUMP, CRACKER_HYDROGEN, GAS_STANDS * hydrogen(CRACKER_HYDROGEN), GAS_GONE * hydrogen(CRACKER_HYDROGEN), TREATER_SEPARATOR, CRACKER,
-                new Bottoms(RECYCLE_SHARE, recycle, recycle / cubicMetres(RECYCLE_OIL), BOTTOMS_STAND * recycle, BOTTOMS_GONE * recycle), desk.getX(), desk.getZ());
+                new Bottoms(BOTTOMS, RECYCLE_SHARE, cubicMetres(RECYCLE_OIL), BOTTOMS_STAND * recycle, BOTTOMS_GONE * recycle), desk.getX(), desk.getZ());
         desk = desk(TREATER);
         quenches(TREATER, TREATER_COMPRESSOR, streams.get(TREAT_GAS), mass(FEED), mass("hydrogen 1") + mass(TREATER_QUENCH), TREATER_QUENCH_FLOWS, aged ? COKED_TREATER_OUTLETS : TREATER_OUTLETS,
                 aged ? COKED_TREATER_INLETS : TREATER_INLETS, desk.getX(), desk.getZ());

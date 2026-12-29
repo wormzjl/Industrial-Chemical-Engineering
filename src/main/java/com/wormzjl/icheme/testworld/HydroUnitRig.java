@@ -1274,15 +1274,16 @@ public abstract class HydroUnitRig {
     }
 
     /**
-     * What a pump takes of the unit's column's bottoms, whose flow the column reads itself: {@code share} of them at most and never over {@code most}, kg/s, at {@code density}, kg/m³; it runs once they
-     * pass {@code high}, kg/s, and stands under {@code low}.
+     * What a pump takes of the unit's column's bottoms: {@code share} of what their line {@code line} passes, by a flowmeter near its start, and never over {@code most}, m³/s;
+     * it runs once the column makes {@code high}, kg/s, by its own reading, and stands under {@code low}.
      */
-    record Bottoms(double share, double most, double density, double high, double low) {
+    record Bottoms(String line, double share, double most, double high, double low) {
     }
 
     /** The permissive of a pump that takes the column's bottoms at a set flow, what they leave going another way: {@link HydroControls.Takes}. */
     void permissive(String pump, String line, double high, double low, String drum, String reactor, Bottoms takes, int x, int z) {
         permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, null, false, 0, 0, takes, box(x, z)));
+        gauges.put(takes.line(), sensed(takes.line(), true, "a flowmeter"));
     }
 
     /** Pump {@code pump} runs while the drum {@code drum} ahead of it holds liquid, its flow, at most {@code most} m³/s, holding that drum's level at {@code percent}: {@link HydroControls#lowLevel}. */
@@ -1430,12 +1431,12 @@ public abstract class HydroUnitRig {
         return com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(vessel(machine), channel);
     }
 
-    /** What {@code k}'s pump takes of the column's bottoms, null where it takes none: the flow the column reads at its own outlet. */
+    /** What {@code k}'s pump takes of the column's bottoms, null where it takes none: the flow their line's meter reads, and the one the column makes. */
     private HydroControls.@Nullable Takes takes(Permit k) {
         var b = k.takes();
         if (b == null) return null;
         long column = Objects.requireNonNull(socket(columns().getFirst().origin())).host();
-        return new HydroControls.Takes(com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(column, "bottoms_flow_rate"), b.share(), b.most(), b.density(), b.high(), b.low(), "BOTTOMS");
+        return new HydroControls.Takes(readings.get(b.line()), com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(column, "bottoms_flow_rate"), b.share(), b.most(), b.high(), b.low(), "BOTTOMS");
     }
 
     private HydroControls.Drum drum(String tag) {
@@ -1622,7 +1623,7 @@ public abstract class HydroUnitRig {
             if (k.meter() != null) hosts.add(k.meter());
             for (var tag : new String[]{k.reactor(), k.drum(), k.holds()}) if (tag != null) hosts.add(unit(tag).controller());
             if (k.reactor() != null && series.containsKey(k.reactor())) hosts.add(unit(series.get(k.reactor())).controller());
-            if (k.takes() != null) hosts.add(columns().getFirst().origin());
+            if (k.takes() != null) hosts.addAll(List.of(columns().getFirst().origin(), gauges.get(k.takes().line())));
             if (!wired(k.title(), driver == null ? null : tools.drivePort(driver.id()), k.pump() + "'s drive", hosts.toArray(BlockPos[]::new))) return false;
         }
         for (var w : washes) {

@@ -603,3 +603,59 @@ The water boils in E-506 and fills the line with steam. When less came, the line
 | It passes, over what the valve held | 1.265 | 1.142 |
 
 With the others shut the open one brings all that X-801 asks, over its set and over its stock, and `DeviceModes.nextMode` lets a valve that stands pass more than its set. Asked again without the shut valves, the same rule picks X-801's inlet to stand open and the purge to regulate, in both saves. The rule dates from 24 December (`6e022c7b7`); neither it nor `CheckCut` changed since the sixth run. The solver's cure is the column thread's (ruled 02:47); the main's relief is in [TEST_WORLD_HYDROGEN_PLAN.md](TEST_WORLD_HYDROGEN_PLAN.md).
+
+### 6.21 The eighth joined run, on `350b00b8c`: red, by one mark; two networks held for a time (2026-12-30)
+
+*Measured.* Every mark was reached but U-500's "oil on R-502" (36.0 of the 37.6 kg/s it needs, at tick 12,648). No OVERDRAWN and no other error line of a column or network.
+
+| Network | Held | Status | Cause |
+|---|---|---|---|
+| U-600's rich solvent line (16968) | from 4,500, flows again by 4,801 | the first fill's bound on a tag | a guard without a floor, on 1.5e-19 mol; the column thread's |
+| U-500's recycle oil line (16985) | from 5,700, runs on by 6,048 | Newton line search stalled | P-502 starts on a leg with steam (COLUMN_FAULTS_REVIEW 14) |
+| the same | from 7,700 to after 9,048 | the solve limit, then an active-set cycle | P-502's suction is drawn dry, below |
+
+**P-502 is starved while T-501's sump fills.** *Read*: P-502's program asks for at most 98 % of the flow T-501's bottoms outlet reads, which is what the column makes. *Measured*: the outlet gives less while the sump
+fills. *Computed* from the sump's kilograms, over 600 ticks to tick 7,848: made 29.3 kg/s, 8.7 to the sump, 20.6 left; P-502 may ask 28.7. In the save at 7,801 it takes all of the 22.8 the outlet gives, its
+suction is at 0.55 bar for the 2.07 the bleed holds, and the bleed is shut.
+
+*Measured* by a trace of the saved job's passes: the pump changes between its law and its suction limit in 1,288 of 3,746 steps from one pass to the next, the bottoms' valve between regulating and open in 510,
+the bleed's valve in 174. The leg's junctions change between oil and oil with vapour. The job is the same with and without `1475c83ad`.
+
+The relief on the purges' main passed 0.158 kg/s at tick 4,248 and 0.020 at 4,848, and nothing at the other readings.
+
+### 6.22 P-502 takes its share of what T-501's outlet gives (2026-12-30)
+
+P-502 asks for 98 % of the volume a flowmeter reads at the start of the bottoms' line, at most its set flow. The meter stands ahead of the bleed's tee. A cable takes it to the pump's box. The pump still
+starts and stands on what the column makes: behind a standing pump the meter reads the bleed alone.
+
+- **The loop is not its own reference.** The outlet's valve sets the flow while the bleed holds the line at 2.07 bar and takes what the pump leaves. Behind a standing pump the bleed passes 4.6 to
+  5.4 kg/s; the pump takes that, the bleed passes as much again, and so on up to what the outlet gives.
+- **A volume, not a mass.** The drive holds a volume. A first form turned kg/s into m³/s at the sheet's 747 kg/m³. The first oil is at 860 to 890, so 98 % of it was some 113 %, and the leg stayed dry
+  (*computed* on `joined-5801`).
+
+*Computed* on `a3088d514`: the saved jobs chained in slices of 20 s, the drive's speed from the pump's curve at the booked head, as the engine sets it.
+
+| Save | Before | With the program |
+|---|---|---|
+| `joined-7801` (the outlet gives 23.4 kg/s) | bound and running in turns, 17.2 on the mean | 22.9 to R-502 and 0.47 to the bleed from the fourth slice; suction 2.29 bar; 3 passes a slice |
+| `joined-5801`, what the outlet gives rising from 5.8 to 24 | the suction dry in every slice but one | dry in the first slices, 2.3 bar from the fifth; 23.5 to R-502 and 0.48 to the bleed at the end |
+| both, the pump made to stand for three slices | | back at its flow within six slices |
+| `joined-4600` | held | runs on |
+
+The figures before are at a make of 29.3 and 26 kg/s, with the speed from the pressures at the pump's two fittings.
+
+### 6.23 The ninth joined run, on `cf4ac69c8`: red, by two marks of U-500; no network held (2026-12-30)
+
+*Measured.* No hold, no job cut off, no error line of a column or network; the run took 7 minutes, the eighth 24. Every mark was reached but U-500's "oil on R-502" (34.1 of the 37.6 kg/s it needs, at tick
+12,655) and "the column on its table" (T-501 at 86 % of its feed for the 90 it needs; the eighth run reached it at 12,685). The relief on the purges' main passed 0.140 kg/s at tick 4,255 and 0.007 at 4,855.
+
+**The recycle oil builds up slowly.** T-501's feed is the fresh oil and what R-502 gives back, so R-502's oil, T-501's feed and the make rise together. *Computed*, an exponential through the last five readings:
+
+| Run | R-502's oil at the end, kg/s | It rises to | Time constant, ticks | It passes 37.6 at tick |
+|---|---|---|---|---|
+| 8 | 36.0 | 38.3 | 2,500 | 15,700 |
+| 9 | 34.1 | 37.3 | 3,000 | not on this fit |
+
+**P-502's new program cost oil on the way up.** Between ticks 6,055 and 7,255 the bleed passed 4.8 to 5.5 kg/s, and at 6,655 P-502 turned at 2,495 rpm and gave 0.06 kg/s. The bleed took 2.8 t in the run, 1.3 t in
+the eighth. While the outlet gives little more than the bleed can pass, the bleed can take it all; the saves chained in 6.22 did not show this. *Candidate*, not traced: the drive's speed a little under what the pump needs to lift.
+
