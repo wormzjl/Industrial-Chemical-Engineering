@@ -11,6 +11,7 @@ Nothing here is compiled by Gradle, and nothing under `src/` is changed.
 | `run.sh`, `batch.sh` | One job; every job of a list, in parallel |
 | `anatomy.mjs`, `compare.mjs` | Tables of a batch's result lines: cost shares per job; passes and calls of several batches side by side |
 | `state-diff.mjs` | The end states of two batches run with `-Dstate=true`, job by job: vessels, fittings, flows |
+| `answers.cjs`, `answers.sh`, `answers.mjs` | The answers to a failed pass: a scratch copy of `PassiveStepSolver` that prints a line at each and leaves out those of `-Dout=a,b`; the run on the cases and the jobs; the tables. `answers.cjs` stops where the source no longer has the text it replaces |
 | `jobs.txt` | The jobs of the review: save folder, island, name. The saves are untracked folders of two worktrees |
 
 ## Use

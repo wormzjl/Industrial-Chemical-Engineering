@@ -26,6 +26,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 
 ## History
 
+- 2026-12-30, night: package D, first part ([REMOVALS_REVIEW.md](REMOVALS_REVIEW.md)): the 14 answers to a failed pass counted and taken out in scratch classes, and the 200-seed quick check. `openFailedRegulators` and `liftForLevel` can go on the replays (x0.86 of the state calls together); each removal is the owner's to rule on. The quick check found one defect: bundled seed 47 ends in an exception, in a line of `InventoryEquilibrium` that is on `main` and that the model's step reaches.
 - 2026-12-30, 18:50: package C reviewed by the main thread and merged into the batch branch (`c32e6d9a0`). Its review asked for two changes, both built: a model step labels a pump as the exact step does, and its try catches only the solver's refusals. The gate's totals repeat from the stored run (29 of 29, 8,204,050 state calls, ×0.77). Package D's first part went to the same thread.
 - 2026-12-30: package C built (C0 to C7). The step where the exact one first fails is taken on the pressure and flow model: 29 of 29 cases at x0.77 and 19 of 19 jobs at x0.97 of the state calls. All picked tests pass; a booking that does not settle now refuses the step, and pumps and compressors get the exact step's mode ([MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md)).
 - 2026-12-30, 17:15: the owner chose package C's form: the model's step where the exact step first fails. Package C started in the trial's thread (plan, section 12).
@@ -38,6 +39,8 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 
 ## Open items
 
+- **Before the merge:** the failed closure decoded in the wrong layout (`InventoryEquilibrium.iterate`, bundled seed 47); the one-line fix is in [REMOVALS_REVIEW.md](REMOVALS_REVIEW.md), not built.
+- The owner's ruling on the removals of that review.
 - From package C: the open list of [MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md): the notice's prefix, a vessel that gives more than it keeps in a step.
 - The first fill of an empty line is left to the exact step (package C's scope).
 - Not traced: the 3 K in makeup-ring-old-gas; which step fills two dead-end fittings.
