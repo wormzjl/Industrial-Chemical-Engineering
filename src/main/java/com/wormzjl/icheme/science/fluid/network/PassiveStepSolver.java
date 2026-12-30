@@ -489,8 +489,6 @@ public final class PassiveStepSolver {
     final MoverSuction suctions;
     /** The one-way closures ({@link OneWayClosures}): built with the solver, on its own model. */
     final OneWayClosures closures;
-    /** What a flow valve's line carries while it runs full of liquid ({@link LineCapacity}): built with the solver, on its own model. */
-    final LineCapacity lines;
     /** The device active set: start modes and transitions ({@link DeviceModes}): built with the solver, on its own model. */
     final DeviceModes devices;
     /** The phase active set: folds, phase checks, dry and emptying vessels ({@link PhaseActiveSet}): built with the solver, on its own model. */
@@ -500,7 +498,7 @@ public final class PassiveStepSolver {
     public PassiveStepSolver(FluidThermodynamics model){this(model,SolverOwnership.confinedToCurrentThread());}
     public PassiveStepSolver(FluidThermodynamics model,SolverOwnership ownership) {
         this.model=Objects.requireNonNull(model);this.ownership=Objects.requireNonNull(ownership);
-        transport=new ConservativeTransport.Workspace(ownership);balance=new BalanceStart(this,this.model);observations=new StepObservations(this,this.model);seeding=new StartSeeds(this,this.model);suctions=new MoverSuction(this,this.model);closures=new OneWayClosures(this,this.model);lines=new LineCapacity(this,this.model);devices=new DeviceModes(this,this.model);phaseSet=new PhaseActiveSet(this,this.model);
+        transport=new ConservativeTransport.Workspace(ownership);balance=new BalanceStart(this,this.model);observations=new StepObservations(this,this.model);seeding=new StartSeeds(this,this.model);suctions=new MoverSuction(this,this.model);closures=new OneWayClosures(this,this.model);devices=new DeviceModes(this,this.model);phaseSet=new PhaseActiveSet(this,this.model);
     }
     public record Result(List<FluidThermodynamics.State> states,double[] massFlows,double deltaTime,SparseNewton.Result numerical,
                          List<FlowControl.Mode> modes,double[] devicePressureChanges,double pumpWorkJoule,double[] externalMoles,double externalEnergyJoule,
@@ -706,7 +704,6 @@ public final class PassiveStepSolver {
         for(int e=conflicts.nextSetBit(0);e>=0;e=conflicts.nextSetBit(e+1))heldOpenings[e]=acceptedOpenings.getOrDefault(inputGraph.pipes().get(e).identity(),1.0);
         constants=SolveConstants.of(inputStates,inputGraph.pipes().size(),checkpoint,heldOpenings,ControlConstraints.standing(inputGraph),ControlConstraints.shutLines(inputGraph),ControlConstraints.series(inputGraph),inputGraph,rateOnly?0:dt);
         suctions.suctionFloors(inputGraph,inputStates,constants);suctions.readSuctions(inputGraph,rateOnly?0:dt,constants);suctions.vapourLocks(inputGraph,inputStates,constants.vapourLocked);
-        lines.begin(inputGraph.pipes().size());
         SolverDiagnostics.count(SolverDiagnostics.implicitSolves);
         // Diagnostics only (batch 2026-12-08-valve-law, step 0d): whether this solve's graph holds a flow valve; scanned only when enabled.
         final boolean flowValveSolve=SolverDiagnostics.ENABLED&&inputGraph.pipes().stream().anyMatch(PassiveStepSolver::flowValve);
@@ -761,7 +758,7 @@ public final class PassiveStepSolver {
                 // mover setting the flow, as an open valve's first pass would find; the pass loop regulates again where the open line
                 // passes more. Regulating there asked the mover for its target: 50 kg/s of a 10 kg/s pump stood a thousand relief
                 // rises below its suction, where the thermo failed. Owner option 1 of FEED_STEP_HOLD_REVIEW.md: one whose supply holds
-                // nothing ({@link InletPhase#starved}, a drained drum) starts open too, as {@link DeviceModes#openStarved} opens it in a pass.
+                // nothing ({@link InletPhase#starved}, a drained drum) starts open too.
                 else if(accepted==FlowControl.Mode.VALVE_REGULATING&&!valve.pressureControl()) {
                     if(bound==null)bound=devices.moverBounds(graph);
                     var pipe=graph.pipes().get(edge);
@@ -883,8 +880,6 @@ public final class PassiveStepSolver {
         double[] ranBack=new double[graph.pipes().size()];Arrays.fill(ranBack,Double.POSITIVE_INFINITY);
         // The one-way ends a converged point of this solve shut, each with the mode it had: a new statement of the step takes them back.
         var shutHere=new FlowControl.Mode[graph.pipes().size()];
-        // The pressure valves a failed pass has shut in this solve ({@link DeviceModes#shutReversed}).
-        boolean[] shutOnFailure=new boolean[graph.pipes().size()];
         boolean filledOnFailure=false,fillFirst=fillsFirst&&!rateOnly,filledLine=false;if(!rateOnly)fillsFirst=false;
         // A try that needed the empty line behind a starting pump filled was refused for its size: the next one fills it before its first pass.
         if(fillFirst) {
@@ -976,7 +971,6 @@ public final class PassiveStepSolver {
                 if(beforeStrike!=null){seeds=PhaseActiveSet.unstruck(seeds,beforeStrike,struck,standing);beforeStrike=null;passStart=origin.start();continue;}
                 if(failure.lastVariables()==null)throw failure;
                 if(goesOn&&++failures>failuresAllowed)throw failure;
-                double[] trialFlows=Arrays.copyOfRange(failure.lastVariables(),equations.edgeOffset,equations.edgeOffset+graph.pipes().size());
                 // The empty line behind a pump that starts in this step is filled, once in a solve ({@link StartSeeds#startedPumps}).
                 if(!rateOnly&&!filledOnFailure) {
                     filledOnFailure=true;var filled=seeding.startedPumps(graph,seeds,Arrays.copyOfRange(equations.initial(),equations.edgeOffset,equations.edgeOffset+graph.pipes().size()),modes,boundaryClosed,dt,checkpoint);
@@ -986,17 +980,11 @@ public final class PassiveStepSolver {
                         seeds=filled.states();passStart=new PassStart(null,false,filled.flashRestated());filledLine=true;continue;
                     }
                 }
-                // A pressure valve whose set asks for gas back is shut before any flow valve is taken for what has no root.
-                if(DeviceModes.shutReversed(graph,modes,boundaryClosed,trialFlows,shutOnFailure)){SolverDiagnostics.count(SolverDiagnostics.reversedValvesShut);continue;}
                 // Junctions between regulating flow valves alone, whose set flows do not balance, have no root: one valve stands open.
                 if(devices.openForLevel(equations,failure.lastVariables(),modes,boundaryClosed,startClosed)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 // Owner decisions D59 (4) and D14: a pump whose law pulled its suction below the vapour pressure of the liquid
                 // it draws cavitates; the pass is solved again with it on its suction limit.
                 if(devices.cavitates(equations,failure.lastVariables(),modes,boundaryClosed,tolerance,offLimit))continue;
-                // Batch 2026-11-10-rigid-reservoir: a rigid vessel holding no gas whose draw the iterate holds below its
-                // vapour pressure flashes; the pass is solved again with it laid out at its fixed-volume equilibrium.
-                var flashed=phaseSet.flashes(equations,failure.lastVariables(),seeds,flashedNodes,checkpoint);
-                if(flashed!=null){seeds=flashed;continue;}
                 // Decision D54: a vessel the failed iterate drained to nothing runs dry within the step. Its end state has no
                 // contents, so the pass laid out with them has no root (every step size fails the same way); it is solved
                 // again with the vessel as a junction holding its stock, which ends the step empty (emptyingGraph).
@@ -1004,11 +992,6 @@ public final class PassiveStepSolver {
                 // passes folded out of it.
                 var drained=equations.runsDry(failure.lastVariables(),emptying);
                 if(drained!=null){seeds=PhaseActiveSet.stockSeeds(original,seeds,drained,emptying);emptying=drained;continue;}
-                // Owner option 1 of FEED_STEP_HOLD_REVIEW.md: a regulating flow valve fed only by vessels that hold nothing or that
-                // this pass runs dry cannot hold a target above what reaches it; its regulation row has no root at any step size
-                // (a drained level-loop drum held its island at residual = the valve's flow). It is solved again open, passing
-                // what reaches it; the converged open point regulates again where it passes more than the target.
-                if(DeviceModes.openStarved(original,modes,emptying)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 // A point the Newton never reached is not read as evidence about this pass's frozen junction donors or the
                 // junction basis they state (unlike the converged tests below): a diverged trial's flow sign handed a
                 // junction the tank's nitrogen as a seeded trace nothing delivers, and every swept pressure lost an interval
@@ -1030,18 +1013,10 @@ public final class PassiveStepSolver {
                 // Decision D11: a phase a vessel's ports draw at their full capacity leaves the vessel within the step; a
                 // pass whose seed still holds it may have no root (see drainedSeeds).
                 if(changedSeeds==null)changedSeeds=equations.drainedSeeds(checkpoint);
-                // Batch 2026-12-22-test-world-vacuum-unit: where nothing else changed and the iterate drove a junction of a flow
-                // valve's line to the box's pressure floor, the valve asked for more than the line carries full of liquid; it
-                // regulates what the line carries (LineCapacity). The restart is counted in the pass's key: its modes may be the same.
-                if(changedSeeds==null) {
-                    var carried=lines.throttle(equations,modes,boundaryClosed,seeds,iterate,trialFlows,checkpoint);
-                    if(carried!=null){balanceLawFlows=carried.flows();seeds=carried.seeds();restarts++;passStart=new PassStart(null,true,null);continue;}
-                }
                 // Batch 2026-11-26-liquid-high-point (c1): where nothing else changed, a junction laid out without a vapour that
                 // the iterate drove to the box's pressure floor has no root as a liquid (a line's high point that its down leg
                 // pulls below the vapour pressure). It is laid out with its vapour at the root of its own balance under its
-                // bubble pressure, its connections restarted there, once per node per solve (StartSeeds.bubbleFlashes;
-                // flashedNodes holds the rigid vessels' flashes too).
+                // bubble pressure, its connections restarted there, once per node per solve (StartSeeds.bubbleFlashes).
                 if(changedSeeds==null) {
                     var bubbled=seeding.bubbleFlashes(equations.graph,equations.modes,equations.boundaryClosed,seeds,iterate,flashedNodes,checkpoint);
                     if(bubbled!=null){seeds=bubbled.states();passStart=new PassStart(null,false,bubbled.flashRestated());continue;}
@@ -1204,7 +1179,7 @@ public final class PassiveStepSolver {
             // decide whether the balance states it; a connection of a set that did not converge keeps this pass's flow.
             // The law flows the next pass starts from: this pass's own; after a flow valve's change to regulation, each connection
             // whose law flow stands past its cap starts at its transported flow, off the plateau ({@link #offPlateau}).
-            // The inverse of openStarved: a flow valve that regulates passes less than the pass that ran its vessels dry gave it, so they keep stock.
+            // A flow valve that regulates passes less than the pass that ran its vessels dry gave it, so they keep stock.
             if(emptying!=null&&deviceChange>=0&&deviceNext==FlowControl.Mode.VALVE_REGULATING&&flowValve(graph.pipes().get(deviceChange))) {
                 var held=PhaseActiveSet.heldBack(original,deviceChange,emptying);
                 if(held!=null) {
@@ -1226,7 +1201,7 @@ public final class PassiveStepSolver {
                     var modesWide=new ArrayList<>(modes);modesWide.set(deviceChange,FlowControl.Mode.VALVE_OPEN);
                     var wide=balance.balanceStart(from,modesWide,boundaryClosed,keep,checkpoint,from,-1,Double.NaN,deviceChange);
                     var pipe=graph.pipes().get(deviceChange);
-                    double target=lines.target(deviceChange,valve,PortStreams.endDensity(model,states.get(pipe.first()),PortEnd.first(graph,pipe)));
+                    double target=valve.targetMassFlow(PortStreams.endDensity(model,states.get(pipe.first()),PortEnd.first(graph,pipe)));
                     if(!(wide.balanced()[deviceChange]&&wide.transported()[deviceChange]>target))regulated=wide;
                 }
                 if(regulated.balanced()[deviceChange]){

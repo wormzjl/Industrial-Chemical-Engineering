@@ -332,7 +332,7 @@ final class PressureFlowModel {
                     if(limit<Double.POSITIVE_INFINITY&&limit>0)floor[e]=limit;
                 }
                 if(kind[e]==0)continue;
-                var valve=(FlowControl.Valve)pipe.control();set[e]=kind[e]==2?valve.targetPressure():solver.lines.target(e,valve,net.rho[e][0]);
+                var valve=(FlowControl.Valve)pipe.control();set[e]=kind[e]==2?valve.targetPressure():valve.targetMassFlow(net.rho[e][0]);
                 if(Double.isNaN(set[e])){kind[e]=0;continue;}
                 if(kind[e]==1){if(set[e]<=0){closed[e]=true;continue;}high[e]=Math.min(high[e],unsaturated(Math.min(set[e],.999999*net.cap[e][0]),net.cap[e][0]));}
             }

@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * <p>Three things held the line for good, each at every step size: the pump, closed on its tie with the shut line it had
  * pressed up to its shutoff head, stayed closed when the valve opened ({@link DeviceModes#lawBehindOpening}); a first fill
  * began with the valve wide open ({@link DeviceModes#initialModes}); and a flow asked for that the pump cannot lift to the
- * high point has no root as a liquid ({@link LineCapacity}).
+ * high point has no root as a liquid.
  */
 class FlowValveLineTest extends PortFixture {
     private static final double RECEIVER=14668,SLICE=.2;
@@ -76,11 +76,11 @@ class FlowValveLineTest extends PortFixture {
 
     /**
      * A valve asked for more than the pump lifts to the high point passes what the line carries full: the flow the same
-     * riser delivers into a void at the top at the water's bubble pressure and {@link LineCapacity#MARGIN}, whatever more is
+     * riser delivers into a void at the top at 1 kPa over the water's bubble pressure, whatever more is
      * asked, from an empty line and from one at the pump's shutoff head.
      */
     @Test void aFlowTheLineCannotLiftSettlesAtWhatItCarriesFull() {
-        double top=40,least=3170+LineCapacity.MARGIN;
+        double top=40,least=3170+1000;
         var whole=line(top,0);var nodes=new ArrayList<>(whole.reservoirs().subList(0,TOP));nodes.add(new PassiveNetwork.Reservoir(4,top,nitrogenAt(least),PassiveNetwork.NodeKind.VOID));
         var riser=new PassiveNetwork(nodes,whole.pipes().subList(0,TOP));
         var lifted=new PassiveIntervalSolver(model).solve(riser,SLICE,PassiveIntervalSolver.Settings.defaults(),NOOP);
@@ -109,17 +109,6 @@ class FlowValveLineTest extends PortFixture {
         }
     }
 
-    /** The run a valve's limit is read on ends at the first node that is no junction, holds its pump, and is none where the line branches. */
-    @Test void aValvesRunIsItsUnbranchedLine() {
-        var graph=line(12,5);
-        assertEquals(List.of(new LineCapacity.Leg(0,0,1),new LineCapacity.Leg(1,1,2),new LineCapacity.Leg(2,2,3),new LineCapacity.Leg(3,3,4)),LineCapacity.run(graph,VALVE,new boolean[VALVE+1]));
-        var nodes=new ArrayList<>(graph.reservoirs());nodes.add(new PassiveNetwork.Reservoir(9,12,nitrogenAt(RECEIVER),PassiveNetwork.NodeKind.VOID));
-        var pipes=new ArrayList<>(graph.pipes());pipes.add(new PassiveNetwork.Pipe(19,TOP,6,LINE));
-        var branched=new PassiveNetwork(nodes,pipes);
-        assertEquals(List.of(),LineCapacity.run(branched,VALVE,new boolean[pipes.size()]));
-        var closed=new boolean[pipes.size()];closed[pipes.size()-1]=true;
-        assertEquals(4,LineCapacity.run(branched,VALVE,closed).size(),"a closed branch carries nothing");
-    }
 
     /**
      * A shut flow valve and an open one read one column in their line: that of what comes to the valve, for nothing else ever fills it (batch 2026-12-25-amine-absorption).

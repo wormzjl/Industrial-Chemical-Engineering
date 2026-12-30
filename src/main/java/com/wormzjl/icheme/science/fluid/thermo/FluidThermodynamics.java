@@ -1141,7 +1141,7 @@ public final class FluidThermodynamics {
         try{return adopt(result.phases().getFirst().temperature(),p,overall,result,null);}
         catch(IllegalArgumentException refused){return null;}
     }
-    /** {@link #equilibriumUV}, for a rigid vessel that flashes (batch 2026-11-10-rigid-reservoir, {@code PassiveStepSolver.flashes}). */
+    /** {@link #equilibriumUV}, for a rigid vessel stated at its volume (batch 2026-11-10-rigid-reservoir): a closure's gas space, an exchange, a crossing. */
     public State equilibriumAtVolume(double t,double p,double u,double v,double[] overall,Runnable checkpoint){return equilibriumUV(t,p,u,v,overall,checkpoint);}
     /** A taut vessel's own state at a crossing ({@code StepPhaseRules.crossing}, owner decision D40 A), the UV twin of {@link #equilibriumPH}. */
     private State equilibriumUV(double t,double p,double u,double v,double[] overall,Runnable checkpoint) {

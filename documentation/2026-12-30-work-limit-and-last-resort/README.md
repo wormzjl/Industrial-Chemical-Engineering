@@ -24,10 +24,13 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 | B | The booking from the step's start | Built, reviewed and merged 2026-12-30 ([BOOKING_FROM_START_REVIEW.md](BOOKING_FROM_START_REVIEW.md)) |
 | T | Trial: the model on every step, with the vessels' response (probe only; owner, 2026-12-30: "Trial before C") | Done and merged 2026-12-30 ([EVERY_STEP_TRIAL_REVIEW.md](EVERY_STEP_TRIAL_REVIEW.md)) |
 | C | The pressure and flow model, and its step where the exact step first fails (owner, 2026-12-30: "First failed step"; plan, section 12) | Built, reviewed and merged into the batch branch 2026-12-30 ([MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md)); gate and picked tests green |
-| D | What the model's step lets go, the quick check; then the final lane and the merge preparation | Both parts built, reviewed and merged into the batch branch 2026-12-30 ([REMOVALS_REVIEW.md](REMOVALS_REVIEW.md)): two failure answers removed, one crash fixed. Third part done 2026-12-30 ([RULES_REVIEW.md](RULES_REVIEW.md)): the 12 answers left, each tested by removal; four removals wait for the owner. The final lane and the merge preparation wait for the owner's word |
+| D | What the model's step lets go, the quick check; then the final lane and the merge preparation | All four parts built, reviewed and merged into the batch branch 2026-12-30 ([REMOVALS_REVIEW.md](REMOVALS_REVIEW.md), [RULES_REVIEW.md](RULES_REVIEW.md)): six rules removed (five of the 14 answers and `LineCapacity`), one crash fixed. The final lane and the merge preparation wait for the owner's word |
 
 ## History
 
+- 2026-12-30, 22:35: the four removals reviewed by the main thread and merged into the batch branch. The gate repeats from the stored run: 29 of 29 cases at 6,325,487 state calls with every end as before, ×0.60 of the solver before this batch. Packages A to D are complete; the final lane and the merge preparation wait for the owner's word.
+- 2026-12-30, night: package D, fourth part (owner: "Remove the four"): `shutReversed`, `openStarved`, `flashes` and `LineCapacity` removed (`2d56c81db`, `aafbb296c`, `a8077f16b`, `22446a185`), 232 lines net. The 29 cases end where they did at x0.913 of the state calls; the quick check has no new hold, and one seed of 800 ends with another amount of crystals ([RULES_REVIEW.md](RULES_REVIEW.md), "Built").
+- 2026-12-30, night: `SolveWorkOrderTest` (`9cb3f5cd3`) solves four held jobs in both orders and found two kept results that the work limit counted; both are on hold now (`dab6e3f86`; 500 picked classes, 3,451 tests, all pass).
 - 2026-12-30, 22:10: the rule trials' review and the work count's order test with its two holds merged into the batch branch; their picked classes passed (no failure in the stored results). The owner ruled "Remove the four"; the removal is under way.
 - 2026-12-30, night: package D, third part (owner: "Test all 12"): each remaining answer to a failed pass taken out on the replays, on the lane tests and in the random worlds where it fires ([RULES_REVIEW.md](RULES_REVIEW.md)). `shutReversed`, `flashes`, `openStarved` and `LineCapacity.throttle` are candidates, 229 lines; the others are needed, `openPumping` by one fitting. Nothing removed.
 - 2026-12-30, night: `SolveWorkOrderTest` (`9cb3f5cd3`) solves four held jobs in both orders and found two kept results that the work limit counted; both are on hold now (`dab6e3f86`).
@@ -50,7 +53,8 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 
 ## Open items
 
-- The owner's ruling on the four candidates of [RULES_REVIEW.md](RULES_REVIEW.md).
+- For the final lane: the regression class (`fluidSolverRegression`) and the GameTests have not run on the removals of package D's fourth part.
+- A rigid cold tank whose last gas pocket closes and opens again: the crystals it ends with depend on the step size (cold seed 48, 53 to 118 kg, before the removals too; [RULES_REVIEW.md](RULES_REVIEW.md), "Built").
 - Solids are outside the model's step: 722 of its 725 refusals in the cold worlds of the quick check.
 - From package C: the open list of [MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md): the notice's prefix, a vessel that gives more than it keeps in a step.
 - The first fill of an empty line is left to the exact step (package C's scope).
