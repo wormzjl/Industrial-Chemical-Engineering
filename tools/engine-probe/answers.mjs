@@ -21,7 +21,7 @@ function read(label,kind) {
   }
   return all;
 }
-const NAMES=['startedPumps','shutReversed','openForLevel','liftForLevel','cavitates','flashes','runsDry','openStarved','foldedIterate','openPumping','drainedSeeds','bubbleFlashes','stalled','openFailedRegulators','unstruck','refuted','throttle','failedPass','secondStart','secondStartSolved','model','modelStood','modelRefused'];
+const NAMES=['startedPumps','shutReversed','openForLevel','cavitates','flashes','runsDry','openStarved','foldedIterate','openPumping','drainedSeeds','bubbleFlashes','stalled','unstruck','refuted','throttle','failedPass','secondStart','secondStartSolved','model','modelStood','modelRefused'];
 if(what==='count')for(const label of labels) {
   const c=read(label,'cases'),j=read(label,'jobs');console.log(`${label}: ${Object.keys(c).length} cases, ${Object.keys(j).length} jobs`);console.log('| Answer | On the cases | In how many | On the jobs | In how many | Where |\n|---|---|---|---|---|---|');
   const of=(a,n)=>[Object.values(a).reduce((s,x)=>s+(x.answers[n]??0),0),Object.entries(a).filter(([,x])=>x.answers[n]).map(([k])=>k)];

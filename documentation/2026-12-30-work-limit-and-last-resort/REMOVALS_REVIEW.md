@@ -15,7 +15,7 @@
 6. **Five of the 14 answers never fire on the replays**: `startedPumps`, `flashes`, `openStarved`, `drainedSeeds`, `bubbleFlashes`. Taking them out changes no digit, so they meet the rule's letter. That is no evidence that they are not needed: the replay set holds none of their plants.
 7. **The candidates together** (2, 3 and 6) solve everything at x0.86 of the calls, with nothing new over a bound.
 
-**Recommendation:** rule on 2 and 3 now. Leave 6 until a removal has run the tests that hold those plants.
+**Ruled (owner, 2026-12-30: "Remove both") and built:** 2 and 3 are gone, 54 lines net under `src/main` (section "Built"). The five of point 6, the second start and `runsDry` stay.
 
 ## The answers, counted
 
@@ -99,3 +99,52 @@ The newest stored lane is 0.47.0's (`48b025df3`, 2026-12-30). It ran the watch s
 - **The fix** (`3abf8c625`): `iterate` decodes in the layout of `laidOut(start)`, the one `close` solved in. The closure then refuses with `SparseNewton.Nonconvergence` ("Inventory equilibrium phase cycle").
 - **Seed 47, once, alone, on the fix: clean.** It runs to the stored lane's last tick (13,499) with the same end status on both islands. At tick 1,626, where it threw, one model step is refused and the exact solver goes on with a shorter step. Over the run 314 model steps are tried and all are refused.
 - **Tests:** `select --since 89a8c6bd1` picked 18 classes, no `FULL` line; 97 tests, all pass. The rest of the quick check was not run again on the fix.
+
+## Built
+
+Two commits: `2afa4e9c0` (`openFailedRegulators`) and `88b98e01a` (`liftForLevel`). A pass that fails where one of them fired now ends the solve, and the model's step or a shorter step takes over.
+
+| File under `src/main` | Added | Removed |
+|---|---|---|
+| `DeviceModes` | 2 | 44 |
+| `PassiveStepSolver` | 4 | 13 |
+| `SolveTally` | 4 | 7 |
+| `SolverDiagnostics` (a comment that named the method) | 1 | 1 |
+
+- **The log line of a job cut off** (`SolveTally.line`) no longer says `opened_all=`. No code, tool or script read the word. One older batch document quotes such lines; it stays as it is.
+- **Tests removed with the code:** `OpeningValveTest.aSpillbackOpensWhereTheIterateStandsOverItsSet` (it called `liftForLevel` alone) and one assertion of `ShortValveTest` (on the removed count).
+- The code guide's two places in `fluid-step.md` no longer name them. `answers.cjs` follows the source; the form that left the two out is in `bc07b60de`.
+
+**Picked tests:** `select --since 3abf8c625` picked 368 classes (356 `test`, 12 `holdGates`), no `FULL` line. 2,495 tests, all pass, in the first run. No numeric reference moved and no assertion was changed.
+
+**Replay gate** on `88b98e01a`, against the build with package C:
+
+| | Solved | Steps/refused | State calls | Before | New over a bound |
+|---|---|---|---|---|---|
+| 29 cases | 29 | 165/19 | 6,927,874 | 8,204,050 (x0.84) | 0 |
+| 19 jobs | 19 | 115/10 | 1,096,458 | 1,109,023 (x0.99) | 0 |
+
+The end states of all 29 cases equal those before to the last digit. The cases now take x0.65 of the calls of the build before this batch's packages.
+
+**Quick check**, seeds 1 to 200 of each distribution, against the first run. `refused=0` in all 800 worlds.
+
+| Distribution | Clean before | Clean now | Held now | Model steps taken / refused, before | Now |
+|---|---|---|---|---|---|
+| cold random | 200 | 200 | none | 1 / 725 | 1 / 725 |
+| bundled random | 199 | 200 | none | 8 / 42 | 8 / 349 |
+| bundled defaults | 200 | 200 | none | 0 / 0 | 0 / 0 |
+| coking random | 199 | 199 | 6, as stored | 183 / 150 | 183 / 150 |
+
+- One seed differs: bundled 47, clean after its fix. It ran to tick 1,626 before and runs to its end now, which is where the 307 more refusals come from.
+- **What it does not show.** The harness's valves hold a pressure, not a flow, so these worlds do not try `openFailedRegulators`. In three of the four distributions the Newton iterations are the first run's exactly. The evidence for the removals is the replays and the picked tests.
+
+**Why the model's step is refused in the cold worlds**, from the refusals' messages (the same 200 seeds, a scratch copy of the solver that prints them; the counts equal the quick check's):
+
+| Reason | Refusals |
+|---|---|
+| Solids are in the network | 722 |
+| No answer on the fluid the step ends with | 1 |
+| An empty line is first reached | 1 |
+| A dry vessel is in the network | 1 |
+
+Solids are outside the model's scope, and it refuses them before it computes anything. The exact step had failed on the Newton's iteration limit (350), a stalled line search (328), a negative solid amount (45) or an active-set cycle (2).
