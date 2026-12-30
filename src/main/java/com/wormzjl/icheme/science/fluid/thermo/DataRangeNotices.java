@@ -22,6 +22,8 @@ public final class DataRangeNotices {
     public static final String LITTLE_WATER = "too little water for the amine to take up acid gas";
     /** The law of a node's water stood outside its data where the engine solved it ({@code WaterReadings.Reading}). */
     public static final String WATER_CHEMISTRY = "the water's chemistry is extrapolated outside its data";
+    /** The exact solve of a time step failed and the step was taken on the pressure and flow model ({@code PressureFlowModel}). */
+    public static final String MODEL_STEP = "some steps were taken on the pressure and flow balance";
 
     /** One data range left: {@code what} was extrapolated below or above {@code bound} ({@code unit}) at network node {@code node};
      * a sentence ({@link #say}) has no unit and stands as {@code what} alone. */

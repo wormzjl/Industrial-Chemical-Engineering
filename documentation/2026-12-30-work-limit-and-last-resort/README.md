@@ -2,7 +2,7 @@
 
 **Status:** In progress since 2026-12-30. Batch branch `claude/unruffled-cartwright-ef11ee`; each package is built on its own thread branch and merged into it.
 
-**Lanes:** runtime (package A, hot file `IslandCoordinator`), fluid laws (package B, hot file `ConservativeTransport`), fluid step (package C, hot file `PassiveStepSolver`). **Classes:** A DEFECT, B STRUCTURE, C PHYSICS.
+**Lanes:** runtime (package A, hot file `IslandCoordinator`), fluid laws (package B, hot file `ConservativeTransport`), fluid step (package C, hot file `PassiveStepSolver`), client (package C, one line in its hot file `FluidDeviceScreen`). **Classes:** A DEFECT, B STRUCTURE, C PHYSICS.
 
 A job is cut off by counted work and no longer by the wall clock; and where a step's search fails, the island takes a step on a pressure and flow balance, booked exactly, and no longer holds.
 

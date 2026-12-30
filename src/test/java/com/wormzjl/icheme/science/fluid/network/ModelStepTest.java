@@ -11,6 +11,7 @@ import com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Pipe;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir;
 import com.wormzjl.icheme.science.fluid.solver.SparseNewton;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
+import com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import java.util.List;
 import java.util.UUID;
@@ -71,7 +72,7 @@ class ModelStepTest extends PortFixture {
             var result=(ProcessSolveJobs.FluidIslandSolveResult)new ProcessSolveJobs.FluidIslandCommand(model,pumpBetweenTanks(),1,PassiveIntervalSolver.Settings.defaults(),Long.MAX_VALUE,new RetainedSolver()).solve(token);
             boolean modelled=token==once;assertEquals(modelled,failed[0]);assertEquals("FULL",result.detail());
             assertEquals(modelled?1:null,result.candidate().orElseThrow().rejectionReasons().get(PassiveIntervalSolver.MODEL_STEP));
-            assertEquals(modelled?1:0,result.notices().stream().filter(n->n.what().equals(ProcessSolveJobs.MODEL_STEP)).count());
+            assertEquals(modelled?1:0,result.notices().stream().filter(n->n.what().equals(DataRangeNotices.MODEL_STEP)).count());
         }
     }
     @Test void aPhaseHoldIsThrownAndNotTaken() {
