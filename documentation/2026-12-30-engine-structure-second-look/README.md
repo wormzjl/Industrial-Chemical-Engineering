@@ -1,12 +1,12 @@
 # Engine structure, second look (2026-12-30)
 
-**Status:** Review concluded 2026-12-30; S1 and S2 planned, not started. Research only; no file under `src/` changed. Branch `claude/unruffled-cartwright-ef11ee`.
+**Status:** Review concluded 2026-12-30; S1 and S2 built in the batch [2026-12-30-work-limit-and-last-resort](../2026-12-30-work-limit-and-last-resort/README.md). Research only; no file under `src/` changed here. Branch `claude/unruffled-cartwright-ef11ee`.
 
 The owner asked for a review of the engine fixes since 0.45.0 and of the open issues, for structural weaknesses, and for fixes that make the code simpler, each claim checked by experiment. This is the second review of that day. It was made independently; the first ([2026-12-30-engine-structure-review](../2026-12-30-engine-structure-review/README.md), on branch `claude/gallant-bouman-9fcf9d`) served as a reference.
 
 ## Documents
 
-- [WORK_LIMIT_AND_LAST_RESORT_PLAN.md](WORK_LIMIT_AND_LAST_RESORT_PLAN.md): the build plan for S1 and S2 in four packages, with six owner decisions. Nothing of it is built.
+- [WORK_LIMIT_AND_LAST_RESORT_PLAN.md](WORK_LIMIT_AND_LAST_RESORT_PLAN.md): the build plan for S1 and S2 in four packages, with six owner decisions. Built in that batch.
 - [ENGINE_STRUCTURE_SECOND_LOOK_REVIEW.md](ENGINE_STRUCTURE_SECOND_LOOK_REVIEW.md): the verdict, the five measurements, the pressure and flow model, proposals S1 to S5, and the comparison with the first review.
 
 ## History
