@@ -254,3 +254,19 @@ Left in this batch:
 3. **Package A** (the counted job limit) still waits for the first review's branch on `main`. It is in another lane and can be a batch of its own.
 
 Open for the owner from package C's review: the notice's prefix "outside data range:"; a vessel that gives more than it keeps in a step has its model step refused (the vessels' heat solved with the fittings' would probably cure it); after a model step an air cooler's share, a bypass valve's target and the asked ports keep their last reading for that step.
+
+## 14. Package D, first part: the removal candidates and the quick check (2026-12-30)
+
+The review is `REMOVALS_REVIEW.md` in the batch folder (merged, `5cd512159`). Measured on the 29 cases and the 19 jobs against the production build with package C in it:
+
+| Answer to a failed pass | Fires on the replays | Taken out | For the owner |
+|---|---|---|---|
+| `openFailedRegulators` | 8 times in 6 | All solve, nothing new over a bound, state calls ×0.865; about 32 lines | Candidate; recommended |
+| `liftForLevel` | 2 times in 1 | Its case solves at ×0.87; about 23 lines | Candidate; recommended, on thin evidence |
+| The second start of `solveExact` | 4 made, 2 solved | One fitting 19.8 K off | Stays |
+| `runsDry` | once | header-in-balance no longer solves | Stays |
+| `startedPumps`, `flashes`, `openStarved`, `drainedSeeds`, `bubbleFlashes` | never | No digit changes; about 230 lines | No evidence either way: the replays hold none of their plants |
+
+- A removal is built only on the owner's ruling. It is then verified by the lane's picked tests and by the 200-seed quick check as one form; a test of behaviour that fails stops it for a ruling.
+- **The quick check** of the batch's tip, 200 seeds of each of four distributions, `refused=0` throughout: one new failure, bundled seed 47, a crash in `InventoryEquilibrium` (a failed closure's variables decoded in the wrong layout). The line was on `main` before this batch; the model's booking reaches it, and package C's narrower catch showed it. Its fix, one line with a test, is being built. Coking seed 6 holds as in the stored lane. Nothing else changed.
+- In the cold random worlds the model's step is tried 726 times and stands once. The likely reason is the crystals those worlds hold (a network with solids is refused at once); not counted.
