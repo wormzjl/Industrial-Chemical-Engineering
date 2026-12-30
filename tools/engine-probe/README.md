@@ -50,6 +50,9 @@ From the repository root, after `testClasses`:
 | `-Dsur.rows=true` | At each accepted exact step: what is left of the model's rows at the exact end, on the fluid the step starts with and on the one it ends with. It names the law that differs |
 | `-Dsur.told=true` | Per step, by how much a vessel's mass changed beyond the flows the step reports (over 0.01 kg): the booking and the model must agree on what moved |
 | `-Dsur.refuse=true` | The model's step is worked out and then refused, every time. The ends must be today's: a refused try leaves nothing behind |
+| `-Dsur.nofill=true` | package C's first scope: a model pass is refused where an empty line is first reached in it or a dry vessel is in it |
+| `-Dsur.twice=true` | the rounds stand where two in a row are under the bound |
+| `-Dsur.noearly=true` | no answer on the step's start before the pass has closed its connections; the first is the pass's own |
 | `-Dsur.report=true` | Prints the model's counters when the JVM ends (for `cases.sh`) |
 | `-Dsur.failEvery=N` | With `fail`: every N-th step is treated as failed |
 | `-Dsur.rounds=N` | The most bookings after the first (default 12); they end where a booking agrees with its guide |

@@ -2,7 +2,7 @@
 const fs=require('fs');const from='src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveStepSolver.java',to='tmp/engine-probe/patch/com/wormzjl/icheme/science/fluid/network/PassiveStepSolver.java';
 let s=fs.readFileSync(from,'utf8');const nl=s.includes('\r\n')?'\r\n':'\n';
 function before(mark,line){const i=s.indexOf(mark);if(i<0||s.indexOf(mark,i+1)>=0)throw new Error('mark not unique: '+mark);const start=s.lastIndexOf(nl,i)+nl.length;s=s.slice(0,start)+line+nl+s.slice(start);}
-before('// A mover the previous point left on its suction limit opens there where this step','        if(!rateOnly){Surrogate.before(this,model,graph,modes,dt,carry.flows());Surrogate.entered=List.copyOf(modes);}');
+before('// A mover the previous point left on its suction limit opens there where this step','        if(!rateOnly&&(Surrogate.FALLBACK!=1||Surrogate.fallbackNow)){if(Surrogate.EARLY||!Surrogate.fallbackNow)Surrogate.before(this,model,graph,modes,dt,carry.flows());else Surrogate.forget();Surrogate.entered=List.copyOf(modes);}');
 before('// The retained last solve keeps its equations and point, not their per-node decode caches','            if(!rateOnly){Surrogate.after(graph,flows,acceptedModes,dt);Surrogate.check(model,graph,equations,projection,states,flows,heads,emptyings,dt,checkpoint);}');
 // The step of last resort (-Dsur.fallback): the entry takes the model's step where the exact one fails, or always; the pass books the model's point.
 function swap(a,b){if(s.split(a).length!==2)throw new Error('not unique: '+a);s=s.replace(a,b);}
@@ -15,10 +15,14 @@ swap('    private Result solve(PassiveNetwork inputGraph,double dt,Runnable chec
 '        if(Surrogate.FALLBACK==1&&!(Surrogate.FAIL_EVERY>0&&++Surrogate.stepCount%Surrogate.FAIL_EVERY==0)) {',
 '            try{return solveExact(inputGraph,dt,checkpoint,rateOnly,acceptedEndpointModes);}',
 '            catch(SparseNewton.Nonconvergence failed) {',
+'                if(SparseNewton.phaseHold(failed)!=null)throw failed;',
+'                // Refused, the model\'s try leaves all as the failed exact solve left it: the shorter step that follows is today\'s.',
+'                var leftCarry=carry;var leftKeep=keepOpen;boolean leftFills=fillsFirst,leftLong=stepTooLong;var leftTake=beforeTake;var leftFor=balanceFor;var leftBalance=balanceCache;var leftClosed=balanceClosedFor;',
 '                carry=entry;keepOpen=keptF;fillsFirst=fillsF;beforeTake=takeF;',
-'                try{return fallbackStep(inputGraph,dt,checkpoint,acceptedEndpointModes);}',
-'                catch(RuntimeException none){carry=entry;Surrogate.fallbackFailed(none);throw failed;}',
+'                try{return Surrogate.told("model",inputGraph,fallbackStep(inputGraph,dt,checkpoint,acceptedEndpointModes),dt);}',
+'                catch(RuntimeException none){carry=leftCarry;keepOpen=leftKeep;fillsFirst=leftFills;stepTooLong=leftLong;beforeTake=leftTake;balanceFor=leftFor;balanceCache=leftBalance;balanceClosedFor=leftClosed;Surrogate.fallbackFailed(none);throw failed;}',
 '            }',
+'            catch(RuntimeException other){Surrogate.otherFailure(other);throw other;}',
 '        }',
 '        try{return Surrogate.told("model",inputGraph,fallbackStep(inputGraph,dt,checkpoint,acceptedEndpointModes),dt);}',
 '        catch(RuntimeException none){carry=entry;keepOpen=keptF;fillsFirst=fillsF;beforeTake=takeF;balanceFor=null;Surrogate.fallbackFailed(none);return Surrogate.told("exact",inputGraph,solveExact(inputGraph,dt,checkpoint,rateOnly,acceptedEndpointModes),dt);}',
@@ -34,6 +38,10 @@ before('var origin=new PassOrigin(carry,seeds,balanceLawFlows,passStart);','    
  const i=s.indexOf(mark2);if(i<0||s.indexOf(mark2,i+1)>=0)throw new Error('equations mark');const end=s.indexOf(nl,i)+nl.length;
  const block=[
 '            // -Dsur.secant: the round solves the model again on the vessels\' booked response; its valve states may ask for new equations.',
+'            if(Surrogate.fallbackNow&&!rateOnly&&Surrogate.NOFILL) {',
+'                if(taken!=null||filledLine)throw new SparseNewton.Nonconvergence("An empty line is first reached in this step");',
+'                for(int i=0;i<seeds.size();i++)if(dry(graph.reservoirs().get(i),seeds.get(i))||emptying!=null&&emptying[i])throw new SparseNewton.Nonconvergence("A dry vessel is in this step");',
+'            }',
 '            StepEquations askedF=equations;int donorsF=0;List<FluidThermodynamics.State> guideF=null;if(Surrogate.fallbackNow&&!rateOnly)for(int roundF=0;;roundF++) {',
 '                if(roundF==0&&Surrogate.FLUID>0) {',
 '                    // The pass has shut what cannot run (a mover with a sealed side) and given the empty lines what reaches them: the model is stated on that.',
@@ -79,6 +87,7 @@ before('var origin=new PassOrigin(carry,seeds,balanceLawFlows,passStart);','    
 '                    Surrogate.secantHistogram[Math.min(roundF,Surrogate.SECANT)]++;',
 '                    if(Surrogate.SECANT_ROUNDS<Surrogate.ROUNDS)bookingF=ConservativeTransport.bookFromStart(graph,statesF,flowsF,headsF,dt,model,checkpoint,transport,guide->equationsF.draws(movedF,guide),equationsF.supports,emptyings,equationsF.releases,equationsF::bookedHeat,equationsF::moverPower,Surrogate.pressures(),Surrogate.ROUNDS);',
 '                }',
+'                if(Surrogate.NOFILL)for(int i=0;i<flowsF.length;i++){var pipe=graph.pipes().get(i);if(flowsF[i]!=0&&(graph.reservoirs().get(pipe.first()).inventory().placeholder()||graph.reservoirs().get(pipe.second()).inventory().placeholder()))throw new SparseNewton.Nonconvergence("An empty line is first reached in this step, by the model\'s flow");}',
 '                if(Surrogate.REFUSE)throw new SparseNewton.Nonconvergence("refused for the check");',
 '                var bookedF=bookingF.projection();var drawsF=bookingF.draws();',
 '                if(!takes.empty())bookedF=takes.merged(bookedF);',

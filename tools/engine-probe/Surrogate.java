@@ -52,6 +52,13 @@ public final class Surrogate {
     static final boolean TOLD=Boolean.getBoolean("sur.told");
     /** -Dsur.refuse=true: the model's step is worked out and then refused, every time: the exact steps that follow must give today's ends to the last digit. */
     static final boolean REFUSE=Boolean.getBoolean("sur.refuse");
+    /** -Dsur.nofill=true: package C's first scope. A model pass is refused where an empty line is first reached in it, or a dry vessel is in it. */
+    static final boolean NOFILL=Boolean.getBoolean("sur.nofill");
+    /** -Dsur.twice=true: the rounds stand where two in a row are under the bound. */
+    static final boolean TWICE=Boolean.getBoolean("sur.twice");private boolean near;
+    /** -Dsur.noearly=true: no answer on the step's start before the pass closes its connections; the first is the pass's own. */
+    static final boolean EARLY=!Boolean.getBoolean("sur.noearly");static void forget(){last=null;current=null;gives=null;}
+    static void otherFailure(RuntimeException other){fallbackWhy.merge("FIRST FAILURE OF ANOTHER KIND "+other.getClass().getSimpleName(),1,Integer::sum);if(TRACE)System.out.println("SUR first failure of another kind "+other);}
     static PassiveStepSolver.Result told(String who,PassiveNetwork g,PassiveStepSolver.Result r,double dt) {
         if(!TOLD)return r;
         double[] net=new double[g.reservoirs().size()];for(int e=0;e<g.pipes().size();e++){var p=g.pipes().get(e);net[p.first()]-=r.massFlows()[e]*dt;net[p.second()]+=r.massFlows()[e]*dt;}
@@ -451,6 +458,7 @@ public final class Surrogate {
         for(int j=0;j<t.n;j++)if(t.vessel[j])most=Math.max(most,Math.abs(p[j]-t.built[j])/t.built[j]);
         // The booking passes on what a full fitting's stock is over its own end density: the flows stand only where they were solved with that amount, or a vessel is booked more than its lines are said to bring.
         boolean again=off||unbooked>STANDS*Math.max(big,1e-3*t.net.scale)||moved>STANDS*Math.max(big,1e-3*t.net.scale)||most>STANDS;
+        t.near=!(unbooked>STANDS*Math.max(big,1e-3*t.net.scale)||moved>STANDS*Math.max(big,1e-3*t.net.scale)||most>STANDS);if(TWICE&&!s.near)again=true;
         // Anderson's step on the flows (depth MIX): a line's fluid follows the flows and the flows the fluid, and in a loop of light drives the plain round passes over the point where they
         // agree. The mix of balanced flows is balanced; one it puts past a one-way end is cut there.
         if(!restated&&s.history!=null)t.history.addAll(s.history);t.history.add(new double[][]{flows.clone(),move});while(t.history.size()>MIX+1)t.history.remove(0);
