@@ -32,19 +32,20 @@ class BoundPumpTest extends PortFixture {
     }
     private PassiveNetwork.Reservoir end(double z,double pressure){return new PassiveNetwork.Reservoir(7,z,nitrogenAt(pressure),PassiveNetwork.NodeKind.VOID);}
     private PassiveNetwork.Reservoir drain(){return new PassiveNetwork.Reservoir(8,0,nitrogenAt(1.05e5),PassiveNetwork.NodeKind.VOID);}
-    /** {@code slices} slices of 20 s, each of which commits whole. */
-    private List<PassiveIntervalSolver.Result> run(PassiveNetwork graph,int slices) {
+    /** {@code slices} slices of {@code seconds}, each of which commits whole. */
+    private List<PassiveIntervalSolver.Result> run(PassiveNetwork graph,int slices,double seconds) {
         var solver=new PassiveIntervalSolver(model);PassiveIntervalSolver.Result committed=null;var runs=new ArrayList<PassiveIntervalSolver.Result>();
         for(int slice=0;slice<slices;slice++) {
-            solver.replayStart(graph,committed);committed=solver.solve(graph,20,PassiveIntervalSolver.Settings.defaults(),NOOP);graph=committed.graph();runs.add(committed);
-            assertEquals(20,committed.advancedSeconds(),0,"slice "+slice+" commits whole");
+            solver.replayStart(graph,committed);committed=solver.solve(graph,seconds,PassiveIntervalSolver.Settings.defaults(),NOOP);graph=committed.graph();runs.add(committed);
+            assertEquals(seconds,committed.advancedSeconds(),0,"slice "+slice+" commits whole");
         }
         return runs;
     }
 
-    /** Hot oil comes on a leg of water: the pump stands bound while the water boils, runs for a while, and stands again. No slice is refused. */
+    /** Hot oil comes on a leg of water: the pump stands bound while the water boils, runs for a while, and stands again. No slice is refused.
+     * The slices are 4 s: steam comes and goes in the tee within some seconds, and a step taken on the pressure and flow model moves when; the ends of 20 s slices missed all of it. */
     @Test void aPumpOnBoilingWaterStandsBoundAndHoldsNothing() {
-        var cold=water(330,2.39e5);var runs=run(leg(List.of(oil(2.53e5),oil(2.53e5),cold,cold,oil(2.39e5),water(330,136e5)),60,new CentrifugalPump(.053,2010,.757,2950),end(20,134.5e5),drain()),8);
+        var cold=water(330,2.39e5);var runs=run(leg(List.of(oil(2.53e5),oil(2.53e5),cold,cold,oil(2.39e5),water(330,136e5)),60,new CentrifugalPump(.053,2010,.757,2950),end(20,134.5e5),drain()),40,4);
         assertTrue(runs.stream().anyMatch(run->run.graph().reservoirs().get(TEE).state().vaporVolume()>0),"steam stands in the tee");
         assertTrue(runs.stream().anyMatch(run->run.endpointModes().get(PUMP)==FlowControl.Mode.CLOSED&&run.endpointFlows()[PUMP]==0),"the pump stands");
         for(var run:runs)assertTrue(run.averageMassFlows()[PUMP]>=0,"nothing runs back through it");
@@ -53,7 +54,7 @@ class BoundPumpTest extends PortFixture {
     /** A pump that takes more than comes passes what comes, on its suction limit, slice after slice: that is a root, and it is not shut. */
     @Test void aPumpThatOutrunsItsSupplyStaysOnItsSuctionLimit() {
         var warm=water(340,2.5e5);
-        for(var run:run(leg(List.of(warm,warm,warm,warm,warm,water(340,20e5)),23,new CentrifugalPump(.05,230,.75,2950),end(6,20e5),drain()),3)) {
+        for(var run:run(leg(List.of(warm,warm,warm,warm,warm,water(340,20e5)),23,new CentrifugalPump(.05,230,.75,2950),end(6,20e5),drain()),3,20)) {
             assertEquals(FlowControl.Mode.PUMP_SUCTION_LIMIT,run.endpointModes().get(PUMP));assertEquals(23,run.endpointFlows()[PUMP],1e-6);
         }
     }

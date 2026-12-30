@@ -587,6 +587,8 @@ public final class PassiveStepSolver {
             }
             if(again)continue;
             if(rows.refusal()!=null)throw noModelStep(rows.refusal());
+            // What the streams left with is then no answer: the next booking would say something else.
+            if(!booking.settled())throw noModelStep("its booking does not settle");
             for(int e=0;e<edges;e++)if(flows[e]!=0) {
                 var pipe=graph.pipes().get(e);
                 if(graph.reservoirs().get(pipe.first()).inventory().placeholder()||graph.reservoirs().get(pipe.second()).inventory().placeholder())throw noModelStep("an empty line is first reached");
