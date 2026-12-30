@@ -1,0 +1,115 @@
+package com.wormzjl.icheme.science.fluid.network;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.wormzjl.icheme.fluid.support.FluidTestSupport;
+import com.wormzjl.icheme.runtime.BoundedCpuSolveService;
+import com.wormzjl.icheme.runtime.ProcessSolveJobs;
+import com.wormzjl.icheme.runtime.fluid.RetainedSolver;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Pipe;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir;
+import com.wormzjl.icheme.science.fluid.solver.SparseNewton;
+import com.wormzjl.icheme.science.fluid.state.SolidInventory;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/** The step taken on the pressure and flow model where the exact solve fails ({@link PassiveStepSolver#modelStep}): what it agrees with, and where it is not taken. */
+class ModelStepTest extends PortFixture {
+    private static PipeResistance.Geometry line(double length,double diameter){return new PipeResistance.Geometry(length,diameter,.000045,0);}
+    private static Reservoir vessel(long id,FluidThermodynamics.State state){return new Reservoir(id,0,state,NodeKind.RESERVOIR);}
+
+    private PassiveNetwork vesselsAndAValve() {
+        return new PassiveNetwork(List.of(vessel(1,nitrogenAt(400000)),vessel(2,nitrogenAt(150000))),
+                List.of(new Pipe(3,0,1,line(10,.05),new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,.05,new UUID(1,1),0))));
+    }
+    private PassiveNetwork pumpBetweenTanks() {
+        return new PassiveNetwork(List.of(vessel(1,waterUnderNitrogen(.5,150000)),vessel(2,waterUnderNitrogen(.3,200000))),
+                List.of(new Pipe(3,0,1,line(10,.05),new FlowControl.Pump(.002,300000)).withPorts(PassiveNetwork.PhasePort.LIQUID,PassiveNetwork.PhasePort.BULK)));
+    }
+    private PassiveNetwork compressorWithASpillback() {
+        var middle=nitrogenAt(200000);
+        return PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(List.of(vessel(1,nitrogenAt(200000)),new Reservoir(2,0,middle,NodeKind.JUNCTION),new Reservoir(3,0,middle,NodeKind.JUNCTION),vessel(4,nitrogenAt(250000))),
+                List.of(new Pipe(5,0,1,line(5,.05)),new Pipe(6,1,2,line(2,.05),new FlowControl.Compressor(.02,2)),new Pipe(7,2,3,line(5,.05)),new Pipe(8,2,1,line(5,.02)))),model);
+    }
+    /** The model's step against the exact one: every vessel's pressure and amount within 0.1 %, every flow within 1 % of the largest, and the ledger closed. */
+    private void agrees(String name,PassiveNetwork graph,double dt) {
+        var exact=new PassiveStepSolver(model).solve(graph,dt,NOOP);var own=new PassiveStepSolver(model).modelStep(graph,dt,NOOP,null);
+        assertFalse(exact.modelled(),name);assertTrue(own.modelled(),name);double most=0;
+        for(double q:exact.massFlows())most=Math.max(most,Math.abs(q));assertTrue(most>0,name);
+        for(int e=0;e<graph.pipes().size();e++)assertEquals(exact.massFlows()[e],own.massFlows()[e],.01*most,name+", connection "+e);
+        for(int i=0;i<graph.reservoirs().size();i++) {
+            if(graph.reservoirs().get(i).junction())continue;
+            double p=exact.states().get(i).pressure(),n=mass(exact.inventories().get(i).moles());
+            assertEquals(p,own.states().get(i).pressure(),.001*p,name+", pressure of vessel "+i);assertEquals(n,mass(own.inventories().get(i).moles()),.001*n,name+", kg in vessel "+i);
+        }
+        double[] before=owned(graph),after=owned(PassiveIntervalSolver.replace(graph,own)),external=own.externalMoles();
+        for(int c=0;c<before.length;c++)assertEquals(before[c]+external[c],after[c],1e-12*Math.max(1,before[c]),name+", component "+c);
+        double energy=ownedEnergy(graph);
+        assertEquals(energy+own.externalEnergyJoule()+own.pumpWorkJoule(),ownedEnergy(PassiveIntervalSolver.replace(graph,own)),1e-10*Math.abs(energy),name+", energy");
+    }
+    @Test void twoVesselsAndAValve(){agrees("two vessels and a valve",vesselsAndAValve(),1);}
+    @Test void aPumpBetweenTwoTanks(){agrees("a pump between two tanks",pumpBetweenTanks(),1);}
+    @Test void aCompressorWithASpillback(){agrees("a compressor with a spillback",compressorWithASpillback(),1);}
+
+    /** Fails once, where the exact solve first asks: what follows is not that solve's. */
+    private static Runnable failsOnce(RuntimeException failure,int[] calls){return ()->{if(calls[0]++==0)throw failure;};}
+
+    @Test void aFailedExactStepIsTakenOnTheModel() {
+        int[] calls={0};var step=new PassiveStepSolver(model).solve(pumpBetweenTanks(),1,failsOnce(new SparseNewton.Nonconvergence("no root"),calls));
+        assertTrue(step.modelled());assertTrue(calls[0]>1,"the model polls the checkpoint too");
+    }
+    /** An island's job in which one exact solve fails: the interval counts the step, whose certificate then refuses it, and tells the player once. */
+    @Test void anIntervalWithAModelStepCountsItAndSaysSo() {
+        boolean[] failed={false};
+        BoundedCpuSolveService.CancellationToken once=()->{
+            if(!failed[0]&&StackWalker.getInstance().walk(frames->frames.anyMatch(f->f.getMethodName().equals("solveExact")))){failed[0]=true;throw new SparseNewton.Nonconvergence("no root");}
+        };
+        for(var token:List.of(FluidTestSupport.NEVER,once)) {
+            var result=(ProcessSolveJobs.FluidIslandSolveResult)new ProcessSolveJobs.FluidIslandCommand(model,pumpBetweenTanks(),1,PassiveIntervalSolver.Settings.defaults(),Long.MAX_VALUE,new RetainedSolver()).solve(token);
+            boolean modelled=token==once;assertEquals(modelled,failed[0]);assertEquals("FULL",result.detail());
+            assertEquals(modelled?1:null,result.candidate().orElseThrow().rejectionReasons().get(PassiveIntervalSolver.MODEL_STEP));
+            assertEquals(modelled?1:0,result.notices().stream().filter(n->n.what().equals(ProcessSolveJobs.MODEL_STEP)).count());
+        }
+    }
+    @Test void aPhaseHoldIsThrownAndNotTaken() {
+        var hold=new FluidThermodynamics.UnsupportedPhases("icheme:refinery",260,101325,FluidThermodynamics.UnsupportedPhases.Kind.THREE_PHASES,"a third fluid phase");
+        var failure=new SparseNewton.Nonconvergence("held",null,hold);int[] calls={0};
+        assertSame(failure,assertThrows(SparseNewton.Nonconvergence.class,()->new PassiveStepSolver(model).solve(pumpBetweenTanks(),1,failsOnce(failure,calls))));
+        assertEquals(1,calls[0],"nothing was tried after it");
+    }
+    @Test void aRateSolveIsNeverTakenOnTheModel() {
+        var failure=new SparseNewton.Nonconvergence("no root");int[] calls={0};
+        assertSame(failure,assertThrows(SparseNewton.Nonconvergence.class,()->new PassiveStepSolver(model).solveRate(pumpBetweenTanks(),failsOnce(failure,calls))));
+        assertEquals(1,calls[0]);
+    }
+    /** Refused, the model's step leaves nothing behind: the exact step solved after it is the exact step to the last bit. */
+    @Test void aFilterRefusesItAndTheNextExactStepIsBitEqual() {
+        var graph=new PassiveNetwork(List.of(vessel(1,waterUnderNitrogen(.5,200000)),vessel(2,waterUnderNitrogen(.3,150000))),
+                List.of(new Pipe(3,0,1,line(10,.05)).withPorts(PassiveNetwork.PhasePort.LIQUID,PassiveNetwork.PhasePort.BULK).withFilter(new InlineFilter(1e-5,1e6,SolidInventory.EMPTY,0))));
+        var solver=new PassiveStepSolver(model);
+        assertTrue(assertThrows(SparseNewton.Nonconvergence.class,()->solver.modelStep(graph,1,NOOP,null)).getMessage().contains("filter"));
+        same(new PassiveStepSolver(model).solve(graph,1,NOOP),solver.solve(graph,1,NOOP));
+        // The failure the player's log reads is the first one.
+        var failure=new SparseNewton.Nonconvergence("no root");
+        assertSame(failure,assertThrows(SparseNewton.Nonconvergence.class,()->solver.solve(graph,1,failsOnce(failure,new int[1]))));
+    }
+    /** A model step that starts and is refused inside its pass, by an empty line first reached, leaves nothing behind either. */
+    @Test void aStepThatFirstReachesAnEmptyLineIsRefused() {
+        var empty=new Reservoir(2,0,nitrogenAt(101325),NodeKind.JUNCTION);
+        var sized=PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(List.of(vessel(1,waterUnderNitrogen(.5,300000)),empty,vessel(3,waterUnderNitrogen(.3,150000))),
+                List.of(new Pipe(4,0,1,line(10,.05)).withPorts(PassiveNetwork.PhasePort.LIQUID,PassiveNetwork.PhasePort.BULK),new Pipe(5,1,2,line(10,.05)))),model);
+        var nodes=new java.util.ArrayList<>(sized.reservoirs());var j=nodes.get(1);nodes.set(1,new Reservoir(j.id(),j.elevation(),j.state(),j.kind(),j.inventory().withPlaceholder(true)));
+        var graph=new PassiveNetwork(nodes,sized.pipes(),sized.scheduledTransfers());var solver=new PassiveStepSolver(model);
+        assertTrue(assertThrows(SparseNewton.Nonconvergence.class,()->solver.modelStep(graph,.05,NOOP,null)).getMessage().contains("empty line"));
+        same(new PassiveStepSolver(model).solve(graph,.05,NOOP),solver.solve(graph,.05,NOOP));
+    }
+    private static void same(PassiveStepSolver.Result a,PassiveStepSolver.Result b) {
+        assertArrayEquals(a.massFlows(),b.massFlows());assertArrayEquals(a.devicePressureChanges(),b.devicePressureChanges());assertEquals(a.modes(),b.modes());
+        for(int i=0;i<a.states().size();i++){
+            assertEquals(a.states().get(i).pressure(),b.states().get(i).pressure());assertEquals(a.states().get(i).temperature(),b.states().get(i).temperature());
+            assertArrayEquals(a.inventories().get(i).moles(),b.inventories().get(i).moles());assertEquals(a.inventories().get(i).internalEnergy(),b.inventories().get(i).internalEnergy());}
+    }
+}
