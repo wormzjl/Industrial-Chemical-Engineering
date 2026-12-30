@@ -26,7 +26,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 
 ## History
 
-- 2026-12-30, 20:10: the seed 47 fix and the two removals reviewed by the main thread and merged into the batch branch (`2041bd248`). The gate repeats from the stored run: 29 of 29 cases at 6,927,874 state calls, ×0.65 of the solver before this batch; the 19 jobs at ×0.96.
+- 2026-12-30, 19:30: the seed 47 fix and the two removals reviewed by the main thread and merged into the batch branch (`2041bd248`). The gate repeats from the stored run: 29 of 29 cases at 6,927,874 state calls, ×0.65 of the solver before this batch; the 19 jobs at ×0.96.
 - 2026-12-30, night: package D, second part (owner: "Remove both"): `openFailedRegulators` and `liftForLevel` removed (`2afa4e9c0`, `88b98e01a`). The 29 cases end where they did, at x0.84 of the state calls; 368 picked classes pass; the quick check has no new hold.
 - 2026-12-30, night: the crash of bundled seed 47 fixed (`3abf8c625`): a vessel's failed closure is read in the layout it was solved in. The line was on `main` since before this batch; package C's narrower catch showed it. The seed runs clean.
 - 2026-12-30, night: package D, first part ([REMOVALS_REVIEW.md](REMOVALS_REVIEW.md)): the 14 answers to a failed pass counted and taken out in scratch classes, and the 200-seed quick check. `openFailedRegulators` and `liftForLevel` can go on the replays (x0.86 of the state calls together); each removal is the owner's to rule on. The quick check found one defect: bundled seed 47 ends in an exception, in a line of `InventoryEquilibrium` that is on `main` and that the model's step reaches.

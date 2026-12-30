@@ -273,7 +273,7 @@ The review is `REMOVALS_REVIEW.md` in the batch folder (merged, `5cd512159`). Me
 
 **Ruled** (owner, 2026-12-30: "Remove both"): `openFailedRegulators` and `liftForLevel` are removed, in package D's second part, after the fix of seed 47; verified by the picked tests, the replay gate and the quick check on the new tip. The five answers that never fired stay as they are.
 
-## 15. Where the batch stands (2026-12-30, 20:10)
+## 15. Where the batch stands (2026-12-30, 19:30)
 
 Packages B, C and D are built and merged into the batch branch (`2041bd248`). Against the solver before the batch (0.47.0), on the production build:
 
