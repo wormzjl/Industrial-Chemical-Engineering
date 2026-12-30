@@ -2333,7 +2333,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** The data-range notice with its sentences in the screen's language; a range left stands as the engine wrote it. */
     private String noticeText(String notice){
         return notice.replace(com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.LITTLE_WATER,tr("status.amine_little_water"))
-                .replace(com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.WATER_CHEMISTRY,tr("status.water_chemistry_range"));
+                .replace(com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.WATER_CHEMISTRY,tr("status.water_chemistry_range"))
+                .replace(com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.MODEL_STEP,tr("status.model_step"));
     }
     /** A held low limit and a heater's shortfall, as {@code FluidWorldAuthority} writes them (K). */
     private static final java.util.regex.Pattern LOW_LIMIT=java.util.regex.Pattern.compile("LOW LIMIT: the outlet is held at ([0-9.]+) K"),

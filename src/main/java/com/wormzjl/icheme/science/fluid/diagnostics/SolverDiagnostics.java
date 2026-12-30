@@ -24,16 +24,18 @@ public final class SolverDiagnostics {
     public static final LongAdder activeSetPasses=new LongAdder();
     /** Converged passes whose one device change moved a flow valve between VALVE_OPEN and VALVE_REGULATING, either way. */
     public static final LongAdder valveModeChanges=new LongAdder();
-    /** Failed passes, in solves that hold a flow valve, solved again because DeviceModes.openStarved or openFailedRegulators opened a flow valve. */
+    /** Failed passes, in solves that hold a flow valve, solved again because DeviceModes.openForLevel or openPumping opened a flow valve. */
     public static final LongAdder valveFailureOpenings=new LongAdder();
-    /** Failed passes solved again because DeviceModes.shutReversed shut a pressure valve. */
-    public static final LongAdder reversedValvesShut=new LongAdder();
     /** Regulated balances started for a flow valve's change to regulation, in solves that hold a flow valve. */
     public static final LongAdder valveBalanceRestarts=new LongAdder();
     /** Implicit solves whose graph holds a flow valve (a mass- or volume-flow control valve that is not bare). */
     public static final LongAdder flowValveSolves=new LongAdder();
     /** The active-set passes of those solves. */
     public static final LongAdder flowValvePasses=new LongAdder();
+    /** Steps taken on the pressure and flow model where the exact solve failed ({@code PassiveStepSolver.modelStep}), and failed steps it refused too. */
+    public static final LongAdder modelSteps=new LongAdder(),modelStepsRefused=new LongAdder();
+    /** The times that model was stated again on the end it was booked to ({@code PressureFlowModel.again}), and its Newton iterations. */
+    public static final LongAdder modelRounds=new LongAdder(),modelIterations=new LongAdder();
     // ---- Newton ----
     public static final LongAdder newtonSolves=new LongAdder();
     public static final LongAdder newtonIterations=new LongAdder();
@@ -69,6 +71,8 @@ public final class SolverDiagnostics {
      */
     public static final LongAdder jacobianTangentsBuilt=new LongAdder();
     public static final LongAdder jacobianTangentPhases=new LongAdder();
+    /** The laws of the pressure and flow model a job's work counts ({@link SolveWork}). */
+    public static final LongAdder modelLaws=new LongAdder();
     public static final LongAdder jacobianExactPhases=new LongAdder();
     public static final LongAdder jacobianUntangentPhases=new LongAdder();
     public static final LongAdder jacobianExactColumns=new LongAdder();
@@ -312,7 +316,8 @@ public final class SolverDiagnostics {
     private static Map<String,LongAdder> counters() {
         var map=new LinkedHashMap<String,LongAdder>();
         map.put("implicitSolves",implicitSolves);map.put("activeSetPasses",activeSetPasses);
-        map.put("valveModeChanges",valveModeChanges);map.put("valveFailureOpenings",valveFailureOpenings);map.put("reversedValvesShut",reversedValvesShut);map.put("valveBalanceRestarts",valveBalanceRestarts);map.put("flowValveSolves",flowValveSolves);map.put("flowValvePasses",flowValvePasses);
+        map.put("valveModeChanges",valveModeChanges);map.put("valveFailureOpenings",valveFailureOpenings);map.put("valveBalanceRestarts",valveBalanceRestarts);map.put("flowValveSolves",flowValveSolves);map.put("flowValvePasses",flowValvePasses);
+        map.put("modelSteps",modelSteps);map.put("modelStepsRefused",modelStepsRefused);map.put("modelRounds",modelRounds);map.put("modelIterations",modelIterations);
         map.put("newtonSolves",newtonSolves);map.put("newtonIterations",newtonIterations);map.put("newtonBacktracks",newtonBacktracks);
         map.put("residualEvaluations",residualEvaluations);map.put("residualEvaluationsInJacobian",residualEvaluationsInJacobian);
         map.put("jacobianBuilds",jacobianBuilds);map.put("jacobianColors",jacobianColors);map.put("jacobianNonzeros",jacobianNonzeros);
@@ -320,6 +325,7 @@ public final class SolverDiagnostics {
         map.put("jacobianBlockBuilds",jacobianBlockBuilds);map.put("jacobianBlockColumns",jacobianBlockColumns);
         map.put("jacobianBlockFallbacks",jacobianBlockFallbacks);
         map.put("jacobianTangentsBuilt",jacobianTangentsBuilt);map.put("jacobianTangentPhases",jacobianTangentPhases);
+        map.put("modelLaws",modelLaws);
         map.put("jacobianExactPhases",jacobianExactPhases);map.put("jacobianUntangentPhases",jacobianUntangentPhases);
         map.put("jacobianExactColumns",jacobianExactColumns);
         map.put("newtonSolvesPreconditioned",newtonSolvesPreconditioned);

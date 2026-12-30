@@ -6,6 +6,7 @@ import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.liquidE
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.liquidMoles;
 import static com.wormzjl.icheme.science.fluid.network.DeviceModes.shutoffBand;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.wetShare;
+import com.wormzjl.icheme.science.fluid.diagnostics.SolveWork;
 import com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.SolveConstants;
 import com.wormzjl.icheme.science.fluid.solver.PhaseLayout;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -298,9 +299,10 @@ final class MoverSuction {
         var s=drawn.state();
         if(!searched(drawn))return PhaseLayout.sum(drawn.amounts())>0?s.pressure():Double.POSITIVE_INFINITY;
         var e=knownEdge(drawn);if(e!=null)return e;
-        double p=s.pressure();
-        double edge=s.dense()?ReleasePressure.lowestHeld(q->releaseShare(s,drawn.amounts(),drawn.enthalpy(),q,checkpoint),com.wormzjl.icheme.science.machine.GasEntrainment::cleanShare,NumericalBox.MINIMUM_PRESSURE,p,BUBBLE_WIDTH)
-                :releasePressure(s,drawn.amounts(),drawn.enthalpy(),com.wormzjl.icheme.science.machine.GasEntrainment::cleanShare,checkpoint);
+        double p=s.pressure(),edge;SolveWork.hold();
+        try{edge=s.dense()?ReleasePressure.lowestHeld(q->releaseShare(s,drawn.amounts(),drawn.enthalpy(),q,checkpoint),com.wormzjl.icheme.science.machine.GasEntrainment::cleanShare,NumericalBox.MINIMUM_PRESSURE,p,BUBBLE_WIDTH)
+                :releasePressure(s,drawn.amounts(),drawn.enthalpy(),com.wormzjl.icheme.science.machine.GasEntrainment::cleanShare,checkpoint);}
+        finally{SolveWork.release();}
         ZONE_EDGE_CACHE.computeIfAbsent(s,k->Collections.synchronizedMap(new HashMap<>())).put(new DrawKey(drawn.amounts(),drawn.enthalpy()),edge);
         return edge;
     }
@@ -329,8 +331,10 @@ final class MoverSuction {
      */
     double release(FluidThermodynamics.State s,Runnable checkpoint) {
         var known=RELEASE_CACHE.get(s);if(known!=null)return known;
-        var liquid=condensable(s,checkpoint);
-        double r=liquid==null?Double.POSITIVE_INFINITY:releasePressure(s,liquid.amounts(),liquid.enthalpy(),p->0,checkpoint);
+        double r;SolveWork.hold();
+        try{var liquid=condensable(s,checkpoint);
+            r=liquid==null?Double.POSITIVE_INFINITY:releasePressure(s,liquid.amounts(),liquid.enthalpy(),p->0,checkpoint);}
+        finally{SolveWork.release();}
         RELEASE_CACHE.put(s,r);
         return r;
     }

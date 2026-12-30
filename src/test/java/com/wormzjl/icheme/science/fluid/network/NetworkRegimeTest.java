@@ -67,10 +67,11 @@ class NetworkRegimeTest {
         var result=new PassiveStepSolver(model).solve(serial,1,()->{});assertTrue(result.massFlows()[0]>0);assertEquals(result.massFlows()[0],result.massFlows()[1],1e-9);
         assertEquals(FlowControl.Mode.VALVE_OPEN,result.modes().getFirst());
     }
+    /** The first failure ends the exact solve, the second the try on the pressure and flow model that follows it: a refused try leaves no trace in the shorter step either. */
     @Test void aRejectedTrialRestartsFromTheSameConservedStateAtTheSmallerStep() {
         var graph=new PassiveNetwork(List.of(gas(1,350,200000,com.wormzjl.icheme.science.material.MaterialTestBasis.NITROGEN,PassiveNetwork.NodeKind.RESERVOIR),gas(2,350,101325,com.wormzjl.icheme.science.material.MaterialTestBasis.NITROGEN,PassiveNetwork.NodeKind.RESERVOIR)),List.of(new PassiveNetwork.Pipe(1,0,1,geometry)));
         var calls=new AtomicInteger();var before=graph.reservoirs().stream().map(PassiveNetwork.Reservoir::inventory).toList();
-        var rejected=new PassiveIntervalSolver(model).solve(graph,1,PassiveIntervalSolver.Settings.defaults(),()->{if(calls.incrementAndGet()==30)throw new com.wormzjl.icheme.science.fluid.solver.SparseNewton.Nonconvergence("Forced rejection");});
+        var rejected=new PassiveIntervalSolver(model).solve(graph,1,PassiveIntervalSolver.Settings.defaults(),()->{int call=calls.incrementAndGet();if(call==30||call==31)throw new com.wormzjl.icheme.science.fluid.solver.SparseNewton.Nonconvergence("Forced rejection");});
         var fresh=new PassiveIntervalSolver(model).solve(graph,1,new PassiveIntervalSolver.Settings(.5,20,1024),()->{});
         assertTrue(rejected.rejectedSubsteps()>0);assertArrayEquals(fresh.averageMassFlows(),rejected.averageMassFlows(),1e-8);
         assertEquals(before,graph.reservoirs().stream().map(PassiveNetwork.Reservoir::inventory).toList());

@@ -37,7 +37,7 @@ Under `src/main/java/com/wormzjl/icheme/science/fluid/`. Lines at `d6f721b94`.
 | [`thermo/WaterSaturation`](../../../src/main/java/com/wormzjl/icheme/science/fluid/thermo/WaterSaturation.java) | Pure water's saturation curve on the model's own cubic: `ln p` on a grid uniform in `1/T` (`INTERVALS`, triple point to the critical point less `CRITICAL_MARGIN`) with the Clapeyron slope, read by Hermite | 109 |
 | [`thermo/FluidDomain`](../../../src/main/java/com/wormzjl/icheme/science/fluid/thermo/FluidDomain.java) | The package envelope (the hull of its datasets' `fluid_domain` ranges and water's triple point) and the input box of a device setting: `requireInput`, `requireInputPressure`, `requireInputTemperature`; refuses no network state | 62 |
 | [`thermo/ThermoHold`](../../../src/main/java/com/wormzjl/icheme/science/fluid/thermo/ThermoHold.java) | Sealed hold supertype of `CriticalBandHold` and `UnsupportedPhases` (capability limits only): `REASON_PREFIX`, `at`, `sameAs` | 57 |
-| [`thermo/DataRangeNotices`](../../../src/main/java/com/wormzjl/icheme/science/fluid/thermo/DataRangeNotices.java) | One advisory notice per subject and side: `STATUS_MARKER`, `line`; `say` for a sentence that is no range (`LITTLE_WATER`, `SECOND_AMINE`) | 81 |
+| [`thermo/DataRangeNotices`](../../../src/main/java/com/wormzjl/icheme/science/fluid/thermo/DataRangeNotices.java) | One advisory notice per subject and side: `STATUS_MARKER`, `line`; `say` for a sentence that is no range (`LITTLE_WATER`, `WATER_CHEMISTRY`, `MODEL_STEP`) | 84 |
 | [`thermo/FluidMaterialCatalog`](../../../src/main/java/com/wormzjl/icheme/science/fluid/thermo/FluidMaterialCatalog.java) | `networkPackage(catalog)` (the `networks` record's package), `NETWORK_PACKAGE` (the bundled one), `NITROGEN`, `conservedCount`, `waterIndex` | 20 |
 | [`state/SolidInventory`](../../../src/main/java/com/wormzjl/icheme/science/fluid/state/SolidInventory.java) | Conserved solid populations (material × size, at most `MAXIMUM_POPULATIONS`), crystals among them: moments, merging, accumulation, `validate`, `crystals`, `withoutCrystals`, `oneSizePerSolid`, `SIZE_DIGITS` | 163 |
 | [`state/ParticleSize`](../../../src/main/java/com/wormzjl/icheme/science/fluid/state/ParticleSize.java) | Exact decimal particle diameter key: a population's identity | 24 |
@@ -131,4 +131,4 @@ Gradle: `fluidScienceTest` (all of `science.fluid.*`). A change to the model's n
 - **A solid population below `Double.MIN_NORMAL` kg is roundoff zero** and is dropped: no double states its volume or heat capacity.
 - **`initialNitrogenCharge` is a placement initializer only**; persistence never calls it again, and its first argument is a volume (m³).
 
-**Snapshot:** `1472dcb3b`, 2026-12-25 (batch 2026-12-25-amine-absorption).
+**Snapshot:** `22446a185`, 2026-12-30 (batch 2026-12-30-work-limit-and-last-resort).

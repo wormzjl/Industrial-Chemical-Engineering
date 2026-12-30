@@ -1,6 +1,5 @@
 package com.wormzjl.icheme.science.fluid.network;
 
-import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -153,9 +152,7 @@ class UnbalancedValveSetTest extends PortFixture {
         var solver=new PassiveIntervalSolver(model);PassiveIntervalSolver.Result committed=null;
         for(int slice=0;slice<6;slice++) {
             if(slice==3){var pipes=new ArrayList<>(graph.pipes());pipes.set(2,valve(23,2,3,draw));graph=new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());}
-            solver.replayStart(graph,committed);SolverDiagnostics.reset();SolverDiagnostics.ENABLED=true;
-            try{committed=solver.solve(graph,4,PassiveIntervalSolver.Settings.defaults(),NOOP);graph=committed.graph();}finally{SolverDiagnostics.ENABLED=false;}
-            assertEquals(slice==3?1:0,SolverDiagnostics.sample().value("reversedValvesShut"),"slice "+slice+": the valve is shut on the failed pass of the step that opens the user, and stays shut");
+            solver.replayStart(graph,committed);committed=solver.solve(graph,4,PassiveIntervalSolver.Settings.defaults(),NOOP);graph=committed.graph();
             var flows=committed.endpointFlows();String said="slice "+slice+": "+Arrays.toString(flows)+" "+committed.endpointModes()+" header "+graph.reservoirs().get(2).state().pressure();
             assertEquals(4,committed.advancedSeconds(),0,said);
             assertTrue(committed.averageMassFlows()[4]>=0&&flows[4]>=0,"no gas goes back through the spillback: "+said);

@@ -8,6 +8,9 @@ Keep the paths below stable: `build.gradle` applies `tools/development.gradle` w
 
 | Folder | Purpose | Batch | Status |
 |---|---|---|---|
+| [engine-probe/](engine-probe/README.md) | Replays a saved island job through the build's solver: state calls by pass fate, copies of an island, single steps by size; the held-job cases through any build; the answers to a failed pass, counted and left out | `2026-12-30-engine-structure-second-look` | In use since 2026-12-30 |
+| [held-job-cases/](held-job-cases/README.md) | Cuts one solver job out of a save as a text case for `HeldJobCasesTest`, and solves cases with any solver classes; holds the seven dear cases | `2026-12-30-engine-structure-review`; taken over by `2026-12-30-work-limit-and-last-resort` | In use since 2026-12-30 |
+| [network-rows-model/](network-rows-model/README.md) | An isothermal model of the network step with fitting volumes and one equation per device, run on recorded holds and random networks | `2026-12-30-engine-structure-review` | Research of 2026-12-30, concluded |
 | [amine-absorption/](amine-absorption/README.md) | The amine equilibrium law as a script, run against measured loadings; the kernel probe of the amines and the bound-gas compounds | `2026-12-25-amine-absorption` | In use since 2026-12-25 |
 | [catalyst-law/](catalyst-law/README.md) | The planned catalyst and trickle-bed laws run on the bundled cuts against read papers' points: sulfur classes, desulfurisation depth, the coke level on measured levels, a diesel's hydrogen and saturation, catalyst life at one product sulfur, the hydrocracking kernel with hydrogen by formula, particle size, scale, composition | `2026-12-11-catalyst-trickle-bed` | In use since 2026-12-11 (design check; writes the build's fixture, `catalyst-law.json`, with `--fixture`; `records.mjs` writes the catalytic records' constants from it, `--check` in a package that moves the fixture) |
 | [control-bench/](control-bench/README.md) | Control system bench: cadence CPU, allocation and bytes sent, heap, console page and display wall draw counts | `2026-12-01-control-system` | In use since 2026-12-03 (server phases and draw counts measured; timed pairs and the client run wait) |
@@ -152,6 +155,10 @@ Removed 2026-12-06 as single-use (batch `2026-12-04-test-world-pump-control`, CO
 Removed 2026-12-07 as single-use (batch `2026-12-07-cable-routing`: the sub-block router prototype, replaced by `SubBlockRoute`). Restore with `git checkout 6861ac98e -- tools/<folder>`.
 
 `subblock-router`.
+
+Removed 2026-12-30 as single-use (batch `2026-12-30-work-limit-and-last-resort`: the isothermal model of the network step of the abandoned `2026-12-30-engine-structure-review`, concluded). Restore with `git checkout 5c12b7525 -- tools/<folder>`.
+
+`network-rows-model`.
 
 ## examples/ (tracked, left in place)
 

@@ -6894,6 +6894,7 @@
   "tutorial.icheme.item.polluted_soil.serves": "Tierra estropeada por un suelo contaminado; ninguna planta crece en ella hasta que esté limpia.",
   "gui.icheme.fluid.status.amine_little_water": "Muy poca agua para que la amina absorba gas ácido",
   "gui.icheme.fluid.status.water_chemistry_range": "La química del agua se extrapola fuera de sus datos",
+  "gui.icheme.fluid.status.model_step": "Algunos pasos de cálculo se basan en el equilibrio de presiones y caudales",
   "gui.icheme.fluid.status.no_water_body": "Sin masa de agua: toca 100 bloques de agua conectados",
   "gui.icheme.fluid.status.ground_water": "Agua del suelo (no entregada): %s",
   "gui.icheme.fluid.status.ground_water_item": "%s x = %s",

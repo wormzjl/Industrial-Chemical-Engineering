@@ -32,7 +32,7 @@
   - Within `DEAD_BAND` (1e-4 of the target, at least of 1) the output stands. Off it, a scan says `LIMITED LOW` or `LIMITED HIGH` at a limit it would pass, else `SETTLING`, but nothing where it has just moved a known output. Limits that are not finite are the refusal `SET LIMITS`.
   - A hold whose output a `Min` or `Max` passed over (the Override's) waits for no answer, since its move never reached the handle: it goes on from the output that won (`passedOver`, called by `ProgramRun`).
   - Its memory is the hold's `CELLS` (11) cells, saved with the program's; a hold saved with three keeps its output and learns the gain again (`Block.savedCells`). Tests: `SearchLawTest`, `ProgramRunTest`.
-- **Starved regulating valve (option 1).** A regulating flow valve whose supply holds nothing past the pass (`InletPhase.starved`) starts open and is re-solved open (`PassiveStepSolver.openStarved`): it passes what reaches it ([fluid-step.md](fluid-step.md)). Test: `StarvedRegulatingValveTest`.
+- **Starved regulating valve (option 1).** A regulating flow valve whose supply holds nothing past the pass (`InletPhase.starved`) starts open: it passes what reaches it ([fluid-step.md](fluid-step.md)). Test: `StarvedRegulatingValveTest`.
 - **Gas blanketing valve.** `FlowControl.ValveSource.BLANKET` (sensor `BLANKET_SENSOR`, `ControlValve.blanket()`): a mass valve the interval solver plans at every step (`planned()`, `GasBlanket.plan`); its set pressure is the vessel's (`Inventory.blanket`). It is a fitting, not a controller: no sensor, no loop.
 - **Pressure safety valve.** The run out of the guarded node carries the existing `FlowControl.PressureValve` at the valve's set pressure (`FluidDeviceSpec.relief`); no new law ([runtime-registry.md](runtime-registry.md)).
 - **Flare tip.** `ControlValve.bare()` is true for an open `FLARE` valve: it regulates nothing (owner D6).
@@ -152,4 +152,4 @@ read of this tick's state needs, and keeps what changes with the facts:
   sensor port chosen at a cell (`ControlHosts`), the listed panels (`ControlPublication`), the sensor IDs assigned at
   load (`ControlService`'s constructor) and its panel lists. Test: `IdOrderTest`.
 
-**Snapshot:** `e88b2d8d1`, 2026-12-26 (batch 2026-12-25-pressure-swing-adsorption).
+**Snapshot:** `22446a185`, 2026-12-30 (batch 2026-12-30-work-limit-and-last-resort).

@@ -4,7 +4,7 @@ The full rules of the `AGENTS.md` section "Gradle, measurement and verification"
 
 - At most two Gradle invocations run at a time on the machine, each in its own worktree; the final lane may be one of them.
 - Worker threads: a large solver campaign 8 to 10, never beside another of that size; a run on the second Gradle lane at most 4; the final lane's test step 8 (`LANE_WORKERS`).
-- Record time only in a performance optimization task; a timed run runs alone. In every other task judge cost by counters, in wall-time cost gates and campaigns too, and report no times. Replay a wall-clock budget hold alone before you count it.
+- Record time only in a performance optimization task; a timed run runs alone. In every other task judge cost by counters, in wall-time cost gates and campaigns too, and report no times. A work-limit hold (`HELD: work limit`) is the same on every run and every machine: count it as it is. Replay a stall-guard hold (`HELD: wall deadline`, or no result within the solve limit) alone before you count it.
 - The test tasks are `test` (the quick suite), `holdGates`, `columnGates` and `equipmentGates`. Outside the final lane, every run names its test classes with `--tests`. `check` and `slowGates` are the lane's alone. `build` delegates to `assemble` for packaging independently of tests.
 - `columnGates` and `equipmentGates` hold the column and equipment tests, which `test` leaves out, and see only what their tests load. When one fails with a class or resource missing, add it to the group's list in `build.gradle`.
 - The final lane is `bash tools/merge-lane/lane.sh head`; `tools/merge-lane/README.md` holds its steps and options.
@@ -44,5 +44,5 @@ The full rules of the `AGENTS.md` section "Gradle, measurement and verification"
   5. With a `FULL` line, do not run: the selection cannot map a change. A sub-thread reports it to the main thread at once.
 - A `--tests` filter names test classes, never a package tree (`*`, `*Test`, `com.wormzjl.icheme.<package>.*`).
 - Do not run a whole task to confirm a fix, between commits, or after a cleanup or an archive. Gradle reruns a whole task when one of its files changes, so narrow every run with `--tests`.
-- Do not force a result again: no `--rerun-tasks`, `--no-build-cache`, `cleanTest` or deleted `build/`. An up-to-date or restored task counts as run. The one exception is a replay this file asks for (a wall-clock budget hold): `--rerun` on that one filtered test task.
+- Do not force a result again: no `--rerun-tasks`, `--no-build-cache`, `cleanTest` or deleted `build/`. An up-to-date or restored task counts as run. The one exception is a replay this file asks for (a stall-guard hold): `--rerun` on that one filtered test task.
 - `tools/agent-guard` blocks the commands this section forbids; its README lists them.

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.wormzjl.icheme.fluid.support.FluidTestSupport;
 import com.wormzjl.icheme.runtime.fluid.FluidPresetCatalog;
 import com.wormzjl.icheme.science.fluid.solver.PhaseLayout;
+import com.wormzjl.icheme.science.fluid.solver.SparseNewton;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
@@ -66,6 +67,19 @@ class VanishingPhaseClosureTest {
         assertArrayEquals(inventory.moles(), PhaseLayout.totalAmounts(closed), "every component is the inventory's, exactly");
         assertEquals(0, energyRow(closed, inventory, start.volume()), 1e-11, "closed to the inventory's energy");
         assertEquals(P, closed.pressure(), 1e-6, "at its ambient");
+    }
+
+    /**
+     * A closure that has no answer after its vanishing bubble was folded (batch 2026-12-30-work-limit-and-last-resort, bundled fuzz seed 47): the
+     * vessel's own solve reads the failed Newton's last point, which holds the liquid alone, and refuses. Read in the layout of the start, whose bubble
+     * has unknowns of its own, that point ran past its end.
+     */
+    @Test void aFailedClosureIsReadInTheLayoutItWasSolvedIn() {
+        var start = atShare(4.4e-8);
+        // 1e9 J taken from 1 905 mol, far below any temperature the crude has: no closure on any phases.
+        var inventory = open(start, start.internalEnergy() - 1e9);
+        var refused = assertThrows(SparseNewton.Nonconvergence.class, () -> InventoryEquilibrium.solve(MODEL, start, inventory, Double.NaN, NOOP));
+        System.out.printf(Locale.ROOT, "VANISHING_CLOSURE no answer: %s%n", refused.getMessage());
     }
 
     @Test void anOpenTanksVapourAboveTheShareStays() {

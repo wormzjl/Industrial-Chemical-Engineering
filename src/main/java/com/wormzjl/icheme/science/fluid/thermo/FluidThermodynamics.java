@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.fluid.thermo;
 
+import com.wormzjl.icheme.science.fluid.diagnostics.SolveWork;
 import com.wormzjl.icheme.science.fluid.SimulationTime;
 import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.transport.MixtureViscosity;
@@ -278,7 +279,10 @@ public final class FluidThermodynamics {
         var engine=phaseEngine;
         if(engine==null)synchronized(this) {
             engine=phaseEngine;
-            if(engine==null)phaseEngine=engine=NetworkPhaseEngine.of(this,catalog,hydrocarbon.propertyPackage().id(),FluidTpEquilibrium.Settings.DEFAULT);
+            if(engine==null) {
+                SolveWork.hold();
+                try{phaseEngine=engine=NetworkPhaseEngine.of(this,catalog,hydrocarbon.propertyPackage().id(),FluidTpEquilibrium.Settings.DEFAULT);}finally{SolveWork.release();}
+            }
         }
         return engine;
     }
@@ -289,7 +293,10 @@ public final class FluidThermodynamics {
         var crystals=crystalSolids;
         if(crystals==null)synchronized(this) {
             crystals=crystalSolids;
-            if(crystals==null)crystalSolids=crystals=NetworkCrystals.of(this,phaseEngine(),crystalIds,hydrocarbon.propertyPackage().id());
+            if(crystals==null) {
+                SolveWork.hold();
+                try{crystalSolids=crystals=NetworkCrystals.of(this,phaseEngine(),crystalIds,hydrocarbon.propertyPackage().id());}finally{SolveWork.release();}
+            }
         }
         return crystals;
     }
@@ -767,7 +774,7 @@ public final class FluidThermodynamics {
     private HydrocarbonModel.Phase slotPhase(HydrocarbonModel.Tangent tangent,double t,double p,double[] amounts,PengRobinsonKernel.Root root,
                                              Prepared prepared,boolean vaporCoexists,double[] support) {
         if(tangent!=null&&tangent.compositionShift(amounts)<=TANGENT_COMPOSITION_STEP) {
-            SolverDiagnostics.count(SolverDiagnostics.jacobianTangentPhases);
+            SolveWork.tangent();
             return tangent.at(t,p,amounts);
         }
         SolverDiagnostics.count(tangent!=null?SolverDiagnostics.jacobianExactPhases:SolverDiagnostics.jacobianUntangentPhases);
@@ -1134,7 +1141,7 @@ public final class FluidThermodynamics {
         try{return adopt(result.phases().getFirst().temperature(),p,overall,result,null);}
         catch(IllegalArgumentException refused){return null;}
     }
-    /** {@link #equilibriumUV}, for a rigid vessel that flashes (batch 2026-11-10-rigid-reservoir, {@code PassiveStepSolver.flashes}). */
+    /** {@link #equilibriumUV}, for a rigid vessel stated at its volume (batch 2026-11-10-rigid-reservoir): a closure's gas space, an exchange, a crossing. */
     public State equilibriumAtVolume(double t,double p,double u,double v,double[] overall,Runnable checkpoint){return equilibriumUV(t,p,u,v,overall,checkpoint);}
     /** A taut vessel's own state at a crossing ({@code StepPhaseRules.crossing}, owner decision D40 A), the UV twin of {@link #equilibriumPH}. */
     private State equilibriumUV(double t,double p,double u,double v,double[] overall,Runnable checkpoint) {

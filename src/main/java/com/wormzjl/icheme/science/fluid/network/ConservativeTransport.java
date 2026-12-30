@@ -198,11 +198,22 @@ public final class ConservativeTransport {
     public static Projection reconstruct(PassiveNetwork graph,List<FluidThermodynamics.State> candidate,double[] flows,double[] heads,
                                          double dt,FluidThermodynamics model,Runnable checkpoint,Workspace workspace,boolean frozenJunctions,double[][] draws,
                                          byte[][] supports,Emptying[] emptying,OpenVessel.Releases[] releases,EdgeHeat heat,MoverWork moverWork) {
+        return reconstruct(graph,candidate,flows,heads,dt,model,checkpoint,workspace,frozenJunctions,draws,supports,emptying,releases,heat,moverWork,false);
+    }
+    /**
+     * As above; {@code fromStart}: {@code candidate} is not the step's converged end but its start, or a guide made from it ({@link #guideAtEnd}). Every phase
+     * stream and every contact's take is then booked on what its donor holds at the step's end, and not as the candidate states it: a phase carries a
+     * component in proportion to what the node holds of it, s_c = r_c w_c / sum r_k w_k, w the donor's end fraction and r_c the candidate's stream fraction over
+     * its bulk fraction. A component the candidate's bulk holds none of is not drawn.
+     */
+    static Projection reconstruct(PassiveNetwork graph,List<FluidThermodynamics.State> candidate,double[] flows,double[] heads,
+                                  double dt,FluidThermodynamics model,Runnable checkpoint,Workspace workspace,boolean frozenJunctions,double[][] draws,
+                                  byte[][] supports,Emptying[] emptying,OpenVessel.Releases[] releases,EdgeHeat heat,MoverWork moverWork,boolean fromStart) {
         if(draws!=null&&draws.length!=flows.length)throw new IllegalArgumentException("Invalid phase draws");
         if(releases!=null&&releases.length!=graph.reservoirs().size())throw new IllegalArgumentException("Invalid open-vessel releases");
-        if(!SolverDiagnostics.ENABLED)return reconstruct0(graph,candidate,flows,heads,dt,model,checkpoint,workspace,frozenJunctions,draws,supports,emptying,releases,heat,moverWork);
+        if(!SolverDiagnostics.ENABLED)return reconstruct0(graph,candidate,flows,heads,dt,model,checkpoint,workspace,frozenJunctions,draws,supports,emptying,releases,heat,moverWork,fromStart);
         long started=System.nanoTime();boolean previous=SolverDiagnostics.enterReconstruct();
-        try{return reconstruct0(graph,candidate,flows,heads,dt,model,checkpoint,workspace,frozenJunctions,draws,supports,emptying,releases,heat,moverWork);}
+        try{return reconstruct0(graph,candidate,flows,heads,dt,model,checkpoint,workspace,frozenJunctions,draws,supports,emptying,releases,heat,moverWork,fromStart);}
         finally {
             SolverDiagnostics.leaveReconstruct(previous);
             SolverDiagnostics.reconstructNanos.add(System.nanoTime()-started);SolverDiagnostics.reconstructCalls.increment();
@@ -292,7 +303,7 @@ public final class ConservativeTransport {
     }
     private static Projection reconstruct0(PassiveNetwork graph,List<FluidThermodynamics.State> candidate,double[] solvedFlows,double[] heads,
                                          double dt,FluidThermodynamics model,Runnable checkpoint,Workspace workspace,boolean frozen,double[][] draws,
-                                         byte[][] supports,Emptying[] emptying,OpenVessel.Releases[] releases,EdgeHeat heat,MoverWork moverWork) {
+                                         byte[][] supports,Emptying[] emptying,OpenVessel.Releases[] releases,EdgeHeat heat,MoverWork moverWork,boolean fromStart) {
         int nodes=graph.reservoirs().size(),components=model.hydrocarbon.componentCount()+1;
         if(candidate.size()!=nodes||solvedFlows.length!=graph.pipes().size()||heads.length!=solvedFlows.length)throw new IllegalArgumentException("Invalid transport reconstruction");
         for(double q:solvedFlows)if(!Double.isFinite(q))throw new IllegalArgumentException("Nonfinite candidate flow/head");
@@ -450,9 +461,12 @@ public final class ConservativeTransport {
             var pipe=graph.pipes().get(edge);int donor=flows[edge]>=0?pipe.first():pipe.second(),receiver=flows[edge]>=0?pipe.second():pipe.first();
             if(drawn[edge]!=null&&flows[edge]!=0) {
                 double weight=dt*Math.abs(flows[edge]);var w=drawn[edge];
+                // From the step's start a solved node's stream is booked on its end fractions below: its fluid never enters the right-hand side, which would keep the
+                // rounding of taking it out again (7e-148 mol of a crude cut in a drum that neither held nor received it, which no closure resolves).
+                int read=fromStart&&index[donor]>=0?components:0;
                 // The donor loses the stream, solids included whether or not a filter then captures them.
-                if(index[donor]>=0)for(int c=0;c<conserved;c++)rhs[c][index[donor]]-=weight*w[c];
-                if(index[receiver]>=0)for(int c=0;c<conserved;c++)if(c<components||pipe.filter()==null) {
+                if(index[donor]>=0)for(int c=read;c<conserved;c++)rhs[c][index[donor]]-=weight*w[c];
+                if(index[receiver]>=0)for(int c=read;c<conserved;c++)if(c<components||pipe.filter()==null) {
                     if(c>=components&&meltAt[receiver]!=null&&meltAt[receiver][c-components]!=null)melt(rhs,components,index[receiver],c-components,meltAt[receiver][c-components],weight*w[c],melted[receiver],false);
                     else rhs[c][index[receiver]]+=weight*w[c];
                 }
@@ -476,7 +490,7 @@ public final class ConservativeTransport {
         }
         if(towerExchanges!=null)for(int n=0;n<nodes;n++)if(towerExchanges[n]!=null&&index[n]>=0)
             for(int c=0;c<components;c++)rhs[c][index[n]]-=dt*towerExchanges[n].loss(c);
-        if(contacts!=null)for(int n=0;n<nodes;n++)if(contacts[n]!=null&&index[n]>=0)
+        if(contacts!=null&&!fromStart)for(int n=0;n<nodes;n++)if(contacts[n]!=null&&index[n]>=0)
             for(int c=0;c<components;c++)rhs[c][index[n]]-=dt*contacts[n].loss(c)*molecularWeight[c];
         double[][] solved;
         // One backward-error check on the first component vector qualifies this factorization; the
@@ -508,46 +522,74 @@ public final class ConservativeTransport {
         // The exact solution is then never negative, but the solve's rounding of a zero can be (coking random seed 441: a
         // component a junction does not hold, with no flow of it, solved as -3.5e-150): a fraction no further below zero
         // than the flush fraction is read as zero (readRoundingZeros), before the streams and the bookings read it.
-        for(int c=0;c<components;c++) {
-            boolean negative=false;for(int node=0;node<nodes;node++)if(index[node]>=0&&solved[c][index[node]]<0){negative=true;break;}
-            if(!negative)continue;
-            var partition=new ArrayList<TreeMap<Integer,Double>>();for(var column:columns)partition.add(new TreeMap<>(column));
-            double[] b=rhs[c].clone(),ratio=new double[flows.length];int[] from=new int[flows.length];Arrays.fill(from,-1);
-            for(int edge=0;edge<flows.length;edge++) {
-                if(drawn[edge]==null||flows[edge]==0)continue;
-                var pipe=graph.pipes().get(edge);int donor=flows[edge]>=0?pipe.first():pipe.second(),receiver=flows[edge]>=0?pipe.second():pipe.first();
-                if(index[donor]<0)continue;
-                from[edge]=index[donor];double weight=dt*Math.abs(flows[edge]);var bulk=candidate.get(donor);
-                double share=PhaseLayout.totalAmounts(bulk)[c]*molecularWeight[c]/bulk.mass();
-                ratio[edge]=share>0?drawn[edge][c]/share:0;
-                b[index[donor]]+=weight*drawn[edge][c];if(index[receiver]>=0)b[index[receiver]]-=weight*drawn[edge][c];
-                add(partition,index[donor],index[donor],weight*ratio[edge]);if(index[receiver]>=0)add(partition,index[donor],index[receiver],-weight*ratio[edge]);
+        // Booked from the step's start (fromStart), every component takes that path, since the candidate does not know the donor's end. The components are then
+        // tied by what each stream carries in all: its fluid fractions sum to what it drew, or its donor's end fractions do not sum to 1. One divisor a stream
+        // (scale) makes them, found by Newton sweeps on the streams as first read (first). What a contact's take changed moves its
+        // vessel's end mass and diagonal.
+        double[][] first=drawn,slope=null;double[] scale=new double[flows.length],took=null;Arrays.fill(scale,1);int[] streams=null;
+        if(fromStart) {
+            first=new double[flows.length][];streams=new int[flows.length];int drawing=0;
+            for(int edge=0;edge<flows.length;edge++)if(drawn[edge]!=null) {
+                first[edge]=drawn[edge].clone();var pipe=graph.pipes().get(edge);if(flows[edge]!=0&&index[flows[edge]>=0?pipe.first():pipe.second()]>=0)streams[drawing++]=edge;
             }
-            // A solvent's take of the component is so many of what arrives in this booking, not of the candidate's: the rest that stays is never below 0.
+            streams=Arrays.copyOf(streams,drawing);
+            if(contacts!=null){took=new double[nodes];for(int n=0;n<nodes;n++)if(contacts[n]!=null)took[n]=contacts[n].mass(molecularWeight);}
+        }
+        for(int sweep=1;;sweep++) {
+            if(fromStart)slope=new double[streams.length][streams.length];
+            for(int c=0;c<components;c++) {
+                boolean negative=fromStart;for(int node=0;node<nodes&&!negative;node++)if(index[node]>=0&&solved[c][index[node]]<0){negative=true;break;}
+                if(!negative)continue;
+                var partition=new ArrayList<TreeMap<Integer,Double>>();for(var column:columns)partition.add(new TreeMap<>(column));
+                double[] b=rhs[c].clone(),ratio=new double[flows.length];int[] from=new int[flows.length];Arrays.fill(from,-1);
+                for(int edge=0;edge<flows.length;edge++) {
+                    if(drawn[edge]==null||flows[edge]==0)continue;
+                    var pipe=graph.pipes().get(edge);int donor=flows[edge]>=0?pipe.first():pipe.second(),receiver=flows[edge]>=0?pipe.second():pipe.first();
+                    if(index[donor]<0)continue;
+                    from[edge]=index[donor];double weight=dt*Math.abs(flows[edge]);var bulk=candidate.get(donor);
+                    double share=PhaseLayout.totalAmounts(bulk)[c]*molecularWeight[c]/bulk.mass();
+                    ratio[edge]=share>0?first[edge][c]/share/scale[edge]:0;
+                    if(!fromStart){b[index[donor]]+=weight*drawn[edge][c];if(index[receiver]>=0)b[index[receiver]]-=weight*drawn[edge][c];}
+                    add(partition,index[donor],index[donor],weight*ratio[edge]);if(index[receiver]>=0)add(partition,index[donor],index[receiver],-weight*ratio[edge]);
+                }
+                // A solvent's take of the component is so many of what arrives in this booking, not of the candidate's: the rest that stays is never below 0.
+                if(contacts!=null)for(int n=0;n<nodes;n++)if(contacts[n]!=null&&index[n]>=0) {
+                    double share=contacts[n].share(c);b[index[n]]+=dt*((fromStart?0:contacts[n].loss(c))+contacts[n].given()[c])*molecularWeight[c];
+                    for(int edge=0;edge<flows.length;edge++) {
+                        var pipe=graph.pipes().get(edge);if(!ContactExchange.meets(pipe,n,flows[edge]))continue;
+                        int donor=flows[edge]>=0?pipe.first():pipe.second();double weight=dt*Math.abs(flows[edge]);
+                        if(index[donor]>=0)add(partition,index[donor],index[n],weight*share*(from[edge]>=0?ratio[edge]:1));
+                        else b[index[n]]-=weight*share*(drawn[edge]!=null?drawn[edge][c]:fractions[donor][c]);
+                    }
+                }
+                try {
+                    var factors=SparseLuSolver.factor(matrix(partition));solved[c]=factors.solveMultiple(new double[][]{b},SparseLuSolver.Verification.UNTIL_VERIFIED)[0];
+                    if(fromStart)slopes(slope,streams,graph,flows,dt,index,contacts,c,ratio,solved[c],factors);
+                }
+                catch(SparseLuSolver.SolveFailure failure){throw new SparseNewton.Nonconvergence("Transport reconstruction failed: "+failure.getMessage());}
+                readRoundingZeros(solved[c]);
+                // The streams now carry what the implicit booking moved, which the boundary and junction bookings below read.
+                for(int edge=0;edge<flows.length;edge++)if(from[edge]>=0)drawn[edge][c]=ratio[edge]*solved[c][from[edge]];
+                // And the solvent takes what this booking took from what arrives.
+                if(contacts!=null)for(int n=0;n<nodes;n++)if(contacts[n]!=null&&index[n]>=0&&contacts[n].arriving()[c]>0) {
+                    double arrives=0;
+                    for(int edge=0;edge<flows.length;edge++) {
+                        var pipe=graph.pipes().get(edge);if(!ContactExchange.meets(pipe,n,flows[edge]))continue;
+                        int donor=flows[edge]>=0?pipe.first():pipe.second();
+                        arrives+=Math.abs(flows[edge])*(drawn[edge]!=null?drawn[edge][c]:index[donor]>=0?solved[c][index[donor]]:fractions[donor][c]);
+                    }
+                    contacts[n].rescale(c,arrives/(contacts[n].arriving()[c]*molecularWeight[c]));
+                }
+            }
+            if(!fromStart)break;
+            checkpoint.run();double off=rescale(scale,slope,streams,drawn,first,components);
             if(contacts!=null)for(int n=0;n<nodes;n++)if(contacts[n]!=null&&index[n]>=0) {
-                double share=contacts[n].share(c);b[index[n]]+=dt*(contacts[n].loss(c)+contacts[n].given()[c])*molecularWeight[c];
-                for(int edge=0;edge<flows.length;edge++) {
-                    var pipe=graph.pipes().get(edge);if(!ContactExchange.meets(pipe,n,flows[edge]))continue;
-                    int donor=flows[edge]>=0?pipe.first():pipe.second();double weight=dt*Math.abs(flows[edge]);
-                    if(index[donor]>=0)add(partition,index[donor],index[n],weight*share*(from[edge]>=0?ratio[edge]:1));
-                    else b[index[n]]-=weight*share*(drawn[edge]!=null?drawn[edge][c]:fractions[donor][c]);
-                }
+                double now=contacts[n].mass(molecularWeight),moved=dt*(took[n]-now);if(moved==0)continue;
+                endMass[n]+=moved;took[n]=now;if(!(endMass[n]>0))throw new SparseNewton.Nonconvergence("Candidate overdraws a reservoir");
+                add(columns,index[n],index[n],moved);off=Math.max(off,Math.abs(moved)/endMass[n]);
             }
-            try{solved[c]=SparseLuSolver.factor(matrix(partition)).solveMultiple(new double[][]{b},SparseLuSolver.Verification.UNTIL_VERIFIED)[0];}
-            catch(SparseLuSolver.SolveFailure failure){throw new SparseNewton.Nonconvergence("Transport reconstruction failed: "+failure.getMessage());}
-            readRoundingZeros(solved[c]);
-            // The streams now carry what the implicit booking moved, which the boundary and junction bookings below read.
-            for(int edge=0;edge<flows.length;edge++)if(from[edge]>=0)drawn[edge][c]=ratio[edge]*solved[c][from[edge]];
-            // And the solvent takes what this booking took from what arrives.
-            if(contacts!=null)for(int n=0;n<nodes;n++)if(contacts[n]!=null&&index[n]>=0&&contacts[n].arriving()[c]>0) {
-                double arrives=0;
-                for(int edge=0;edge<flows.length;edge++) {
-                    var pipe=graph.pipes().get(edge);if(!ContactExchange.meets(pipe,n,flows[edge]))continue;
-                    int donor=flows[edge]>=0?pipe.first():pipe.second();
-                    arrives+=Math.abs(flows[edge])*(drawn[edge]!=null?drawn[edge][c]:index[donor]>=0?solved[c][index[donor]]:fractions[donor][c]);
-                }
-                contacts[n].rescale(c,arrives/(contacts[n].arriving()[c]*molecularWeight[c]));
-            }
+            if(off<STREAM_CLOSES)break;
+            if(sweep>=STREAM_SWEEPS)throw new SparseNewton.Nonconvergence("Drawn streams do not close");
         }
         double[][] moles=new double[nodes][];var states=new ArrayList<FluidThermodynamics.State>();
         // A junction's buffer (endMass*w) and its solids; its state keeps the Newton's free amount scale, which the
@@ -803,6 +845,7 @@ public final class ConservativeTransport {
             double workFrom=reservoir.empty()?reservoir.inventory().emptyBag():PhaseLayout.bagVolume(reservoir.state(),capacity);
             var booked=reservoir.inventory().with(moles[node],energy[node],state.solids());
             try{states.set(node,dryVessel(reservoir,supports,node)?InventoryEquilibrium.solve(model,state,booked,workFrom,checkpoint)
+                    :fromStart?closedFromStart(model,state,booked,supports==null?null:supports[node],workFrom,checkpoint)
                     :InventoryEquilibrium.close(model,state,booked,supports==null?null:supports[node],workFrom,checkpoint));}
             // A phase hold the closure meets names the vessel, directly or through the failed solve it stopped (a phase set
             // the network cannot carry refused the closure's line search).
@@ -916,8 +959,154 @@ public final class ConservativeTransport {
         System.arraycopy(fluid,0,solved,0,components);
         return solved;
     }
+    /** A vessel's closure from a guide that is not the step's end: where the guide's phases or its distance refuse it, the vessel's own equilibrium at what it was booked
+     * ({@link InventoryEquilibrium#solve}), whatever phases that holds; the first refusal stands where that has no answer either. */
+    private static FluidThermodynamics.State closedFromStart(FluidThermodynamics model,FluidThermodynamics.State state,PassiveNetwork.Inventory booked,byte[] support,double workFrom,Runnable checkpoint) {
+        try{return InventoryEquilibrium.close(model,state,booked,support,workFrom,checkpoint);}
+        catch(SparseNewton.Nonconvergence|IllegalArgumentException refused) {
+            try{return InventoryEquilibrium.solve(model,state,booked,workFrom,checkpoint);}
+            catch(SparseNewton.Nonconvergence|IllegalArgumentException none){refused.addSuppressed(none);throw refused;}
+        }
+    }
+    /** A step booked from its start ({@link #bookFromStart}): the booking, the phase draws it was booked with, and whether it ends where its own guide stood ({@link #agrees}). */
+    record FromStart(Projection projection,double[][] draws,boolean settled) {}
+    /**
+     * The step's end from its flows and the state it starts from, where no converged end is known (batch 2026-12-30-work-limit-and-last-resort). The start is the
+     * first booking's guide; each later one is guided by the one before ({@link #guideAtEnd}), its phase draws read on that guide ({@code draws}). Every booking is
+     * conservative by itself: the rounds only move what a stream leaves with. They end where a booking agrees with its guide ({@link #agrees}), or after
+     * {@code rounds} more bookings than the first. A fitting passes up to a thousand times what it holds, and its record takes that many times any change of what
+     * arrives between two bookings (a phase stream, a cooler's heat, a compressor's work), so two rounds left single fittings 700 K off and ten settle them. The
+     * fittings are shown at the enthalpy the last one booked them. {@code pressures}: per node, the pressure (Pa) a fitting ends the step at; one of {@link #SHOWN_PRESSURE} or less, or none (NaN), leaves it at its own.
+     */
+    static FromStart bookFromStart(PassiveNetwork graph,List<FluidThermodynamics.State> start,double[] flows,double[] heads,double dt,FluidThermodynamics model,Runnable checkpoint,
+                                   Workspace workspace,java.util.function.Function<List<FluidThermodynamics.State>,double[][]> draws,byte[][] supports,Emptying[] emptying,
+                                   OpenVessel.Releases[] releases,EdgeHeat heat,MoverWork moverWork,double[] pressures,int rounds) {
+        var guide=start;
+        for(int round=0;;round++) {
+            var drawn=draws.apply(guide);
+            var booked=reconstruct(graph,guide,flows,heads,dt,model,checkpoint,workspace,false,drawn,supports,emptying,releases,heat,moverWork,true);
+            boolean settled=agrees(graph,guide,booked,model);
+            if(!settled&&round<rounds){guide=guideAtEnd(graph,booked,flows,drawn,dt,model,pressures,checkpoint);continue;}
+            var states=new ArrayList<>(booked.states());
+            for(int node=0;node<states.size();node++) {
+                double mass=fittingMass(graph,booked,node,model);
+                if(mass>0)states.set(node,atEnthalpy(model,states.get(node),pressures[node],booked.inventories().get(node).internalEnergy()/mass,checkpoint));
+            }
+            return new FromStart(new Projection(booked.inventories(),states,booked.boundaries(),booked.externalMoles(),booked.externalEnergy(),booked.pumpWork(),booked.filters(),booked.held(),booked.melted()),drawn,settled);
+        }
+    }
+    /**
+     * The guide of the next booking, from {@code booked}, a booking of the same step. The booking takes what leaves a fitting at its guide's enthalpy. A fitting holds a
+     * few kilograms and passes many times that in a step, so on the start's enthalpy that is an explicit step far outside its stable range, and the
+     * fitting's record ends far from its state. Here each fitting's enthalpy moves by d so that its record and its state agree at the step's end,
+     * h = (m h_old + dt sum q h_in) / (m + dt q_out): (m + out) d_j - sum over fittings i that feed j of moved_ij d_i = record_j - m h_j, one linear solve over
+     * the fittings. The vessels keep the states they were booked. A phase stream, a filter's and a heat side's carry no d to their receiver: what they give
+     * follows another law than their donor's enthalpy, and the next booking reads it.
+     */
+    static List<FluidThermodynamics.State> guideAtEnd(PassiveNetwork graph,Projection booked,double[] flows,double[][] draws,double dt,FluidThermodynamics model,double[] pressures,Runnable checkpoint) {
+        int nodes=graph.reservoirs().size(),count=0;int[] at=new int[nodes];Arrays.fill(at,-1);double[] mass=new double[nodes];
+        var states=new ArrayList<>(booked.states());
+        for(int node=0;node<nodes;node++)if((mass[node]=fittingMass(graph,booked,node,model))>0)at[node]=count++;
+        if(count==0)return states;
+        var columns=new ArrayList<TreeMap<Integer,Double>>();for(int c=0;c<count;c++)columns.add(new TreeMap<>());
+        double[] gap=new double[count];
+        for(int node=0;node<nodes;node++)if(at[node]>=0) {
+            var state=states.get(node);add(columns,at[node],at[node],mass[node]);
+            gap[at[node]]=booked.inventories().get(node).internalEnergy()-mass[node]*(state.enthalpy()/state.mass());
+        }
+        for(int edge=0;edge<flows.length;edge++) {
+            if(flows[edge]==0)continue;
+            var pipe=graph.pipes().get(edge);int donor=flows[edge]>0?pipe.first():pipe.second(),receiver=flows[edge]>0?pipe.second():pipe.first();double moved=dt*Math.abs(flows[edge]);
+            if(at[donor]<0)continue;
+            add(columns,at[donor],at[donor],moved);
+            if(at[receiver]>=0&&(draws==null||draws[edge]==null)&&pipe.filter()==null&&pipe.heat()==null)add(columns,at[donor],at[receiver],-moved);
+        }
+        double[] shift;
+        try{shift=SparseLuSolver.factor(matrix(columns)).solve(gap);}
+        catch(SparseLuSolver.SolveFailure failure){throw new SparseNewton.Nonconvergence("Transport reconstruction failed: "+failure.getMessage());}
+        for(int node=0;node<nodes;node++)if(at[node]>=0) {
+            var state=states.get(node);states.set(node,atEnthalpy(model,state,pressures[node],state.enthalpy()/state.mass()+shift[at[node]],checkpoint));
+        }
+        return states;
+    }
+    /** How far, J/kg, a fitting's record may stand from its state (some hundredths of a kelvin), and by what share a vessel's temperature and pressure from its guide's. */
+    private static final double AGREES=100,VESSEL_AGREES=1e-3;
+    /** Whether {@code booked} ends where its guide stood: another booking guided by it would say the same. */
+    private static boolean agrees(PassiveNetwork graph,List<FluidThermodynamics.State> guide,Projection booked,FluidThermodynamics model) {
+        for(int node=0;node<booked.states().size();node++) {
+            if(graph.reservoirs().get(node).kind()==PassiveNetwork.NodeKind.RESERVOIR) {
+                var read=guide.get(node);var end=booked.states().get(node);
+                if(Math.abs(end.temperature()-read.temperature())>VESSEL_AGREES*read.temperature()||Math.abs(end.pressure()-read.pressure())>VESSEL_AGREES*read.pressure())return false;
+                continue;
+            }
+            double mass=fittingMass(graph,booked,node,model);if(!(mass>0))continue;
+            var state=booked.states().get(node);if(Math.abs(booked.inventories().get(node).internalEnergy()/mass-state.enthalpy()/state.mass())>AGREES)return false;
+        }
+        return true;
+    }
+    /** The least pressure, Pa, a fitting is stated at: one the flows would empty stands at its own. */
+    private static final double SHOWN_PRESSURE=100;
+    /** What fitting {@code node} is booked to hold, kg, where {@code booked} states it at its enthalpy; 0 for a vessel, a placeholder, and a fitting without fluid or with solids. */
+    private static double fittingMass(PassiveNetwork graph,Projection booked,int node,FluidThermodynamics model) {
+        var fitting=graph.reservoirs().get(node);var state=booked.states().get(node);
+        if(!fitting.junction()||fitting.inventory().placeholder()||!(state.mass()>0)||state.solidMoments().mass()>0)return 0;
+        double mass=0;var moles=booked.inventories().get(node).moles();for(int c=0;c<moles.length;c++)mass+=moles[c]*model.molecularWeight(c);
+        return mass;
+    }
+    /** {@code state}'s fluid at {@code pressure} (its own where that is {@link #SHOWN_PRESSURE} or less, or none) and {@code enthalpy}, J/kg: the PH flash, where that gives no answer the
+     * nearer side of the temperature found by halving within 60 K; {@code state} itself where a flash is refused. */
+    private static FluidThermodynamics.State atEnthalpy(FluidThermodynamics model,FluidThermodynamics.State state,double pressure,double enthalpy,Runnable checkpoint) {
+        double p=pressure>SHOWN_PRESSURE?pressure:state.pressure();double[] y=PhaseLayout.totalAmounts(state);for(int c=0;c<y.length;c++)y[c]/=state.mass();
+        try {
+            var answer=model.equilibriumPH(state.temperature(),p,enthalpy,y.clone(),checkpoint);
+            if(answer==null||!FluidThermodynamics.holdsFluid(answer)) {
+                var bracket=BalanceStart.mixingBracket(model,y,enthalpy,1,state.temperature()-40,state.temperature()+40,p,checkpoint);
+                var below=model.flashTP(bracket[0],p,y.clone(),checkpoint);var above=model.flashTP(bracket[1],p,y.clone(),checkpoint);
+                answer=Math.abs(below.enthalpy()/below.mass()-enthalpy)<=Math.abs(above.enthalpy()/above.mass()-enthalpy)?below:above;
+            }
+            return model.folded(answer,true).withSolids(state.solids());
+        } catch(IllegalArgumentException refused){return state;} // a rejected state: the numerical box, a phase hold
+    }
+    /**
+     * Adds component {@code c}'s part to {@code slope}: how the sum of stream e's booked fractions answers to the logarithm of stream f's divisor, d(sum_c s_e,c) / d ln z_f. With
+     * s = ratio w at the donor, a larger z_f leaves weight s_f of the component in f's donor and brings its receiver so much less (a contact's solvent takes its
+     * share of that): one more solve on {@code factors}, the matrix {@code w} was solved on.
+     */
+    private static void slopes(double[][] slope,int[] streams,PassiveNetwork graph,double[] flows,double dt,int[] index,ContactExchange[] contacts,int c,double[] ratio,double[] w,SparseLuSolver.Factorization factors) {
+        if(streams.length==0)return;
+        var moves=new double[streams.length][w.length];int[] from=new int[streams.length];boolean any=false;
+        for(int k=0;k<streams.length;k++) {
+            int edge=streams[k];var pipe=graph.pipes().get(edge);boolean forward=flows[edge]>=0;int receiver=forward?pipe.second():pipe.first();from[k]=index[forward?pipe.first():pipe.second()];
+            double carried=dt*Math.abs(flows[edge])*ratio[edge]*w[from[k]];if(carried==0)continue;
+            any=true;moves[k][from[k]]+=carried;
+            if(index[receiver]>=0)moves[k][index[receiver]]-=carried*(contacts!=null&&contacts[receiver]!=null&&ContactExchange.meets(pipe,receiver,flows[edge])?1-contacts[receiver].share(c):1);
+        }
+        if(!any)return;
+        var moved=factors.solveMultiple(moves,SparseLuSolver.Verification.UNTIL_VERIFIED);
+        for(int e=0;e<streams.length;e++)for(int f=0;f<streams.length;f++)slope[e][f]+=ratio[streams[e]]*(moved[f][from[e]]-(e==f?w[from[e]]:0));
+    }
+    /**
+     * One Newton step of the streams' divisors {@code scale} towards the sums S = A: A what a stream drew ({@code first}), S what its booked fractions sum to ({@code drawn}).
+     * It is taken on 1/S, which a divisor moves in a nearly straight line, also where far more passes a vessel's gas than it holds: there S hardly answers to z, and
+     * z S/A creeps (batch 2026-12-30-work-limit-and-last-resort). Returns the largest |S/A - 1|.
+     */
+    private static double rescale(double[] scale,double[][] slope,int[] streams,double[][] drawn,double[][] first,int components) {
+        int count=streams.length;double off=0;double[] b=new double[count];var columns=new ArrayList<TreeMap<Integer,Double>>();for(int k=0;k<count;k++)columns.add(new TreeMap<>());
+        for(int e=0;e<count;e++) {
+            double sum=0,asked=0;for(int c=0;c<components;c++){sum+=drawn[streams[e]][c];asked+=first[streams[e]][c];}
+            if(!(sum>0)||!(asked>0)){add(columns,e,e,1);continue;}
+            off=Math.max(off,Math.abs(sum/asked-1));b[e]=1-sum/asked;for(int f=0;f<count;f++)if(slope[e][f]!=0)add(columns,f,e,slope[e][f]/sum);
+        }
+        if(off<STREAM_CLOSES)return off;
+        double[] step;try{step=SparseLuSolver.factor(matrix(columns)).solve(b);}
+        catch(SparseLuSolver.SolveFailure failure){throw new SparseNewton.Nonconvergence("Drawn streams do not close");}
+        for(int e=0;e<count;e++)scale[streams[e]]*=Math.max(.1,1+step[e]);
+        return off;
+    }
     /** The share of its throughput by which a node's booked fractions may miss 1. */
     private static final double CLOSES=1e-8;
+    /** The share by which a stream booked from the step's start may miss what it drew, and the sweeps it is given to get there. */
+    private static final double STREAM_CLOSES=1e-14;private static final int STREAM_SWEEPS=60;
     /**
      * {@code flows} without those that bring or take nothing at a fitting whose stock stands: at {@link PhaseActiveSet#NO_FLOW} nothing arrives there, and the solve leaves such a flow at its
      * rounding, one way into the fitting and another out of it. Both ends of the line book none.

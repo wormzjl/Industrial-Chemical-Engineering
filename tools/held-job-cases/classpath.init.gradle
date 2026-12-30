@@ -1,0 +1,15 @@
+// Adds the task heldJobClasspath: compiles the main and test classes and writes the test runtime classpath to
+// tmp/held-job-cases/classpath.txt (build.sh). Nothing in the mod's build refers to it.
+allprojects { p ->
+    if (p == p.rootProject) p.pluginManager.withPlugin('java') {
+        // The game stands on the main source set's classpaths.
+        def classpath = p.sourceSets.test.runtimeClasspath + p.sourceSets.main.compileClasspath + p.sourceSets.main.runtimeClasspath
+        def file = p.layout.projectDirectory.file('tmp/held-job-cases/classpath.txt').asFile
+        p.tasks.register('heldJobClasspath') {
+            dependsOn p.tasks.named('testClasses')
+            inputs.files(classpath).withPropertyName('classpath')
+            outputs.file(file)
+            doLast { file.parentFile.mkdirs(); file.text = classpath.files.findAll { it.exists() }.collect { it.absolutePath.replace('\\', '/') }.join(File.pathSeparator) }
+        }
+    }
+}

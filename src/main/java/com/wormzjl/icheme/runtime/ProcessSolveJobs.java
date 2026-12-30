@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.runtime;
 
+import com.wormzjl.icheme.science.fluid.diagnostics.SolveWork;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -29,14 +30,22 @@ public final class ProcessSolveJobs {
     /** Contains no live level, block entity, callback, or mutable server-owned collection. {@code reads}: each coupled
      * exchanger side's read of its other side, by connection id, made on the server at the dispatch (plan section 5.2).
      * {@code plan}: the island's transformations over the slice (batch 2026-11-16-solute-reaction-system, WP4r), immutable,
-     * built on the server at the dispatch; the worker only reads it. */
+     * built on the server at the dispatch; the worker only reads it. {@code workLimit}: the work ({@link SolveWork}) that cuts the
+     * job off, the same on every machine; {@code wallBudgetNanos} is the guard against a job that stalls outside what is counted. */
     public record FluidIslandCommand(FluidThermodynamics model,PassiveNetwork snapshot,double durationSeconds,
                                      PassiveIntervalSolver.Settings settings,long wallBudgetNanos,
                                      com.wormzjl.icheme.runtime.fluid.RetainedSolver retained,
                                      Map<Long,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read> reads,
                                      Map<Long,com.wormzjl.icheme.science.fluid.network.PortPlan> ports,
                                      com.wormzjl.icheme.science.reaction.TagPlan plan,
-                                     com.wormzjl.icheme.science.combustion.Decoke.Requests decokes) implements ProcessSolveCommand {
+                                     com.wormzjl.icheme.science.combustion.Decoke.Requests decokes,long workLimit) implements ProcessSolveCommand {
+        /** On the default work limit. */
+        public FluidIslandCommand(FluidThermodynamics model,PassiveNetwork snapshot,double durationSeconds,PassiveIntervalSolver.Settings settings,long wallBudgetNanos,
+                                  com.wormzjl.icheme.runtime.fluid.RetainedSolver retained,Map<Long,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read> reads,
+                                  Map<Long,com.wormzjl.icheme.science.fluid.network.PortPlan> ports,com.wormzjl.icheme.science.reaction.TagPlan plan,
+                                  com.wormzjl.icheme.science.combustion.Decoke.Requests decokes) {
+            this(model,snapshot,durationSeconds,settings,wallBudgetNanos,retained,reads,ports,plan,decokes,SolveWork.DEFAULT_JOB_WORK_LIMIT);
+        }
         /** No burning heat side (CK-2b). */
         public FluidIslandCommand(FluidThermodynamics model,PassiveNetwork snapshot,double durationSeconds,PassiveIntervalSolver.Settings settings,long wallBudgetNanos,
                                   com.wormzjl.icheme.runtime.fluid.RetainedSolver retained,Map<Long,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read> reads,
@@ -64,7 +73,7 @@ public final class ProcessSolveJobs {
         }
         public FluidIslandCommand {
             Objects.requireNonNull(model);Objects.requireNonNull(snapshot);Objects.requireNonNull(settings);Objects.requireNonNull(retained);Objects.requireNonNull(plan);Objects.requireNonNull(decokes);reads=Map.copyOf(reads);ports=Map.copyOf(ports);
-            if(!Double.isFinite(durationSeconds)||durationSeconds<=0||wallBudgetNanos<=0)throw new IllegalArgumentException("Invalid island solve budget");
+            if(!Double.isFinite(durationSeconds)||durationSeconds<=0||wallBudgetNanos<=0||workLimit<=0)throw new IllegalArgumentException("Invalid island solve budget");
         }
         @Override public ProcessSolveResult solve(BoundedCpuSolveService.CancellationToken cancellationToken) {
             long cpuStart=WorkerAllocation.CpuTime.sample();
@@ -73,18 +82,22 @@ public final class ProcessSolveJobs {
             return new FluidIslandSolveResult(result.candidate(),result.detail(),result.workerNanos(),cpu,result.phaseHold(),result.notices());
         }
         /**
-         * The full solve, on the whole wall budget. Owner decision D37 (S2) removed the approximate fallback a soft budget
+         * The full solve, up to its work limit; the wall budget ends only a job that stalls. Owner decision D37 (S2) removed the approximate fallback a soft budget
          * used to start: it refused every interval it was tried on (M5), and the island was held and retried with the
-         * full solve alone on the whole budget, which is now every attempt.
+         * full solve alone on the whole budget, which is now every attempt. The work is read on this thread, which does all that counts. That fallback was started on a budget; the step on the
+         * pressure and flow model ({@code PassiveStepSolver.modelStep}, owner decision of 2026-12-30) starts on a failed step, and the
+         * interval that holds one says so ({@link #notices}).
          */
         ProcessSolveResult solve(BoundedCpuSolveService.CancellationToken cancellationToken,java.util.function.LongSupplier nanoClock) {
-            Objects.requireNonNull(cancellationToken);Objects.requireNonNull(nanoClock);long start=nanoClock.getAsLong();
+            Objects.requireNonNull(cancellationToken);Objects.requireNonNull(nanoClock);long start=nanoClock.getAsLong(),before=SolveWork.now();
             long[] elapsed={0};
-            Runnable hard=()->{cancellationToken.throwIfCancellationRequested();elapsed[0]=nanoClock.getAsLong()-start;if(elapsed[0]>=wallBudgetNanos)throw new FluidWallDeadline();};
+            Runnable hard=()->{cancellationToken.throwIfCancellationRequested();elapsed[0]=nanoClock.getAsLong()-start;
+                if(SolveWork.now()-before>=workLimit)throw new FluidWorkLimit();if(elapsed[0]>=wallBudgetNanos)throw new FluidWallDeadline();};
             try {
                 var candidate=retained.solve(model,snapshot,durationSeconds,settings,hard,reads,ports,plan,decokes);hard.run();
                 return new FluidIslandSolveResult(Optional.of(candidate),"FULL",elapsed[0],-1,Optional.empty(),notices(model,candidate));
-            }catch(FluidWallDeadline deadline){return new FluidIslandSolveResult(Optional.empty(),WALL_DEADLINE,elapsed[0]);}
+            }catch(FluidWorkLimit limit){return new FluidIslandSolveResult(Optional.empty(),WORK_LIMIT,elapsed[0]);}
+            catch(FluidWallDeadline deadline){return new FluidIslandSolveResult(Optional.empty(),WALL_DEADLINE,elapsed[0]);}
             catch(com.wormzjl.icheme.science.fluid.solver.SparseNewton.Nonconvergence|IllegalArgumentException failed) {
                 cancellationToken.throwIfCancellationRequested();
                 // A failure a phase hold decided (a phase set the network cannot carry, or the critical band) carries the
@@ -98,21 +111,26 @@ public final class ProcessSolveJobs {
     /**
      * The data ranges an accepted interval's end state lies outside, node by node in the network's order (owner rule of
      * 2026-10-16, RANGE_EXTRAPOLATION_PLAN section 5): read once per committed interval, here in the worker, and published
-     * with the interval's status line. A vessel that holds nothing keeps the ambient as its state and is skipped.
+     * with the interval's status line. A vessel that holds nothing keeps the ambient as its state and is skipped. First of them, that a step was taken
+     * on the pressure and flow model: a sentence of the whole island, said at its first node.
      */
     static List<com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.Notice> notices(FluidThermodynamics model,PassiveIntervalSolver.Result candidate) {
         var notices=new com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices();
+        if(candidate.rejectionReasons().getOrDefault(PassiveIntervalSolver.MODEL_STEP,0)>0)notices.say(com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.MODEL_STEP,candidate.graph().reservoirs().getFirst().id());
         for(var reservoir:candidate.graph().reservoirs())if(!reservoir.empty()) {
             model.dataRanges(reservoir.state(),reservoir.id(),notices);
             if(reservoir.water().outside())notices.say(com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.WATER_CHEMISTRY,reservoir.id());
         }
         return notices.notices();
     }
-    /** The detail of an island interval the hard wall budget cut. */
+    /** The detail of an island interval cut off at its work limit. */
+    public static final String WORK_LIMIT="HELD: work limit";
+    /** The detail of an island interval the wall budget cut: a stalled job. */
     public static final String WALL_DEADLINE="HELD: wall deadline";
     /** The detail prefix of an island interval a phase hold refused; the result carries the hold. */
     public static final String PHASE_HOLD="HELD (phases): ";
     private static final class FluidWallDeadline extends RuntimeException {}
+    private static final class FluidWorkLimit extends RuntimeException {}
     public record FluidIslandSolveResult(Optional<PassiveIntervalSolver.Result> candidate,String detail,long workerNanos,long workerCpuNanos,
                                         Optional<com.wormzjl.icheme.science.fluid.thermo.ThermoHold> phaseHold,
                                         List<com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.Notice> notices) implements ProcessSolveResult {
