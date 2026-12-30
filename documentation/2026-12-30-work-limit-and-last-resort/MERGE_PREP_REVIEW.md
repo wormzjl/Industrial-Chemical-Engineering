@@ -10,7 +10,7 @@ Batch `2026-12-30-work-limit-and-last-resort`, thread branch `claude/booking-fro
 - **Tools:** `network-rows-model` removed as single-use (`c9d45844d`). Nothing of the batch is in `src/main` that only tests reach.
 - **Saved and wire formats:** none changed.
 - **Final lane:** tests and regression green; **one of 212 GameTests failed**, a race in the test between the server's ticks and a worker (section 5). The test's waits are now paced to the worker, and the four tests of its class pass (`fb5ccd72b`).
-- **Campaign, on `75166ac1f`:** `refused=0` in all 66 watch seeds, 62 clean. **Cold 226 holds, which ran clean in 0.47.0's lane;** five replays put it on package C, not on a removed rule; coking 279 no longer holds.
+- **Campaign, on `75166ac1f`:** `refused=0` in all 66 watch seeds, 62 clean. **Cold 226 holds, which ran clean in 0.47.0's lane;** five replays put it on package C, and a fix there (`04209dc56`) cures it; coking 279 no longer holds.
 
 ## 1. Tutorial: no change
 
@@ -146,16 +146,22 @@ The seed alone, one replay a commit, five in all, each with the campaign step's 
 - **Every held replay is the campaign's hold:** tick 2,705, island 41, residual 0.2635969875086625. None of the six removed rules and nothing of package A is the cause. No rule comes back.
 - **The network:** a tank just placed, empty, at 1 bar; three carbon dioxide generators of 26 to 52 bar feed it over three fittings, and one generator of liquefied gas directly. **It holds no solids and no filter**, so the model's step is not refused for those.
 - **Of 20 trials in the held interval one was solved,** and it was thrown away because the state changed too much in it. The other 19 found no answer, at ever shorter steps.
-- **Candidate, read and not measured:** the solved trial was a step on the model, and the shorter exact steps start from its point.
-  - A trial that is solved leaves its end as the next trial's start (`carry`). A trial that fails puts the old start back, on purpose: a start that no accepted step holds can leave no answer at any size (`solveExact`).
-  - `PassiveStepSolver.solve` puts the exact step's marks back only where the model's step is refused. Where it is solved, and the interval then rejects its size, its approximate end stays as the start.
-  - Against it: the lanes of 12-10 to 12-24 held at the same tick with the same list of reasons and had no model. So a poor start can also come from an exact trial.
-  - Also possible: a step on the model that was accepted in an earlier interval. The harness prints no count of them.
-- **Not fixed.** The ruling asks for a stop where a package is the cause.
+- **The cause, read and then proved by the fix:** the solved trial was a step on the model, and the shorter exact steps started from its point. `PassiveStepSolver.solve` put the old start back only where the model's step was refused, not where the interval refused its size.
+- **Fixed in `04209dc56`** (ruled by the main thread; [MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md), "A model step the interval refuses").
+- **Runs on the fix:**
+
+| Run | Outcome |
+|---|---|
+| The classes picked since `c9d45844d`, tasks `test` and `holdGates` | 2,382 and 113 tests; all pass but one, the new test, which did not state its own premise |
+| `ModelStepTest` with that test corrected (`702c6011b`) | 16 of 16 pass |
+| Replay gate against `r4` | 29 of 29 cases and 19 of 19 jobs, every end and every case's calls equal; joined-3501-2 and -3 count 2 calls more, as they do from run to run |
+| Cold 226, alone, each trial printed | **clean**, to tick 15,063 |
+
+- **Not run on the fix:** the GameTest step, the regression class and the watch list. All three are due again, since the step solver changed. That goes to the owner.
 
 ## 6. For the merge
 
 - **The residue reactor's GameTest** is fixed (section 5). In the lane on `c9d45844d` 211 of 212 GameTests passed; the four of this class passed on `fb5ccd72b`. The GameTest step is not stamped as passed, so the next lane runs it again.
 - **The changelog's count of the jobs solved before** is corrected on the batch branch (`ae8566048`). Both readings had a basis: the solver before the batch solves 28 of the 29 within the cases' bound of 3 million state calls, and all 29 within 4 million (valves-in-turn takes 3,217,873). The entry now gives the dearest job's cost.
-- **Open: cold seed 226**, lost by package C (section 5). It needs a ruling.
+- **Cold seed 226** is cured (section 5). **Open:** the regression class, the GameTest step and the watch list have not run on the fixed step solver.
 - Left to the merge commit: the version, the changelog's heading, and the date on which the three batches of 2026-12-30 reached `main` in `documentation/INDEX.md`.
