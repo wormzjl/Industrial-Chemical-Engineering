@@ -18,7 +18,7 @@
 
 **Open:**
 - The column, still, desalter, purifier, storage and pollution jobs are still ended by the wall clock at 45 s, so there the same save can still differ between machines. A counted limit for them is not part of this package.
-- Work whose result is kept for later (four places, A0) is not counted. A job that loops there is ended by the guard. A new cache read by the solver needs `SolveWork.hold` around the work it saves, or the count differs between runs again. No test finds a missing one by itself; `aJobIsCutOffAtTheSameWorkOnEveryRun` covers a pipe between two vessels only.
+- Work whose result is kept for later (six places, A0) is not counted. A job that loops there is ended by the guard. A new cache read by the solver needs `SolveWork.hold` around the work it saves, or the count differs between runs again. `SolveWorkOrderTest` finds a missing one where its cases reach it: four held jobs, each solved in one order and again in the other in one process, count the same work. It found two on its first run (A0). A kept result that none of the four reads can still go unseen.
 - On a computer more than about six times slower than this one the guard comes before the work limit.
 - Five old probe tools read `HELD: wall deadline` as the budget class and do not know `HELD: work limit`: `M5MinimizerTest` in three folders, `HoldMinimizerTest`, `FluidPumpedFillCoordinatedProbeTest`. So do the `fuzzcmp.js` and `compare.js` of `tools/jdk-determinism`. Not changed.
 
@@ -61,6 +61,8 @@ A state call takes 2.8 µs in one case and 53 µs in another. A profile of five 
 One unit is 98 ns on this machine, so **45 s is 458 million units; the limit is 450 million**. The free fit gives 99, 98 and 3,900 ns; the round weights cost nothing. Six of the seven hard cases, the long ones, take up to 25 % more time than the sum says, so a large plant's job runs for 45 to 57 s here before it is cut.
 
 **The same on every run.** The kernel's count first differed by up to 5 % between two runs of one case. The cause is results kept from one use to the next: the exponent of a pump's suction is kept in 16 places chosen by the state's address in memory, and a junction's density table, a stream's heat curve and a suction's release pressure are kept for as long as their state lives, across jobs and islands. Whether a job finds them depends on what ran before it. The work inside them is therefore not counted. The three counts are then equal in two runs of all 29 cases, in opposite order and with different heaps, and in a process's first and second solve of each.
+
+**Two more, found afterwards** by `SolveWorkOrderTest`: the model's phase engine and its crystals (`FluidThermodynamics.phaseEngine`, `crystalSolids`) are built on first use and kept on the model. The job that came first paid for them: 418, 494, 62 and 62 units in the four cases, once for each model. The check above did not show it. Both builds are now on hold, so the kept results are six places.
 
 | Case | Time, ms (least to most) | Laws of the model | Compounds in the kernel | Tangent phases | Predicted, ms | Off |
 |---|---|---|---|---|---|---|
