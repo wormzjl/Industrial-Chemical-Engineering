@@ -6894,6 +6894,7 @@
   "tutorial.icheme.item.polluted_soil.serves": "Soil spoilt by polluted ground; no plant grows on it until it is clean.",
   "gui.icheme.fluid.status.amine_little_water": "Too little water for the amine to take up acid gas",
   "gui.icheme.fluid.status.water_chemistry_range": "The water's chemistry is extrapolated outside its data",
+  "gui.icheme.fluid.status.model_step": "A time step was solved with the simplified pressure and flow model",
   "gui.icheme.fluid.status.no_water_body": "No water body: touch 100 connected water blocks",
   "gui.icheme.fluid.status.ground_water": "Ground water (not delivered): %s",
   "gui.icheme.fluid.status.ground_water_item": "%s x = %s",

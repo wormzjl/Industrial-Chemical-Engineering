@@ -222,6 +222,8 @@ public final class IslandCertificate {
     static boolean transitionFree(Map<String,Integer> reasons) {
         for(var key:reasons.keySet()) {
             if(key.startsWith("Solid transport transition"))return false;
+            // A step on the pressure and flow model stands for one the exact solve could not take: no trajectory to replay.
+            if(key.equals(PassiveIntervalSolver.MODEL_STEP))return false;
             // An interval whose step control met a phase hold (a phase set the network cannot carry, or the critical band,
             // counted under the hold's key prefix) is not replayed: the replay would carry the island along a trajectory
             // the solve itself could only just keep inside what the network carries.
@@ -308,7 +310,7 @@ public final class IslandCertificate {
     /** Everything that must repeat exactly between the two intervals, or null when it does. */
     private static String discreteDifference(Summary a,Summary b) {
         if(a.durationTicks!=b.durationTicks)return "interval lengths differ";
-        if(!a.transitionFree||!b.transitionFree)return "a solid transport transition or a phase-hold rejection";
+        if(!a.transitionFree||!b.transitionFree)return "a solid transport transition, a phase-hold rejection or a step on the pressure and flow model";
         if(!a.closuresUnchanged||!b.closuresUnchanged)return "a closure or filter cake changed";
         if(!a.solidsUnchanged||!b.solidsUnchanged)return "node solids changed";
         if(a.crackingExchanged||b.crackingExchanged)return "a cracking exchange";
