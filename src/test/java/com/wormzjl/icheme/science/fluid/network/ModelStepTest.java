@@ -55,24 +55,33 @@ class ModelStepTest extends PortFixture {
     @Test void aPumpBetweenTwoTanks(){agrees("a pump between two tanks",pumpBetweenTanks(),1);}
     @Test void aCompressorWithASpillback(){agrees("a compressor with a spillback",compressorWithASpillback(),1);}
 
-    /** Two tanks of water, a pump behind a suction line of the given bore, and a flow valve asked for {@code asked} kg/s at its discharge. */
-    private PassiveNetwork pumpBeforeAValve(double suctionBore,double asked) {
+    /** Two tanks of water, a pump behind a suction line of the given bore, and a flow valve asked for {@code asked} kg/s at its discharge; the second tank at {@code beyond} Pa. */
+    private PassiveNetwork pumpBeforeAValve(double suctionBore,double asked,double beyond) {
         var water=waterUnderNitrogen(.9999,155000);
-        return PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(List.of(vessel(1,waterUnderNitrogen(.5,150000)),new Reservoir(2,0,water,NodeKind.JUNCTION),new Reservoir(3,0,water,NodeKind.JUNCTION),vessel(4,waterUnderNitrogen(.3,200000))),
+        return PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(List.of(vessel(1,waterUnderNitrogen(.5,150000)),new Reservoir(2,0,water,NodeKind.JUNCTION),new Reservoir(3,0,water,NodeKind.JUNCTION),vessel(4,waterUnderNitrogen(.3,beyond))),
                 List.of(new Pipe(5,0,1,line(20,suctionBore)).withPorts(PassiveNetwork.PhasePort.LIQUID,PassiveNetwork.PhasePort.BULK),new Pipe(6,1,2,line(2,.05),new FlowControl.Pump(.002,300000)),
                         new Pipe(7,2,3,line(10,.05),new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,asked,new UUID(1,1),0)))),model);
     }
-    /** A mover's mode in a model step is what bounds it there, and the exact step's: the screens, the next step's start and the certificates read it. */
-    @Test void aPumpAgainstAShutValveRunsDeadHeaded() {
-        var graph=pumpBeforeAValve(.05,0);var exact=new PassiveStepSolver(model).solve(graph,1,NOOP);var own=new PassiveStepSolver(model).modelStep(graph,1,NOOP,null);
-        for(var step:List.of(exact,own)){assertEquals(0,step.massFlows()[1],1e-9);assertEquals(FlowControl.Mode.MOVER_LAW,step.modes().get(1));assertEquals(FlowControl.Mode.CLOSED,step.modes().get(2));}
-        assertEquals(exact.devicePressureChanges()[1],own.devicePressureChanges()[1],100,"it lifts its full rise");
+    /** Both steps of {@code graph}, the exact one first. A model step reports a mover's mode as the exact step does for the same end: the screens, the next step's start and the certificates read it. */
+    private List<PassiveStepSolver.Result> sameMoverModes(PassiveNetwork graph) {
+        var exact=new PassiveStepSolver(model).solve(graph,1,NOOP);var own=new PassiveStepSolver(model).modelStep(graph,1,NOOP,null);
+        assertFalse(exact.modelled());assertTrue(own.modelled());
+        for(int e=0;e<graph.pipes().size();e++)if(graph.pipes().get(e).control() instanceof FlowControl.Mover)assertEquals(exact.modes().get(e),own.modes().get(e),"connection "+e);
+        assertEquals(exact.massFlows()[1],own.massFlows()[1],.06*exact.massFlows()[1]+1e-9);
+        return List.of(exact,own);
     }
-    @Test void aPumpHeldBackByItsSuctionStandsOnItsLimit() {
-        var graph=pumpBeforeAValve(.02,50);var exact=new PassiveStepSolver(model).solve(graph,1,NOOP);var own=new PassiveStepSolver(model).modelStep(graph,1,NOOP,null);
-        for(var step:List.of(exact,own)){assertTrue(step.massFlows()[1]>0);assertEquals(FlowControl.Mode.PUMP_SUCTION_LIMIT,step.modes().get(1));}
-        assertEquals(exact.massFlows()[1],own.massFlows()[1],.06*exact.massFlows()[1]);
+    @Test void aPumpAgainstAShutValveHasTheExactStepsMode() {
+        var steps=sameMoverModes(pumpBeforeAValve(.05,0,200000));
+        assertEquals(0,steps.get(0).massFlows()[1]);assertEquals(steps.get(0).devicePressureChanges()[1],steps.get(1).devicePressureChanges()[1],100,"it lifts its full rise");
     }
+    @Test void aPumpWhoseLineAsksForMoreThanItLiftsHasTheExactStepsMode() {
+        assertEquals(0,sameMoverModes(pumpBeforeAValve(.05,1,900000)).get(0).massFlows()[1]);
+    }
+    @Test void aPumpHeldBackByItsSuctionHasTheExactStepsMode() {
+        var steps=sameMoverModes(pumpBeforeAValve(.02,50,200000));assertTrue(steps.get(0).massFlows()[1]>0);
+        assertEquals(FlowControl.Mode.PUMP_SUCTION_LIMIT,steps.get(0).modes().get(1),"the exact step's: else the fixture does not reach the limit");
+    }
+    @Test void aRunningPumpHasTheExactStepsMode(){assertTrue(sameMoverModes(pumpBeforeAValve(.05,1,200000)).get(0).massFlows()[1]>0);}
 
     /** Fails once, where the exact solve first asks: what follows is not that solve's. */
     private static Runnable failsOnce(RuntimeException failure,int[] calls){return ()->{if(calls[0]++==0)throw failure;};}

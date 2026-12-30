@@ -120,14 +120,15 @@ final class PressureFlowModel {
         }
     }
     /**
-     * Gives the movers of an accepted step their modes, read from what bounds them at the answer. The exact step's come from its passes and, for a pump bound by gas, from
-     * a failed iterate ({@link DeviceModes#nextMode}, {@link DeviceModes#cavitates}), which this step has not. One that entered shut and passes nothing stays shut. One its
-     * suction limit holds back is on that limit, and shut where the limit leaves it no flow at all. Any other is on its law, dead-headed where it passes nothing.
+     * Gives the movers of an accepted step the modes the exact step gives them for the same end, read from what bounds them at the answer: the exact step's come from its
+     * passes and, for a pump bound by gas, from a failed iterate ({@link DeviceModes#nextMode}, {@link DeviceModes#cavitates}), which this step has not. One that passes
+     * nothing is shut where its line asks for more than it lifts there ({@link Rows#opposed}), and on its law where the line is shut and holds its head. One whose
+     * suction limit takes of its rise while it runs is on that limit; any other is on its law.
      */
     void movers(List<FlowControl.Mode> modes) {
         for(int e=0;e<rows.edges;e++) {
             var mode=modes.get(e);if(!(origin.pipes().get(e).control() instanceof FlowControl.Mover)||mode==FlowControl.Mode.CLOSED||mode==FlowControl.Mode.INLET_WRONG_PHASE)continue;
-            modes.set(e,!rows.cut(e)?FlowControl.Mode.MOVER_LAW:answer.flows[e]==0?FlowControl.Mode.CLOSED:FlowControl.Mode.PUMP_SUCTION_LIMIT);
+            modes.set(e,answer.flows[e]==0?rows.opposed(e)?FlowControl.Mode.CLOSED:FlowControl.Mode.MOVER_LAW:rows.cut(e)?FlowControl.Mode.PUMP_SUCTION_LIMIT:FlowControl.Mode.MOVER_LAW);
         }
     }
     /** {@code equations}' start point with the answer's law flows and heads in place of its own: the point the booking reads its draws, heats and works at. */
@@ -579,6 +580,8 @@ final class PressureFlowModel {
         }
         /** Whether the suction of pump {@code e} has come down to where its limit takes of its rise; a compressor has no such limit. */
         boolean cut(int e){return !Double.isNaN(floor[e])&&end(e,0,p)-floor[e]<Math.max(FADE*floor[e],LEAST_FADE);}
+        /** Whether the ends of mover {@code e} ask for more than it gives there, by more than the head the exact step's own modes resolve ({@link DeviceModes#shutoffBand}). */
+        boolean opposed(int e){return drive[e]+rise[e]<-DeviceModes.shutoffBand(Math.max(end(e,0,p),end(e,1,p)),PassiveStepSolver.NEWTON_TOLERANCE);}
         /** What the point says of the step. */
         Answer answer() {
             evaluate(p,q);double[] flows=new double[edges],law=new double[edges],heads=new double[edges],pressures=new double[graph.reservoirs().size()];
