@@ -33,6 +33,7 @@ import com.wormzjl.icheme.science.reactor.BedTable;
 import com.wormzjl.icheme.science.reactor.EngineBedThermo;
 import com.wormzjl.icheme.science.reactor.ReactorDesign;
 import com.wormzjl.icheme.science.solute.TagSet;
+import com.wormzjl.icheme.testworld.CrudeUnitPlant;
 import com.wormzjl.icheme.testworld.HydroCatalysts;
 import com.wormzjl.icheme.testworld.HydroCrackerUnit;
 import com.wormzjl.icheme.testworld.HydroResidueUnit;
@@ -72,8 +73,8 @@ public final class HydroReactorGameTests {
     /** The rounds a column's bottoms take to their rest: the resins, of which a bed turns the least, go round some 70 % at a time. */
     private static final int ROUNDS = 25;
     /**
-     * Online ticks a wait may take before the test fails and cleans up; the cycles in a row the steady reactor reads the sheet's rises, with no table on its way.
-     * The test server ticks as fast as it can and a table is solved on a worker, so a table can take some thousand ticks here, and the reactor runs on the one before it.
+     * Online ticks a wait may take before the test fails and cleans up; the cycles in a row the steady reactor reads the sheet's rises. The test server ticks as
+     * fast as it can, so each wait holds the tick while a worker solves ({@link CrudeUnitPlant.Rig#paced}): a table is in force when the game would have it.
      */
     private static final int PATIENCE = 20000, CYCLES = 30;
 
@@ -216,6 +217,8 @@ public final class HydroReactorGameTests {
     static final class Rig {
         final GameTestHelper helper;
         final PlantBuilder plant;
+        /** The test world's tools on this plant, for its pacing. */
+        final CrudeUnitPlant.Rig tools;
         final FluidWorldAuthority world;
         final Map<Role, Double> bores;
         final Map<Role, Line> lines = new EnumMap<>(Role.class);
@@ -228,12 +231,14 @@ public final class HydroReactorGameTests {
             this.helper = helper;
             this.bores = bores;
             plant = AssemblyGameTests.plant(helper, helper.absolutePos(new BlockPos(16, 4, 16)), new BlockPos(-14, -3, -14), new BlockPos(24, 40, 24));
+            tools = new CrudeUnitPlant.Rig(plant);
             world = plant.world;
         }
 
-        /** One wait: true from {@code ready}; past the patience the test fails, and its cleanup still runs. */
+        /** One wait, the tick held while a worker solves: true from {@code ready}; past the patience the test fails, and its cleanup still runs. */
         void until(BooleanSupplier ready, Supplier<String> what) {
             if (failure != null) return;
+            tools.paced();
             long now = helper.getLevel().getGameTime();
             if (since < 0) since = now;
             boolean done;
@@ -325,12 +330,6 @@ public final class HydroReactorGameTests {
         ReactorOperation.Shown shown() {
             return world.reactors().operation().shown(id);
         }
-
-        /** Whether the reactor has asked a table that is not in force yet: from the state a save would carry, which its last cycle wrote. */
-        boolean tableOnItsWay() {
-            var state = world.capture().world().reactors().get(id).state();
-            return state != null && !state.pending().isEmpty();
-        }
     }
 
     /** {@code stream} as a generator's charge, each tag it states by carrier; one that states none holds its cuts' own contents. */
@@ -417,8 +416,8 @@ public final class HydroReactorGameTests {
                     last[0] = shown.tick();
                     shown.conditions().forEach(c -> conditions.add(c.name()));
                     shown.table().forEach(c -> conditions.add(c.name()));
-                    if (!rises(bench, shown) || rig.tableOnItsWay()) {
-                        // the table of its start is still in force, or none is; or the next one is asked, and this reading is not the steady one
+                    if (!rises(bench, shown)) {
+                        // the table of its start is still in force, or none is
                         cycles[0] = 0;
                         seen[0] = Double.POSITIVE_INFINITY;
                         seen[1] = 0;
@@ -429,7 +428,7 @@ public final class HydroReactorGameTests {
                     }
                     rig.sound();
                     return cycles[0] >= CYCLES;
-                }, () -> CYCLES + " cycles in a row at the sheet's rises " + Arrays.toString(bench.rises()) + ", " + cycles[0] + " seen; a table on its way: " + rig.tableOnItsWay() + "; now " + (rig.shown().readings() == null ? "none" : Arrays.toString(rig.shown().readings().zoneRise()))))
+                }, () -> CYCLES + " cycles in a row at the sheet's rises " + Arrays.toString(bench.rises()) + ", " + cycles[0] + " seen; now " + (rig.shown().readings() == null ? "none" : Arrays.toString(rig.shown().readings().zoneRise()))))
                 .thenExecute(() -> rig.step(() -> {
                     var shown = rig.shown();
                     double sulfur = bench.sulfurIn() * (1 - shown.readings().sulfurRemoved());
@@ -448,7 +447,7 @@ public final class HydroReactorGameTests {
                     if (Math.abs(shown.readings().sulfurRemoved() - bench.removed()) > .03 || sulfur > bench.limit()) throw new IllegalStateException("The oil leaves with " + sulfur * 1e6 + " ppm sulfur");
                 }))
                 .thenExecute(plant::remove)
-                .thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the reactor and its lines to leave"))
+                .thenWaitUntil(() -> helper.assertTrue(rig.tools.paced() && plant.removed(), "Waiting for the reactor and its lines to leave"))
                 .thenExecute(() -> {
                     // A removed reactor drops its catalyst.
                     for (var item : plant.level.getEntitiesOfClass(ItemEntity.class, AABB.encapsulatingFullBlocks(plant.low, plant.high))) item.discard();
