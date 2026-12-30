@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.fluid.network;
 
+import com.wormzjl.icheme.science.fluid.diagnostics.SolveWork;
 import com.wormzjl.icheme.science.fluid.SolverOwnership;
 import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.linalg.SparseLuSolver;
@@ -1867,7 +1868,10 @@ public final class PassiveStepSolver {
     private double kappa(PassiveNetwork graph,PassiveNetwork.Pipe pipe) {
         if(pipe.control() instanceof FlowControl.Mover mover&&mover.liquid()&&!plunger(mover))return 1.4;
         var state=graph.reservoirs().get(pipe.first()).state();int slot=System.identityHashCode(state)&15;
-        if(kappaStates[slot]!=state){kappaValues[slot]=suctionKappa(model,pipe.control(),state);kappaStates[slot]=state;}
+        if(kappaStates[slot]!=state) {
+            SolveWork.hold();try{kappaValues[slot]=suctionKappa(model,pipe.control(),state);}finally{SolveWork.release();}
+            kappaStates[slot]=state;
+        }
         return kappaValues[slot];
     }
     /**
@@ -2683,7 +2687,9 @@ public final class PassiveStepSolver {
         if(kept!=null){coupledCurveCalls++;return kept;}
         double[] amounts=PortStreams.endMoles(on,state,end);
         if(!(PhaseLayout.sum(amounts)>0)||!(PortStreams.endMass(on,state,end)>0))return null;
-        var curve=HeatCurve.sample(on,amounts,pressure,low,high,films,particles,checkpoint);
+        HeatCurve curve;SolveWork.hold();
+        try{curve=HeatCurve.sample(on,amounts,pressure,low,high,films,particles,checkpoint);}
+        finally{SolveWork.release();}
         coupledCurveCalls++;coupledCurveSamples++;
         SharedCurves.keep(on,state,end,pressure,low,high,films,particles,curve);
         return curve;

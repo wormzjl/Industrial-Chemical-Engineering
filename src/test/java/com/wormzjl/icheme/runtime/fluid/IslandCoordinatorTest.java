@@ -142,6 +142,16 @@ class IslandCoordinatorTest {
         assertEquals("HELD: no result within the solve limit",owner.snapshot(3).status());
         assertEquals(0,owner.snapshot(3).clock().committedTick());
     }
+    /** A job's limit is its work: a result that comes 46 s after its dispatch, past the former limit and inside the stall guard, is committed. */
+    @Test void aResultAfterFortyFiveSecondsIsCommittedInsideTheStallGuard() {
+        var slow=new FakeDispatch();var owner=new IslandCoordinator(slow,publications::add,time::get,new IslandCoordinator.Settings(1000,750,64,false).withJobWorkLimit(7));
+        owner.register(new IslandCoordinator.Snapshot(1,0,new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,0,model.initialNitrogenCharge(1,298.15,101325,()->{}))),List.of()),
+                new IslandClock.Snapshot(100,0,0,100),Optional.empty(),"READY"),model);
+        owner.pump();assertEquals(7,slow.commands.get(1L).workLimit(),"the job carries the configured work limit");
+        time.set(1000);owner.pump();time.set(46_000_000_000L);owner.tick();assertEquals("SOLVING",owner.snapshot(1).status());
+        slow.finish(owner,1);owner.pump();
+        assertEquals("FULL",owner.snapshot(1).status());assertEquals(100,owner.snapshot(1).clock().committedTick());
+    }
     @Test void anIndependentGroupUsesFreeWorkersWithoutBreakingTheEarlierBarrierOrDeadline() {
         register(1,100,0);register(2,100,0);register(3,100,0);coordinator.pump();
         time.set(400);dispatch.finish(1);coordinator.pump();
@@ -413,11 +423,12 @@ class IslandCoordinatorTest {
             var command=dispatch.commands.get(first.slice().requestId());
             var small=new PassiveIntervalSolver.Settings(.25,command.settings().maximumStep(),command.settings().maximumAttempts());
             assertThrows(IllegalStateException.class,()->solver.solve(model,command.snapshot(),command.durationSeconds(),small,()->{if(solver.tally().line().contains("steps_accepted=1 "))throw new IllegalStateException("cut");}));
-            hold(first,ProcessSolveJobs.WALL_DEADLINE);
+            var cuts=new ArrayList<String>();coordinator.onCutOff((island,slice,done,sets)->cuts.add(done));
+            hold(first,ProcessSolveJobs.WORK_LIMIT);assertEquals(1,cuts.size(),"the cut-off is told");
             var retry=nextAttempt();assertEquals(.25,dispatch.commands.get(retry.getValue().slice().requestId()).retained().startsAt());assertEquals(100,retry.getKey());assertEquals(5,retry.getValue().slice().endTick(),"0.25 s of 5 s");
             assertNotSame(solver,dispatch.commands.get(retry.getValue().slice().requestId()).retained());
             assertEquals(1,FluidRuntimeDiagnostics.sample().get("budgetHolds"));
-            // That retry cut off before its first step ended: half of it.
+            // That retry stalled before its first step ended: half of it.
             hold(retry.getValue(),ProcessSolveJobs.WALL_DEADLINE);
             assertEquals(2,nextAttempt().getValue().slice().endTick());
         } finally {FluidRuntimeDiagnostics.ENABLED=false;FluidRuntimeDiagnostics.reset();}

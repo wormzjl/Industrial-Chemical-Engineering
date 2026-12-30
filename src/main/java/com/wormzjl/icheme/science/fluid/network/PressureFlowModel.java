@@ -6,6 +6,7 @@ import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.saturat
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.saturationSlope;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.unsaturated;
 
+import com.wormzjl.icheme.science.fluid.diagnostics.SolveWork;
 import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.linalg.SparseLuSolver;
 import com.wormzjl.icheme.science.fluid.linalg.SparseMatrix;
@@ -414,6 +415,7 @@ final class PressureFlowModel {
          * line's density follow the inlet, which 1 and -1 leave out (91 solves of 13,600 without an answer became 1). */
         private void edge(int e,double flow,double[] p) {
             double pa=end(e,0,p),pb=end(e,1,p),ha=Math.max(1,1e-6*pa),hb=Math.max(1,1e-6*pb);
+            SolveWork.law(3);
             core(e,flow,pa+ha,pb);double atA=row[e];core(e,flow,pa,pb+hb);double atB=row[e];core(e,flow,pa,pb);
             inlet[e]=Math.max((atA-row[e])/ha,1e-9);outlet[e]=Math.min((atB-row[e])/hb,-1e-9);
         }

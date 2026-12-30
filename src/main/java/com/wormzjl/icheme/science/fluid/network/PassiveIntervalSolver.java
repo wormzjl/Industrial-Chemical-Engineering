@@ -8,7 +8,7 @@ import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import java.util.*;
 
 /**
- * Adaptive internal substeps; the requested simulated interval is independent of the caller's wall deadline. Every
+ * Adaptive internal substeps; the requested simulated interval is independent of the caller's limits on a job. Every
  * step is one backward-Euler step, {@link PassiveStepSolver#solve}: one Newton with its active-set passes, one exact
  * conservative reconstruction, the equation gate and the conservation audit. A converged step is accepted when no
  * vessel's pressure or mass changed by more than {@link #STATE_CAP} of itself. Against the second-order TR-BDF2 it

@@ -28,7 +28,7 @@ import java.util.Objects;
  * new handle, so a stale model or topology can never reach a retained workspace.
  *
  * <p>Exclusive use is enforced by {@link SolverOwnership}: each call claims the latch and returns it
- * in a {@code finally}, including on cancellation and on the wall deadline, and a second
+ * in a {@code finally}, including on cancellation and at a job limit, and a second
  * concurrent job on the same island fails fast instead of corrupting the cached factorization.
  * Workers therefore still touch only the immutable snapshot and this handle.
  */
@@ -64,7 +64,7 @@ public final class RetainedSolver {
     public void committed(PassiveIntervalSolver.Result result){this.committed=result;}
 
     /** One job's exclusive use of this island's solver: claims the latch and returns it in a {@code finally}, including
-     * on cancellation and on the wall deadline. Every job starts from the committed interval
+     * on cancellation and at a job limit. Every job starts from the committed interval
      * ({@link PassiveIntervalSolver#replayStart}). */
     public PassiveIntervalSolver.Result solve(FluidThermodynamics model,PassiveNetwork snapshot,double duration,
                                               PassiveIntervalSolver.Settings settings,Runnable checkpoint) {

@@ -11,6 +11,7 @@ import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.sameSta
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.saturated;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.saturationSlope;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.scaled;
+import com.wormzjl.icheme.science.fluid.diagnostics.SolveWork;
 import com.wormzjl.icheme.science.fluid.solver.PhaseLayout;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -308,10 +309,11 @@ final class BalanceStart {
             // (0 holds, 422 ms fluid-only). A point they refuse, the two-liquid window every LNG flash ends in, is carried:
             // with no table a junction read its stated density at every pressure, and under a line opened to a void it
             // fell from 980 to 225 kPa where its density carries the flow at about 1 MPa (cold seed 651's job 88 stalled).
-            FluidThermodynamics.State at;
+            FluidThermodynamics.State at;SolveWork.hold();
             try{at=liquid?null:model.fluidPH(temperature,pressure[k],enthalpy,moles.clone(),checkpoint);
                 if(at==null)at=model.equilibriumPH(temperature,pressure[k],enthalpy,moles.clone(),checkpoint);}
             catch(IllegalArgumentException outside){at=null;}
+            finally{SolveWork.release();}
             if(at==null||!FluidThermodynamics.holdsFluid(at)){stands[k]=REFUSED;return false;}
             rho[k]=at.mass()/at.volume();rhoV[k]=rho[k]*model.velocityLimit(at);stands[k]=FluidThermodynamics.holdsPhase(at,FluidThermodynamics.GAS)?VAPOUR:LIQUID;return true;
         }

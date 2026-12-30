@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.fluid.thermo;
 
+import com.wormzjl.icheme.science.fluid.diagnostics.SolveWork;
 import com.wormzjl.icheme.science.fluid.SimulationTime;
 import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.transport.MixtureViscosity;
@@ -767,7 +768,7 @@ public final class FluidThermodynamics {
     private HydrocarbonModel.Phase slotPhase(HydrocarbonModel.Tangent tangent,double t,double p,double[] amounts,PengRobinsonKernel.Root root,
                                              Prepared prepared,boolean vaporCoexists,double[] support) {
         if(tangent!=null&&tangent.compositionShift(amounts)<=TANGENT_COMPOSITION_STEP) {
-            SolverDiagnostics.count(SolverDiagnostics.jacobianTangentPhases);
+            SolveWork.tangent();
             return tangent.at(t,p,amounts);
         }
         SolverDiagnostics.count(tangent!=null?SolverDiagnostics.jacobianExactPhases:SolverDiagnostics.jacobianUntangentPhases);
