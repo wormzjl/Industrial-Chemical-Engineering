@@ -23,7 +23,7 @@ A state call takes 2.8 µs in one case and 53 µs in another. A profile of five 
 
 - **Laws of the model:** one connection's flow residual at one flow and one pair of pressures (`PressureFlowModel`).
 - **Compounds in the equation of state:** for each evaluation of the cubic kernel, the compounds it runs over. Work whose result is kept for later is left out (below).
-- **Tangent phases:** the phases whose derivatives a Jacobian build works out (`jacobianTangentPhases`).
+- **Tangent phases:** the phases of perturbed Jacobian columns taken from a tangent, a measure of the Jacobian and the factorization behind it (`jacobianTangentPhases`).
 
 One unit is 98 ns on this machine, so **45 s is 458 million units; the limit is 450 million**. The free fit gives 99, 98 and 3,900 ns; the round weights cost nothing. Six of the seven hard cases, the long ones, take up to 25 % more time than the sum says, so a large plant's job runs for 45 to 57 s here before it is cut.
 

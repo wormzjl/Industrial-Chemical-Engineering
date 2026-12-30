@@ -105,8 +105,8 @@ public final class HoldReportCommand {
         var runtime=Runtime.getRuntime();
         lines.add("processors="+runtime.availableProcessors()+" heap_max_mb="+(runtime.maxMemory()>>20)+" heap_total_mb="+(runtime.totalMemory()>>20)+" heap_free_mb="+(runtime.freeMemory()>>20));
         var o=IChemE.fluidOptions();
-        lines.add(String.format(Locale.ROOT,"fluid cadence_ticks=%d wall_budget_ms=%d time_factor=%d adaptive_cadence=%s velocity_limit=%s trace_cutoff=%s",
-                o.initialCadenceTicks(),o.wallBudgetNanos()/1_000_000,o.time().factor(),o.adaptiveCadence(),o.maximumVelocity(),o.traceCutoffMoleFraction()));
+        lines.add(String.format(Locale.ROOT,"fluid cadence_ticks=%d wall_budget_ms=%d time_factor=%d adaptive_cadence=%s velocity_limit=%s trace_cutoff=%s work_limit=%d stall_guard_ms=%d",
+                o.initialCadenceTicks(),o.wallBudgetNanos()/1_000_000,o.time().factor(),o.adaptiveCadence(),o.maximumVelocity(),o.traceCutoffMoleFraction(),o.jobWorkLimit(),o.jobLimitNanos()/1_000_000));
         lines.add("fluid certificates="+o.certificates());
         lines.add("data_packs="+String.join(",",server.getPackRepository().getSelectedIds()));
         var list=mods.getMods().stream().map(m->m.getModId()+" "+m.getVersion()).sorted().toList();

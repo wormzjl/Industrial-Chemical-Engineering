@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.science.fluid.diagnostics.SolveWork;
 import com.wormzjl.icheme.science.fluid.SimulationTime;
 import com.wormzjl.icheme.runtime.ProcessSolveJobs;
 import com.wormzjl.icheme.runtime.fluid.ExchangerCoupling.Coupled;
@@ -42,34 +43,37 @@ public final class IslandCoordinator {
      * {@code certificates} is the rest and steady-flow policy. The constructors without one keep the scheduling
      * of an island that solves every interval (certificates off); {@link #defaults()} and the world use the
      * configured policy, certificates on. {@code hardBudgetNanos} is how long a round waits for its jobs before it commits
-     * the ones done; {@code jobLimitNanos} is how long a job may run before it counts as failed (owner, 2026-12-04, budget
+     * the ones done; {@code jobWorkLimit} is the work ({@link SolveWork}) a job may do before
+     * it is cut off and {@code jobLimitNanos} the guard against one that stalls (owner, 2026-12-04, budget
      * miss A: a job past the round's budget runs on and commits alone); {@code softBudgetNanos} is
      * only the adaptive cadence's load measure (three CPU-bound intervals at or over it lengthen the cadence, ten
      * under a quarter of it shorten it, {@link IslandClock#performanceSample}): no job is cut at it since owner
      * decision D37 (S2) removed the approximate fallback it used to start.
      */
     /** {@code time} is the server's time factor ({@link SimulationTime}): every island's model carries the same one. */
-    public record Settings(long hardBudgetNanos, long softBudgetNanos, int maximumDispatchesPerTick, boolean adaptive,int initialCadenceTicks,CertificatePolicy certificates,SimulationTime time,long jobLimitNanos) {
-        public Settings(long hardBudgetNanos,long softBudgetNanos,int maximumDispatchesPerTick,boolean adaptive,int initialCadenceTicks,CertificatePolicy certificates,SimulationTime time){this(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,certificates,time,Math.max(hardBudgetNanos,DEFAULT_JOB_LIMIT_NANOS));}
+    public record Settings(long hardBudgetNanos, long softBudgetNanos, int maximumDispatchesPerTick, boolean adaptive,int initialCadenceTicks,CertificatePolicy certificates,SimulationTime time,long jobLimitNanos,long jobWorkLimit) {
+        public Settings(long hardBudgetNanos,long softBudgetNanos,int maximumDispatchesPerTick,boolean adaptive,int initialCadenceTicks,CertificatePolicy certificates,SimulationTime time){this(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,certificates,time,Math.max(hardBudgetNanos,DEFAULT_JOB_LIMIT_NANOS),SolveWork.DEFAULT_JOB_WORK_LIMIT);}
         public Settings(long hardBudgetNanos,long softBudgetNanos,int maximumDispatchesPerTick,boolean adaptive,int initialCadenceTicks,CertificatePolicy certificates){this(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,certificates,SimulationTime.ONLINE);}
         public Settings(long hardBudgetNanos,long softBudgetNanos,int maximumDispatchesPerTick,boolean adaptive){this(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,100);}
         public Settings(long hardBudgetNanos,long softBudgetNanos,int maximumDispatchesPerTick,boolean adaptive,int initialCadenceTicks){this(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,CertificatePolicy.disabled());}
         public Settings {
-            if(hardBudgetNanos<=0||softBudgetNanos<=0||softBudgetNanos>=hardBudgetNanos||jobLimitNanos<hardBudgetNanos||maximumDispatchesPerTick<1||initialCadenceTicks<IslandClock.SHORTEST_CADENCE||initialCadenceTicks>IslandClock.LONGEST_CADENCE)
+            if(hardBudgetNanos<=0||softBudgetNanos<=0||softBudgetNanos>=hardBudgetNanos||jobLimitNanos<hardBudgetNanos||jobWorkLimit<=0||maximumDispatchesPerTick<1||initialCadenceTicks<IslandClock.SHORTEST_CADENCE||initialCadenceTicks>IslandClock.LONGEST_CADENCE)
                 throw new IllegalArgumentException("Invalid coordinator settings");
             Objects.requireNonNull(certificates);Objects.requireNonNull(time);
         }
         /** A job's wall budget where nothing configures one (owner, 2026-12-01: 5 s, from 3 s since 2026-11-18; config {@code fluid.wallBudgetMilliseconds}), and the adaptive cadence's load measure, 75 % of it. */
         public static final long DEFAULT_HARD_BUDGET_NANOS=5_000_000_000L,DEFAULT_SOFT_BUDGET_NANOS=DEFAULT_HARD_BUDGET_NANOS*3/4;
-        /** A job's limit where nothing configures one: the plant jobs' deadline, config {@code solver.deadlineMilliseconds} (45 s). */
-        public static final long DEFAULT_JOB_LIMIT_NANOS=45_000_000_000L;
+        /** A job's stall guard where nothing configures one, config {@code solver.stallMilliseconds} (300 s): only a job that spends its time outside the counted work, or a machine several times slower than the one the work limit was measured on, reaches it. */
+        public static final long DEFAULT_JOB_LIMIT_NANOS=300_000_000_000L;
         public static Settings defaults(){return new Settings(DEFAULT_HARD_BUDGET_NANOS,DEFAULT_SOFT_BUDGET_NANOS,64,true,100,CertificatePolicy.defaults());}
         /** The cadence no island's falls below: the configured starting one where the cadence adapts; none of its own where it is fixed, so a saved clock keeps its own. */
         int minimumCadenceTicks(){return adaptive?initialCadenceTicks:IslandClock.SHORTEST_CADENCE;}
-        public Settings withCertificates(CertificatePolicy policy){return new Settings(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,policy,time,jobLimitNanos);}
-        public Settings withTime(SimulationTime value){return new Settings(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,certificates,value,jobLimitNanos);}
-        /** These settings with a job limit of {@code nanos}, at least the round's budget. */
-        public Settings withJobLimit(long nanos){return new Settings(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,certificates,time,Math.max(hardBudgetNanos,nanos));}
+        public Settings withCertificates(CertificatePolicy policy){return new Settings(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,policy,time,jobLimitNanos,jobWorkLimit);}
+        public Settings withTime(SimulationTime value){return new Settings(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,certificates,value,jobLimitNanos,jobWorkLimit);}
+        /** These settings with a stall guard of {@code nanos}, at least the round's budget. */
+        public Settings withJobLimit(long nanos){return new Settings(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,certificates,time,Math.max(hardBudgetNanos,nanos),jobWorkLimit);}
+        /** These settings with a job's work limited to {@code units}. */
+        public Settings withJobWorkLimit(long units){return new Settings(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,certificates,time,jobLimitNanos,units);}
     }
     public record Attempt(long islandId,long revision,IslandClock.Slice slice) {
         public Attempt {if(islandId<=0||revision<0)throw new IllegalArgumentException("Invalid attempt identity");Objects.requireNonNull(slice);}
@@ -1054,7 +1058,7 @@ public final class IslandCoordinator {
                 var controlled=controls.apply(island.graph);
                 var dispatched=ports.dispatch(island.id,com.wormzjl.icheme.science.fluid.network.ShaftPlan.apply(controlled,shafts.plans(island.id,controlled,slice.startTick())),slice);
                 var plan=tagPlans.plan(island.id);
-                var command=new ProcessSolveJobs.FluidIslandCommand(island.model,dispatched,slice.seconds(settings.time),PassiveIntervalSolver.Settings.defaults(settings.time),settings.jobLimitNanos(),island.retained,reads,ports.plans(island.id,dispatched,slice),plan,decokes.requests(island.id));
+                var command=new ProcessSolveJobs.FluidIslandCommand(island.model,dispatched,slice.seconds(settings.time),PassiveIntervalSolver.Settings.defaults(settings.time),settings.jobLimitNanos(),island.retained,reads,ports.plans(island.id,dispatched,slice),plan,decokes.requests(island.id),settings.jobWorkLimit());
                 if(!dispatcher.submit(attempt,command)) {island.status="WAITING: shared worker capacity";island.touch();break;}
                 String priorStatus=island.status;
                 island.clock.admitted(slice);island.status="SOLVING";island.touch();FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.solvesDispatched);
@@ -1088,7 +1092,7 @@ public final class IslandCoordinator {
         }
         // The completion router calls pump after its entire bounded drain, avoiding recursive dispatch here.
     }
-    /** Why a closed entry has no result: the job limit (still running, or answered past it), or what the completion said of
+    /** Why a closed entry has no result: the stall guard (still running, or answered past it), or what the completion said of
      * its missing result (the worker's failure: its exception and message). */
     private static String missing(Pending entry) {
         if(!entry.terminal||entry.lateResult)return "no result within the solve limit";
@@ -1219,9 +1223,9 @@ public final class IslandCoordinator {
         double passed=island.retained==null?0:island.retained.tally().elapsed();
         return passed>0?Math.clamp((long)Math.floor(passed/island.model.time().seconds(1)),1,ticks-1):ticks/2;
     }
-    /** A hold the job limit decided rather than the solve: no result within it, or the worker's wall deadline. */
+    /** A hold a limit decided rather than the solve: the job's work limit, the worker's wall deadline, or no result within the stall guard. */
     static boolean budgetHold(ProcessSolveJobs.FluidIslandSolveResult outcome) {
-        return outcome==null||outcome.detail().startsWith(ProcessSolveJobs.WALL_DEADLINE);
+        return outcome==null||outcome.detail().startsWith(ProcessSolveJobs.WORK_LIMIT)||outcome.detail().startsWith(ProcessSolveJobs.WALL_DEADLINE);
     }
     /**
      * The sets a job was dispatched with, by connection: each control valve's source and target (kg/s, m3/s or Pa), each mover's

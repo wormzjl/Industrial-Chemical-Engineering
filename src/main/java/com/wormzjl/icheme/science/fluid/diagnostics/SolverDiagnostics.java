@@ -73,6 +73,8 @@ public final class SolverDiagnostics {
      */
     public static final LongAdder jacobianTangentsBuilt=new LongAdder();
     public static final LongAdder jacobianTangentPhases=new LongAdder();
+    /** The laws of the pressure and flow model a job's work counts ({@link SolveWork}). */
+    public static final LongAdder modelLaws=new LongAdder();
     public static final LongAdder jacobianExactPhases=new LongAdder();
     public static final LongAdder jacobianUntangentPhases=new LongAdder();
     public static final LongAdder jacobianExactColumns=new LongAdder();
@@ -325,6 +327,7 @@ public final class SolverDiagnostics {
         map.put("jacobianBlockBuilds",jacobianBlockBuilds);map.put("jacobianBlockColumns",jacobianBlockColumns);
         map.put("jacobianBlockFallbacks",jacobianBlockFallbacks);
         map.put("jacobianTangentsBuilt",jacobianTangentsBuilt);map.put("jacobianTangentPhases",jacobianTangentPhases);
+        map.put("modelLaws",modelLaws);
         map.put("jacobianExactPhases",jacobianExactPhases);map.put("jacobianUntangentPhases",jacobianUntangentPhases);
         map.put("jacobianExactColumns",jacobianExactColumns);
         map.put("newtonSolvesPreconditioned",newtonSolvesPreconditioned);

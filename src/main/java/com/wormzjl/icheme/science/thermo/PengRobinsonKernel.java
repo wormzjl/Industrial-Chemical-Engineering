@@ -628,6 +628,11 @@ public final class PengRobinsonKernel {
         return prefactor * (ratio - oneMinusK * root * rootRatio);
     }
 
+    private static final ThreadLocal<long[]> COMPOUNDS = ThreadLocal.withInitial(() -> new long[1]);
+    /** The compounds this thread's evaluations have run over, each evaluation its support: a measure of work, read as a difference. */
+    public static long compoundsEvaluated() {
+        return COMPOUNDS.get()[0];
+    }
     private void evaluatePrepared(
             double temperatureKelvin, double pressurePascal, double[] composition, Root root,
             Workspace workspace, Evaluation output) {
@@ -642,6 +647,7 @@ public final class PengRobinsonKernel {
                 || !Arrays.equals(composition, workspace.mixedSource)) mix(temperatureKelvin, composition, workspace, output.temperatureTerms);
         int[] support = workspace.support;
         int n = workspace.supportCount;
+        COMPOUNDS.get()[0] += n;
         double aMix = workspace.mixedA;
         double bMix = workspace.mixedB;
         double reducedA = aMix * pressurePascal / (GAS_CONSTANT * GAS_CONSTANT * temperatureKelvin * temperatureKelvin);
