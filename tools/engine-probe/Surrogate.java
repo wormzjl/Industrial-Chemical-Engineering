@@ -35,6 +35,10 @@ public final class Surrogate {
     public static final boolean ON=Boolean.getBoolean("sur"),APPLY=Boolean.getBoolean("sur.apply"),TRACE=Boolean.getBoolean("sur.trace"),DEBUG=Boolean.getBoolean("sur.debug");
     static final double BAND=Double.parseDouble(System.getProperty("sur.band","1e-3")),LIQUID_MODULUS=1e9,SHUT=1e-4;
     static final boolean SUCTION=!Boolean.getBoolean("sur.nosuction");
+    // -Dsur.exact: each row's slope with its end pressures by difference. -Dsur.settle=N: the step solved again from its own answer, at most N times, until the fittings' pressures stand
+    // (-Dsur.grow: the pseudo-time's growth a round, 1): the engine's fitting stores nothing, so the spring is only the way to the answer.
+    static final boolean EXACT=Boolean.getBoolean("sur.exact");static final int SETTLE=Integer.getInteger("sur.settle",0);static final double GROW=Double.parseDouble(System.getProperty("sur.grow","1"));
+    static int settles,settled,settleFailed;
     static final int ITERATIONS=Integer.getInteger("sur.iterations",400);
     record Prediction(int edges,double dt,double[] flows,FlowControl.Mode[] modes,boolean[] valve,double scale,double[] law,double[] heads,double[] pressures,boolean[] settable) {}
     static Prediction last;
@@ -47,7 +51,7 @@ public final class Surrogate {
     private final PassiveStepSolver solver;private final PassiveNetwork graph;private final BalanceStart.BalanceNet net;
     private final int edges,n;private final int[] index,nodeOf,kind;private final double[] capacity,set,dz,low,high,floor;private final boolean[] closed;
     // One evaluation's rows.
-    private final double[] row,slope,moved,movedSlope,inlet,target;private final int[] state;
+    private final double[] row,slope,moved,movedSlope,inlet,outlet,target;private final int[] state;
     private int newtons;
 
     private Surrogate(PassiveStepSolver solver,FluidThermodynamics model,PassiveNetwork graph,List<FlowControl.Mode> modes,double[] carried) {
@@ -90,7 +94,7 @@ public final class Surrogate {
             capacity[index[i]]=Math.max(gasMass/Math.max(s.pressure(),1)+(mass-gasMass)/LIQUID_MODULUS,1e-12);
         }
         lastDrive=new double[edges];lastLoss=new double[edges];lastRise=new double[edges];
-        row=new double[edges];slope=new double[edges];moved=new double[edges];movedSlope=new double[edges];inlet=new double[edges];target=new double[edges];state=new int[edges];
+        row=new double[edges];slope=new double[edges];moved=new double[edges];movedSlope=new double[edges];inlet=new double[edges];outlet=new double[edges];target=new double[edges];state=new int[edges];
     }
     private double end(int e,int side,double[] p){var pipe=graph.pipes().get(e);int node=side==0?pipe.first():pipe.second();return index[node]>=0?p[index[node]]:net.endP[e][side];}
     private double scale(int node,double pressure){return index[node]>=0&&net.gas[node]?pressure/net.reference[node]:1;}
@@ -101,7 +105,15 @@ public final class Surrogate {
      * cap lets through and its slope, into {@code inlet} the row's rise with the inlet pressure.
      */
     private void edge(int e,double q,double[] p) {
-        var pipe=graph.pipes().get(e);double pa=end(e,0,p),pb=end(e,1,p);int dir=q>0||q==0&&pa-pb-net.column[e][0]*GRAVITY*dz[e]>=0?0:1;
+        double pa=end(e,0,p),pb=end(e,1,p);
+        if(!EXACT){core(e,q,pa,pb);outlet[e]=-1;return;}
+        // The row's own rise with each end pressure, by difference: a compressor's rise and a gas line's density follow the inlet, which the fixed 1 and -1 leave out.
+        double ha=Math.max(1,1e-6*pa),hb=Math.max(1,1e-6*pb);
+        core(e,q,pa+ha,pb);double ra=row[e];core(e,q,pa,pb+hb);double rb=row[e];core(e,q,pa,pb);
+        inlet[e]=Math.max((ra-row[e])/ha,1e-9);outlet[e]=Math.min((rb-row[e])/hb,-1e-9);
+    }
+    private void core(int e,double q,double pa,double pb) {
+        var pipe=graph.pipes().get(e);int dir=q>0||q==0&&pa-pb-net.column[e][0]*GRAVITY*dz[e]>=0?0:1;
         int donor=dir==0?pipe.first():pipe.second();double k=scale(donor,dir==0?pa:pb),rho=net.rho[e][dir]*k,cap=net.cap[e][dir]*k,column=net.column[e][dir]*k;
         double magnitude=Math.abs(q),sign=dir==0?1:-1,loss,lossSlope;lossCalls++;
         if(net.filterR[e][dir]>0){loss=net.filterR[e][dir]*magnitude;lossSlope=net.filterR[e][dir];}
@@ -158,14 +170,14 @@ public final class Surrogate {
             for(int e=0;e<edges;e++) {
                 if(closed[e])continue;var pipe=graph.pipes().get(e);int a=index[pipe.first()],b=index[pipe.second()];
                 double fixed=state[e]==0?row[e]/slope[e]:target[e]-q[e],g=state[e]==0?movedSlope[e]/slope[e]:0;
-                if(a>=0){rhs[a]-=movedSlope[e]*fixed;jac[a][a]+=g*inlet[e];if(b>=0)jac[a][b]-=g;}
-                if(b>=0){rhs[b]+=movedSlope[e]*fixed;jac[b][b]+=g;if(a>=0)jac[b][a]-=g*inlet[e];}
+                if(a>=0){rhs[a]-=movedSlope[e]*fixed;jac[a][a]+=g*inlet[e];if(b>=0)jac[a][b]+=g*outlet[e];}
+                if(b>=0){rhs[b]+=movedSlope[e]*fixed;jac[b][b]-=g*outlet[e];if(a>=0)jac[b][a]-=g*inlet[e];}
             }
             for(int j=0;j<n;j++)if(held[j]){Arrays.fill(jac[j],0);jac[j][j]=1;rhs[j]=0;}
             double[] dp=n==0?new double[0]:linear(jac,rhs);if(dp==null)return false;
             for(int e=0;e<edges;e++) {
                 if(closed[e]){dq[e]=0;continue;}var pipe=graph.pipes().get(e);int a=index[pipe.first()],b=index[pipe.second()];
-                dq[e]=state[e]==0?(inlet[e]*(a>=0?dp[a]:0)-(b>=0?dp[b]:0)+row[e])/slope[e]:target[e]-q[e];
+                dq[e]=state[e]==0?(inlet[e]*(a>=0?dp[a]:0)+outlet[e]*(b>=0?dp[b]:0)+row[e])/slope[e]:target[e]-q[e];
             }
             double alpha=1;boolean accepted=false;
             for(int back=0;back<30;back++,alpha*=.5) {
@@ -264,7 +276,14 @@ public final class Surrogate {
             double[] from=new double[n],q=new double[edges];for(int j=0;j<n;j++)from[j]=graph.reservoirs().get(s.nodeOf[j]).state().pressure();
             if(carried!=null&&carried.length==edges)for(int e=0;e<edges;e++)q[e]=s.closed[e]?0:Math.min(s.high[e],Math.max(s.low[e],carried[e]));
             double scale=Math.max(s.net.scale,1e-9),tolerance=1e-7*scale;double[] p=from.clone();
-            boolean solved=s.solve(p,q,from,dt,tolerance);iterations+=s.newtons;
+            boolean solved=s.solve(p,q,from,dt,tolerance);
+            if(solved)for(int k=0;k<SETTLE;k++) {
+                double[] p0=p.clone(),q0=q.clone();double pseudo=dt*Math.pow(GROW,k+1);
+                if(!s.solve(p,q,p0,pseudo,tolerance)){System.arraycopy(p0,0,p,0,n);System.arraycopy(q0,0,q,0,edges);settleFailed++;if(TRACE)System.out.println("SUR settle failed at round "+k);break;}
+                double move=0;for(int j=0;j<n;j++)move=Math.max(move,Math.abs(p[j]-p0[j])/Math.max(p0[j],1));
+                settles++;if(move<1e-7){settled++;break;}
+            }
+            iterations+=s.newtons;
             if(!solved){unsolved++;if(TRACE){double[] f=new double[n];System.out.println("SUR unsolved n="+n+" edges="+edges+" dt="+dt+" worst "+s.residual(p,q,from,dt,f)+" tolerance "+tolerance);if(DEBUG)s.dump(p,q,f,new double[n],new double[edges]);}nanos+=System.nanoTime()-t0;return;}
             s.evaluate(p,q);var flows=new double[edges];var predicted=new FlowControl.Mode[edges];boolean[] valve=new boolean[edges];
             for(int e=0;e<edges;e++) {
