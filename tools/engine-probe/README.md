@@ -2,7 +2,7 @@
 
 Replays a saved island job through the build's own solver and measures where its work goes. It also carries a small pressure and flow model of the island (`Surrogate.java`) and compares it with each step the solver accepts. Made for [the second look at the engine structure](../../documentation/2026-12-30-engine-structure-second-look/ENGINE_STRUCTURE_SECOND_LOOK_REVIEW.md); kept because proposals S2 and S3 of that review are judged with it.
 
-Nothing here is compiled by Gradle, and nothing under `src/` is changed. The two solver files with hooks are scratch copies in `tmp/engine-probe/patch/`.
+Nothing here is compiled by Gradle, and nothing under `src/` is changed. The three engine files it changes are scratch copies in `tmp/engine-probe/patch/`.
 
 | File | What it is |
 |---|---|
