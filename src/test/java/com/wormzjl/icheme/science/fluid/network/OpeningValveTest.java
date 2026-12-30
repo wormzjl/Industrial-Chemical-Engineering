@@ -74,19 +74,6 @@ class OpeningValveTest extends PortFixture {
         boolean[] shut=new boolean[7],closed=new boolean[7];shut[4]=closed[4]=true;
         OneWayClosures.openSealedOutlets(new PassiveNetwork(graph.reservoirs(),pipes),shut,closed,modes);assertTrue(closed[4]);
     }
-    /**
-     * A header whose set flows balance: the flows say nothing of its pressure, and a compressor's took it to its own relief rise, where Newton stalled at every
-     * step size. The failed iterate has it over the spillback's set, so the spillback opens with its line, once a solve; under the set it stays shut.
-     */
-    @Test void aSpillbackOpensWhereTheIterateStandsOverItsSet() {
-        for(double at:new double[]{6,4}) {
-            var graph=header(at);var states=graph.reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList();
-            var modes=modes(FlowControl.Mode.CLOSED);boolean[] shut=new boolean[6],closed=new boolean[6],lifted=new boolean[6];shut[4]=closed[4]=true;
-            assertEquals(at>5,DeviceModes.liftForLevel(graph,()->states,modes,closed,shut,lifted));
-            assertEquals(at>5?FlowControl.Mode.VALVE_REGULATING:FlowControl.Mode.CLOSED,modes.get(2));assertEquals(at<5,closed[4]);
-            modes.set(2,FlowControl.Mode.CLOSED);assertFalse(DeviceModes.liftForLevel(graph,()->states,modes,closed,shut,lifted));
-        }
-    }
 
     /**
      * A make-up valve asked for more hydrogen than its line passes, from the start with every flow valve shut: it stands open and

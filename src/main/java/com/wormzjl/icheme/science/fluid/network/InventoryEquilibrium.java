@@ -144,7 +144,7 @@ public final class InventoryEquilibrium {
         return passes(model,state,new Closure(){
             @Override public FluidThermodynamics.State close(FluidThermodynamics.State start){return InventoryEquilibrium.close(model,start,inventory,null,workFrom,checkpoint);}
             @Override public FluidThermodynamics.State laidOut(FluidThermodynamics.State start){return InventoryEquilibrium.laidOut(model,start,inventory);}
-            @Override public FluidThermodynamics.State iterate(FluidThermodynamics.State start,double[] variables){return layout(model,start,null).decode(variables,0);}
+            @Override public FluidThermodynamics.State iterate(FluidThermodynamics.State start,double[] variables){return layout(model,laidOut(start),null).decode(variables,0);}
             @Override public FluidThermodynamics.State split(FluidThermodynamics.State start){return InventoryEquilibrium.split(model,start,inventory,workFrom,checkpoint);}
             @Override public boolean rigid(){return inventory.rigid();}
             @Override public boolean open(){return inventory.open();}
