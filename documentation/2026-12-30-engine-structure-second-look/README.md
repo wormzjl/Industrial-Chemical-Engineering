@@ -24,5 +24,5 @@ The owner asked for a review of the engine fixes since 0.45.0 and of the open is
 
 - Owner: choose among S1 to S5. S1 and S2 are recommended now; S5 is the structural reform and waits for S2 and S3 to be measured.
 - S2's experiment is not built: book the model's flows for one step of each state of the review's section 4 and check the ledger.
-- The model's vessels do not move within its step; two steps did not close; three lines of island 17024 are 20 % off.
+- The model's vessels do not move within its step; three steps did not close; three lines of island 17024 are 20 % off.
 - The saves the probe reads are untracked and live in two worktrees; `tools/engine-probe/jobs.txt` lists them.
