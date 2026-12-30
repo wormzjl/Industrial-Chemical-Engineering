@@ -6894,6 +6894,7 @@
   "tutorial.icheme.item.polluted_soil.serves": "被地面污染破坏的土壤；清洁之前，任何植物都不能在上面生长。",
   "gui.icheme.fluid.status.amine_little_water": "水太少，胺无法吸收酸性气体",
   "gui.icheme.fluid.status.water_chemistry_range": "水的化学性质超出数据范围，已外推",
+  "gui.icheme.fluid.status.model_step": "部分计算步按压力与流量平衡求得",
   "gui.icheme.fluid.status.no_water_body": "无水体：需接触 100 个相连的水方块",
   "gui.icheme.fluid.status.ground_water": "地下水（未输送）：%s",
   "gui.icheme.fluid.status.ground_water_item": "%s x = %s",

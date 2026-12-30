@@ -6894,6 +6894,7 @@
   "tutorial.icheme.item.polluted_soil.serves": "地面の汚染で傷んだ土。きれいになるまで植物は育ちません。",
   "gui.icheme.fluid.status.amine_little_water": "水が少なすぎて、アミンが酸性ガスを吸収できません",
   "gui.icheme.fluid.status.water_chemistry_range": "水の化学はデータ範囲外へ外挿しています",
+  "gui.icheme.fluid.status.model_step": "一部の計算ステップは圧力と流量の釣り合いから求めました",
   "gui.icheme.fluid.status.no_water_body": "水域なし: つながった水ブロック 100 個に接すること",
   "gui.icheme.fluid.status.ground_water": "地中の水 (未送出): %s",
   "gui.icheme.fluid.status.ground_water_item": "%s x = %s",
