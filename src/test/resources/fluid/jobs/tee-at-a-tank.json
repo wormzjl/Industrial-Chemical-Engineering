@@ -1,0 +1,35 @@
+{
+"what": "Joined run 5, a tee between a tank's outlet and a set valve, cut off at the solve limit",
+"from": "boiler-merge-prep-b4b03b/tmp/u800-hold/joined-5, island 9677",
+"model": {"compounds":["Methane","Ethane","Propane","Isobutane","N-butane","Isopentane","N-pentane","crude_pc01","crude_pc02","crude_pc03","crude_pc04","crude_pc05","crude_pc06","Nitrogen","Hydrogen","HydrogenSulfide","CarbonMonoxide","CarbonDioxide","Methyldiethanolamine","MethyldiethanolamineCarbonDioxide","MethyldiethanolamineHydrogenSulfide","Water"],"wet":true,"timeFactor":4},
+"seconds": 20.0,
+"settings": {"initialStep":4.0,"maximumStep":80.0,"maximumAttempts":1024},
+"nodes": [
+{"id":13,"elevation":-60.0,"state":{"T":499.5858572795918,"P":205318.98911885836,"vapour":{"Nitrogen":35.69691177224617,"Water":4.4788693297598465E-4}},"kind":"JUNCTION","inventory":{"volume":0.7162897988007259,"moles":{"Nitrogen":48.92623550679505,"Water":6.138744354977094E-4},"internalEnergy":288475.06817074807,"solids":{},"levelHeight":1.0,"geometry":{"form":"PRISM","capacity":0.7162897988007259,"height":1.0},"ambient":101325.0,"carried":{},"tags":{}}},
+{"id":15,"elevation":-60.0,"state":{"T":298.15,"P":101325.0,"vapour":{"Nitrogen":40.885900547935385}},"kind":"VOID","inventory":{"volume":1.0,"moles":{"Nitrogen":40.885900547935385},"internalEnergy":-101626.6710762022,"solids":{},"levelHeight":1.0,"geometry":{"form":"PRISM","capacity":1.0,"height":1.0},"ambient":101325.0,"carried":{}}},
+{"id":9552,"elevation":-60.0,"state":{"T":472.34104719693306,"P":205318.9891395914,"vapour":{"Nitrogen":35.202226226135224,"Water":17.16154546290053}},"kind":"GENERATOR","inventory":{"volume":1.0,"moles":{"Nitrogen":35.202226226135224,"Water":17.16154546290053},"internalEnergy":74335.35148866792,"solids":{},"levelHeight":1.0,"geometry":{"form":"PRISM","capacity":1.0,"height":1.0},"ambient":101325.0,"carried":{},"tags":{}}}
+],
+"pipes": [
+{"id":3438586832341791100,"second":1,"sections":[{"length":1.5,"diameter":0.25,"roughness":4.5E-5,"channels":1}],"control":{"source":"NONE","targetPressure":200000.0,"massTarget":1.0,"volumeTarget":0.01,"is":"ControlValve"},"firstPort":"BULK","secondPort":"BULK","actuatorArea":0.04908738521234052,"crest":"-Infinity","nozzle":"-Infinity"},
+{"id":5495473376251455933,"second":2,"sections":[{"length":0.5,"diameter":0.25,"roughness":4.5E-5,"channels":1}],"control":{"is":"Passive"},"firstPort":"BULK","secondPort":"BULK","crest":"-Infinity","nozzle":"-Infinity"}
+],
+"committed": {"seconds":0.2,"modes":["VALVE_REGULATING","PASSIVE"],"heads":[103993.98906505034,0.0],"flows":[2.3167521555413398E-4,-2.3167521555413398E-4]},
+"reads": {
+},
+"ports": {
+"9552": {"node":9552,"valve":13,"massTarget":1.3464049680786596,"temperature":472.34104719693306,"moles":{"Methane":5.571594045104672E-6,"Ethane":0.009508982077213424,"Propane":0.13256968130548066,"Isobutane":0.1564509524383034,"N-butane":0.4549479251364289,"Isopentane":0.7021333096746674,"N-pentane":1.0669951729437854,"crude_pc01":5.922748287265158,"crude_pc02":35.08557841794959,"crude_pc03":120.14582897514795,"crude_pc04":982.3442353151434,"crude_pc05":730.1997531602836,"crude_pc06":0.08447974475907206,"Nitrogen":1.5098268590336859,"Hydrogen":2.3377474286702817,"HydrogenSulfide":3.1064587788746945,"CarbonMonoxide":0.003592015032626398,"CarbonDioxide":2.1219071925493286E-6,"Methyldiethanolamine":2.1449919065927552E-7,"MethyldiethanolamineCarbonDioxide":7.96486983922542E-15,"MethyldiethanolamineHydrogenSulfide":4.412346114899965E-10,"Water":0.7360603308428775},"solids":{},"enthalpy":-42199.43472541756,"tags":{"acid":{"crude_pc01":2.672444417512896E-7,"crude_pc02":1.440425127993334E-5,"crude_pc03":2.765292539753E-4,"crude_pc04":0.009484784945030201,"crude_pc05":0.023826549286036794,"crude_pc06":7.495801946610958E-6},"hindered_sulfur":{"crude_pc06":1.8851302029497283E-4},"hydrogen_taken":{"crude_pc01":8.298726419817927E-5,"crude_pc02":0.0022324956520454495,"crude_pc03":0.018176677657828797,"crude_pc04":0.5060980885495806,"crude_pc05":0.9896390516379144,"crude_pc06":1.9711093604315018E-4},"nitrogen":{"crude_pc04":0.02607236981049249,"crude_pc05":0.15942522709597995,"crude_pc06":5.811542210693785E-5},"refractory_sulfur":{"crude_pc06":1.5075617422640126E-4},"sulfur":{"crude_pc01":2.6722288584794134E-4,"crude_pc02":0.003279790223462562,"crude_pc03":0.017633705936881634,"crude_pc04":0.9666773567154644,"crude_pc05":2.2087619576155384,"crude_pc06":7.057292991157258E-4}},"most":16.15684114333446,"taken":0.08333342861603377,"pressure":"NaN"}
+},
+"shapes": {
+"Carried": ["waterInOil","oilInWater","liquidInGas"],
+"ControlValve": ["source","targetPressure","massTarget","volumeTarget","sensor","revision"],
+"Geometry": ["length","diameter","roughness","minorLoss","channels"],
+"Inventory": ["volume","moles","internalEnergy","solids","levelHeight","open","geometry","pool","tower","rigid","ambient","blanket","carried","tags","placeholder"],
+"Passive": [],
+"Pipe": ["id","first","second","sections","control","blockedDirections","filter","firstPort","secondPort","forbiddenDirections","observationPoints","actuatorArea","heat","reactionHeat","crest","nozzle"],
+"PortPlan": ["node","valve","massTarget","temperature","moles","solids","enthalpy","tags","most","taken","pressure"],
+"Reservoir": ["id","elevation","state","kind","inventory"],
+"Settings": ["initialStep","maximumStep","maximumAttempts"],
+"SolidInventory": ["populations"],
+"VesselGeometry": ["form","capacity","height","diameter","length","bootDiameter","bootLength","demister","internalsLow","internalsHigh","internalsShare"]
+}
+}
