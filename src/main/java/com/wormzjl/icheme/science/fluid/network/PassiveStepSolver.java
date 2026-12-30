@@ -530,7 +530,11 @@ public final class PassiveStepSolver {
             if(SparseNewton.phaseHold(failed)!=null)throw failed;
             var left=marks();stand(start);
             try{return modelStep(inputGraph,dt,checkpoint,acceptedEndpointModes);}
-            catch(RuntimeException none){SolverDiagnostics.count(SolverDiagnostics.modelStepsRefused);stand(left);throw failed;}
+            // A refusal is what the interval's controller takes for a rejected trial of the exact step: no answer, or a state the thermodynamics refuse, whose refusals and
+            // phase holds are IllegalArgumentExceptions too. The one refusal of the passes that is neither, StepEquations.PhaseLeaves, is thrown at a Newton's accepted point,
+            // which this step has not. Anything else is no refusal and passes through as it is: the job's deadline, a cancellation, a defect.
+            catch(SparseNewton.Nonconvergence|IllegalArgumentException refused){SolverDiagnostics.count(SolverDiagnostics.modelStepsRefused);stand(left);throw failed;}
+            catch(RuntimeException|Error other){stand(left);throw other;}
         }
     }
     /** What a solve takes up at its start and leaves for the next: the point, the lines just reopened, the first fill, the take, the balance it started from. */
@@ -643,7 +647,7 @@ public final class PassiveStepSolver {
      * Nor is it made at first in a step that goes on from an accepted one: that step's end is closer to it than any line at rest, and a shorter
      * step comes closer still. Nor where the first start found the step itself too long ({@link #stepTooLong}).
      */
-    private Result solveExact(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
+    Result solveExact(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
         if(beforeTake!=null&&untaken(carry,inputGraph))carry=beforeTake;
         var entry=carry;var kept=keepOpen;
         try{var solved=solvePasses(inputGraph,dt,checkpoint,rateOnly,acceptedEndpointModes);if(carry.taken()!=null)beforeTake=entry;return solved;}

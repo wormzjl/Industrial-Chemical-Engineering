@@ -90,6 +90,24 @@ class ModelStepTest extends PortFixture {
         int[] calls={0};var step=new PassiveStepSolver(model).solve(pumpBetweenTanks(),1,failsOnce(new SparseNewton.Nonconvergence("no root"),calls));
         assertTrue(step.modelled());assertTrue(calls[0]>1,"the model polls the checkpoint too");
     }
+    /**
+     * A deadline, a cancellation or a defect inside the model's try is no refusal: it reaches the caller as it is, wherever in the try it is thrown. The exact step after it is
+     * to the last bit the one that follows the same failed exact solve with no try at all.
+     */
+    @Test void anExceptionThatIsNoRefusalPassesThrough() {
+        var graph=pumpBetweenTanks();
+        for(int fails:new int[]{1,12})for(int into:new int[]{1,6}) {
+            var deadline=new RuntimeException("deadline");int[] calls={0};var solver=new PassiveStepSolver(model);
+            assertSame(deadline,assertThrows(RuntimeException.class,()->solver.solve(graph,1,()->{
+                if(++calls[0]==fails)throw new SparseNewton.Nonconvergence("no root");
+                if(calls[0]==fails+into)throw deadline;
+            })));
+            assertEquals(fails+into,calls[0],"nothing was tried after it");
+            int[] alone={0};var untried=new PassiveStepSolver(model);
+            assertThrows(SparseNewton.Nonconvergence.class,()->untried.solveExact(graph,1,()->{if(++alone[0]==fails)throw new SparseNewton.Nonconvergence("no root");},false,null));
+            same(untried.solve(graph,.5,NOOP),solver.solve(graph,.5,NOOP));
+        }
+    }
     /** An island's job in which one exact solve fails: the interval counts the step, whose certificate then refuses it, and tells the player once. */
     @Test void anIntervalWithAModelStepCountsItAndSaysSo() {
         boolean[] failed={false};
