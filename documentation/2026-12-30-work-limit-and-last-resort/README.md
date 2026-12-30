@@ -1,6 +1,6 @@
 # The counted job limit and the step of last resort (2026-12-30)
 
-**Status:** Complete 2026-12-30, merge prepared; the last lane steps on the fix of cold seed 226 are open ([MERGE_PREP_REVIEW.md](MERGE_PREP_REVIEW.md)). Batch branch `claude/unruffled-cartwright-ef11ee`; each package was built on its own thread branch and merged into it.
+**Status:** Merged into `main` as 0.47.1 (2026-12-30; owner: "Merge as 0.47.1"). The regression class, the GameTest step and the watch list did not run on the last fix, of cold seed 226 (owner: "Targeted runs only"; [MERGE_PREP_REVIEW.md](MERGE_PREP_REVIEW.md)). Batch branch `claude/unruffled-cartwright-ef11ee`; each package was built on its own thread branch and merged into it.
 
 **Lanes:** runtime (package A, hot file `IslandCoordinator`), fluid laws (package B, hot file `ConservativeTransport`), fluid step (package C, hot file `PassiveStepSolver`), client (package C, one line in its hot file `FluidDeviceScreen`). **Classes:** A DEFECT, B STRUCTURE, C PHYSICS.
 
@@ -29,6 +29,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 
 ## History
 
+- 2026-12-30: merged into `main` as 0.47.1 on the owner's word ("Merge as 0.47.1"; a patch, as engine work has been since 0.44). Not pushed.
 - 2026-12-30, 23:40: the merge preparation reviewed by the main thread and merged into the batch branch (`20d3b03d3`). The fix of the model step's leftover point read; its replay gate repeats from the stored run (29 of 29, 6,325,487 state calls, every end as before). Owner on the lane's solver steps after that fix: "Targeted runs only". The version and the merge to `main` wait for the owner.
 - 2026-12-30, night: the merge prepared (owner: "Prepare the merge"; [MERGE_PREP_REVIEW.md](MERGE_PREP_REVIEW.md)): seven chapters of the code guide, one line in four languages, `tools/network-rows-model/` removed, no tutorial change. The lane: tests and regression green, 211 of 212 GameTests; the residue reactor's test read its first table before the second was solved, and passes in its replay. Then its class's waits were paced to the worker (`fb5ccd72b`, 4 of 4 pass), and the campaign's watch list ran: 62 of 66 clean, cold 226 held again. Five replays of it alone: package C brought the hold back, none of the removed rules did. A model step whose size the interval refused left its point as the start of the next try; fixed in `04209dc56`, and the seed runs clean ([MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md)).
 - 2026-12-30, 22:35: the four removals reviewed by the main thread and merged into the batch branch. The gate repeats from the stored run: 29 of 29 cases at 6,325,487 state calls with every end as before, ×0.60 of the solver before this batch. Packages A to D are complete; the final lane and the merge preparation wait for the owner's word.

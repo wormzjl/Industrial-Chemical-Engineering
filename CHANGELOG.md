@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.47.1] - 2026-12-30
+
 ### Changed
 
 - A step of the pipe network whose exact solve fails is taken on a pressure and flow balance of the island and booked exactly from its start; before, it was halved and searched again, and an island whose steps kept failing held (batch `2026-12-30-work-limit-and-last-resort`, packages B and C, after the review `2026-12-30-engine-structure-second-look`; owner 2026-12-30: "First failed step"; merges `bb0eb3e7e`, `c32e6d9a0`). Where that step does not stand, the shorter exact step follows as before. Islands with solids or a filter, and a step that first fills an empty line or meets a dry vessel, stay with the exact solve. An interval that holds such a step says so on its status line and grounds no rest certificate. The 29 replayed jobs that had held large plants solve at 0.60 of the state calls with the removals below, every vessel within 1 % and every flow within 6 % of where it ended before; the dearest job takes 1.45 million state calls where the dearest took 3.22 million.
