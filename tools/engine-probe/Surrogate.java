@@ -295,9 +295,8 @@ public final class Surrogate {
     }
     // The step of last resort (-Dsur.fallback=fail: where the exact step fails; =always: every step): the model's flows, booked by the engine's own booking.
     static final int FALLBACK="always".equals(System.getProperty("sur.fallback"))?2:"fail".equals(System.getProperty("sur.fallback"))?1:0;
-    static final boolean RESTATE=!Boolean.getBoolean("sur.norestate");
-    static final int ROUNDS=Integer.getInteger("sur.rounds",2),FAIL_EVERY=Integer.getInteger("sur.failEvery",0);static long stepCount;static final boolean IMPLICIT=!Boolean.getBoolean("sur.explicit");
-    static boolean fallbackNow;static int fallbacks,fallbackRefused,restated,restateKept,restateHalved,balancedSteps;static double basisGap,worstImbalance;
+    static final int ROUNDS=Integer.getInteger("sur.rounds",12),FAIL_EVERY=Integer.getInteger("sur.failEvery",0);static long stepCount;
+    static boolean fallbackNow;static int fallbacks,fallbackRefused,balancedSteps;static double worstImbalance;
     static final java.util.Map<String,Integer> fallbackWhy=new java.util.TreeMap<>();
     static void fallbackFailed(RuntimeException why){fallbackRefused++;fallbackWhy.merge(why.getClass().getSimpleName()+" "+String.valueOf(why.getMessage()).replaceAll("[0-9.eE+-]{3,}","#").replaceAll("(.{90}).*","$1"),1,Integer::sum);if(TRACE){System.out.println("SUR fallback refused "+why);if(DEBUG)why.printStackTrace(System.out);}}
     /** The valves take the model's states before the fallback pass's equations are stated. */
@@ -343,76 +342,35 @@ public final class Surrogate {
         for(int e=0;e<edges;e++){double q=flows[e];if(q==0)continue;var pipe=graph.pipes().get(e);int a=at[pipe.first()],b=at[pipe.second()];out[e]=q+Math.abs(q)*((a>=0?mu[a]:0)-(b>=0?mu[b]:0));}
         balancedSteps++;return out;
     }
+    /** Per node, the pressure, Pa, the model ends each fitting at; NaN for a vessel. */
+    static double[] pressures(){return last.pressures;}
     /**
-     * The guide of the next booking, from one booking's result. The booking takes what leaves a fitting at the guide's enthalpy; on a guide from the
-     * step's start that is an explicit step of a holdup of a few kilograms that passes many times its mass, and its record ends far from what its
-     * state holds. Here each fitting's enthalpy is moved by d so that its record and its state agree at the step's end:
-     * (m + out) d_j - sum over fittings i that feed j of moved_ij d_i = record_j - m h_j, one linear solve. The vessels are guided by what was booked.
+     * -Dsur.check=true: the accepted step's own flows booked from its start (ConservativeTransport.bookFromStart), against the booking on its converged end: what the
+     * booking alone misses, apart from the model's flows. A fitting that differs by more than sur.checkKelvin (0.5) is printed with its connections.
      */
-    static List<FluidThermodynamics.State> implicitGuide(FluidThermodynamics model,PassiveNetwork graph,ConservativeTransport.Projection booked,double[] flows,double[][] draws,double dt,Runnable checkpoint) {
-        int nodes=graph.reservoirs().size();int[] at=new int[nodes];Arrays.fill(at,-1);int n=0;double[] guide=new double[nodes],held=new double[nodes];
-        var states=new ArrayList<>(booked.states());
+    static void check(FluidThermodynamics model,PassiveNetwork graph,StepEquations equations,ConservativeTransport.Projection exact,List<FluidThermodynamics.State> ends,double[] flows,double[] heads,ConservativeTransport.Emptying[] emptying,double dt,Runnable checkpoint) {
+        if(!CHECK)return;
+        int nodes=graph.reservoirs().size();double[] pressures=new double[nodes];for(int i=0;i<nodes;i++)pressures[i]=graph.reservoirs().get(i).junction()?ends.get(i).pressure():Double.NaN;
+        checks++;ConservativeTransport.Projection own;
+        try{own=ConservativeTransport.bookFromStart(graph,graph.reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList(),flows,heads,dt,model,checkpoint,null,guide->{bookings++;return equations.draws(flows,guide);},equations.supports,emptying,equations.releases,equations::bookedHeat,equations::moverPower,pressures,ROUNDS).projection();}
+        catch(com.wormzjl.icheme.science.fluid.solver.SparseNewton.Nonconvergence|IllegalArgumentException refused){checksRefused++;System.out.println("PROBE CHECK step "+checks+" dt "+dt+" refused: "+refused.getMessage());if(DEBUG)refused.printStackTrace(System.out);return;}
+        double kelvin=0,amount=0;
         for(int i=0;i<nodes;i++) {
-            var node=graph.reservoirs().get(i);var s=states.get(i);
-            if(!node.junction()||node.inventory().placeholder()||!(s.mass()>0)||s.solidMoments().mass()>0)continue;
-            double m=0;var moles=booked.inventories().get(i).moles();for(int c=0;c<moles.length;c++)m+=moles[c]*model.molecularWeight(c);
-            if(!(m>0))continue;
-            at[i]=n++;guide[i]=s.enthalpy()/s.mass();held[i]=m;
+            var node=graph.reservoirs().get(i);if(node.fixed()||node.inventory().placeholder())continue;
+            double a=0,b=0,n0=0;for(double x:exact.inventories().get(i).moles())a+=x;for(double x:own.inventories().get(i).moles())b+=x;for(double x:node.inventory().moles())n0+=x;
+            if(!node.junction()){if(a>0)amount=Math.max(amount,Math.abs(a-b)/a);continue;}
+            var s=exact.states().get(i);var o=own.states().get(i);double d=Math.abs(s.temperature()-o.temperature());kelvin=Math.max(kelvin,d);
+            if(d<=CHECK_KELVIN)continue;
+            System.out.println(String.format(Locale.ROOT,"PROBE CHECK step %d dt %.4g fitting %d T %.3f exact %.3f own %.3f, p %.6g -> %.6g, mol %.4g exact %.4g own %.4g, state h exact %.6g own %.6g, record h exact %.6g own %.6g J/mol, emptying %b",checks,dt,node.id(),node.state().temperature(),s.temperature(),o.temperature(),
+                    node.state().pressure(),s.pressure(),n0,a,b,s.enthalpy()/moles(s),o.enthalpy()/moles(o),exact.inventories().get(i).internalEnergy()/a,own.inventories().get(i).internalEnergy()/b,emptying!=null&&emptying[i]!=null));
+            for(int e=0;e<flows.length;e++){var pipe=graph.pipes().get(e);if(pipe.first()!=i&&pipe.second()!=i||flows[e]==0)continue;boolean in=(flows[e]>0?pipe.second():pipe.first())==i;int other=pipe.first()==i?pipe.second():pipe.first();var r=graph.reservoirs().get(other);
+                System.out.println(String.format(Locale.ROOT,"PROBE CHECK    %s %d (%s, exact %.3f own %.3f) dt q %.4g kg %s%s ports %s %s",in?"from":"to",r.id(),r.junction()?"fitting":r.fixed()?"fixed":"vessel",exact.states().get(other).temperature(),own.states().get(other).temperature(),dt*Math.abs(flows[e]),pipe.control().getClass().getSimpleName(),pipe.heat()==null?"":" heat "+pipe.heat(),pipe.firstPort(),pipe.secondPort()));}
         }
-        if(n==0)return states;
-        double[][] a=new double[n][n];double[] r=new double[n];
-        for(int i=0;i<nodes;i++)if(at[i]>=0){a[at[i]][at[i]]+=held[i];r[at[i]]=booked.inventories().get(i).internalEnergy()-held[i]*guide[i];}
-        for(int e=0;e<flows.length;e++) {
-            if(flows[e]==0)continue;var pipe=graph.pipes().get(e);int donor=flows[e]>0?pipe.first():pipe.second(),receiver=flows[e]>0?pipe.second():pipe.first();double moved=dt*Math.abs(flows[e]);
-            if(at[donor]<0)continue;a[at[donor]][at[donor]]+=moved;
-            // Across a heat side the receiver takes what the heat law gives it (a cooler set to an outlet temperature gives the same whatever arrives): no shift is carried over, the next booking reads the law again.
-            if(at[receiver]>=0&&(draws==null||draws[e]==null)&&pipe.filter()==null&&pipe.heat()==null)a[at[receiver]][at[donor]]-=moved;
-        }
-        double[] d=linear(a,r);if(d==null)return states;
-        var p=last;
-        for(int i=0;i<nodes;i++) {
-            if(at[i]<0)continue;var old=states.get(i);double h=guide[i]+d[at[i]];guideShift=Math.max(guideShift,Math.abs(d[at[i]]));
-            try{var next=atEnthalpy(model,old,p!=null&&p.pressures[i]>FLOOR_SHOWN?p.pressures[i]:old.pressure(),h,checkpoint);if(next!=null)states.set(i,next);}
-            catch(RuntimeException refused){restateKept++;}
-        }
-        guides++;return states;
+        checkKelvin=Math.max(checkKelvin,kelvin);checkAmount=Math.max(checkAmount,amount);
+        System.out.println(String.format(Locale.ROOT,"PROBE CHECK step %d dt %.4g worst fitting %.3f K, worst vessel amount %.3g",checks,dt,kelvin,amount));
     }
-    static int guides;static double guideShift;static final double FLOOR_SHOWN=100;
-    /** {@code old}'s fluid at {@code pressure} and specific enthalpy {@code h}: the PH flash, or where it gives no answer the temperature that gives the enthalpy, by halving. */
-    private static FluidThermodynamics.State atEnthalpy(FluidThermodynamics model,FluidThermodynamics.State old,double pressure,double h,Runnable checkpoint) {
-        double fluid=old.mass()-old.solidMoments().mass();if(!(fluid>0))return null;
-        double[] y=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(old);for(int c=0;c<y.length;c++)y[c]/=fluid;
-        var answer=model.equilibriumPH(old.temperature(),pressure,h,y,checkpoint);
-        if(answer==null||!FluidThermodynamics.holdsFluid(answer)) {
-            double lower=Math.max(old.temperature()-60,com.wormzjl.icheme.science.thermo.NumericalBox.MINIMUM_TEMPERATURE),upper=Math.min(old.temperature()+60,com.wormzjl.icheme.science.thermo.NumericalBox.MAXIMUM_TEMPERATURE);
-            for(int k=0;k<60&&upper-lower>1e-9;k++){double t=.5*(lower+upper);var point=model.flashTP(t,pressure,y.clone(),checkpoint);if(point.enthalpy()/point.mass()<h)lower=t;else upper=t;}
-            var below=model.flashTP(lower,pressure,y.clone(),checkpoint);var above=model.flashTP(upper,pressure,y.clone(),checkpoint);
-            answer=Math.abs(below.enthalpy()/below.mass()-h)<=Math.abs(above.enthalpy()/above.mass()-h)?below:above;restateHalved++;
-        }
-        return model.folded(answer,true).withSolids(old.solids());
-    }
-    /** The booked fittings shown at the model's pressures and at the enthalpy the booking gave them (PH); one the flash does not answer, or one with solids, stays as booked. */
-    static ConservativeTransport.Projection restated(FluidThermodynamics model,PassiveNetwork graph,ConservativeTransport.Projection booked,Runnable checkpoint) {
-        var p=last;if(p==null||!RESTATE)return booked;
-        var states=new ArrayList<>(booked.states());boolean any=false;
-        for(int i=0;i<states.size();i++) {
-            var node=graph.reservoirs().get(i);if(!node.junction()||Double.isNaN(p.pressures[i])||node.inventory().placeholder())continue;
-            var old=states.get(i);double fluid=old.mass()-old.solidMoments().mass();
-            if(!(fluid>0)||old.solidMoments().mass()>0){restateKept++;continue;}
-            var inventory=booked.inventories().get(i);double held=0;var moles=inventory.moles();for(int c=0;c<moles.length;c++)held+=moles[c]*model.molecularWeight(c);
-            if(!(held>0)){restateKept++;continue;}
-            double h=inventory.internalEnergy()/held;
-            // How far the fitting's record and its start state stand apart, as a check of the basis: both are enthalpy per kilogram.
-            var before=node.inventory();double was=0;var m0=before.moles();for(int c=0;c<m0.length;c++)was+=m0[c]*model.molecularWeight(c);
-            var s0=node.state();if(was>0&&s0.mass()>0)basisGap=Math.max(basisGap,Math.abs(before.internalEnergy()/was-s0.enthalpy()/s0.mass())/Math.max(1,Math.abs(s0.enthalpy()/s0.mass())));
-            try {
-                var next=atEnthalpy(model,old,p.pressures[i]>FLOOR_SHOWN?p.pressures[i]:old.pressure(),h,checkpoint);
-                if(next==null){restateKept++;continue;}
-                states.set(i,next);any=true;restated++;
-            } catch(RuntimeException refused){restateKept++;if(TRACE)System.out.println("SUR restate refused at node "+node.id()+": "+refused);}
-        }
-        return any?new ConservativeTransport.Projection(booked.inventories(),states,booked.boundaries(),booked.externalMoles(),booked.externalEnergy(),booked.pumpWork(),booked.filters(),booked.held(),booked.melted()):booked;
-    }
+    private static double moles(FluidThermodynamics.State s){double n=0;for(double x:com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(s))n+=x;return n;}
+    static final boolean CHECK=Boolean.getBoolean("sur.check");static final double CHECK_KELVIN=Double.parseDouble(System.getProperty("sur.checkKelvin",".5"));static int checks,checksRefused,bookings;static double checkKelvin,checkAmount;
     /** At a step's accepted pass: the model's flows and valve modes against the step's. */
     static void after(PassiveNetwork graph,double[] flows,List<FlowControl.Mode> accepted,double dt) {
         var p=last;if(p==null||p.edges!=flows.length||p.dt!=dt)return;last=null;compared++;
@@ -430,7 +388,7 @@ public final class Surrogate {
         flowDifference+=difference;flowWeight+=weight;
     }
     public static String report() {
-        return String.format(Locale.ROOT,"SURROGATE predictions=%d unsolved=%d refused=%d compared=%d flowValves=%d agree=%d pressureValves=%d agree=%d flowDifference=%.4g bigMisses=%d of %d applied=%d unknowns=%d newtonIterations=%d lossCalls=%d ms=%d sweeps="+sweeps+" floors="+floors+" handed="+handed+" fallbacks="+fallbacks+" fallbackRefused="+fallbackRefused+" drawSweeps="+ConservativeTransport.implicitSweeps+" guides="+guides+" guideShift="+String.format(Locale.ROOT,"%.3g",guideShift)+" restated="+restated+" halved="+restateHalved+" kept="+restateKept+" imbalance="+String.format(Locale.ROOT,"%.3g",worstImbalance)+" basisGap="+String.format(Locale.ROOT,"%.3g",basisGap)+" why="+fallbackWhy+" disagreements=%s",
+        return String.format(Locale.ROOT,"SURROGATE predictions=%d unsolved=%d refused=%d compared=%d flowValves=%d agree=%d pressureValves=%d agree=%d flowDifference=%.4g bigMisses=%d of %d applied=%d unknowns=%d newtonIterations=%d lossCalls=%d ms=%d sweeps="+sweeps+" floors="+floors+" handed="+handed+" fallbacks="+fallbacks+" fallbackRefused="+fallbackRefused+" imbalance="+String.format(Locale.ROOT,"%.3g",worstImbalance)+" checks="+checks+" bookings="+bookings+" checksRefused="+checksRefused+" checkKelvin="+String.format(Locale.ROOT,"%.3g",checkKelvin)+" checkAmount="+String.format(Locale.ROOT,"%.3g",checkAmount)+" why="+fallbackWhy+" disagreements=%s",
                 predictions,unsolved,refused,compared,flowValves,flowValvesAgree,pressureValves,pressureValvesAgree,flowWeight==0?0:flowDifference/flowWeight,bigMisses,bigEdges,applied,unknowns,iterations,lossCalls,nanos/1_000_000,pairs);
     }
 }

@@ -183,7 +183,7 @@ public class Probe {
                 // The end state as lines, for state-diff.mjs: each node's pressure, temperature, stored amount and energy; each connection's end flow.
                 for(var node:r.graph().reservoirs()){double moles=0;for(double m:node.inventory().moles())moles+=m;
                     out("NODE "+label+" "+node.id()+" "+(node.junction()?"fitting":node.fixed()?"fixed":"vessel")+" "+node.state().pressure()+" "+node.state().temperature()+" "+moles+" "+node.inventory().internalEnergy());}
-                double[] q=r.endpointFlows();for(int e=0;e<q.length;e++)out("PIPE "+label+" "+net.pipes().get(e).id()+" "+q[e]);
+                double[] q=r.endpointFlows();for(int e=0;e<q.length;e++){var p=net.pipes().get(e);out("PIPE "+label+" "+p.id()+" "+q[e]+" "+net.reservoirs().get(p.first()).id()+" "+net.reservoirs().get(p.second()).id()+" "+p.control().getClass().getSimpleName()+(p.heat()==null?"":" heat:"+p.heat().getClass().getSimpleName())+(p.firstPort()==PassiveNetwork.PhasePort.BULK&&p.secondPort()==PassiveNetwork.PhasePort.BULK?"":" ports:"+p.firstPort()+","+p.secondPort()));}
             }
             return r;
         } catch(RuntimeException e) {
