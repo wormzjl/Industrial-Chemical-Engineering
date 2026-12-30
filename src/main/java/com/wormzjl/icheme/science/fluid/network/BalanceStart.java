@@ -172,7 +172,7 @@ final class BalanceStart {
      * ends it its own way: {@link #seedAt} flashes the midpoint, {@link BalanceNet#mixed} the nearer side. A refused flash
      * throws through.
      */
-    private static double[] mixingBracket(FluidThermodynamics model,double[] y,double heat,double mass,double tLow,double tHigh,double pressure,Runnable checkpoint) {
+    static double[] mixingBracket(FluidThermodynamics model,double[] y,double heat,double mass,double tLow,double tHigh,double pressure,Runnable checkpoint) {
         double lower=Math.max(tLow-20,NumericalBox.MINIMUM_TEMPERATURE),upper=Math.min(tHigh+20,NumericalBox.MAXIMUM_TEMPERATURE);
         for(int k=0;k<60&&upper-lower>1e-9;k++) {
             double t=.5*(lower+upper);var point=model.flashTP(t,pressure,y.clone(),checkpoint);
