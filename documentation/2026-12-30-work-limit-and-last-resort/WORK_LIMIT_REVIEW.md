@@ -17,7 +17,7 @@
 - The kernel counts its own compounds (`PengRobinsonKernel.compoundsEvaluated`) and `SolveWork` reads them: `ThermoLayeringTest` forbids `science/thermo` to name the fluid layer. A change in the kernel makes `select` pick 86 classes of `columnGates` as well.
 
 **Open:**
-- The column, still, desalter, purifier, storage and pollution jobs still end by the wall clock.
+- The column, still, desalter, purifier, storage and pollution jobs are still ended by the wall clock at 45 s, so there the same save can still differ between machines. A counted limit for them is not part of this package.
 - Work whose result is kept for later (four places, A0) is not counted. A job that loops there is ended by the guard. A new cache read by the solver needs `SolveWork.hold` around the work it saves, or the count differs between runs again. No test finds a missing one by itself; `aJobIsCutOffAtTheSameWorkOnEveryRun` covers a pipe between two vessels only.
 - On a computer more than about six times slower than this one the guard comes before the work limit.
 - Five old probe tools read `HELD: wall deadline` as the budget class and do not know `HELD: work limit`: `M5MinimizerTest` in three folders, `HoldMinimizerTest`, `FluidPumpedFillCoordinatedProbeTest`. So do the `fuzzcmp.js` and `compare.js` of `tools/jdk-determinism`. Not changed.

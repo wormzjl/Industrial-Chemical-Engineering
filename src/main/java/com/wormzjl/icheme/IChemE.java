@@ -86,14 +86,14 @@ public final class IChemE {
                 .comment("Maximum admitted process solves waiting for a worker.")
                 .defineInRange("readyQueueCapacity", 8, 1, 32);
         SOLVER_DEADLINE_MILLISECONDS = builder
-                .comment("Cooperative wall-clock deadline for one solve of a column or another plant unit, in milliseconds; iterative kernels poll it.")
+                .comment("Cooperative wall-clock deadline for one plant job of the shared solve service, in milliseconds: a column, still, desalter, purifier, storage tank or pollution solve; iterative kernels poll it. It does not end island solves: workLimit and stallMilliseconds do.")
                 .defineInRange("deadlineMilliseconds", 45_000, 100, 60_000);
         SOLVER_WORK_LIMIT = builder
                 .comment("The work one island solve may do before it is cut off and tried again over a shorter interval, in counted units: the same solve ends at the same place on every computer.",
                         "The default is about 45 seconds of a fast desktop processor. Applied on server start.")
                 .defineInRange("workLimit", SolveWork.DEFAULT_JOB_WORK_LIMIT, SolveWork.DEFAULT_JOB_WORK_LIMIT / 10, SolveWork.DEFAULT_JOB_WORK_LIMIT * 10);
         SOLVER_STALL_MILLISECONDS = builder
-                .comment("Stall guard of one island solve, in real milliseconds: a solve that has not ended by then is given up. workLimit is what normally ends one; raise this on a slow computer. Applied on server start.")
+                .comment("Stall guard of one island solve, in real milliseconds, against a worker that no longer counts its work: a solve that has not ended by then is given up. An island solve is ended by workLimit; raise this only where a slow computer reaches it first. Applied on server start.")
                 .defineInRange("stallMilliseconds", (int) (com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Settings.DEFAULT_JOB_LIMIT_NANOS / 1_000_000L), 1_000, 600_000);
         SOLVER_GRACEFUL_SHUTDOWN_MILLISECONDS = builder
                 .comment("Server-stop grace period before interrupting solver workers, in milliseconds.")
