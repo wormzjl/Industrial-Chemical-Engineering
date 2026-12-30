@@ -1,6 +1,6 @@
 # The counted job limit and the step of last resort (2026-12-30)
 
-**Status:** In progress since 2026-12-30. Batch branch `claude/unruffled-cartwright-ef11ee`; each package is built on its own thread branch and merged into it.
+**Status:** Complete 2026-12-30, merge prepared; the last lane steps on the fix of cold seed 226 are open ([MERGE_PREP_REVIEW.md](MERGE_PREP_REVIEW.md)). Batch branch `claude/unruffled-cartwright-ef11ee`; each package was built on its own thread branch and merged into it.
 
 **Lanes:** runtime (package A, hot file `IslandCoordinator`), fluid laws (package B, hot file `ConservativeTransport`), fluid step (package C, hot file `PassiveStepSolver`), client (package C, one line in its hot file `FluidDeviceScreen`). **Classes:** A DEFECT, B STRUCTURE, C PHYSICS.
 
@@ -14,7 +14,8 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 - The trial before package C: [EVERY_STEP_TRIAL_REVIEW.md](EVERY_STEP_TRIAL_REVIEW.md).
 - Package C: [MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md).
 - Package A: [WORK_LIMIT_REVIEW.md](WORK_LIMIT_REVIEW.md).
-- Package D: [REMOVALS_REVIEW.md](REMOVALS_REVIEW.md) (first and second part), [RULES_REVIEW.md](RULES_REVIEW.md) (third part: each remaining answer to a failed pass).
+- Package D: [REMOVALS_REVIEW.md](REMOVALS_REVIEW.md) (first and second part), [RULES_REVIEW.md](RULES_REVIEW.md) (third part: each remaining answer to a failed pass; fourth part: the four removals).
+- The merge preparation: [MERGE_PREP_REVIEW.md](MERGE_PREP_REVIEW.md).
 
 ## Packages
 
@@ -24,10 +25,11 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 | B | The booking from the step's start | Built, reviewed and merged 2026-12-30 ([BOOKING_FROM_START_REVIEW.md](BOOKING_FROM_START_REVIEW.md)) |
 | T | Trial: the model on every step, with the vessels' response (probe only; owner, 2026-12-30: "Trial before C") | Done and merged 2026-12-30 ([EVERY_STEP_TRIAL_REVIEW.md](EVERY_STEP_TRIAL_REVIEW.md)) |
 | C | The pressure and flow model, and its step where the exact step first fails (owner, 2026-12-30: "First failed step"; plan, section 12) | Built, reviewed and merged into the batch branch 2026-12-30 ([MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md)); gate and picked tests green |
-| D | What the model's step lets go, the quick check; then the final lane and the merge preparation | All four parts built, reviewed and merged into the batch branch 2026-12-30 ([REMOVALS_REVIEW.md](REMOVALS_REVIEW.md), [RULES_REVIEW.md](RULES_REVIEW.md)): six rules removed (five of the 14 answers and `LineCapacity`), one crash fixed. The final lane and the merge preparation wait for the owner's word |
+| D | What the model's step lets go, the quick check; then the final lane and the merge preparation | All four parts built, reviewed and merged into the batch branch 2026-12-30 ([REMOVALS_REVIEW.md](REMOVALS_REVIEW.md), [RULES_REVIEW.md](RULES_REVIEW.md)): six rules removed (five of the 14 answers and `LineCapacity`), one crash fixed. The merge is prepared and the final lane has run ([MERGE_PREP_REVIEW.md](MERGE_PREP_REVIEW.md)) |
 
 ## History
 
+- 2026-12-30, night: the merge prepared (owner: "Prepare the merge"; [MERGE_PREP_REVIEW.md](MERGE_PREP_REVIEW.md)): seven chapters of the code guide, one line in four languages, `tools/network-rows-model/` removed, no tutorial change. The lane: tests and regression green, 211 of 212 GameTests; the residue reactor's test read its first table before the second was solved, and passes in its replay. Then its class's waits were paced to the worker (`fb5ccd72b`, 4 of 4 pass), and the campaign's watch list ran: 62 of 66 clean, cold 226 held again. Five replays of it alone: package C brought the hold back, none of the removed rules did. A model step whose size the interval refused left its point as the start of the next try; fixed in `04209dc56`, and the seed runs clean ([MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md)).
 - 2026-12-30, 22:35: the four removals reviewed by the main thread and merged into the batch branch. The gate repeats from the stored run: 29 of 29 cases at 6,325,487 state calls with every end as before, ×0.60 of the solver before this batch. Packages A to D are complete; the final lane and the merge preparation wait for the owner's word.
 - 2026-12-30, night: package D, fourth part (owner: "Remove the four"): `shutReversed`, `openStarved`, `flashes` and `LineCapacity` removed (`2d56c81db`, `aafbb296c`, `a8077f16b`, `22446a185`), 232 lines net. The 29 cases end where they did at x0.913 of the state calls; the quick check has no new hold, and one seed of 800 ends with another amount of crystals ([RULES_REVIEW.md](RULES_REVIEW.md), "Built").
 - 2026-12-30, night: `SolveWorkOrderTest` (`9cb3f5cd3`) solves four held jobs in both orders and found two kept results that the work limit counted; both are on hold now (`dab6e3f86`; 500 picked classes, 3,451 tests, all pass).
@@ -53,7 +55,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 
 ## Open items
 
-- For the final lane: the regression class (`fluidSolverRegression`) and the GameTests have not run on the removals of package D's fourth part.
+- The regression class, the GameTest step and the campaign's watch list have not run on the fix of cold seed 226 (`04209dc56`; [MERGE_PREP_REVIEW.md](MERGE_PREP_REVIEW.md), section 5).
 - A rigid cold tank whose last gas pocket closes and opens again: the crystals it ends with depend on the step size (cold seed 48, 53 to 118 kg, before the removals too; [RULES_REVIEW.md](RULES_REVIEW.md), "Built").
 - Solids are outside the model's step: 722 of its 725 refusals in the cold worlds of the quick check.
 - From package C: the open list of [MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md): the notice's prefix, a vessel that gives more than it keeps in a step.

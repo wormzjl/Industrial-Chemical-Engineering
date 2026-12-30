@@ -33,6 +33,7 @@ import com.wormzjl.icheme.science.reactor.BedTable;
 import com.wormzjl.icheme.science.reactor.EngineBedThermo;
 import com.wormzjl.icheme.science.reactor.ReactorDesign;
 import com.wormzjl.icheme.science.solute.TagSet;
+import com.wormzjl.icheme.testworld.CrudeUnitPlant;
 import com.wormzjl.icheme.testworld.HydroCatalysts;
 import com.wormzjl.icheme.testworld.HydroCrackerUnit;
 import com.wormzjl.icheme.testworld.HydroResidueUnit;
@@ -73,7 +74,7 @@ public final class HydroReactorGameTests {
     private static final int ROUNDS = 25;
     /**
      * Online ticks a wait may take before the test fails and cleans up; the cycles in a row the steady reactor reads the sheet's rises. The test server ticks as
-     * fast as it can and a table is solved on a worker, so a table can take some thousand ticks here.
+     * fast as it can, so each wait holds the tick while a worker solves ({@link CrudeUnitPlant.Rig#paced}): a table is in force when the game would have it.
      */
     private static final int PATIENCE = 20000, CYCLES = 30;
 
@@ -216,6 +217,8 @@ public final class HydroReactorGameTests {
     static final class Rig {
         final GameTestHelper helper;
         final PlantBuilder plant;
+        /** The test world's tools on this plant, for its pacing. */
+        final CrudeUnitPlant.Rig tools;
         final FluidWorldAuthority world;
         final Map<Role, Double> bores;
         final Map<Role, Line> lines = new EnumMap<>(Role.class);
@@ -228,12 +231,14 @@ public final class HydroReactorGameTests {
             this.helper = helper;
             this.bores = bores;
             plant = AssemblyGameTests.plant(helper, helper.absolutePos(new BlockPos(16, 4, 16)), new BlockPos(-14, -3, -14), new BlockPos(24, 40, 24));
+            tools = new CrudeUnitPlant.Rig(plant);
             world = plant.world;
         }
 
-        /** One wait: true from {@code ready}; past the patience the test fails, and its cleanup still runs. */
+        /** One wait, the tick held while a worker solves: true from {@code ready}; past the patience the test fails, and its cleanup still runs. */
         void until(BooleanSupplier ready, Supplier<String> what) {
             if (failure != null) return;
+            tools.paced();
             long now = helper.getLevel().getGameTime();
             if (since < 0) since = now;
             boolean done;
@@ -442,7 +447,7 @@ public final class HydroReactorGameTests {
                     if (Math.abs(shown.readings().sulfurRemoved() - bench.removed()) > .03 || sulfur > bench.limit()) throw new IllegalStateException("The oil leaves with " + sulfur * 1e6 + " ppm sulfur");
                 }))
                 .thenExecute(plant::remove)
-                .thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the reactor and its lines to leave"))
+                .thenWaitUntil(() -> helper.assertTrue(rig.tools.paced() && plant.removed(), "Waiting for the reactor and its lines to leave"))
                 .thenExecute(() -> {
                     // A removed reactor drops its catalyst.
                     for (var item : plant.level.getEntitiesOfClass(ItemEntity.class, AABB.encapsulatingFullBlocks(plant.low, plant.high))) item.discard();

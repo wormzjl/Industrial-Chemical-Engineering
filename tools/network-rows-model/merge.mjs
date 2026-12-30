@@ -1,5 +1,0 @@
-// node merge.mjs <json>...: the counts of several random.mjs runs together.
-import fs from 'fs';const all=process.argv.slice(2).map(f=>JSON.parse(fs.readFileSync(f)));const vols=Object.keys(all[0].stat).sort((a,b)=>a-b);
-console.log(all.reduce((a,x)=>a+x.done,0),'networks');for(const v of vols){const x=all.map(a=>a.stat[v]),sum=g=>x.reduce((a,y)=>a+g(y),0),its=x.flatMap(y=>y.its).sort((a,b)=>a-b),q=f=>its[Math.min(its.length-1,Math.floor(f*its.length))],fail={};for(const y of x)for(const [k,n] of Object.entries(y.fail))fail[k]=(fail[k]||0)+n;
-console.log('line volume',v.padStart(4),'m: solved',sum(y=>y.ok)+'/'+sum(y=>y.steps),'('+(100*sum(y=>y.ok)/sum(y=>y.steps)).toFixed(1)+' %), failed',JSON.stringify(fail),', iterations median',q(.5),'p95',q(.95),'max',q(1),', extra-storage solves',sum(y=>y.sw),'; second start',sum(y=>y.two),'solved,',sum(y=>y.diff),'on another answer');
-if(+v)console.log('   ',JSON.stringify(x.flatMap(y=>y.seeds||[]).slice(0,10)));}

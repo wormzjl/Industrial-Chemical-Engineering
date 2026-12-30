@@ -156,6 +156,10 @@ Removed 2026-12-07 as single-use (batch `2026-12-07-cable-routing`: the sub-bloc
 
 `subblock-router`.
 
+Removed 2026-12-30 as single-use (batch `2026-12-30-work-limit-and-last-resort`: the isothermal model of the network step of the abandoned `2026-12-30-engine-structure-review`, concluded). Restore with `git checkout 5c12b7525 -- tools/<folder>`.
+
+`network-rows-model`.
+
 ## examples/ (tracked, left in place)
 
 `examples/` is tracked: `MATERIALS.md`, `MaterialPresetsTest`, `src/test/resources/fluid/reference/README.md` and the fluid documents refer to these files by path.

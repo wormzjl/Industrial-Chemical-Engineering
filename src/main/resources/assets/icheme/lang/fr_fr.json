@@ -6894,6 +6894,7 @@
   "tutorial.icheme.item.polluted_soil.serves": "Terre gâtée par un sol pollué ; aucune plante n'y pousse tant qu'il n'est pas propre.",
   "gui.icheme.fluid.status.amine_little_water": "Trop peu d'eau pour que l'amine absorbe le gaz acide",
   "gui.icheme.fluid.status.water_chemistry_range": "La chimie de l'eau est extrapolée hors de ses données",
+  "gui.icheme.fluid.status.model_step": "Certains pas de calcul reposent sur l'équilibre des pressions et des débits",
   "gui.icheme.fluid.status.no_water_body": "Pas de plan d'eau : touchez 100 blocs d'eau reliés",
   "gui.icheme.fluid.status.ground_water": "Eau du sol (non livrée) : %s",
   "gui.icheme.fluid.status.ground_water_item": "%s x = %s",

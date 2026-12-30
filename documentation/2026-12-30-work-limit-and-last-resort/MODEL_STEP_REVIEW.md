@@ -37,6 +37,19 @@ A refusal is a `SparseNewton.Nonconvergence` or an `IllegalArgumentException`: w
 - **A refused try restores the state the failed exact solve left**, not the state before that solve. The shorter step then starts exactly as it does without the package. Proof (C0, probe): with every try refused, all 29 cases equal the runs before to the last digit.
 - **Two model rows were wrong in the trial's prototype too** and are corrected in `PressureFlowModel`: past the 100 m/s cap a line's row vanished, so a 200 m line at rest read its cap (0.67 kg/s) for 0.25; and a line between two standing pressures was not swept when the Newton stalled.
 
+## A model step the interval refuses (added 2026-12-30, 23:25)
+
+**The defect, found by cold fuzz seed 226.** The try's contract is that the shorter step after it is the one it always was. That held where the model's step was refused by the solver. It did not hold where the step was solved and the interval then refused its size.
+
+- **What should happen:** an empty tank just placed is filled from 26 to 52 bar. A step of 0.2 s changes the tank far too much, so it is refused and shorter steps follow from the same start.
+- **What happened:** the 0.2 s step was solved on the model and refused for a state change of 9.4. Its point (flows, heads, modes, structure) stayed as the start of the next try. That point is the end of a full step, and the exact solve found no answer from it at any size: 19 more tries, then a hold at residual 0.264.
+- **The fix (`04209dc56`):** `PassiveStepSolver.beforeModel` keeps what the failed exact solve left. The next solve puts it back, a rate solve too. It is let go where the interval accepts the step (`markBackwardEulerAccepted`) and where a job ends or starts (`rest`).
+- **Why the hook is the acceptance and not a comparison of the states:** where solids settle after the last refused try, the next start holds other states and is still not the model step's end.
+- **`Marks` also holds `acceptedPipes` and `acceptedNodeIds`** now: the closures at a solve's start read them. Nothing else had to be added. `askEmptyLines` writes into the step's own heads, and `lastSolve` is empty after either solve. Runs the interval reopens between two tries stay asked for.
+- **Tests:** `ModelStepTest.aModelStepTheIntervalRefusesLeavesNothingBehind` compares the shorter step bit for bit with the one after the failed exact solve alone, at every point where one failure fails the solve. `anAcceptedModelStepHandsItsPointOn` holds the other half.
+- **Proof:** the seed alone on the fix, each trial printed. It runs clean to tick 15,063. The 0.2 s trial is solved on the model and refused as before; all 179 tries after it in the seed were solved, all exactly; six of them were refused for their state change.
+- **Replay gate against the run before (`r4`):** 29 of 29 cases and 19 of 19 jobs, every end equal to the last printed digit, every case's calls equal. No case refuses a model step's size, so none moves.
+
 ## The movers' modes
 
 A model step reports a mover's mode as the exact step does for the same end (ruled 2026-12-30). The exact step's own code cannot be shared: `DeviceModes.nextMode` says only whether a pump leaves the mode its pass was solved in, and a pump bound by gas is shut by `DeviceModes.cavitates`, which reads a failed iterate. So the model reads the mode from the mover's balance at its answer (`PressureFlowModel.movers`):
