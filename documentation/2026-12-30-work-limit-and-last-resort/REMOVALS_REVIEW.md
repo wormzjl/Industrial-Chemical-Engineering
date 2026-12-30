@@ -1,13 +1,13 @@
 # Package D, first part: what the model's step lets go, and the quick check
 
-2026-12-30, on the batch's tip `d48535664`. Nothing under `src/` is changed. Every removal below is the owner's to rule on.
+2026-12-30, on the batch's tip `d48535664`. The measurements changed nothing under `src/`; the fix of point 1 came after them. Every removal below is the owner's to rule on.
 
 ## Summary
 
-1. **The quick check found a defect, to be fixed before the merge.** Bundled seed 47 ends in an `ArrayIndexOutOfBoundsException`; the stored lane on 0.47.0 runs it clean. Alone it does the same. There is no other new hold in 800 worlds, and `refused=0` on every line.
-   - **Cause (read).** `InventoryEquilibrium.close` folds a phase below the vanishing share, then lays the vessel out (`laidOut`). Where its Newton fails, the pass loop decodes the last variables in the layout of the state before that fold (`iterate`, line 147), which has more unknowns.
+1. **The quick check found a defect, now fixed.** Bundled seed 47 ended in an `ArrayIndexOutOfBoundsException`; the stored lane on 0.47.0 runs it clean. Alone it did the same. There is no other new hold in 800 worlds, and `refused=0` on every line.
+   - **Cause (measured by the test).** `InventoryEquilibrium.close` folds a phase below the vanishing share, then lays the vessel out (`laidOut`). Where its Newton fails, the pass loop decoded the last variables in the layout of the state before that fold (`iterate`, line 147), which has more unknowns.
    - **Whose.** The line is on `main` (the fold dates from `8a145138f`, 2026-11-18). The model's step reaches it, because it books a vessel far from its guide (`closedFromStart`). Until `89a8c6bd1` the exception was swallowed as a refusal.
-   - **Proposed fix, one line:** `iterate` decodes in `layout(model,laidOut(model,start,inventory),null)`, with a unit test on a vessel holding a phase below the share. Not built: this task changes nothing under `src/`.
+   - **Fixed** in `3abf8c625`, one line and a test; seed 47 then runs clean (last section).
 2. **`openFailedRegulators` is a candidate, and the one that pays.** Without it all 29 cases and 19 jobs solve, with the same steps, nothing new over a bound and 13 % fewer state calls.
 3. **`liftForLevel` is a candidate** on one case: header-in-balance solves without it, at x0.87 of its calls.
 4. **The second start of `solveExact` is not a candidate.** Everything solves at 1.6 % more calls, but bottoms-pump-starts ends with a fitting 19.8 K off (bound 2 K) at 2.1 times its calls.
@@ -91,3 +91,11 @@ The newest stored lane is 0.47.0's (`48b025df3`, 2026-12-30). It ran the watch s
 - **Unchanged: coking 6**, the same tick (1,702), island and residual: `HELD: Newton iteration limit at residual 0.0016954824357100495`.
 - The stored holds coking 279, 621 and 678 lie outside seeds 1 to 200 and were not run.
 - In the cold worlds the model's step almost never stands. The step refuses a network with solids at once, and cold worlds hold crystals; that this explains the 725 was not counted.
+
+### The fix of seed 47
+
+- **The defect was on `main` before this batch** (since `8a145138f`, 2026-11-18). What showed it is package C's narrower catch (`89a8c6bd1`): the model's step refuses only on a rejected trial, so this exception was no longer swallowed as a refusal.
+- **The test came first:** `VanishingPhaseClosureTest.aFailedClosureIsReadInTheLayoutItWasSolvedIn`. An open crude tank holds a bubble of 4.4e-8 of its moles, and 1e9 J is taken from it, so its closure has no answer. Before the fix it threw the seed's own exception: index 21 of length 21, from `iterate`, line 147.
+- **The fix** (`3abf8c625`): `iterate` decodes in the layout of `laidOut(start)`, the one `close` solved in. The closure then refuses with `SparseNewton.Nonconvergence` ("Inventory equilibrium phase cycle").
+- **Seed 47, once, alone, on the fix: clean.** It runs to the stored lane's last tick (13,499) with the same end status on both islands. At tick 1,626, where it threw, one model step is refused and the exact solver goes on with a shorter step. Over the run 314 model steps are tried and all are refused.
+- **Tests:** `select --since 89a8c6bd1` picked 18 classes, no `FULL` line; 97 tests, all pass. The rest of the quick check was not run again on the fix.
