@@ -26,7 +26,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 
 ## History
 
-- 2026-12-30: package C built (C0 to C7). The step where the exact one first fails is taken on the pressure and flow model: 29 of 29 cases at x0.77 and 19 of 19 jobs at x0.97 of the state calls. All picked tests pass; a booking that does not settle now refuses the step, and pumps get their mode by a rule of the model's own ([MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md)).
+- 2026-12-30: package C built (C0 to C7). The step where the exact one first fails is taken on the pressure and flow model: 29 of 29 cases at x0.77 and 19 of 19 jobs at x0.97 of the state calls. All picked tests pass; a booking that does not settle now refuses the step, and pumps and compressors get the exact step's mode ([MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md)).
 - 2026-12-30, 17:15: the owner chose package C's form: the model's step where the exact step first fails. Package C started in the trial's thread (plan, section 12).
 - 2026-12-30, 17:10: the trial reviewed by the main thread (its totals repeat from the stored runs with `cases-compare.mjs`) and merged into the batch branch. Package C's form is put to the owner (plan, section 11).
 - 2026-12-30, evening: trial T, the model on every step, in the probe only ([EVERY_STEP_TRIAL_REVIEW.md](EVERY_STEP_TRIAL_REVIEW.md)). With the vessels' rows and the fluid at the step's end it solves the 29 cases and the 19 saved jobs within the vessel and flow bounds, at x0.51 and x0.90 of today's state calls; a step that does not close goes to the exact solver. Its reading: package C first as the last resort, with that form in it.
@@ -37,7 +37,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 
 ## Open items
 
-- From package C: the open list of [MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md): the notice's prefix, the label of a pump whose line asks for more than it lifts, a vessel that gives more than it keeps in a step.
+- From package C: the open list of [MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md): the notice's prefix, a vessel that gives more than it keeps in a step.
 - The first fill of an empty line is left to the exact step (package C's scope).
 - Not traced: the 3 K in makeup-ring-old-gas; which step fills two dead-end fittings.
 - The base: package A needs the first review's branch on `main`, or this batch on top of it. Package C's replay tests need that branch's case reader; until then its cases run through `tools/engine-probe/cases.sh`.

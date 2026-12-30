@@ -1,17 +1,17 @@
 # Package C: the model's step where the exact step first fails
 
-**Branch:** `claude/booking-from-start-27ecae`, from `9c717e511`; last code commit `4275084e9`. **Status:** built, gate and picked tests green. Not merged.
+**Branch:** `claude/booking-from-start-27ecae`, from `9c717e511`; last code commit `336251561`. **Status:** built, gate and picked tests green. Not merged.
 
 ## Summary
 
 Where the exact solve of a time step fails, the step is now tried once on a pressure and flow balance of the island and booked exactly from its start. If that try is refused, everything stands as the failed solve left it and the shorter exact step follows, as before.
 
 - **Cases (29):** all solved, 165 steps taken and 19 refused (before: 174 and 28), 8,204,050 state calls against 10,587,949 (x0.77). With the first scope the model steps in on **3 of the 29 cases**; 26 end as before to the last printed digit.
-- **Saved jobs (19):** all solved, 115 and 10 (before: 116 and 11), 1,109,023 calls against 1,138,795 (x0.97). The model steps in on one of them.
+- **Saved jobs (19):** all solved, 115 and 10 (before: 116 and 11), 1,109,021 calls against 1,138,795 (x0.97). The model steps in on one of them.
 - **Tries on the cases:** 10, of which 3 stand. 4 are refused at an empty line, 3 because the rounds do not stand. All ten are failures of the search; no first failure is of another kind.
 - **Bounds:** no vessel (1 %) and no flow (6 % of the largest) is over its bound. One fitting is over 2 K (2.59 K), in one case and in the job of the same plant.
 - **Lane tests:** all picked classes pass. No numeric reference moved. Two tests of behaviour are restated, and one found a defect of the step, now refused ("Lane tests").
-- **A pump's label** in a model step follows a rule of the model's own ("The movers' modes"). In one situation it still differs from the exact step's.
+- **A pump's or compressor's mode** in a model step is the exact step's in every situation measured ("The movers' modes").
 
 ## What was built
 
@@ -25,7 +25,7 @@ Where the exact solve of a time step fails, the step is now tried once on a pres
 | `0a267138a` | The probe's prototype retired; `598925418` is the last commit that holds it |
 | `91825bae7` | C5 as ruled: the constant in `DataRangeNotices`, its key on the screen |
 | `f67b13117` | A booking that does not settle refuses the step; two tests restated |
-| `4275084e9` | The movers' modes in a model step, with two tests |
+| `4275084e9`, `336251561` | The movers' modes in a model step, asserted against the exact step's |
 
 The model step is refused, and the exact search goes on, for: an island with a filter or solids, an empty line first reached, a vessel that is dry or runs dry, a balance without an answer, rounds that do not stand, a booking that does not settle, a booking the conservation audit refuses. Each is counted in `modelStepsRefused`.
 
@@ -36,20 +36,25 @@ The model step is refused, and the exact search goes on, for: an island with a f
 
 ## The movers' modes
 
-The exact step's label of a pump cannot be shared. `DeviceModes.nextMode` says only whether a pump leaves the mode its pass was solved in, so the label depends on the passes' history; a pump bound by gas is shut by `DeviceModes.cavitates`, which reads a failed iterate. The model reads the label from what bounds the mover at its answer (`PressureFlowModel.movers`; ruled 2026-12-30):
+A model step reports a mover's mode as the exact step does for the same end (ruled 2026-12-30). The exact step's own code cannot be shared: `DeviceModes.nextMode` says only whether a pump leaves the mode its pass was solved in, and a pump bound by gas is shut by `DeviceModes.cavitates`, which reads a failed iterate. So the model reads the mode from the mover's balance at its answer (`PressureFlowModel.movers`):
 
-| In the model's answer | Mode |
-|---|---|
-| Entered the step shut | `CLOSED` |
-| No flow, its rise cut by the suction limit | `CLOSED` |
-| No flow with its full rise (dead-headed) | `MOVER_LAW` |
-| Flow, its rise cut by the suction limit | `PUMP_SUCTION_LIMIT` |
-| Otherwise | `MOVER_LAW` |
+- **no flow, and its line asks for more than it lifts there:** `CLOSED`. What it lifts is its rise after the suction limit has taken its part, so the pump bound by gas is this case too;
+- **no flow, and the line holds its head** (shut beyond the pump): `MOVER_LAW`;
+- **flow, its rise cut by the suction limit:** `PUMP_SUCTION_LIMIT`; any other flow: `MOVER_LAW`.
 
+"More than it lifts" means by more than `DeviceModes.shutoffBand`, the band of the exact step's own modes.
+
+| Situation | Exact step | Model step | Model's balance at no flow |
+|---|---|---|---|
+| Dead-headed against a shut valve, 300 kPa of rise | `MOVER_LAW` | `MOVER_LAW` | under 0.3 Pa |
+| Line asks 745 kPa, it lifts 300 | `CLOSED` | `CLOSED` | -445 kPa |
+| Runs, held back by its suction | `PUMP_SUCTION_LIMIT` | `PUMP_SUCTION_LIMIT` | - (flow 1.5 % off) |
+| Bound by gas (`BoundPumpTest`), nine model steps | `CLOSED` | `CLOSED` | -2.3 to -13.4 MPa |
+
+- `ModelStepTest` solves the exact step on the first three and on a running pump, and asserts that the model step's mode of every mover equals it. The bound pump's exact step fails where the model's is taken; its `CLOSED` there is what the exact steps around it say.
+- A pump that is dead-headed with its suction inside the limit's band has no fixture; by its balance it reads `MOVER_LAW`.
+- A `CLOSED` mode does not hold a pump off: one the step before had shut runs in the next model step when its line asks for less (1.99 kg/s, as the exact step).
 - **Effect:** bottoms-pump-outruns falls from 38,398 to 25,369 calls, because the exact step after the model's starts with the pump on its suction limit. The other cases keep their counts.
-- **Agrees with the exact step** for a pump against a shut valve (`MOVER_LAW`, its rise within 3 Pa) and for one held back by its suction with flow (`ModelStepTest`).
-- **Differs** where the line asks for more than the pump lifts: 300 kPa of rise against 745 kPa. The exact step shuts the pump (`CLOSED`), the rule says `MOVER_LAW`. It shows in one of the nine model steps of `BoundPumpTest` too.
-- **A `CLOSED` label does not hold a pump off:** one the step before had shut runs in the next model step when its line asks for less (1.99 kg/s, as the exact step). So the difference could be taken away by calling that pump `CLOSED` as well. Not built; see "Open".
 
 ## C0: scope and rule, in the probe
 
@@ -68,7 +73,7 @@ The exact step's label of a pump cannot be shared. `DeviceModes.nextMode` says o
 | | Solved | Taken/refused | Calls | Equal to before, last digit |
 |---|---|---|---|---|
 | Cases | 29 of 29 | 165/19 | 8,204,050 (x0.77) | 26 |
-| Jobs | 19 of 19 | 115/10 | 1,109,023 (x0.97) | 18 end states show no difference at the comparison's digits |
+| Jobs | 19 of 19 | 115/10 | 1,109,021 (x0.97) | 18 end states show no difference at the comparison's digits |
 
 The cases whose cost moved; all others are unchanged:
 
@@ -86,8 +91,9 @@ Three cases carry the whole gain: valves-in-turn alone gives 2.36 of the 2.38 mi
 ## Lane tests
 
 - **First run**, at `345e46335`: `select --since 9c717e511` picked 881 classes, no `FULL` line; run without `LanguageFilesTest`. 3,652 tests, 3 failed, all on behaviour.
-- **Last run**, at `4275084e9`: `select --since 345e46335` picked 506 classes (475 `test`, 31 `holdGates`), no `FULL` line. 1,966 tests, all pass, the three among them. The other classes' pass stands.
-- An exact step fails, and the model step starts, in 31 of the 506 classes; in 15 of them a model step stands.
+- **Second run**, at `4275084e9`: `select --since 345e46335` picked 506 classes. 1,966 tests, all pass, the three among them.
+- **Last run**, at `336251561`: `select --since 4275084e9` picked 472 classes (441 `test`, 31 `holdGates`), no `FULL` line. 1,818 tests, all pass. The other classes' pass stands.
+- An exact step fails, and the model step starts, in 31 of the 472 classes; in 15 of them a model step stands.
 
 | Test | What happened | Done |
 |---|---|---|
@@ -102,7 +108,6 @@ In the bound pump's plant the model's steps pass 48.53 kg/s through the bleed wh
 ## Open
 
 - **The notice's prefix.** "outside data range:" does not describe this notice, nor the amine one. A neutral marker is a small GUI change for the owner to rule on; it is not part of this package.
-- **The label of a pump whose line asks for more than it lifts:** `MOVER_LAW` as ruled, `CLOSED` in the exact step. A one-line change of the rule; the owner's side decides.
 - A pump shut by its suction limit in a model step shows the rise it could still give there; the exact step shows what its line asks.
 - **A vessel that gives more than it keeps in a step** has its try refused. Solving the vessels' heat together with the fittings' would probably cure it.
 - After a model step an air cooler's share and a bypass valve's target keep their last reading, and asked ports get no new answer for that step.
