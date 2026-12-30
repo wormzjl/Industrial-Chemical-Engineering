@@ -14,6 +14,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 - The trial before package C: [EVERY_STEP_TRIAL_REVIEW.md](EVERY_STEP_TRIAL_REVIEW.md).
 - Package C: [MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md).
 - Package A: [WORK_LIMIT_REVIEW.md](WORK_LIMIT_REVIEW.md).
+- Package D: [REMOVALS_REVIEW.md](REMOVALS_REVIEW.md) (first and second part), [RULES_REVIEW.md](RULES_REVIEW.md) (third part: each remaining answer to a failed pass).
 
 ## Packages
 
@@ -23,10 +24,12 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 | B | The booking from the step's start | Built, reviewed and merged 2026-12-30 ([BOOKING_FROM_START_REVIEW.md](BOOKING_FROM_START_REVIEW.md)) |
 | T | Trial: the model on every step, with the vessels' response (probe only; owner, 2026-12-30: "Trial before C") | Done and merged 2026-12-30 ([EVERY_STEP_TRIAL_REVIEW.md](EVERY_STEP_TRIAL_REVIEW.md)) |
 | C | The pressure and flow model, and its step where the exact step first fails (owner, 2026-12-30: "First failed step"; plan, section 12) | Built, reviewed and merged into the batch branch 2026-12-30 ([MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md)); gate and picked tests green |
-| D | What the model's step lets go, the quick check; then the final lane and the merge preparation | Both parts built, reviewed and merged into the batch branch 2026-12-30 ([REMOVALS_REVIEW.md](REMOVALS_REVIEW.md)): two failure answers removed, one crash fixed. The final lane and the merge preparation wait for the owner's word |
+| D | What the model's step lets go, the quick check; then the final lane and the merge preparation | Both parts built, reviewed and merged into the batch branch 2026-12-30 ([REMOVALS_REVIEW.md](REMOVALS_REVIEW.md)): two failure answers removed, one crash fixed. Third part done 2026-12-30 ([RULES_REVIEW.md](RULES_REVIEW.md)): the 12 answers left, each tested by removal; four removals wait for the owner. The final lane and the merge preparation wait for the owner's word |
 
 ## History
 
+- 2026-12-30, night: package D, third part (owner: "Test all 12"): each remaining answer to a failed pass taken out on the replays, on the lane tests and in the random worlds where it fires ([RULES_REVIEW.md](RULES_REVIEW.md)). `shutReversed`, `flashes`, `openStarved` and `LineCapacity.throttle` are candidates, 229 lines; the others are needed, `openPumping` by one fitting. Nothing removed.
+- 2026-12-30, night: `SolveWorkOrderTest` (`9cb3f5cd3`) solves four held jobs in both orders and found two kept results that the work limit counted; both are on hold now (`dab6e3f86`).
 - 2026-12-30, night: package A built (`adaffb6b6`, `61d9e2c92`). A job ends at 450 million units of counted work (laws of the model, compounds of the equation of state, 40 a tangent phase; within 25 % of the time of each of the 29 cases), the same on every run; the clock is a stall guard of 300 s in its own setting ([WORK_LIMIT_REVIEW.md](WORK_LIMIT_REVIEW.md)).
 - 2026-12-30, 19:40: the owner chose package A before the merge and said the first review's session is abandoned. Its replay set (`HeldJobCasesTest`, `SolverJobText`, the cases, `tools/held-job-cases/`) and its documents were taken over onto this branch (`1c7529ab7`); its other code (P5) was not. Package A started in the same thread.
 - 2026-12-30, 19:30: the seed 47 fix and the two removals reviewed by the main thread and merged into the batch branch (`2041bd248`). The gate repeats from the stored run: 29 of 29 cases at 6,927,874 state calls, ×0.65 of the solver before this batch; the 19 jobs at ×0.96.
@@ -45,6 +48,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 
 ## Open items
 
+- The owner's ruling on the four candidates of [RULES_REVIEW.md](RULES_REVIEW.md).
 - Solids are outside the model's step: 722 of its 725 refusals in the cold worlds of the quick check.
 - From package C: the open list of [MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md): the notice's prefix, a vessel that gives more than it keeps in a step.
 - The first fill of an empty line is left to the exact step (package C's scope).

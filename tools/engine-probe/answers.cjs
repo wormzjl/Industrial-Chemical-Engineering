@@ -1,6 +1,7 @@
 // answers.cjs: writes a copy of PassiveStepSolver into tmp/engine-probe/answers/ in which every answer to a failed pass prints a line where it is given
 // ("ANSWER <name>"), a failed pass "ANSWER failedPass", the second start of a solve "ANSWER secondStart[Solved]", the model's step "ANSWER model[Stood|Refused]".
 // -Dout=<name>,<name> leaves those answers out. Nothing under src/ is changed. Used by answers.sh.
+// answers.cjs --into <worktree>: writes the copy over the solver of that worktree instead, a scratch one, for a run of its tests that counts the answers.
 const fs=require('fs');const F='src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveStepSolver.java';
 let s=fs.readFileSync(F,'utf8').replace(/\r\n/g,'\n');
 const sub=(a,b,n=1)=>{const k=s.split(a).length-1;if(k!==n)throw new Error(`${k} times, not ${n}: ${a.slice(0,100)}`);s=s.split(a).join(b);};
@@ -16,6 +17,7 @@ sub('            carry=CarriedPoint.none();keepOpen=kept;balanceFor=null;valvesS
 sub('                tally.failed();\n                if(beforeStrike!=null){','                tally.failed();given("failedPass",true);\n                if(!out("unstruck")&&given("unstruck",beforeStrike!=null)){');
 sub('if(!rateOnly&&!filledOnFailure) {\n                    filledOnFailure=true;var filled=seeding.startedPumps(','if(!rateOnly&&!filledOnFailure&&!out("startedPumps")) {\n                    filledOnFailure=true;var filled=seeding.startedPumps(');
 sub('                        seeds=filled.states();passStart=new PassStart(null,false,filled.flashRestated());filledLine=true;continue;','                        given("startedPumps",true);seeds=filled.states();passStart=new PassStart(null,false,filled.flashRestated());filledLine=true;continue;');
+sub('                seeds=filled.states();seeded=filled;filledLine=true;','                given("startedPumpsFirst",true);seeds=filled.states();seeded=filled;filledLine=true;');
 sub('if(DeviceModes.shutReversed(graph,modes,boundaryClosed,trialFlows,shutOnFailure))','if(!out("shutReversed")&&given("shutReversed",DeviceModes.shutReversed(graph,modes,boundaryClosed,trialFlows,shutOnFailure)))');
 sub('if(devices.openForLevel(equations,failure.lastVariables(),modes,boundaryClosed,startClosed))','if(!out("openForLevel")&&given("openForLevel",devices.openForLevel(equations,failure.lastVariables(),modes,boundaryClosed,startClosed)))');
 sub('if(devices.cavitates(equations,failure.lastVariables(),modes,boundaryClosed,tolerance,offLimit))continue;','if(!out("cavitates")&&given("cavitates",devices.cavitates(equations,failure.lastVariables(),modes,boundaryClosed,tolerance,offLimit)))continue;');
@@ -34,4 +36,6 @@ sub('if(changedSeeds==null&&devices.openPumping(graph,modes,boundaryClosed,opene
 sub('        onModel=true;\n','        given("model",true);onModel=true;\n');
 sub('SolverDiagnostics.count(SolverDiagnostics.modelSteps);return step;}','SolverDiagnostics.count(SolverDiagnostics.modelSteps);given("modelStood",true);return step;}');
 sub('{SolverDiagnostics.count(SolverDiagnostics.modelStepsRefused);stand(left);throw failed;}','{given("modelRefused",true);SolverDiagnostics.count(SolverDiagnostics.modelStepsRefused);stand(left);throw failed;}');
-fs.mkdirSync('tmp/engine-probe/answers/src',{recursive:true});fs.writeFileSync('tmp/engine-probe/answers/src/PassiveStepSolver.java',s);
+const at=process.argv.indexOf('--into');
+if(at>0){const w=process.argv[at+1];if(!/-scratch\/?$/.test(w))throw new Error('not a scratch worktree: '+w);fs.writeFileSync(w+'/'+F,s.replace(/\n/g,'\r\n'));}
+else{fs.mkdirSync('tmp/engine-probe/answers/src',{recursive:true});fs.writeFileSync('tmp/engine-probe/answers/src/PassiveStepSolver.java',s);}
