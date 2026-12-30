@@ -321,4 +321,4 @@ The trials are `RULES_REVIEW.md` in the batch folder (on the thread's branch at 
 | Stays: everything passes without it, but one fitting ends 17.8 K off | `openPumping` |
 | Removed on the owner's ruling ("Remove the four") | `shutReversed`, `flashes`, `openStarved`, and `LineCapacity.throttle` (not among the 12): 229 lines; the 29 cases end in the same states at ×0.913 of the state calls |
 
-Of the 14 answers the batch began with, eight are then left. The removal is package D's fourth part: one commit each, the picked tests, the replay gate, the 200-seed quick check. Known to move: one cold random seed freezes 117.8 kg of crystals for 108.9 without `flashes`.
+Of the 14 answers the batch began with, nine are then left (five removed: two in the second part, three here). The removal is package D's fourth part: one commit each, the picked tests, the replay gate, the 200-seed quick check. Known to move: one cold random seed freezes 117.8 kg of crystals for 108.9 without `flashes`.
