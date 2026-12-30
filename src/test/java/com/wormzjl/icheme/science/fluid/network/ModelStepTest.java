@@ -55,6 +55,25 @@ class ModelStepTest extends PortFixture {
     @Test void aPumpBetweenTwoTanks(){agrees("a pump between two tanks",pumpBetweenTanks(),1);}
     @Test void aCompressorWithASpillback(){agrees("a compressor with a spillback",compressorWithASpillback(),1);}
 
+    /** Two tanks of water, a pump behind a suction line of the given bore, and a flow valve asked for {@code asked} kg/s at its discharge. */
+    private PassiveNetwork pumpBeforeAValve(double suctionBore,double asked) {
+        var water=waterUnderNitrogen(.9999,155000);
+        return PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(List.of(vessel(1,waterUnderNitrogen(.5,150000)),new Reservoir(2,0,water,NodeKind.JUNCTION),new Reservoir(3,0,water,NodeKind.JUNCTION),vessel(4,waterUnderNitrogen(.3,200000))),
+                List.of(new Pipe(5,0,1,line(20,suctionBore)).withPorts(PassiveNetwork.PhasePort.LIQUID,PassiveNetwork.PhasePort.BULK),new Pipe(6,1,2,line(2,.05),new FlowControl.Pump(.002,300000)),
+                        new Pipe(7,2,3,line(10,.05),new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,asked,new UUID(1,1),0)))),model);
+    }
+    /** A mover's mode in a model step is what bounds it there, and the exact step's: the screens, the next step's start and the certificates read it. */
+    @Test void aPumpAgainstAShutValveRunsDeadHeaded() {
+        var graph=pumpBeforeAValve(.05,0);var exact=new PassiveStepSolver(model).solve(graph,1,NOOP);var own=new PassiveStepSolver(model).modelStep(graph,1,NOOP,null);
+        for(var step:List.of(exact,own)){assertEquals(0,step.massFlows()[1],1e-9);assertEquals(FlowControl.Mode.MOVER_LAW,step.modes().get(1));assertEquals(FlowControl.Mode.CLOSED,step.modes().get(2));}
+        assertEquals(exact.devicePressureChanges()[1],own.devicePressureChanges()[1],100,"it lifts its full rise");
+    }
+    @Test void aPumpHeldBackByItsSuctionStandsOnItsLimit() {
+        var graph=pumpBeforeAValve(.02,50);var exact=new PassiveStepSolver(model).solve(graph,1,NOOP);var own=new PassiveStepSolver(model).modelStep(graph,1,NOOP,null);
+        for(var step:List.of(exact,own)){assertTrue(step.massFlows()[1]>0);assertEquals(FlowControl.Mode.PUMP_SUCTION_LIMIT,step.modes().get(1));}
+        assertEquals(exact.massFlows()[1],own.massFlows()[1],.06*exact.massFlows()[1]);
+    }
+
     /** Fails once, where the exact solve first asks: what follows is not that solve's. */
     private static Runnable failsOnce(RuntimeException failure,int[] calls){return ()->{if(calls[0]++==0)throw failure;};}
 

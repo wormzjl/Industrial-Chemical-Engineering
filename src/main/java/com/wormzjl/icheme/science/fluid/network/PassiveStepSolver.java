@@ -597,7 +597,7 @@ public final class PassiveStepSolver {
                 var node=graph.reservoirs().get(i);var end=projection.inventories().get(i);if(node.kind()!=PassiveNetwork.NodeKind.RESERVOIR||end.equals(node.inventory()))continue;
                 if(new PassiveNetwork.Reservoir(node.id(),node.elevation(),ends.get(i),node.kind(),end).empty())throw noModelStep("a vessel runs dry");
             }
-            observations.checkConservation(graph,projection);
+            observations.checkConservation(graph,projection);rows.movers(modes);
             carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,ends,false,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),null);
             acceptedPipes=pipeIdentities;acceptedNodeIds=nodeIds;
             var shown=new ArrayList<>(modes);
