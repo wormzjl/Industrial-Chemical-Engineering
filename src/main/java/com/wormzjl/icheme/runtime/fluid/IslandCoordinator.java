@@ -210,6 +210,10 @@ public final class IslandCoordinator {
         // The last attempt that closed was held (not accepted): a topology event fenced on the island is accepted at its
         // committed tick instead of waiting for a solve (acceptAtFence). Cleared by an accepted interval. Ephemeral.
         boolean held;
+        // The rebuild for an edit fenced here was refused ({@link #refused}): the status line while the island waits at that fence, null for none, and the
+        // refusals in a row. A rebuild that passes replaces the island. Ephemeral.
+        String editRefusal;
+        int editRefusals;
         // A capability limit the island cannot run past (V2: more compounds than an island carries), set when it is formed:
         // it solves nothing and accepts the next topology event at its fence, which replaces it. Null for none.
         String capability;
@@ -273,7 +277,7 @@ public final class IslandCoordinator {
             }
         }
         Snapshot snapshot(){return new Snapshot(id,revision,graph,clock.snapshot(),lastResult,
-                !suspended&&!clock.busy()&&fence()==clock.committedTick()?"WAITING: event alignment":status,frozenFences(),
+                !suspended&&!clock.busy()&&fence()==clock.committedTick()?editRefusal!=null?editRefusal:"WAITING: event alignment":status,frozenFences(),
                 certificate==null?Optional.empty():Optional.of(new Certified(certificate.drift(),certifiedSince,certificate.baseTick(),certificate.horizonTick(),certificate.largestFlow(),
                         savesCertificate()?Optional.of(new IslandCertificate.Saved(certifiedSince,certificate.horizonTick(),certificate.interval(),signature,certificate.summary().plan,null,certificate.flowDrift())):Optional.empty())),
                 payloadGeneration,savedStreak(),portReads.isEmpty()&&portWake==Long.MAX_VALUE?Optional.empty():Optional.of(new PortReads(new TreeMap<>(portReads),portWake)));}
@@ -809,11 +813,25 @@ public final class IslandCoordinator {
     /**
      * Whether the island's hold is unsolvable (batch 2026-12-01-hold-report, plan 2a): held, with no capability limit,
      * not parked on a reproduced phase hold, and at the top of the retry ladder ({@link #MAXIMUM_RETRY_DOUBLINGS} holds in
-     * a row at the one-tick slice). Neither the player's to solve nor cleared by the retries. False for an unknown island.
+     * a row at the one-tick slice, or as many refusals of an edit's rebuild). Neither the player's to solve nor cleared by the retries. False for an unknown island.
      */
     public boolean unsolvable(long id) {
         owned();var island=islands.get(id);
-        return island!=null&&island.held&&island.capability==null&&!island.phaseParked&&island.holdStreak>=MAXIMUM_RETRY_DOUBLINGS;
+        return island!=null&&island.held&&island.capability==null&&!island.phaseParked&&Math.max(island.holdStreak,island.editRefusals)>=MAXIMUM_RETRY_DOUBLINGS;
+    }
+    /**
+     * The rebuild of the {@code affected} islands for an edit fenced on them was refused, {@code times} times in a row
+     * ({@link PhysicalRegistry#applyPending}): each is held at its fence with {@code reason} on its status line until a retry replaces it, and what reads it
+     * waits or runs on as for any hold ({@link #unsolvable}). The ticks until the next try: a hold's ladder.
+     */
+    long refused(Collection<Long> affected,int times,String reason) {
+        owned();int cadence=affected.isEmpty()?settings.initialCadenceTicks():IslandClock.SHORTEST_CADENCE;var changed=new ArrayList<Snapshot>();
+        for(long id:affected) {
+            var island=require(id);island.held=true;island.editRefusals=times;island.editRefusal="HELD: an edit waits, its network cannot be rebuilt: "+reason;
+            cadence=Math.max(cadence,island.clock.snapshot().cadenceTicks());island.touch();changed.add(island.snapshot());
+        }
+        publisher.published(changed);
+        return (long)cadence<<Math.min(times-1,MAXIMUM_RETRY_DOUBLINGS);
     }
     /**
      * Whether nothing the island does by itself brings it on: suspended, a capability limit, parked on a reproduced phase hold, or

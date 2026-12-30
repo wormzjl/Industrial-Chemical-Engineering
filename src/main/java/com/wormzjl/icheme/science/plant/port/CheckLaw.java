@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.science.plant.port;
 
+import com.wormzjl.icheme.science.thermo.NumericalBox;
+
 /**
  * What a check valve that parts two networks shows each of them for the next cycle (batch 2026-12-25-amine-absorption,
  * {@code CHECK_VALVE_CUT_PLAN.md} section 3.3; form A, ruled 2026-12-29). Its upstream line ends in a void, its downstream line starts at a
@@ -24,7 +26,7 @@ package com.wormzjl.icheme.science.plant.port;
  * <li>Where the downstream side stands no lower than the upstream one can reach, the valve is shut: the void shows the downstream pressure, and
  * what the account holds goes out at the pressure it came in at.</li>
  * <li>Nothing is given over the pressure the upstream line has at the valve in that cycle, for a check valve raises none; where nothing comes in, the stock gives at the pressure it came in at. What an upstream line that holds
- * its flow could reach it does not say, so its void is shown the pressure the downstream line needs, a vessel that fills what the next cycle brings it to: the line passes its flow there, and that pressure is given from the
+ * its flow could reach it does not say, so its void is shown the pressure the downstream line needs, a vessel that fills what the next cycle brings it to, up to {@link #GROWTH} times the highest either line has shown: the line passes its flow there, and that pressure is given from the
  * next cycle on, or it passes none, and what it stands at then is all there is and the line's flow what the downstream one takes there.</li>
  * </ol>
  *
@@ -38,6 +40,8 @@ public final class CheckLaw {
     /**
      * How many times what the downstream line took in the last cycle, or the first flow, the next one may bring. A side's law says little that far from where it was seen: from 2.7 kg/s taken and .4 given of
      * an all but empty valve the two laws met at 2,650, and 2,250 kg stood in it before it shut.
+     * The pressure an upstream line that holds its flow is asked for goes no further than this many times the highest either line has shown: a downstream line of 12.5 bar that took 1e-6 kg/s was read as needing 109,000 bar
+     * for 3.8 kg/s. Shown more than it stands at, the upstream line passes nothing and says so; where it does pass its flow, the next cycle asks for more.
      */
     static final double GROWTH=4;
     /** The share of the way to the new answer taken each cycle from the last one with a flow. */
@@ -61,8 +65,8 @@ public final class CheckLaw {
     /** The cycles of swinging after which a valve reads not settled, and those of a steady flow that end the reading; and those that end the count before it shows. */
     public static final int RESTLESS=8;
     static final int STEADY=3;
-    /** No flow, kg/s; the least pressure shown, Pa; a flow no line reaches: wide open. */
-    static final double STILL=1e-9,FLOOR=1e3;
+    /** No flow, kg/s; the least and the greatest pressure shown, Pa, over which no state is formed; a flow no line reaches: wide open. */
+    static final double STILL=1e-9,FLOOR=1e3,CEILING=NumericalBox.MAXIMUM_PRESSURE;
     public static final double OPEN=1e9;
 
     private CheckLaw(){}
@@ -80,7 +84,10 @@ public final class CheckLaw {
         }
     }
     /** What the two ports show for the next cycle: a pressure (Pa) and the most each passes (kg/s; {@link #OPEN}: wide open). */
-    public record Offer(double voidPressure,double voidFlow,double givePressure,double giveFlow) {}
+    public record Offer(double voidPressure,double voidFlow,double givePressure,double giveFlow) {
+        /** Whether a state is formed at both pressures. */
+        public boolean stands(){return voidPressure>=NumericalBox.MINIMUM_PRESSURE&&voidPressure<=CEILING&&givePressure>=NumericalBox.MINIMUM_PRESSURE&&givePressure<=CEILING;}
+    }
     /**
      * The swings of the flow given, for the page only: the flow {@code last} cycle and at its last {@code turn}, the size of the last {@code swing}
      * between two turns, the way it goes, the cycles it has stood within a hundredth, and the cycles since its swings last halved, both counted to
@@ -180,7 +187,8 @@ public final class CheckLaw {
             return new State(true,a.r(),b.r(),upHeld,downHeld,Double.NaN,0,reached,inlet,offer,swings);
         }
         else if(a.holds()) {
-            need=Math.max(b.known()?b.e()+b.lost(a.q()):b.e()*1.05,b.flows()?down.pressure():b.e());q=a.q();p=Math.min(need,reached);
+            double behind=b.flows()?down.pressure():b.e();
+            need=Math.min(Math.max(b.known()?b.e()+b.lost(a.q()):b.e()*1.05,behind),GROWTH*Math.max(reached,behind));q=a.q();p=Math.min(need,reached);
             // Shown more than it stands at, it passed nothing: that is all it has, and the line's flow is what the downstream one takes there.
             bounded=!a.flows()&&need>reached&&(s.offer().voidFlow()>0||!s.flowDown());
             if(bounded&&b.known()&&b.r()>0)q=Math.min(q,Math.sqrt((reached-b.e())/b.r()));
@@ -216,7 +224,7 @@ public final class CheckLaw {
         // A full valve that is short of that pressure takes a little on: a shut line shows nothing of what it reaches.
         double room=!closed?most:need>reached?.25*q:0;
         var offer=flowDown
-                ?new Offer(shown,room,Math.min(gives,stands?p*1.001:over),Math.min(b.known()||need>0?q+more:OPEN,all))
+                ?new Offer(Math.min(CEILING,shown),room,Math.min(gives,stands?p*1.001:over),Math.min(b.known()||need>0?q+more:OPEN,all))
                 :new Offer(stands?p*.999:Math.clamp(b.e(),p*(1-BAND),p*.999),closed?0:Math.max(0,q-more),Math.min(gives,bounded?gives:p),all);
         return new State(flowDown,a.kept(q),b.kept(q),upHeld,downHeld,p,q,reached,inlet,offer,swings);
     }

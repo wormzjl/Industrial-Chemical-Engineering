@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
+import com.wormzjl.icheme.science.plant.port.CheckLaw;
 import com.wormzjl.icheme.science.solute.TagSet;
 import java.util.List;
 import java.util.Map;
@@ -296,6 +297,69 @@ class CheckCutTest {
         assertNotEquals(down, rig.side(false), "the one behind it is another");
         assertEquals(1, rig.flow(), .01);
         rig.closes("an edit behind it");
+    }
+
+    /** Valve {@code rig.id} offers {@code pascal} to the line before it from here to its next cycle, as a valve saved so would after a load. */
+    private static void offers(Rig rig, double pascal) {
+        var w = rig.w;
+        var unit = w.ledger.check(rig.id);
+        var s = unit.state();
+        var law = s.law();
+        var offer = new CheckLaw.Offer(pascal, law.offer().voidFlow(), law.offer().givePressure(), law.offer().giveFlow());
+        w.ledger.check(unit.withState(new CheckUnit.State(s.nextCycle(), s.facing(), new CheckLaw.State(law.flowDown(), law.upR(), law.downR(), law.upHeld(), law.downHeld(),
+                law.pressure(), law.flow(), law.reached(), law.inlet(), offer, law.swings()), s.taken(), s.given(), s.up(), s.down())));
+        w.checks = new CheckCut(w.ledger, w.coordinator, w.registry::portOwner, w.model);
+        w.coordinator.ports(IslandCoordinator.Ports.both(w.units(), rig.booked));
+    }
+
+    /**
+     * An edit whose rebuild a fluid state refuses holds its own network and no more: the valve offers a pressure outside the numerical box, as the one that ended a
+     * game on 2026-12-30 did. An edit of the same tick on another network goes in. The refused one is tried again after one interval, then after two, and goes in once
+     * the valve's own cycle has stated its offer afresh; nothing is booked or lost.
+     */
+    @Test void anEditThatCannotBeRebuiltHoldsItsNetworkOnly() {
+        var rig = metered(2);
+        rig.source(0, 8);
+        rig.pipes(1, 1, 8);
+        long elsewhere = rig.meter(2, 8, 1);
+        rig.pipes(3, 3, 8);
+        rig.sink(4, 8);
+        rig.cycles(12);
+        var w = rig.w;
+        // Between two of the valve's cycles.
+        w.runTo(w.ledger.onlineTick() + 10);
+        assertEquals(2, rig.flow(), .02, "it runs");
+        assertTrue(w.held.isEmpty(), "no held network: " + w.held);
+        long up = rig.side(true), down = rig.side(false), meter = w.registry.at(at(4, 0)).orElseThrow().device().id();
+        java.util.function.LongSupplier tries = () -> w.held.stream().filter(h -> h.island() == down).count();
+        offers(rig, 1.2e10);
+        rig.edit(rig.metered(4, 0, 1));
+        rig.edit(rig.metered(2, 8, .5));
+        w.runTo(w.ledger.onlineTick() + 1);
+        long refused = w.ledger.onlineTick();
+        var status = w.coordinator.observe(down).status();
+        assertTrue(status.startsWith("HELD: an edit waits") && status.contains("numerical box"), status);
+        assertTrue(w.coordinator.held(down));
+        assertFalse(w.coordinator.unsolvable(down), "it is tried again");
+        assertFalse(w.coordinator.held(up), "the network before the valve is not held");
+        assertTrue(w.ledger.pending(meter), "the edit stays queued");
+        assertFalse(w.ledger.pending(elsewhere), "the other network's edit is in");
+        w.runTo(refused + 99);
+        assertEquals(1, tries.getAsLong(), "tried once: " + w.held);
+        offers(rig, 1.2e10);
+        w.runTo(refused + 100);
+        assertEquals(2, tries.getAsLong(), "and again after one interval: " + w.held);
+        // The line before the valve is solved against the offer: its own solver holds it, as it did in that game.
+        assertTrue(w.held.stream().allMatch(h -> h.island() == down || h.island() == up), "no other network is held: " + w.held);
+        w.runTo(refused + 299);
+        assertTrue(w.ledger.pending(meter), "not before two more");
+        w.runTo(refused + 300);
+        assertFalse(w.ledger.pending(meter), "the edit is in");
+        assertEquals(2, tries.getAsLong(), "and was refused no more: " + w.held);
+        w.held.clear();
+        rig.cycles(15);
+        assertEquals(1, rig.flow(), .02, "at the edit's flow");
+        rig.closes("a refused edit");
     }
 
     /** At a storage tank's nozzle, with a second valve right behind it: three networks in a row, and the set flow through all. */

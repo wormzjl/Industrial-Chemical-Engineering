@@ -736,6 +736,7 @@ final class FluidFacts {
      * one: which side is told the flow, the two sides' resistances and held flows, the answer, what the upstream line reaches and the stock's pressure, the
      * two ports' offers, and the swings of its reading); what it took and gave since its last cycle; what its upstream and its downstream line last told
      * (each a list of none or one). A resistance or a slope that is not known is written as -1, an infinite one as -2, a pressure not known as 0.
+     * An offer at a pressure no state is formed at does not validate.
      */
     private static void checkState(Fields f,CheckUnit.State s) {
         f.i64(s.nextCycle()).name(s.facing()).list(s.law()==null?List.<CheckLaw.State>of():List.of(s.law()),FluidFacts::checkLaw).f64(s.taken()).f64(s.given());
@@ -760,7 +761,7 @@ final class FluidFacts {
         boolean flowDown=q.bool(true);double upR=resistance(q.f64(-1)),downR=resistance(q.f64(-1)),upHeld=q.f64(0),downHeld=q.f64(0),pressure=q.f64(0),flow=q.f64(0),reached=q.f64(0),inlet=q.f64(0);
         var offer=new CheckLaw.Offer(q.f64(0),q.f64(0),q.f64(0),q.f64(0));
         var swings=new CheckLaw.Swings(q.f64(0),q.f64(0),q.f64(0),q.i32(0),q.i32(0),q.i32(0));
-        if(!(offer.voidPressure()>0)||!(offer.givePressure()>0)||!(offer.voidFlow()>=0)||!(offer.giveFlow()>=0)||!(flow>=0)||upR<0||downR<0)return null;
+        if(!offer.stands()||!(offer.voidFlow()>=0)||!(offer.giveFlow()>=0)||!(flow>=0)||upR<0||downR<0)return null;
         return new CheckLaw.State(flowDown,upR,downR,upHeld,downHeld,pressure>0?pressure:Double.NaN,flow,reached,inlet,offer,swings);
     }
     private static PortAnswer portAnswer(Record q) {
