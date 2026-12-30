@@ -1,6 +1,6 @@
 # Package D, third part: each remaining answer to a failed pass, tested by removal
 
-2026-12-30, on `9c82a673d` (owner: "Test all 12"). Nothing under `src/` was changed for this part. Every removal below is the owner's to rule on. A removal was tried to see what breaks; no run here proves a fix.
+2026-12-30, on `9c82a673d` (owner: "Test all 12"). The trials changed nothing under `src/`. The owner then ruled "Remove the four"; what was built is in the last section. A removal was tried to see what breaks; no run here proves a fix.
 
 ## Summary
 
@@ -28,13 +28,13 @@
 | `refuted` | 0 | 46 | 252 | - | pass | **1 seed holds** | 9 | **needed** |
 
 **What to know before ruling:**
-- `flashes`: cold seed 48 stays clean, but freezes 117.8 kg of crystals where it froze 108.9. The steps differ; which of the two is nearer the truth was not measured.
+- `flashes`: cold seed 48 stays clean, but freezes 117.8 kg of crystals where it froze 108.9. Neither is nearer: the seed's amount does not settle as the steps shrink, and runs from 53 to 118 kg ("Built").
 - `throttle`: its own case, a pump's line too high for the flow asked, is still tested (`FlowValveLineTest`) and passes without it. The vacuum feed line it was written for no longer reaches it.
 - `openStarved` and `throttle` fire in lane tests alone, 5 and 9 times. The random worlds cannot try them: their valves hold a pressure, not a flow.
 - `startedPumps` and `drainedSeeds` each rest on one test that asks the solver for a single step. In the game a shorter step would be tried. Whether the plants would run without them was not tested further.
 - The GameTests and the regression class were not run with any answer out.
 
-**Not merged, nothing removed.** If the four are ruled out: one commit each, the picked classes, the replays and the 200-seed quick check on the build, as for the two removals of the second part.
+**Ruled (owner, 2026-12-30: "Remove the four") and built:** `shutReversed`, `flashes`, `openStarved` and `LineCapacity` are gone, 232 lines net under `src/main` (section "Built"). The nine other answers and `refuted` stay.
 
 ## What each run was
 
@@ -148,3 +148,64 @@ No failure is a test of the removed method alone; those went with the code. The 
 | 19 jobs | 19 | 115/10 | 1,096,458 | x1.000 |
 
 Their 11 lane classes, all four out at once: 93 tests, all pass. The quick check was not run with all four out.
+
+## Built
+
+One commit each: `2d56c81db` (`shutReversed`), `aafbb296c` (`openStarved`), `a8077f16b` (`flashes`, which is in `PhaseActiveSet`), `22446a185` (`LineCapacity`, the whole file). A pass that fails where one of them fired now goes on to the next answer, or the model's step or a shorter step takes over.
+
+| File under `src/main` | Added | Removed |
+|---|---|---|
+| `LineCapacity` | 0 | 156 |
+| `PassiveStepSolver` | 5 | 30 |
+| `DeviceModes` | 4 | 28 |
+| `PhaseActiveSet` | 2 | 27 |
+| `SolverDiagnostics` | 2 | 4 |
+| `StartSeeds` | 4 | 4 |
+| `BalanceStart`, `PressureFlowModel`, `StepEquations`, `FluidThermodynamics` | 1 each | 1 each |
+| Together | 21 | 253 |
+
+- **A flow valve now regulates its own set everywhere.** The lower limit a line could give it for one solve is gone, so its row, the balance, the seeds and the mode test read `targetMassFlow` directly.
+- **A valve whose supply holds nothing at the step's start still starts open** (`initialModes`). Only the change inside a failed pass is gone.
+- **Gone with them:** the counter `reversedValvesShut`, its count in `UnbalancedValveSetTest` with the lines that switched counting on, and the test of `LineCapacity.run` in `FlowValveLineTest`. No plant's test was changed. `bubblePressure`, `flashAt` and `FLASH_STEP` in `StartSeeds` are private again.
+- The code guide's pages `fluid-step.md`, `process-control.md` and `fluid-interval.md` no longer name them. `tools/engine-probe/answers.cjs` follows the source; the form that counts all of them is in `6f8fa5176`.
+
+**Picked tests:** `select --since dab6e3f86` picked 558 classes (536 of `test`, 19 of `holdGates`, 3 of `columnGates`), no `FULL` line. 3,828 tests, all pass, in one run after the last commit. No numeric reference moved and no assertion was changed.
+
+**Replay gate**, against the stored run `r0` of the build before:
+
+| | Solved | Steps/refused | State calls | Before | Ends |
+|---|---|---|---|---|---|
+| 29 cases | 29 | 165/19 | 6,325,487 | 6,927,874 (x0.913) | every printed end state equal |
+| 19 jobs | 19 | 115/10 | 1,096,456 | 1,096,460 (x1.000) | equal |
+
+The jobs were expected at 1,096,458. joined-3501-2 and joined-3501-3 count 2 calls more or fewer from run to run, in the build before too. The model's step stood and was refused as often as before (3 and 7 on the cases, 1 and 4 on the jobs). Failed passes: 72 for 87 on the cases, 20 for 20 on the jobs.
+
+**Quick check**, seeds 1 to 200 of each distribution. `refused=0` in all 800 worlds.
+
+| Distribution | Clean | Held | Newton iterations, before and now | Failed passes | Model stood / refused, before | Now |
+|---|---|---|---|---|---|---|
+| cold random | 200 | none | 367,191 / 360,869 | 2,926 / 2,605 | 1 / 725 | 1 / 604 |
+| bundled random | 200 | none | 169,853 / 169,763 | 1,897 / 1,894 | 8 / 349 | 8 / 349 |
+| bundled defaults | 200 | none | equal | 12 / 12 | 0 / 0 | 0 / 0 |
+| coking random | 199 | 6, as stored | 487,149 / 487,101 | 1,777 / 1,776 | 183 / 150 | 183 / 150 |
+
+**Seeds whose end differs: one, cold 48.** It freezes 117.8 kg of crystals where it froze 108.9; its other printed end values are equal. Bundled 118 and coking 145 take slightly different passes to the same end.
+
+### Cold 48: why the two differ, and which is nearer
+
+- **The plant.** Two rigid tanks, one after the other, take LNG at about 150 K and CO2 gas. The CO2 freezes in them. A tank runs full of liquid, its last gas pocket closes, the pressure jumps, and the pocket opens again.
+- **Where they part, 2.45 s.** The first tank stands full at 72 bar. `flashes` gave the 0.55 s step an answer, which the step control then refused as too large a change, and a step of 0.27 s was taken. Without it that pass has no answer; the 0.27 s step is refused for its change and one of **0.14 s** is taken. So the new build takes the shorter step here. Both come to the same tank within 0.02 kg.
+- **Where it begins to matter, 23.7 s.** The pocket opens again. Here the build before takes the shorter step, 1 s against 2 s, because a failed pass had already cut its step. It leaves 400.8 kg in the tank, the new one 392.1 kg.
+- **Then the amounts wander.** At 300 s both hold 91.8 and 91.9 kg of crystals; at the end 108.9 and 117.8.
+- **Neither is nearer.** Traced on both builds with every step capped:
+
+| Longest step | Before, kg | Now, kg |
+|---|---|---|
+| the step control's own | 108.9 | 117.8 |
+| 0.5 s | 118.3 | 109.6 |
+| 0.1 s | 53.0 | 53.0, every step equal |
+| 0.02 s, at 350 s | not run | 104.4 (then the count of steps in an interval ends it) |
+
+  With a cap of 0.5 s the order turns round. At 0.1 s `flashes` changes nothing, and the end is half of the others. The amount does not settle as the steps shrink, so the 8.9 kg lies inside what the step size alone does in this plant. That is a finding about the closing gas pocket, not about `flashes`, and it was there before this batch's removals.
+
+**Not run, for the final lane:** the regression class (`fluidSolverRegression`), which `select` names, and the GameTests.
