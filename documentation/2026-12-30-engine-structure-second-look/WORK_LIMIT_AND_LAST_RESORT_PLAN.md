@@ -272,3 +272,20 @@ The review is `REMOVALS_REVIEW.md` in the batch folder (merged, `5cd512159`). Me
 - In the cold random worlds the model's step is tried 726 times and stands once. The likely reason is the crystals those worlds hold (a network with solids is refused at once); not counted.
 
 **Ruled** (owner, 2026-12-30: "Remove both"): `openFailedRegulators` and `liftForLevel` are removed, in package D's second part, after the fix of seed 47; verified by the picked tests, the replay gate and the quick check on the new tip. The five answers that never fired stay as they are.
+
+## 15. Where the batch stands (2026-12-30, 20:10)
+
+Packages B, C and D are built and merged into the batch branch (`2041bd248`). Against the solver before the batch (0.47.0), on the production build:
+
+| | Solved | State calls |
+|---|---|---|
+| 29 cases | 29 (28 before, within 3 million calls) | 6,927,874 for 10,587,949 (×0.65) |
+| 19 saved jobs | 19 | 1,096,458 for 1,138,795 (×0.96) |
+
+- No vessel or flow over its bound; one fitting 2.6 K off. The last selection picked 368 classes and 2,495 tests, all passing; no numeric reference moved in the whole batch.
+- The 200-seed quick check on the final code: 800 worlds, `refused=0`, one hold (coking seed 6, as in the stored lane).
+- Under `src/main`: 979 lines added and 114 removed in 14 files; under `src/test`: 449 added and 22 removed.
+
+Left: the final lane and the merge preparation, on the owner's word; package A, which waits for the first review's branch on `main`.
+
+Not in this batch, each for the owner to rule on when wanted: solids in the model's step (722 of its 725 refusals in the cold worlds are networks with solids); the vessels' heat solved with the fittings' (a vessel that gives more than it keeps); the first fill of an empty line on the model; the five answers that never fired on the replays (about 230 lines); the notice's prefix; the model on every step.
