@@ -489,8 +489,6 @@ public final class PassiveStepSolver {
     final MoverSuction suctions;
     /** The one-way closures ({@link OneWayClosures}): built with the solver, on its own model. */
     final OneWayClosures closures;
-    /** What a flow valve's line carries while it runs full of liquid ({@link LineCapacity}): built with the solver, on its own model. */
-    final LineCapacity lines;
     /** The device active set: start modes and transitions ({@link DeviceModes}): built with the solver, on its own model. */
     final DeviceModes devices;
     /** The phase active set: folds, phase checks, dry and emptying vessels ({@link PhaseActiveSet}): built with the solver, on its own model. */
@@ -500,7 +498,7 @@ public final class PassiveStepSolver {
     public PassiveStepSolver(FluidThermodynamics model){this(model,SolverOwnership.confinedToCurrentThread());}
     public PassiveStepSolver(FluidThermodynamics model,SolverOwnership ownership) {
         this.model=Objects.requireNonNull(model);this.ownership=Objects.requireNonNull(ownership);
-        transport=new ConservativeTransport.Workspace(ownership);balance=new BalanceStart(this,this.model);observations=new StepObservations(this,this.model);seeding=new StartSeeds(this,this.model);suctions=new MoverSuction(this,this.model);closures=new OneWayClosures(this,this.model);lines=new LineCapacity(this,this.model);devices=new DeviceModes(this,this.model);phaseSet=new PhaseActiveSet(this,this.model);
+        transport=new ConservativeTransport.Workspace(ownership);balance=new BalanceStart(this,this.model);observations=new StepObservations(this,this.model);seeding=new StartSeeds(this,this.model);suctions=new MoverSuction(this,this.model);closures=new OneWayClosures(this,this.model);devices=new DeviceModes(this,this.model);phaseSet=new PhaseActiveSet(this,this.model);
     }
     public record Result(List<FluidThermodynamics.State> states,double[] massFlows,double deltaTime,SparseNewton.Result numerical,
                          List<FlowControl.Mode> modes,double[] devicePressureChanges,double pumpWorkJoule,double[] externalMoles,double externalEnergyJoule,
@@ -706,7 +704,6 @@ public final class PassiveStepSolver {
         for(int e=conflicts.nextSetBit(0);e>=0;e=conflicts.nextSetBit(e+1))heldOpenings[e]=acceptedOpenings.getOrDefault(inputGraph.pipes().get(e).identity(),1.0);
         constants=SolveConstants.of(inputStates,inputGraph.pipes().size(),checkpoint,heldOpenings,ControlConstraints.standing(inputGraph),ControlConstraints.shutLines(inputGraph),ControlConstraints.series(inputGraph),inputGraph,rateOnly?0:dt);
         suctions.suctionFloors(inputGraph,inputStates,constants);suctions.readSuctions(inputGraph,rateOnly?0:dt,constants);suctions.vapourLocks(inputGraph,inputStates,constants.vapourLocked);
-        lines.begin(inputGraph.pipes().size());
         SolverDiagnostics.count(SolverDiagnostics.implicitSolves);
         // Diagnostics only (batch 2026-12-08-valve-law, step 0d): whether this solve's graph holds a flow valve; scanned only when enabled.
         final boolean flowValveSolve=SolverDiagnostics.ENABLED&&inputGraph.pipes().stream().anyMatch(PassiveStepSolver::flowValve);
@@ -974,7 +971,6 @@ public final class PassiveStepSolver {
                 if(beforeStrike!=null){seeds=PhaseActiveSet.unstruck(seeds,beforeStrike,struck,standing);beforeStrike=null;passStart=origin.start();continue;}
                 if(failure.lastVariables()==null)throw failure;
                 if(goesOn&&++failures>failuresAllowed)throw failure;
-                double[] trialFlows=Arrays.copyOfRange(failure.lastVariables(),equations.edgeOffset,equations.edgeOffset+graph.pipes().size());
                 // The empty line behind a pump that starts in this step is filled, once in a solve ({@link StartSeeds#startedPumps}).
                 if(!rateOnly&&!filledOnFailure) {
                     filledOnFailure=true;var filled=seeding.startedPumps(graph,seeds,Arrays.copyOfRange(equations.initial(),equations.edgeOffset,equations.edgeOffset+graph.pipes().size()),modes,boundaryClosed,dt,checkpoint);
@@ -1017,13 +1013,6 @@ public final class PassiveStepSolver {
                 // Decision D11: a phase a vessel's ports draw at their full capacity leaves the vessel within the step; a
                 // pass whose seed still holds it may have no root (see drainedSeeds).
                 if(changedSeeds==null)changedSeeds=equations.drainedSeeds(checkpoint);
-                // Batch 2026-12-22-test-world-vacuum-unit: where nothing else changed and the iterate drove a junction of a flow
-                // valve's line to the box's pressure floor, the valve asked for more than the line carries full of liquid; it
-                // regulates what the line carries (LineCapacity). The restart is counted in the pass's key: its modes may be the same.
-                if(changedSeeds==null) {
-                    var carried=lines.throttle(equations,modes,boundaryClosed,seeds,iterate,trialFlows,checkpoint);
-                    if(carried!=null){balanceLawFlows=carried.flows();seeds=carried.seeds();restarts++;passStart=new PassStart(null,true,null);continue;}
-                }
                 // Batch 2026-11-26-liquid-high-point (c1): where nothing else changed, a junction laid out without a vapour that
                 // the iterate drove to the box's pressure floor has no root as a liquid (a line's high point that its down leg
                 // pulls below the vapour pressure). It is laid out with its vapour at the root of its own balance under its
@@ -1212,7 +1201,7 @@ public final class PassiveStepSolver {
                     var modesWide=new ArrayList<>(modes);modesWide.set(deviceChange,FlowControl.Mode.VALVE_OPEN);
                     var wide=balance.balanceStart(from,modesWide,boundaryClosed,keep,checkpoint,from,-1,Double.NaN,deviceChange);
                     var pipe=graph.pipes().get(deviceChange);
-                    double target=lines.target(deviceChange,valve,PortStreams.endDensity(model,states.get(pipe.first()),PortEnd.first(graph,pipe)));
+                    double target=valve.targetMassFlow(PortStreams.endDensity(model,states.get(pipe.first()),PortEnd.first(graph,pipe)));
                     if(!(wide.balanced()[deviceChange]&&wide.transported()[deviceChange]>target))regulated=wide;
                 }
                 if(regulated.balanced()[deviceChange]){

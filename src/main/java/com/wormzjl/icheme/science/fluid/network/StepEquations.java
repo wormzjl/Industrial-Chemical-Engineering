@@ -1969,7 +1969,7 @@ final class StepEquations implements SparseNewton.Equations {
             // A fitted bypass's regulating valve holds the target's energy balance in place of its mass target (section 10, stage 2).
             case VALVE_REGULATING->{var valve=(FlowControl.Valve)pipe.control();if(valve.pressureControl())yield (st[a].pressure()-valve.targetPressure())/pressureScale;
                 if(mixed(edge))yield mixResidual(mixRows[edge],x,st,tr);
-                double target=solver.lines.target(edge,valve,suction.density);yield (flow-target)/Math.max(.001,target);}
+                double target=valve.targetMassFlow(suction.density);yield (flow-target)/Math.max(.001,target);}
             case VALVE_OPEN->head/pressureScale;
             case VALVE_CONFLICT->{double u=fixedOpenings[edge];yield u==0?flow:(head-.5*flow*flow/(suction.density*boreArea(pipe)*boreArea(pipe))*(1/(u*u)-1))/pressureScale;}
             // A mover refused for the slice (decision D6) is closed: its flow is exactly zero.

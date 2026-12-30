@@ -117,7 +117,7 @@ final class DeviceModes {
             if(!Double.isNaN(equations.fixedOpenings[i]))return equations.fixedOpenings[i]==0?FlowControl.Mode.CLOSED:FlowControl.Mode.VALVE_CONFLICT;
             if(valve.bare())return FlowControl.Mode.VALVE_OPEN;
             if(!valve.pressureControl()) {
-                double planned=solver.lines.target(i,valve,rho);boolean stands=solver.constants.standing.get(i);
+                double planned=valve.targetMassFlow(rho);boolean stands=solver.constants.standing.get(i);
                 if(planned==0&&!stands)return FlowControl.Mode.CLOSED;
                 // HEAT_CONTROL_PLAN.md section 10, stage 2: a fitted bypass's regulating valve is tested on the flow its row asks of its
                 // leg at this point (StepEquations#mixTarget): open where that is more than the open valve passes, shut where it is
@@ -208,7 +208,7 @@ final class DeviceModes {
         for(int e=0;e<modes.size();e++) {
             var mode=modes.get(e);var pipe=graph.pipes().get(e);
             if(closed[e]||mode!=FlowControl.Mode.VALVE_OPEN&&(mode!=FlowControl.Mode.VALVE_REGULATING||!start.balanced()[e])||!ControlConstraints.flowRegulator(graph,e))continue;
-            double target=solver.lines.target(e,(FlowControl.Valve)pipe.control(),PortStreams.endDensity(model,graph.reservoirs().get(pipe.first()).state(),PortEnd.first(graph,pipe)));
+            double target=((FlowControl.Valve)pipe.control()).targetMassFlow(PortStreams.endDensity(model,graph.reservoirs().get(pipe.first()).state(),PortEnd.first(graph,pipe)));
             double open=mode==FlowControl.Mode.VALVE_OPEN?start.transported()[e]:solver.initialMassFlow(graph,pipe);
             var next=flowValve(stands.get(e),open,target);
             // A valve that stands and is over its set changes places with one the balance then leaves short of its own: a balance opens none by itself.
@@ -308,7 +308,7 @@ final class DeviceModes {
         var graph=equations.graph;
         for(int edge=0;edge<flows.length;edge++)if(regulatesFlow(graph,modes,boundaryClosed,edge)&&(last==null?!equations.mixed(edge):Double.isNaN(equations.mixTarget(edge,last)))) {
             var pipe=graph.pipes().get(edge);
-            flows[edge]=solver.lines.target(edge,(FlowControl.Valve)pipe.control(),PortStreams.endDensity(model,equations.seeds.get(pipe.first()),PortEnd.first(graph,pipe)));
+            flows[edge]=((FlowControl.Valve)pipe.control()).targetMassFlow(PortStreams.endDensity(model,equations.seeds.get(pipe.first()),PortEnd.first(graph,pipe)));
         }
         var full=last==null?solver.emptyings:null;
         return openUnbalanced(graph,modes,boundaryClosed,startClosed,flows,groups(graph,modes,boundaryClosed),last==null,full)
