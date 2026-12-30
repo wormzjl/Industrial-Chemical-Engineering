@@ -13,7 +13,7 @@ import org.jetbrains.annotations.Nullable;
  * The phase active set of a step solve's passes: the outer phase check of a converged point ({@link #phaseCorrection},
  * a vessel's own split {@link #vesselSplit}) and of a failed pass's iterate ({@link #foldedIterate}), the seeds' trace
  * folds ({@link #foldedSeeds}) and the reconstruction's ({@link #phaseFolded}, {@link #recordFolds},
- * {@link #phaseAppeared}), a rigid vessel flashed at its volume on a failed Newton ({@link #flashes}), the vessels a
+ * {@link #phaseAppeared}), the vessels a
  * pass runs dry ({@link #emptyingGraph}, {@link #emptyings}, {@link #stockSeeds}, {@link #keptEmptying}, {@link #heldBack}) and the
  * vessels it lays out dry ({@link #anyDry}, {@link #filled}). One per solver ({@code PassiveStepSolver.phaseSet}), built
  * with it; it reads the solve's input states through {@code solver} and holds no state of its own: the pass's emptying
@@ -26,30 +26,6 @@ final class PhaseActiveSet {
     /** The solver's thermodynamics, the same object. */
     private final FluidThermodynamics model;
     PhaseActiveSet(PassiveStepSolver solver,FluidThermodynamics model){this.solver=solver;this.model=model;}
-    /**
-     * Batch 2026-11-10-rigid-reservoir (RIGID_RESERVOIR_PLAN.md 4.2) on a failed Newton: a rigid vessel whose seed holds no gas
-     * cannot give up volume as a liquid alone below its vapour pressure (a liquid-full tank drained below its bubble point has
-     * no liquid-only root). Each such vessel whose iterate holds less than its seed, or none the network can state, is seeded
-     * at the engine's fixed-volume equilibrium of the iterate's amounts and energy, once per solve ({@code flashed}); null
-     * where none is. The seed list is otherwise the pass's own.
-     */
-    List<FluidThermodynamics.State> flashes(StepEquations equations,double[] last,List<FluidThermodynamics.State> seeds,boolean[] flashed,Runnable checkpoint) {
-        List<FluidThermodynamics.State> states;
-        try{states=equations.states(last);}catch(IllegalArgumentException outsideDomain){return null;}
-        List<FluidThermodynamics.State> result=null;
-        for(int i=0;i<seeds.size();i++) {
-            var node=equations.graph.reservoirs().get(i);var seed=seeds.get(i);
-            if(flashed[i]||node.kind()!=PassiveNetwork.NodeKind.RESERVOIR||!node.inventory().rigid()||holdsNoFluid(node)||FluidThermodynamics.holdsPhase(seed,FluidThermodynamics.GAS))continue;
-            var at=states.get(i);if(!(at.pressure()<seed.pressure()))continue;
-            FluidThermodynamics.State own;
-            try{own=model.equilibriumAtVolume(at.temperature(),at.pressure(),at.internalEnergy()-at.solidMoments().internalEnergy(at.temperature()),node.inventory().volume()-at.solidMoments().volume(),PhaseLayout.totalAmounts(at),checkpoint);}
-            catch(IllegalArgumentException refused){continue;}
-            if(own==null||!FluidThermodynamics.holdsPhase(own,FluidThermodynamics.GAS))continue;
-            flashed[i]=true;if(result==null)result=new ArrayList<>(seeds);
-            result.set(i,model.folded(own.withSolidState(seed.solids(),seed.solidMoments()),false,true));
-        }
-        return result;
-    }
     /**
      * The outer phase check of a converged pass's point, node by node ({@link StepPhaseRules#phaseCheck}, owner
      * decisions D25 and D26): a phase leaves a node only when the solve empties it (the trace fold, which the
