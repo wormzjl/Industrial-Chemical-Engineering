@@ -232,3 +232,25 @@ The model's step is taken where a step's exact solve first fails. This replaces 
 - **Size:** about 1,200 lines. With package B's 250 the batch is near its 1,500 lines; package A (150 lines, another lane) may become a batch of its own.
 
 The brief is "Package C" in the batch's briefs; the review will be `MODEL_STEP_REVIEW.md` in the batch folder.
+
+## 13. Package C built, and what is left (2026-12-30)
+
+Package C is merged into the batch branch (`c32e6d9a0`); its review is `MODEL_STEP_REVIEW.md` in the batch folder. On the production build, against the stored runs of today's solver:
+
+| | Solved | Steps taken / refused (before) | State calls |
+|---|---|---|---|
+| 29 cases | 29 | 165 / 19 (174 / 28) | ×0.77 |
+| 19 saved jobs | 19 | 115 / 10 (116 / 11) | ×0.97 |
+
+- With the first scope the model steps in on 3 of the 29 cases; 26 end as before to the last printed digit. valves-in-turn gives 2.36 of the 2.38 million state calls saved.
+- No vessel or flow is over its bound; one fitting is 2.6 K off (bottoms-pump-outruns, not traced).
+- All picked lane tests pass; no numeric reference moved. An exact step fails in 31 of 506 picked classes, and a model step stands in 15 of them. Two tests of behaviour are restated (`BoundPumpTest`: 40 slices of 4 s for 8 of 20 s; `NetworkRegimeTest`: a second forced failure), and one found a defect of the step, now refused (a booking that does not settle).
+- Under `src/` the batch is 1,402 lines added in 17 files, tests included.
+
+Left in this batch:
+
+1. **Package D, first part** (started): each of the pass loop's answers to a failed pass counted on the cases and jobs, and taken out in scratch classes, to see which the model's step makes unnecessary; the 200-seed quick check of the batch's tip. Every removal is put to the owner first.
+2. **The final lane and the merge preparation** (changelog, version, the translation of one new key, the code guide's chapter on the step solver, tooling cleanup), on the owner's word.
+3. **Package A** (the counted job limit) still waits for the first review's branch on `main`. It is in another lane and can be a batch of its own.
+
+Open for the owner from package C's review: the notice's prefix "outside data range:"; a vessel that gives more than it keeps in a step has its model step refused (the vessels' heat solved with the fittings' would probably cure it); after a model step an air cooler's share, a bypass valve's target and the asked ports keep their last reading for that step.
