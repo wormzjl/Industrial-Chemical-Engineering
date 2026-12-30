@@ -9,7 +9,7 @@ Batch `2026-12-30-work-limit-and-last-resort`, thread branch `claude/booking-fro
 - **Translation commit:** one line in four languages (`5c12b7525`).
 - **Tools:** `network-rows-model` removed as single-use (`c9d45844d`). Nothing of the batch is in `src/main` that only tests reach.
 - **Saved and wire formats:** none changed.
-- **Final lane:** tests and regression green; **one of 212 GameTests failed**, a race in the test between the server's ticks and a worker (section 5). Its one replay alone passes on the values of 0.47.0's lane. The test is not changed; that is open.
+- **Final lane:** tests and regression green; **one of 212 GameTests failed**, a race in the test between the server's ticks and a worker (section 5). The test's waits are now paced to the worker, and the four tests of its class pass (`fb5ccd72b`).
 - **Campaign, on `75166ac1f`:** `refused=0` in all 66 watch seeds, 62 clean. **Cold 226 holds, which ran clean in 0.47.0's lane;** coking 279 no longer holds.
 
 ## 1. Tutorial: no change
@@ -96,9 +96,18 @@ What a player meets of this batch is one sentence, two config settings and a cha
 
 - **The replay passes** with rises 12.394 / 14.953 / 13.520 K and 56.156 % removed. 0.47.0's lane read the same to nine digits. So the reactor's steady state has not moved.
 - **Is it this batch's?** The test's wait is as it was, and no reactor code changed. In 0.47.0's lane the first table removed 42.2 %, in this lane 49.5 % and in the replay 50.1 %, so what it is made on differs from run to run. Whether the batch makes a close first table more likely was not measured.
-- **First form of a fix, `75166ac1f`: not enough.** A cycle counted only while no table was on its way. The four batches of the class ran once on it. R-301, R-501 and R-502 pass on 0.47.0's values. **R-401 ran into the wait's limit**, with 0 cycles seen and a table on its way.
-  - R-401 cokes. A table is asked again when a zone's activity has moved by 2 %. In the replay zone 1 fell to 0.968 within 29 cycles, which is about what the worker needs for one table while the test server ticks flat out. So a table is always on its way.
-  - At the limit the bed had aged out of the 2 K: 10.46 / 12.81 / 12.01 K. The limit was not raised. The next form is to be ruled on.
+- **First form of a fix, `75166ac1f`, taken out again.** A cycle counted only while no table was on its way. R-401 then ran into the wait's limit with 0 cycles seen. Its catalyst ages, and it asks for a table again at each 2 % of a zone's activity. While the test server ticks flat out, that is about as often as the worker delivers one, so a table is always on its way.
+- **The fix, `fb5ccd72b` (ruled by the main thread): the waits are paced.** Every wait of the four benches first calls `CrudeUnitPlant.Rig.paced()`, which holds the tick until no solve runs on a worker. The column tests do the same. A table is then in force when the game would have it. The count, its 2 K and the sulfur's bound are those of 0.47.0. Nothing changed in `src/main`.
+- **The four batches of the class ran once on `fb5ccd72b`, by name: 4 of 4 pass.** What each reactor was judged on:
+
+| Reactor | Rises, sheet, K | Rises, 0.47.0's lane, K | Rises now, K | Sulfur removed: sheet / 0.47.0 / now, % |
+|---|---|---|---|---|
+| R-301 | 10.61 / 6.24 | 10.60 / 6.22 | 10.60 / 6.21 | 99.99927 / 99.99925 / 99.99925 |
+| R-401 | 12.40 / 14.95 / 13.54 | 12.39 / 14.95 / 13.52 | 12.14 / 14.68 / 13.34 | 56.18 / 56.16 / **55.31** |
+| R-501 | 26.14 / 8.56 / 13.99 / 9.26 | 26.07 / 8.55 / 14.02 / 9.29 | 26.06 / 8.55 / 14.03 / 9.29 | 99.869 / 99.867 / 99.866 |
+| R-502 | 5.80 / 6.87 / 8.17 / 9.79 | 5.80 / 6.85 / 8.15 / 9.77 | 5.79 / 6.84 / 8.13 / 9.74 | 96.91 / 96.89 / 96.86 |
+
+- **R-401 ends 0.9 points under its sheet**, for the 1 point expected and the 2 points allowed. Paced, it is judged on a later table than in 0.47.0's lane, one asked after the catalyst had aged. The zones' activities at the end were not logged. Over its counted cycles its first zone read 11.71 to 12.34 K, and R-301's 10.60 to 11.33 K, all within the 2 K.
 - **Other GameTests that wait on a unit whose table a worker solves:** none has this defect, none was changed.
   - `UnitRun` (hydrogen, sour water and treating units, and the hydroprocessing review worlds): three reports in a row, 600 ticks apart. It has the same form, but each report is judged by the same bounds as the result, so no late table can fail it.
   - `ColumnOperationReviewWorld`: reports in a row on a solved table; a column off its table does not count, and it holds the tick while a solve runs.
@@ -124,7 +133,7 @@ What a player meets of this batch is one sentence, two config settings and a cha
 
 ## 6. For the merge
 
-- **Open: the residue reactor's GameTest** (section 5). The GameTest step is not stamped as passed, so the next lane runs it again.
+- **The residue reactor's GameTest** is fixed (section 5). In the lane on `c9d45844d` 211 of 212 GameTests passed; the four of this class passed on `fb5ccd72b`. The GameTest step is not stamped as passed, so the next lane runs it again.
 - **The changelog's count of the jobs solved before** is corrected on the batch branch (`ae8566048`). Both readings had a basis: the solver before the batch solves 28 of the 29 within the cases' bound of 3 million state calls, and all 29 within 4 million (valves-in-turn takes 3,217,873). The entry now gives the dearest job's cost.
 - **Open: cold seed 226** (section 5).
 - Left to the merge commit: the version, the changelog's heading, and the date on which the three batches of 2026-12-30 reached `main` in `documentation/INDEX.md`.
