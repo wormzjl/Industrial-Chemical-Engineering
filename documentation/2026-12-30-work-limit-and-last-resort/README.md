@@ -29,7 +29,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 
 ## History
 
-- 2026-12-30, night: the merge prepared (owner: "Prepare the merge"; [MERGE_PREP_REVIEW.md](MERGE_PREP_REVIEW.md)): seven chapters of the code guide, one line in four languages, `tools/network-rows-model/` removed, no tutorial change. The lane: tests and regression green, 211 of 212 GameTests; the residue reactor's test read its first table before the second was solved, and passes in its replay. Then its class's waits were paced to the worker (`fb5ccd72b`, 4 of 4 pass), and the campaign's watch list ran: 62 of 66 clean, cold 226 held again.
+- 2026-12-30, night: the merge prepared (owner: "Prepare the merge"; [MERGE_PREP_REVIEW.md](MERGE_PREP_REVIEW.md)): seven chapters of the code guide, one line in four languages, `tools/network-rows-model/` removed, no tutorial change. The lane: tests and regression green, 211 of 212 GameTests; the residue reactor's test read its first table before the second was solved, and passes in its replay. Then its class's waits were paced to the worker (`fb5ccd72b`, 4 of 4 pass), and the campaign's watch list ran: 62 of 66 clean, cold 226 held again. Five replays of it alone: package C brought the hold back, none of the removed rules did.
 - 2026-12-30, 22:35: the four removals reviewed by the main thread and merged into the batch branch. The gate repeats from the stored run: 29 of 29 cases at 6,325,487 state calls with every end as before, ×0.60 of the solver before this batch. Packages A to D are complete; the final lane and the merge preparation wait for the owner's word.
 - 2026-12-30, night: package D, fourth part (owner: "Remove the four"): `shutReversed`, `openStarved`, `flashes` and `LineCapacity` removed (`2d56c81db`, `aafbb296c`, `a8077f16b`, `22446a185`), 232 lines net. The 29 cases end where they did at x0.913 of the state calls; the quick check has no new hold, and one seed of 800 ends with another amount of crystals ([RULES_REVIEW.md](RULES_REVIEW.md), "Built").
 - 2026-12-30, night: `SolveWorkOrderTest` (`9cb3f5cd3`) solves four held jobs in both orders and found two kept results that the work limit counted; both are on hold now (`dab6e3f86`; 500 picked classes, 3,451 tests, all pass).
@@ -55,7 +55,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 
 ## Open items
 
-- Cold watch seed 226 holds again at tick 2,705, as before 2026-12-25; it ran clean in 0.47.0's lane ([MERGE_PREP_REVIEW.md](MERGE_PREP_REVIEW.md), section 5).
+- Cold watch seed 226 holds again at tick 2,705, as before 2026-12-25. It runs clean on package B and holds from package C on; the mechanism is a candidate, not measured ([MERGE_PREP_REVIEW.md](MERGE_PREP_REVIEW.md), section 5).
 - A rigid cold tank whose last gas pocket closes and opens again: the crystals it ends with depend on the step size (cold seed 48, 53 to 118 kg, before the removals too; [RULES_REVIEW.md](RULES_REVIEW.md), "Built").
 - Solids are outside the model's step: 722 of its 725 refusals in the cold worlds of the quick check.
 - From package C: the open list of [MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md): the notice's prefix, a vessel that gives more than it keeps in a step.

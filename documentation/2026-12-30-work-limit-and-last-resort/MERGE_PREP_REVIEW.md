@@ -10,7 +10,7 @@ Batch `2026-12-30-work-limit-and-last-resort`, thread branch `claude/booking-fro
 - **Tools:** `network-rows-model` removed as single-use (`c9d45844d`). Nothing of the batch is in `src/main` that only tests reach.
 - **Saved and wire formats:** none changed.
 - **Final lane:** tests and regression green; **one of 212 GameTests failed**, a race in the test between the server's ticks and a worker (section 5). The test's waits are now paced to the worker, and the four tests of its class pass (`fb5ccd72b`).
-- **Campaign, on `75166ac1f`:** `refused=0` in all 66 watch seeds, 62 clean. **Cold 226 holds, which ran clean in 0.47.0's lane;** coking 279 no longer holds.
+- **Campaign, on `75166ac1f`:** `refused=0` in all 66 watch seeds, 62 clean. **Cold 226 holds, which ran clean in 0.47.0's lane;** five replays put it on package C, not on a removed rule; coking 279 no longer holds.
 
 ## 1. Tutorial: no change
 
@@ -127,13 +127,35 @@ What a player meets of this batch is one sentence, two config settings and a cha
 | coking random | 31 of 34 | 30 | 6, 621, 678 |
 
 - `refused=0` in every seed. No hold is a work-limit or a stall-guard hold.
-- **Cold 226, class E5 (the step's line search stalls), tick 2,705, island 41:** "Substep refinement exhausted: Newton line search stalled at residual 0.264; active-set pass=0". It held at the same tick with nearly the same residual (0.264) in every stored lane from 2026-12-10 to 12-24, and ran clean on 2026-12-25 and 2026-12-30. So a cure that came between is lost again in this batch. Which change lost it was not traced.
-- **No step on the model was taken:** the hold's list of reasons names none. The harness does not print why it was refused.
+- **Cold 226, class E5 (the step's line search stalls), tick 2,705, island 41:** "Substep refinement exhausted: Newton line search stalled at residual 0.264; active-set pass=0". It held at the same tick with nearly the same residual (0.264) in every stored lane from 2026-12-10 to 12-24, and ran clean on 2026-12-25 and 2026-12-30. So a cure that came between is lost again in this batch: by package C, see below.
+- **What the hold's list of reasons says about the model's step:** it names none, but it counts only the steps on the model that were accepted, and only in the held interval. A step on the model that was solved and then thrown away does not show in it.
 - Coking 6 and 621 hold at the ticks they held at before (1,702 and 1,554). Coking 678 holds later, at tick 3,782 for 2,055, on another island. **Coking 279 held in 0.47.0's lane and runs to its end now.**
+
+### Cold seed 226, traced to package C
+
+The seed alone, one replay a commit, five in all, each with the campaign step's harness and options.
+
+| Commit | What it holds | Cold 226 |
+|---|---|---|
+| `bb0eb3e7e` | package B: the booking from the step's start | **clean**, to tick 15,063 |
+| `c32e6d9a0` | package C: the model's step where the exact step fails | **holds** |
+| `2041bd248` | package D, first and second part | holds |
+| `6f8fa5176` | before the last four removals, with package A | holds |
+| `aafbb296c` | `shutReversed` and `openStarved` out, `flashes` still in | holds |
+
+- **Every held replay is the campaign's hold:** tick 2,705, island 41, residual 0.2635969875086625. None of the six removed rules and nothing of package A is the cause. No rule comes back.
+- **The network:** a tank just placed, empty, at 1 bar; three carbon dioxide generators of 26 to 52 bar feed it over three fittings, and one generator of liquefied gas directly. **It holds no solids and no filter**, so the model's step is not refused for those.
+- **Of 20 trials in the held interval one was solved,** and it was thrown away because the state changed too much in it. The other 19 found no answer, at ever shorter steps.
+- **Candidate, read and not measured:** the solved trial was a step on the model, and the shorter exact steps start from its point.
+  - A trial that is solved leaves its end as the next trial's start (`carry`). A trial that fails puts the old start back, on purpose: a start that no accepted step holds can leave no answer at any size (`solveExact`).
+  - `PassiveStepSolver.solve` puts the exact step's marks back only where the model's step is refused. Where it is solved, and the interval then rejects its size, its approximate end stays as the start.
+  - Against it: the lanes of 12-10 to 12-24 held at the same tick with the same list of reasons and had no model. So a poor start can also come from an exact trial.
+  - Also possible: a step on the model that was accepted in an earlier interval. The harness prints no count of them.
+- **Not fixed.** The ruling asks for a stop where a package is the cause.
 
 ## 6. For the merge
 
 - **The residue reactor's GameTest** is fixed (section 5). In the lane on `c9d45844d` 211 of 212 GameTests passed; the four of this class passed on `fb5ccd72b`. The GameTest step is not stamped as passed, so the next lane runs it again.
 - **The changelog's count of the jobs solved before** is corrected on the batch branch (`ae8566048`). Both readings had a basis: the solver before the batch solves 28 of the 29 within the cases' bound of 3 million state calls, and all 29 within 4 million (valves-in-turn takes 3,217,873). The entry now gives the dearest job's cost.
-- **Open: cold seed 226** (section 5).
+- **Open: cold seed 226**, lost by package C (section 5). It needs a ruling.
 - Left to the merge commit: the version, the changelog's heading, and the date on which the three batches of 2026-12-30 reached `main` in `documentation/INDEX.md`.
