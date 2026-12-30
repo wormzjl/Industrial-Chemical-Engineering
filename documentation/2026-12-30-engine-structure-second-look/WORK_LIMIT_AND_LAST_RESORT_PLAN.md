@@ -296,3 +296,17 @@ Not in this batch, each for the owner to rule on when wanted: solids in the mode
 - Its replay set was taken over onto this branch (`1c7529ab7`): `HeldJobCasesTest` in `holdGates`, its reader `SolverJobText`, the 22 lane cases, `tools/held-job-cases/` with the seven dear cases. Its review and its model tool came with it as concluded research. Its other code (P5: every unit owes what a line takes beyond its account) is not taken over.
 - Package A follows section 3, with these changes: its measurement (A0) runs on the cases now on this branch; the model's step counts into the work; a result that arrives after 45 s but inside the stall guard is committed; the stored cut-off jobs are listed with what the new limit does to each.
 - The merge preparation follows package A.
+
+## 17. Package A built (2026-12-30, 21:40)
+
+Merged into the batch branch (`933a53d00`); its review is `WORK_LIMIT_REVIEW.md` in the batch folder.
+
+- **The unit.** No sum of up to three of the existing counters predicted a case's time within 30 % (state calls alone miss by up to 90 %). With two new counts it is within 25 %: work = the laws the pressure and flow model evaluates + the compounds of each equation-of-state evaluation + 40 for each phase a Jacobian takes from a tangent. One unit is 98 ns on the owner's machine; the limit is 450 million units, about 45 s.
+- **The same on every run.** Work whose result is kept for a later use (four places) is not counted, since whether a job finds the result depends on what ran before. With that the three counts are equal in two runs of all 29 cases in opposite order.
+- **The stall guard** is a setting of its own, `solver.stallMilliseconds` (300 s, up to 600 s): `solver.deadlineMilliseconds` also ends the shared solve service's plant jobs, and a written config value would not take a new default (ruled by the main thread).
+- **Nothing moved:** the 29 cases end as before; 714 picked classes pass, `HeldJobCasesTest` among them on its first run on this branch.
+- **The stored cut-offs:** of 135, at least 49 were cut below the new limit and would have run on. On today's solver no replay reaches the limit; the largest does a third of it.
+
+Open from it: the column, still, desalter, purifier, storage and pollution jobs are still ended by the wall clock at 45 s; a computer more than about six times slower reaches the guard before the limit; a new kept result in the solver needs a hold around it (a test for that is asked).
+
+**The 12 remaining failure answers** (owner, 2026-12-30: "Test all 12"): each is being tested by removal, on the replays and on the lane tests in which it fires, in scratch; the verdicts will be `RULES_REVIEW.md` in the batch folder. Nothing is removed without a ruling.
