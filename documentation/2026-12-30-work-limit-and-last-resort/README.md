@@ -12,6 +12,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 - The review it follows: [ENGINE_STRUCTURE_SECOND_LOOK_REVIEW.md](../2026-12-30-engine-structure-second-look/ENGINE_STRUCTURE_SECOND_LOOK_REVIEW.md).
 - Package B: [BOOKING_FROM_START_REVIEW.md](BOOKING_FROM_START_REVIEW.md).
 - The trial before package C: [EVERY_STEP_TRIAL_REVIEW.md](EVERY_STEP_TRIAL_REVIEW.md).
+- Package C: [MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md).
 
 ## Packages
 
@@ -20,11 +21,12 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 | A | The job limit in counted work | Waits: its lane is held by the first review's branch (`claude/gallant-bouman-9fcf9d`, not merged), and its first step needs that branch's replay cases |
 | B | The booking from the step's start | Built, reviewed and merged 2026-12-30 ([BOOKING_FROM_START_REVIEW.md](BOOKING_FROM_START_REVIEW.md)) |
 | T | Trial: the model on every step, with the vessels' response (probe only; owner, 2026-12-30: "Trial before C") | Done and merged 2026-12-30 ([EVERY_STEP_TRIAL_REVIEW.md](EVERY_STEP_TRIAL_REVIEW.md)) |
-| C | The pressure and flow model, and its step where the exact step first fails (owner, 2026-12-30: "First failed step"; plan, section 12) | Started 2026-12-30 in the same thread |
+| C | The pressure and flow model, and its step where the exact step first fails (owner, 2026-12-30: "First failed step"; plan, section 12) | Built 2026-12-30 ([MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md)); three picked tests fail and wait for a ruling |
 | D | Qualification, campaign, removals | Waits for C |
 
 ## History
 
+- 2026-12-30: package C built (C0 to C7). The step where the exact one first fails is taken on the pressure and flow model: 29 of 29 cases at x0.78 and 19 of 19 jobs at x0.99 of the state calls. Three of 3,652 picked tests fail, one on a defect of the step ([MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md)).
 - 2026-12-30, 17:15: the owner chose package C's form: the model's step where the exact step first fails. Package C started in the trial's thread (plan, section 12).
 - 2026-12-30, 17:10: the trial reviewed by the main thread (its totals repeat from the stored runs with `cases-compare.mjs`) and merged into the batch branch. Package C's form is put to the owner (plan, section 11).
 - 2026-12-30, evening: trial T, the model on every step, in the probe only ([EVERY_STEP_TRIAL_REVIEW.md](EVERY_STEP_TRIAL_REVIEW.md)). With the vessels' rows and the fluid at the step's end it solves the 29 cases and the 19 saved jobs within the vessel and flow bounds, at x0.51 and x0.90 of today's state calls; a step that does not close goes to the exact solver. Its reading: package C first as the last resort, with that form in it.
