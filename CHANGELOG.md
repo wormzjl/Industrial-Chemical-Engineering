@@ -15,6 +15,23 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Changed
+
+- A step of the pipe network whose exact solve fails is taken on a pressure and flow balance of the island and booked exactly from its start; before, it was halved and searched again, and an island whose steps kept failing held (batch `2026-12-30-work-limit-and-last-resort`, packages B and C, after the review `2026-12-30-engine-structure-second-look`; owner 2026-12-30: "First failed step"; merges `bb0eb3e7e`, `c32e6d9a0`). Where that step does not stand, the shorter exact step follows as before. Islands with solids or a filter, and a step that first fills an empty line or meets a dry vessel, stay with the exact solve. An interval that holds such a step says so on its status line and grounds no rest certificate. Of 29 replayed jobs that had held large plants all 29 now solve (28 before), at 0.60 of the state calls with the removals below, every vessel within 1 % and every flow within 6 % of the exact answer.
+- An island's solve is cut off after a fixed amount of counted work and no longer by the wall clock, so the same save is cut at the same place on every computer (package A; merge `933a53d00`): config `solver.workLimit`, 450 million units, about 45 s of a fast desktop processor. The wall clock is a stall guard in a setting of its own, `solver.stallMilliseconds` (300 s). `solver.deadlineMilliseconds` keeps its value and now ends only the plant jobs (column, still, desalter, purifier, storage, pollution).
+
+### Removed
+
+- Six rules of the step solver, each tested by removal on the replayed jobs, on the tests in which it fires and in 800 random worlds (package D; owner 2026-12-30: "Remove both", "Remove the four"; merges `2041bd248`, `f7f435e6c`): `openFailedRegulators`, `liftForLevel`, `shutReversed`, `openStarved`, `flashes` and `LineCapacity`. A pass that fails where one of them fired now ends the solve, and the balance's step or a shorter step takes over. The cut-off line of the log no longer says `opened_all=`.
+
+### Fixed
+
+- A vessel whose closure failed after a phase below the vanishing share had been folded away was read in the wrong layout and threw (`InventoryEquilibrium`; bundled fuzz seed 47; commit `3abf8c625`).
+
+### Added
+
+- The jobs that held large plants as a replay set: `HeldJobCasesTest` (`holdGates`) with 22 cases as text, and `tools/held-job-cases/` with seven dear ones, taken over from the review `2026-12-30-engine-structure-review` (commit `1c7529ab7`). `tools/engine-probe/` runs a saved job or the cases through any build and compares the ends.
+
 ## [0.47.0] - 2026-12-30
 
 ### Added
