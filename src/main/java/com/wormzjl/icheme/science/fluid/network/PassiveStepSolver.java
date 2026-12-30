@@ -399,7 +399,7 @@ public final class PassiveStepSolver {
     private List<PassiveNetwork.Pipe.Identity> beAcceptedPipes=List.of();
     private long[] beAcceptedNodeIds=new long[0];
     /** The interval solver accepted a step of this structure. */
-    void markBackwardEulerAccepted(PassiveNetwork graph,Result result){fillsFirst=false;beAcceptedPipes=identitiesOf(graph);beAcceptedNodeIds=nodeIds(graph);rememberOpenings(graph,result.massFlows(),result.devicePressureChanges(),result.modes());}
+    void markBackwardEulerAccepted(PassiveNetwork graph,Result result){fillsFirst=false;beforeModel=null;beAcceptedPipes=identitiesOf(graph);beAcceptedNodeIds=nodeIds(graph);rememberOpenings(graph,result.massFlows(),result.devicePressureChanges(),result.modes());}
     /** Whether no step of this structure has been accepted yet: the cold start after compile, a topology change, or a job
      * start with no committed interval on this structure. */
     boolean backwardEulerCold(PassiveNetwork graph){return !(sameLines(beAcceptedPipes,identitiesOf(graph))&&Arrays.equals(beAcceptedNodeIds,nodeIds(graph)));}
@@ -448,7 +448,7 @@ public final class PassiveStepSolver {
     void rest() {
         ownership.check("Each executing island job needs its own step workspace");
         if(preparedPass!=null){preparedPass.giveUpPrepared();preparedPass=null;}
-        lastSolve=null;carry=CarriedPoint.none();beforeTake=null;fillsFirst=false;constants=SolveConstants.none();
+        lastSolve=null;carry=CarriedPoint.none();beforeTake=null;beforeModel=null;fillsFirst=false;constants=SolveConstants.none();
         balanceFor=null;balanceCache=null;balanceClosedFor=null;
     }
     /** The same pipe identities and node ids. */
@@ -518,17 +518,21 @@ public final class PassiveStepSolver {
     /**
      * One step. Where its exact solve fails, the step is taken on the pressure and flow model ({@link #modelStep}; owner decision of 2026-12-30): halving it instead asked
      * a held island for tens of solves, each of which failed for the reason of the first. A failure a phase hold decided stays a hold. Where the model's step does not
-     * stand either, the first failure is thrown and all is as the exact solve left it, so the shorter step that follows is the one it always was. A rate solve moves
-     * nothing and is never taken so.
+     * stand either, the first failure is thrown and all is as the exact solve left it, so the shorter step that follows is the one it always was. So it is where the interval
+     * refuses the model's step ({@link #beforeModel}). A rate solve moves nothing and is never taken so.
      */
     private Result solve(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
+        if(beforeModel!=null) {
+            // The runs the interval reopens for this very try stay asked for ({@link #reopenNext}).
+            var reopened=keepOpen;stand(beforeModel);beforeModel=null;if(!reopened.isEmpty())keepOpen=reopened;
+        }
         if(rateOnly)return solveExact(inputGraph,dt,checkpoint,true,acceptedEndpointModes);
         var start=marks();
         try{return solveExact(inputGraph,dt,checkpoint,false,acceptedEndpointModes);}
         catch(SparseNewton.Nonconvergence failed) {
             if(SparseNewton.phaseHold(failed)!=null)throw failed;
             var left=marks();stand(start);
-            try{return modelStep(inputGraph,dt,checkpoint,acceptedEndpointModes);}
+            try{var step=modelStep(inputGraph,dt,checkpoint,acceptedEndpointModes);beforeModel=left;return step;}
             // A refusal is what the interval's controller takes for a rejected trial of the exact step: no answer, or a state the thermodynamics refuse, whose refusals and
             // phase holds are IllegalArgumentExceptions too. The one refusal of the passes that is neither, StepEquations.PhaseLeaves, is thrown at a Newton's accepted point,
             // which this step has not. Anything else is no refusal and passes through as it is: the job's deadline, a cancellation, a defect.
@@ -536,14 +540,21 @@ public final class PassiveStepSolver {
             catch(RuntimeException|Error other){stand(left);throw other;}
         }
     }
-    /** What a solve takes up at its start and leaves for the next: the point, the lines just reopened, the first fill, the take, the balance it started from. */
+    /** What a solve takes up at its start and leaves for the next: the point, the lines just reopened, the first fill, the take, the balance it started from, the structure last solved. */
     private record Marks(CarriedPoint carry,Set<PassiveNetwork.Pipe.Identity> keepOpen,boolean fillsFirst,CarriedPoint beforeTake,boolean stepTooLong,
-                         PassiveNetwork balanceFor,BalanceStart.Start balance,boolean[] balanceClosed) {}
-    private Marks marks(){return new Marks(carry,keepOpen,fillsFirst,beforeTake,stepTooLong,balanceFor,balanceCache,balanceClosedFor);}
+                         PassiveNetwork balanceFor,BalanceStart.Start balance,boolean[] balanceClosed,List<PassiveNetwork.Pipe.Identity> acceptedPipes,long[] acceptedNodeIds) {}
+    private Marks marks(){return new Marks(carry,keepOpen,fillsFirst,beforeTake,stepTooLong,balanceFor,balanceCache,balanceClosedFor,acceptedPipes,acceptedNodeIds);}
     private void stand(Marks marks) {
         carry=marks.carry;keepOpen=marks.keepOpen;fillsFirst=marks.fillsFirst;beforeTake=marks.beforeTake;stepTooLong=marks.stepTooLong;
         balanceFor=marks.balanceFor;balanceCache=marks.balance;balanceClosedFor=marks.balanceClosed;
+        acceptedPipes=marks.acceptedPipes;acceptedNodeIds=marks.acceptedNodeIds;
     }
+    /**
+     * What the failed exact solve left before the last step taken on the model, null once the interval has accepted that step. The model's point is only for the step that
+     * goes on from its end. Where the interval refuses the step (its state changed too much, a run reopens, solids settle), the next try starts again from a state that point
+     * is no answer of, and every failed try handed it on: a tank first filled from 52 bar found no root at any step size, residual 0.264 (cold fuzz seed 226).
+     */
+    private Marks beforeModel;
     /** Whether the solve in progress takes its step on the pressure and flow model ({@link #modelStep}). */
     private boolean onModel;
     /**

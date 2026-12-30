@@ -108,6 +108,27 @@ class ModelStepTest extends PortFixture {
             same(untried.solve(graph,.5,NOOP),solver.solve(graph,.5,NOOP));
         }
     }
+    /** Fails at the {@code at}th time the solve asks, once. */
+    private static Runnable failsAt(int at){int[] calls={0};return ()->{if(++calls[0]==at)throw new SparseNewton.Nonconvergence("no root");};}
+    /**
+     * A model step the interval refuses for its size leaves nothing behind either: the shorter try from the same start is to the last bit the one that follows the same failed
+     * exact solve alone. Its point stands on the refused end, which is no start of that try (cold fuzz seed 226: a tank first filled, no root at any step size).
+     */
+    @Test void aModelStepTheIntervalRefusesLeavesNothingBehind() {
+        for(var graph:List.of(pumpBetweenTanks(),compressorWithASpillback(),pumpBeforeAValve(.05,1,200000)))for(int at:new int[]{1,12}) {
+            var alone=new PassiveStepSolver(model);assertThrows(SparseNewton.Nonconvergence.class,()->alone.solveExact(graph,1,failsAt(at),false,null));
+            var solver=new PassiveStepSolver(model);assertTrue(solver.solve(graph,1,failsAt(at)).modelled());
+            var expected=alone.solve(graph,.5,NOOP);var step=solver.solve(graph,.5,NOOP);
+            assertFalse(expected.modelled());assertFalse(step.modelled());same(expected,step);
+        }
+    }
+    /** An accepted model step hands its point to the step that goes on from its end, as one taken alone does. */
+    @Test void anAcceptedModelStepHandsItsPointOn() {
+        var graph=pumpBetweenTanks();var alone=new PassiveStepSolver(model);var solver=new PassiveStepSolver(model);
+        var own=alone.modelStep(graph,1,NOOP,null);var step=solver.solve(graph,1,failsAt(1));assertTrue(step.modelled());same(own,step);
+        var next=PassiveIntervalSolver.replace(graph,step);alone.markBackwardEulerAccepted(next,own);solver.markBackwardEulerAccepted(next,step);
+        same(alone.solve(next,.5,NOOP),solver.solve(next,.5,NOOP));
+    }
     /** An island's job in which one exact solve fails: the interval counts the step, whose certificate then refuses it, and tells the player once. */
     @Test void anIntervalWithAModelStepCountsItAndSaysSo() {
         boolean[] failed={false};
