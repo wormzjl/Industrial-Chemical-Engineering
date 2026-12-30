@@ -36,7 +36,7 @@ public final class Surrogate {
     static final double BAND=Double.parseDouble(System.getProperty("sur.band","1e-3")),LIQUID_MODULUS=1e9,SHUT=1e-4;
     static final boolean SUCTION=!Boolean.getBoolean("sur.nosuction");
     static final int ITERATIONS=Integer.getInteger("sur.iterations",400);
-    record Prediction(int edges,double dt,double[] flows,FlowControl.Mode[] modes,boolean[] valve,double scale) {}
+    record Prediction(int edges,double dt,double[] flows,FlowControl.Mode[] modes,boolean[] valve,double scale,double[] law,double[] heads,double[] pressures,boolean[] settable) {}
     static Prediction last;
     // What the run has seen.
     public static int predictions,unsolved,refused,compared,flowValves,flowValvesAgree,pressureValves,pressureValvesAgree,applied,unknowns;
@@ -89,6 +89,7 @@ public final class Surrogate {
             double gasMass=gasShare>=1?mass:gasShare<=0?0:Math.max(.1*gasShare*mass,1e-6*mass);
             capacity[index[i]]=Math.max(gasMass/Math.max(s.pressure(),1)+(mass-gasMass)/LIQUID_MODULUS,1e-12);
         }
+        lastDrive=new double[edges];lastLoss=new double[edges];lastRise=new double[edges];
         row=new double[edges];slope=new double[edges];moved=new double[edges];movedSlope=new double[edges];inlet=new double[edges];target=new double[edges];state=new int[edges];
     }
     private double end(int e,int side,double[] p){var pipe=graph.pipes().get(e);int node=side==0?pipe.first():pipe.second();return index[node]>=0?p[index[node]]:net.endP[e][side];}
@@ -117,7 +118,7 @@ public final class Surrogate {
         }
         double o=opening(e,pa),band=kind[e]==2?Math.max(BAND*set[e],50):1,head=1,headSlope=0;
         if(!Double.isNaN(floor[e])){double width=Math.max(.05*floor[e],2000);head=Math.min(1,Math.max(0,(pa-floor[e])/width));headSlope=head>0&&head<1?rise/width:0;rise*=head;riseSlope*=head;}
-        row[e]=pa-pb-column*GRAVITY*dz[e]+rise-sign*loss/(o*o);
+        row[e]=pa-pb-column*GRAVITY*dz[e]+rise-sign*loss/(o*o);lastDrive[e]=pa-pb-column*GRAVITY*dz[e];lastLoss[e]=sign*loss;lastRise[e]=rise;
         slope[e]=Math.max(lossSlope/(o*o)-riseSlope,1e-9);
         moved[e]=sign*through;movedSlope[e]=throughSlope;
         inlet[e]=1+headSlope+(kind[e]==2&&o>SHUT&&o<1?2*sign*loss/(o*o*o)/band:0);
@@ -233,6 +234,7 @@ public final class Surrogate {
     static double[] startFlows,startHeads;static long startPass;static final boolean FLOWS=Boolean.getBoolean("sur.flows");static int handed;
     static double startFlow(int e,double carried){if(startFlows==null||e>=startFlows.length||com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.activeSetPasses.sum()>startPass+1)return carried;handed++;return startFlows[e];}
     static double startHead(int e,double carried){if(startHeads==null||e>=startHeads.length||Double.isNaN(startHeads[e])||com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.activeSetPasses.sum()>startPass+1)return carried;return startHeads[e];}
+    private final double[] lastDrive,lastLoss,lastRise;
     private int[][] incident;
     private boolean[] floored;private double drained;
     static final boolean FLOOR=!Boolean.getBoolean("sur.nofloor");static int floors;
@@ -271,7 +273,15 @@ public final class Surrogate {
                 else{double o=s.closed[e]?0:s.opening(e,s.end(e,0,p));predicted[e]=o<=SHUT||s.state[e]==-1&&s.low[e]==0?FlowControl.Mode.CLOSED:o>=1?FlowControl.Mode.VALVE_OPEN:FlowControl.Mode.VALVE_REGULATING;}
             }
             if(s.drained>tolerance){boolean any=false;for(boolean b:s.floored)any|=b;if(any){floors++;if(TRACE)System.out.println("SUR floor: a fitting gives its content, kg/s "+s.drained);}}
-            last=new Prediction(edges,dt,flows,predicted,valve,scale);nanos+=System.nanoTime()-t0;
+            // For a step taken on the model: its law flows, the head each device takes or gives (a pump's rise, a valve's own drop), the fittings' pressures.
+            double[] law=new double[edges],taken=new double[edges],pressures=new double[graph.reservoirs().size()];Arrays.fill(taken,Double.NaN);Arrays.fill(pressures,Double.NaN);boolean[] settable=new boolean[edges];
+            for(int j=0;j<n;j++)pressures[s.nodeOf[j]]=p[j];
+            for(int e=0;e<edges;e++) {
+                if(s.closed[e])continue;law[e]=q[e];
+                taken[e]=s.net.mover[e]?s.lastRise[e]:s.kind[e]!=0?s.lastDrive[e]-s.lastLoss[e]:Double.NaN;
+                settable[e]=valve[e]&&!solver.constants.standing.get(e)&&Double.isNaN(solver.constants.heldOpenings[e]);
+            }
+            last=new Prediction(edges,dt,flows,predicted,valve,scale,law,taken,pressures,settable);nanos+=System.nanoTime()-t0;
             if(APPLY&&FLOWS){startFlows=new double[edges];startHeads=new double[edges];Arrays.fill(startHeads,Double.NaN);startPass=com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.activeSetPasses.sum();
                 for(int e=0;e<edges;e++){startFlows[e]=s.closed[e]?0:q[e];if(s.kind[e]==1&&s.state[e]==1&&!s.closed[e])startHeads[e]=s.row[e];}}
             if(APPLY)for(int e=0;e<edges;e++) {
@@ -282,6 +292,126 @@ public final class Surrogate {
                 modes.set(e,predicted[e]);applied++;
             }
         } catch(RuntimeException failed){refused++;if(TRACE){System.out.println("SUR refused "+failed);failed.printStackTrace(System.out);}}
+    }
+    // The step of last resort (-Dsur.fallback=fail: where the exact step fails; =always: every step): the model's flows, booked by the engine's own booking.
+    static final int FALLBACK="always".equals(System.getProperty("sur.fallback"))?2:"fail".equals(System.getProperty("sur.fallback"))?1:0;
+    static final boolean RESTATE=!Boolean.getBoolean("sur.norestate");
+    static final int ROUNDS=Integer.getInteger("sur.rounds",2),FAIL_EVERY=Integer.getInteger("sur.failEvery",0);static long stepCount;static final boolean IMPLICIT=!Boolean.getBoolean("sur.explicit");
+    static boolean fallbackNow;static int fallbacks,fallbackRefused,restated,restateKept,restateHalved,balancedSteps;static double basisGap,worstImbalance;
+    static final java.util.Map<String,Integer> fallbackWhy=new java.util.TreeMap<>();
+    static void fallbackFailed(RuntimeException why){fallbackRefused++;fallbackWhy.merge(why.getClass().getSimpleName()+" "+String.valueOf(why.getMessage()).replaceAll("[0-9.eE+-]{3,}","#").replaceAll("(.{90}).*","$1"),1,Integer::sum);if(TRACE){System.out.println("SUR fallback refused "+why);if(DEBUG)why.printStackTrace(System.out);}}
+    /** The valves take the model's states before the fallback pass's equations are stated. */
+    static void modes(List<FlowControl.Mode> modes,boolean[] boundaryClosed) {
+        var p=last;if(p==null)return;
+        for(int e=0;e<p.edges;e++) {
+            if(!p.settable[e]||boundaryClosed[e]||p.modes[e]==null||p.modes[e]==modes.get(e)||modes.get(e)==FlowControl.Mode.VALVE_CONFLICT)continue;
+            if(modes.get(e)==FlowControl.Mode.CLOSED&&Math.abs(p.flows[e])<=1e-6*p.scale)continue;
+            modes.set(e,p.modes[e]);
+        }
+    }
+    /** The pass's start point with the model's law flows and device heads in place of its own: the point the booking is read at. Null without a model answer. */
+    static double[] point(StepEquations equations,List<FlowControl.Mode> modes,boolean[] boundaryClosed) {
+        var p=last;if(p==null||p.edges!=modes.size())return null;
+        double[] x=equations.initial();
+        for(int e=0;e<p.edges;e++) {
+            boolean shut=boundaryClosed[e]||modes.get(e)==FlowControl.Mode.CLOSED||modes.get(e)==FlowControl.Mode.INLET_WRONG_PHASE;
+            x[equations.edgeOffset+e]=shut?0:p.law[e];
+            if(equations.controlOffsets[e]>=0&&!Double.isNaN(p.heads[e]))x[equations.controlOffsets[e]]=shut?0:p.heads[e]/1e5;
+        }
+        return x;
+    }
+    /**
+     * The flows with every fitting passing exactly what it receives, as the booking of a fixed-mass fitting asks: the model's fittings take a little in as
+     * their pressure rises, and the engine's own cap on a law flow is read on its own densities. The least change, each connection moved in proportion to its flow.
+     */
+    static double[] balanced(PassiveNetwork graph,double[] flows) {
+        int nodes=graph.reservoirs().size(),edges=flows.length;int[] at=new int[nodes];Arrays.fill(at,-1);int n=0;
+        for(int i=0;i<nodes;i++)if(graph.reservoirs().get(i).junction())at[i]=n++;
+        if(n==0)return flows;
+        double[] net=new double[n];double[][] l=new double[n][n];double scale=0,worst=0;
+        for(int e=0;e<edges;e++) {
+            double q=flows[e];if(q==0)continue;var pipe=graph.pipes().get(e);int a=at[pipe.first()],b=at[pipe.second()];double w=Math.abs(q);scale=Math.max(scale,w);
+            if(a>=0){net[a]-=q;l[a][a]+=w;if(b>=0)l[a][b]-=w;}
+            if(b>=0){net[b]+=q;l[b][b]+=w;if(a>=0)l[b][a]-=w;}
+        }
+        for(int j=0;j<n;j++){worst=Math.max(worst,Math.abs(net[j]));l[j][j]+=1e-12*Math.max(scale,1e-300);}
+        worstImbalance=Math.max(worstImbalance,scale>0?worst/scale:0);
+        if(!(worst>0))return flows;
+        double[] mu=linear(l,net);if(mu==null)return flows;
+        double[] out=flows.clone();
+        // A connection from a to b gains w (mu_a - mu_b): a fitting that receives too much (net > 0, mu > 0) sends more on and takes less.
+        for(int e=0;e<edges;e++){double q=flows[e];if(q==0)continue;var pipe=graph.pipes().get(e);int a=at[pipe.first()],b=at[pipe.second()];out[e]=q+Math.abs(q)*((a>=0?mu[a]:0)-(b>=0?mu[b]:0));}
+        balancedSteps++;return out;
+    }
+    /**
+     * The guide of the next booking, from one booking's result. The booking takes what leaves a fitting at the guide's enthalpy; on a guide from the
+     * step's start that is an explicit step of a holdup of a few kilograms that passes many times its mass, and its record ends far from what its
+     * state holds. Here each fitting's enthalpy is moved by d so that its record and its state agree at the step's end:
+     * (m + out) d_j - sum over fittings i that feed j of moved_ij d_i = record_j - m h_j, one linear solve. The vessels are guided by what was booked.
+     */
+    static List<FluidThermodynamics.State> implicitGuide(FluidThermodynamics model,PassiveNetwork graph,ConservativeTransport.Projection booked,double[] flows,double[][] draws,double dt,Runnable checkpoint) {
+        int nodes=graph.reservoirs().size();int[] at=new int[nodes];Arrays.fill(at,-1);int n=0;double[] guide=new double[nodes],held=new double[nodes];
+        var states=new ArrayList<>(booked.states());
+        for(int i=0;i<nodes;i++) {
+            var node=graph.reservoirs().get(i);var s=states.get(i);
+            if(!node.junction()||node.inventory().placeholder()||!(s.mass()>0)||s.solidMoments().mass()>0)continue;
+            double m=0;var moles=booked.inventories().get(i).moles();for(int c=0;c<moles.length;c++)m+=moles[c]*model.molecularWeight(c);
+            if(!(m>0))continue;
+            at[i]=n++;guide[i]=s.enthalpy()/s.mass();held[i]=m;
+        }
+        if(n==0)return states;
+        double[][] a=new double[n][n];double[] r=new double[n];
+        for(int i=0;i<nodes;i++)if(at[i]>=0){a[at[i]][at[i]]+=held[i];r[at[i]]=booked.inventories().get(i).internalEnergy()-held[i]*guide[i];}
+        for(int e=0;e<flows.length;e++) {
+            if(flows[e]==0)continue;var pipe=graph.pipes().get(e);int donor=flows[e]>0?pipe.first():pipe.second(),receiver=flows[e]>0?pipe.second():pipe.first();double moved=dt*Math.abs(flows[e]);
+            if(at[donor]<0)continue;a[at[donor]][at[donor]]+=moved;
+            // Across a heat side the receiver takes what the heat law gives it (a cooler set to an outlet temperature gives the same whatever arrives): no shift is carried over, the next booking reads the law again.
+            if(at[receiver]>=0&&(draws==null||draws[e]==null)&&pipe.filter()==null&&pipe.heat()==null)a[at[receiver]][at[donor]]-=moved;
+        }
+        double[] d=linear(a,r);if(d==null)return states;
+        var p=last;
+        for(int i=0;i<nodes;i++) {
+            if(at[i]<0)continue;var old=states.get(i);double h=guide[i]+d[at[i]];guideShift=Math.max(guideShift,Math.abs(d[at[i]]));
+            try{var next=atEnthalpy(model,old,p!=null&&p.pressures[i]>FLOOR_SHOWN?p.pressures[i]:old.pressure(),h,checkpoint);if(next!=null)states.set(i,next);}
+            catch(RuntimeException refused){restateKept++;}
+        }
+        guides++;return states;
+    }
+    static int guides;static double guideShift;static final double FLOOR_SHOWN=100;
+    /** {@code old}'s fluid at {@code pressure} and specific enthalpy {@code h}: the PH flash, or where it gives no answer the temperature that gives the enthalpy, by halving. */
+    private static FluidThermodynamics.State atEnthalpy(FluidThermodynamics model,FluidThermodynamics.State old,double pressure,double h,Runnable checkpoint) {
+        double fluid=old.mass()-old.solidMoments().mass();if(!(fluid>0))return null;
+        double[] y=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(old);for(int c=0;c<y.length;c++)y[c]/=fluid;
+        var answer=model.equilibriumPH(old.temperature(),pressure,h,y,checkpoint);
+        if(answer==null||!FluidThermodynamics.holdsFluid(answer)) {
+            double lower=Math.max(old.temperature()-60,com.wormzjl.icheme.science.thermo.NumericalBox.MINIMUM_TEMPERATURE),upper=Math.min(old.temperature()+60,com.wormzjl.icheme.science.thermo.NumericalBox.MAXIMUM_TEMPERATURE);
+            for(int k=0;k<60&&upper-lower>1e-9;k++){double t=.5*(lower+upper);var point=model.flashTP(t,pressure,y.clone(),checkpoint);if(point.enthalpy()/point.mass()<h)lower=t;else upper=t;}
+            var below=model.flashTP(lower,pressure,y.clone(),checkpoint);var above=model.flashTP(upper,pressure,y.clone(),checkpoint);
+            answer=Math.abs(below.enthalpy()/below.mass()-h)<=Math.abs(above.enthalpy()/above.mass()-h)?below:above;restateHalved++;
+        }
+        return model.folded(answer,true).withSolids(old.solids());
+    }
+    /** The booked fittings shown at the model's pressures and at the enthalpy the booking gave them (PH); one the flash does not answer, or one with solids, stays as booked. */
+    static ConservativeTransport.Projection restated(FluidThermodynamics model,PassiveNetwork graph,ConservativeTransport.Projection booked,Runnable checkpoint) {
+        var p=last;if(p==null||!RESTATE)return booked;
+        var states=new ArrayList<>(booked.states());boolean any=false;
+        for(int i=0;i<states.size();i++) {
+            var node=graph.reservoirs().get(i);if(!node.junction()||Double.isNaN(p.pressures[i])||node.inventory().placeholder())continue;
+            var old=states.get(i);double fluid=old.mass()-old.solidMoments().mass();
+            if(!(fluid>0)||old.solidMoments().mass()>0){restateKept++;continue;}
+            var inventory=booked.inventories().get(i);double held=0;var moles=inventory.moles();for(int c=0;c<moles.length;c++)held+=moles[c]*model.molecularWeight(c);
+            if(!(held>0)){restateKept++;continue;}
+            double h=inventory.internalEnergy()/held;
+            // How far the fitting's record and its start state stand apart, as a check of the basis: both are enthalpy per kilogram.
+            var before=node.inventory();double was=0;var m0=before.moles();for(int c=0;c<m0.length;c++)was+=m0[c]*model.molecularWeight(c);
+            var s0=node.state();if(was>0&&s0.mass()>0)basisGap=Math.max(basisGap,Math.abs(before.internalEnergy()/was-s0.enthalpy()/s0.mass())/Math.max(1,Math.abs(s0.enthalpy()/s0.mass())));
+            try {
+                var next=atEnthalpy(model,old,p.pressures[i]>FLOOR_SHOWN?p.pressures[i]:old.pressure(),h,checkpoint);
+                if(next==null){restateKept++;continue;}
+                states.set(i,next);any=true;restated++;
+            } catch(RuntimeException refused){restateKept++;if(TRACE)System.out.println("SUR restate refused at node "+node.id()+": "+refused);}
+        }
+        return any?new ConservativeTransport.Projection(booked.inventories(),states,booked.boundaries(),booked.externalMoles(),booked.externalEnergy(),booked.pumpWork(),booked.filters(),booked.held(),booked.melted()):booked;
     }
     /** At a step's accepted pass: the model's flows and valve modes against the step's. */
     static void after(PassiveNetwork graph,double[] flows,List<FlowControl.Mode> accepted,double dt) {
@@ -300,7 +430,7 @@ public final class Surrogate {
         flowDifference+=difference;flowWeight+=weight;
     }
     public static String report() {
-        return String.format(Locale.ROOT,"SURROGATE predictions=%d unsolved=%d refused=%d compared=%d flowValves=%d agree=%d pressureValves=%d agree=%d flowDifference=%.4g bigMisses=%d of %d applied=%d unknowns=%d newtonIterations=%d lossCalls=%d ms=%d sweeps="+sweeps+" floors="+floors+" handed="+handed+" disagreements=%s",
+        return String.format(Locale.ROOT,"SURROGATE predictions=%d unsolved=%d refused=%d compared=%d flowValves=%d agree=%d pressureValves=%d agree=%d flowDifference=%.4g bigMisses=%d of %d applied=%d unknowns=%d newtonIterations=%d lossCalls=%d ms=%d sweeps="+sweeps+" floors="+floors+" handed="+handed+" fallbacks="+fallbacks+" fallbackRefused="+fallbackRefused+" drawSweeps="+ConservativeTransport.implicitSweeps+" guides="+guides+" guideShift="+String.format(Locale.ROOT,"%.3g",guideShift)+" restated="+restated+" halved="+restateHalved+" kept="+restateKept+" imbalance="+String.format(Locale.ROOT,"%.3g",worstImbalance)+" basisGap="+String.format(Locale.ROOT,"%.3g",basisGap)+" why="+fallbackWhy+" disagreements=%s",
                 predictions,unsolved,refused,compared,flowValves,flowValvesAgree,pressureValves,pressureValvesAgree,flowWeight==0?0:flowDifference/flowWeight,bigMisses,bigEdges,applied,unknowns,iterations,lossCalls,nanos/1_000_000,pairs);
     }
 }

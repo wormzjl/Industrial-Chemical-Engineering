@@ -8,7 +8,7 @@ CP=$(cat $W/classpath.txt); mkdir -p $W/classes $W/classes-sur $W/patch
 mkdir -p $W/patch/com/wormzjl/icheme/science/fluid/network; node $H/patch.cjs
 S=$W/patch/com/wormzjl/icheme/science/fluid/network
 printf '%s\n' -cp "\"$CP\"" -d $W/classes -nowarn -encoding UTF-8 -proc:none $H/Probe.java > $W/javac.args
-printf '%s\n' -cp "\"$CP\"" -d $W/classes-sur -nowarn -encoding UTF-8 -proc:none $H/Surrogate.java $S/PassiveStepSolver.java $S/StartSeeds.java $H/Probe.java > $W/javac-sur.args
+printf '%s\n' -cp "\"$CP\"" -d $W/classes-sur -nowarn -encoding UTF-8 -proc:none $H/Surrogate.java $S/PassiveStepSolver.java $S/StartSeeds.java $S/ConservativeTransport.java $H/Probe.java > $W/javac-sur.args
 printf '%s\n' -cp "\"$W/classes;$CP\"" > $W/java.args
 printf '%s\n' -cp "\"$W/classes-sur;$CP\"" > $W/java-sur.args
 "$J/javac" @$W/javac.args; "$J/javac" @$W/javac-sur.args; echo built

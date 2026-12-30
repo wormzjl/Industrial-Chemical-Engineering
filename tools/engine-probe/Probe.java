@@ -179,6 +179,12 @@ public class Probe {
                 for(int j=1;j<k;j++)for(int i=0;i<n;i++){double a=r.graph().reservoirs().get(i).state().pressure(),b=r.graph().reservoirs().get(j*n+i).state().pressure();worst=Math.max(worst,Math.abs(a-b)/Math.max(a,1));}
                 out("COPIES end pressures differ by at most "+f(worst));
             }
+            if(Boolean.getBoolean("state")) {
+                // The end state as lines, for state-diff.mjs: each node's pressure, temperature, stored amount and energy; each connection's end flow.
+                for(var node:r.graph().reservoirs()){double moles=0;for(double m:node.inventory().moles())moles+=m;
+                    out("NODE "+label+" "+node.id()+" "+(node.junction()?"fitting":node.fixed()?"fixed":"vessel")+" "+node.state().pressure()+" "+node.state().temperature()+" "+moles+" "+node.inventory().internalEnergy());}
+                double[] q=r.endpointFlows();for(int e=0;e<q.length;e++)out("PIPE "+label+" "+net.pipes().get(e).id()+" "+q[e]);
+            }
             return r;
         } catch(RuntimeException e) {
             out("RESULT "+label+": FAILED "+e.getClass().getSimpleName()+" "+String.valueOf(e.getMessage()).replaceAll("[\\r\\n]"," ").replaceAll("(.{300}).*","$1")+" ms="+(System.nanoTime()-t0)/1_000_000+" "+sampler.anatomy());

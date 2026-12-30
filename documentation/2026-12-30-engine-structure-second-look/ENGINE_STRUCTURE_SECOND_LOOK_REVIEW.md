@@ -13,9 +13,10 @@ Marks: **[M]** measured here on saved jobs with today's classes, **[R]** read in
 1. **86 % of the work finds the structure, 14 % computes the answer [M].** On 19 saved jobs of 9 islands, all of which solve at 0.47.0: 467 passes for 116 accepted steps, 1,140,702 thermodynamic state calls. The pass that gave each accepted answer used 13.5 % of them.
 2. **The cost does not follow the plant, it follows the start [M].** One job took 19, 45, 128 or 148 passes for the same 20 s slice, depending only on the valve labels it started from. Another went from 18 passes to 261 because a shut valve with no flow was labelled "open".
 3. **Two unconnected copies of a plant cost more than twice one [M].** Steady plants scale exactly (1.00 per copy at 6 copies). Plants with valves changing cost 1.4 to 3.9 times per copy at 6 copies. One plant cost 6.2 times per copy, with 9 failed passes, as soon as a second identical copy that shares no pipe with it was put in the same network.
-4. **The hard states have an answer [M].** Two saved states have no single step of 1 s or more and a cheap one at 0.06 s. The step control gets through them by refusing steps.
-5. **A 304-line pressure and flow model gives the same structure with no search [M].** It has six physical statements and no failure rule. On 116 steps of 15 jobs it closed 113. Against the engine's accepted steps it gave 328 of 329 pressure valve states and 1,493 of 1,509 flow valve states, with flows within 0.1 to 0.3 % at small steps and 2 to 10 % at 4 s steps. On one island in a fast transient its flows are 43 % off. For three steps of one job it used 22 state calls; the engine used 64,875.
+4. **The one hard state has an answer [M].** One saved state (island 16985) has no single step of 0.25 s or more and a cheap one at 0.06 s. A second (16905) is in a fast transient: its long steps are solved and then refused by the step control as too large a change.
+5. **A pressure and flow model of 304 lines gives the same structure with no search [M].** It has six physical statements and no failure rule. On 116 steps of 15 jobs it closed 113. Against the engine's accepted steps it gave 328 of 329 pressure valve states and 1,493 of 1,509 flow valve states, with flows within 0.1 to 0.3 % at small steps and 2 to 10 % at 4 s steps. On one island in a fast transient its flows are 43 % off. For three steps of one job it used 22 state calls; the engine used 64,875.
 6. **Negative result: the model is no use as a hint to today's solver [M].** Its valve states, right in 99 % of cases, were given to the pass loop as the start: 19 jobs went from 1.14 to 1.37 million calls (1.44 with its flows too), single jobs from 10 times cheaper to 4 times dearer. Point 2 again: the pass loop cannot use a good start reliably.
+7. **The step of last resort (S2) was built in the probe [M].** The model's flows are booked by the engine's own booking and pass its conservation audit. Where the exact step fails (island 16985) it takes the step: single steps of 4 s, 1 s and 0.25 s exist, the two jobs cost 61 % and 43 % less, and their end flows are the exact run's. Forced onto every fourth step of all 19 jobs, every job runs and the vessels end within 0.7 % of the exact run. **It took more than a call into the booking:** the booking reads three things from the Newton's converged end state, and each had to be solved in the probe instead (section 6, S2).
 
 **Proposals**, in order (section 6):
 
@@ -27,9 +28,9 @@ Marks: **[M]** measured here on saved jobs with today's classes, **[R]** read in
 | S4 | The line's fluid is a stored state, moved by transport | The two-answer lines, the column ends in the pass key | Small |
 | S5 | The step is segregated: pressure and flow first, then booking, then one flash per holdup | The pass loop over devices, the device rows of the monolith | Yes, every reference |
 
-S1 and S2 are small and are needed whatever is decided later. S5 is the reform. It is the usual structure of dynamic process simulators (section 6). Decide it after S2 and S3 are measured on the replay cases.
+S1 is small. S2 is a medium change: the model and the fallback call are small, and the booking must first stand by itself (about 150 lines, section 6). Both are needed whatever is decided later. S5 is the reform. It is the usual structure of dynamic process simulators (section 6). Decide it after S2 and S3 are measured on the replay cases.
 
-**Not tested:** booking the model's flows (S2), vessels that move within the model's step, islands above 81 nodes, columns and units in the loop, a fitting that boils within a step. Times were not measured; the machine was shared.
+**Not tested:** the fallback where an exact step fails on an island with vessels (the one failing island of the set has none), vessels that move within the model's step, islands above 81 nodes, columns and units in the loop, a fitting that boils within a step. Times were not measured; the machine was shared.
 
 ## 1. The fixes since 0.45.0
 
@@ -95,11 +96,12 @@ Island 4514 alone has no failed pass. With one copy beside it, it has 9 failed p
 
 | Job | 16 s | 4 s | 1 s | 0.25 s | 0.0625 s | 0.001 s |
 |---|---|---|---|---|---|---|
-| 16905 (20 nodes) | | no answer | no answer | 8 passes, 13,126 calls | 6 passes, 4,964 | 4 passes, 4,774 |
+| 16905 (20 nodes) | | solved; refused for a 32 % change | solved; refused for a 9.7 % change | 8 passes, 13,126 calls | 6 passes, 4,964 | 4 passes, 4,774 |
 | 16985 (12 nodes; held before 0.47.0) | | no answer | no answer | no answer | 12 passes, 20,822 calls | 10 passes |
 | 4514 (79 nodes) | 7 passes, 20,727 | 7, 28,157 | 6, 20,374 | 3, 6,821 | 2, 3,537 | 2, 3,344 |
 
-- These states are not states without an answer. A long step must cross several device changes at once, from a start that is far from its end, and the search does not arrive. In the engine the step control refuses steps until one is short enough: 14 passes of job 16905 and 9 of job 16985 went into refused steps.
+- Island 16985 is not a state without an answer. Its long steps fail in the search ("Newton line search stalled"): a long step must cross several device changes at once, from a start that is far from its end. The step control shortens the step until one passes; 9 passes of its job went into refused steps.
+- Island 16905's long steps have an answer. The step control refuses them for the size of the change, and 14 passes of its job went into refused steps.
 - Island 16905 is in a fast transient: its flows change by 71 % between a 0.25 s step and a 0.001 s step (pipe 8: 4.28 to 1.02 kg/s). On island 16985 they do not change at all.
 - On 4514 the flows at 0.25 s and below agree with each other; pipe 4 carries 28.34 kg/s there and 23.72 kg/s at the end of a 16 s step. The step size moves a flow by 16 %. The Newton's tolerance is 1e-9 and the equation gate 1e-8 [R]: the algebra is held seven orders tighter than the time step it serves.
 
@@ -155,15 +157,38 @@ In a first run, with an earlier loader (section 8; these two jobs are the same u
 
 **S1. Count work, not seconds.** *Expected:* the same save gives the same result on any machine. *Now [R]:* a job holds after 45 s of wall clock (`IslandCoordinator.DEFAULT_JOB_LIMIT_NANOS`), so a hold depends on the machine and on what else runs, and a replay cannot reproduce it. *Proposal:* a limit in state calls, which `SolverDiagnostics` already counts; the probe runs with one. Moves no result.
 
-**S2. A step of last resort.** *Expected:* a plant with an upset keeps running; the upset corner shows its trouble. *Now:* a step with no answer in the search holds the island. *Proposal:* when the exact step fails or reaches its work limit, take the model's flows for that step and book them with `ConservativeTransport` and `InventoryEquilibrium`, which already make amounts and energy from given flows [R]. Conservation stays exact because the booking is the same. The step is first order in the properties, as section 5's numbers show (a few percent at 4 s; the step can be shortened). The status line names the corner. *Not built:* the call into the booking. It is the next experiment, on the two states of section 4.
+**S2. A step of last resort.** *Expected:* a plant with an upset keeps running; the upset corner shows its trouble. *Now:* a step with no answer in the search is refused, and a job whose steps run out holds the island.
+
+*Built in the probe [M]* (`-Dsur.fallback`). When the exact step fails, the pass takes the model's law flows and device heads on the step's start states, reads them as it reads a converged point, books them with `ConservativeTransport.reconstruct` and passes the result through `checkConservation`. No equation gate is asked: there is no Newton point.
+
+| Run of the 19 jobs | Solved | Fallback steps taken, refused | State calls (exact: 1,138,795) | End of the slice against the exact run |
+|---|---|---|---|---|
+| Fallback where the exact step fails | 19 | 2, 0 | 1,059,065 | Island 16985 only: flows equal; one fitting 12 K and 24 % in pressure off |
+| Every 4th step forced onto it | 19 | 23, 0 | 1,041,604 | Vessels within 0.68 % in pressure, 0.43 % in amount, 0.3 K; flows within 5.3 %; fittings within 13 K, one at 85 K |
+| Every 2nd step forced onto it | 19 | 69, 9 | 4,008,278 | Vessels: median 0.04 %, worst 13.9 % in pressure (island 16905) and 1.4 % in amount; flows: median 1.5 %, worst 42 %; fittings up to 98 K |
+| Every step, exact where refused | 19 | 535, 19 | 1,568,663 | Vessels: median 0.23 %, worst 17 % in pressure, 9.7 % in amount, 27 K; flows: median 7 %, worst 100 % |
+
+- *Island 16985, single steps:* 4 s, 1 s and 0.25 s are all taken; the exact solver has none above 0.0625 s. Its two jobs go from 93,981 to 36,717 and from 56,622 to 32,297 state calls. Refused steps of all jobs: 11 to 6.
+- *A dear case:* after forced fallback steps the exact solver's next steps on island 4514 cost 1.36 and 1.78 million calls, with 27 and 34 failed passes, against 44 and 65 thousand. Summary point 2 again. It did not occur where the fallback ran only on failure.
+- *Every step on the model is not a stepper as built.* Steady islands take 62 to 192 steps where the exact solver takes 3, because the step control refuses for the size of the change, and four islands end 82 to 100 % off in flows. A fallback step costs about 1,350 state calls on an 81-node island, as much as an exact answer pass.
+
+*What it took.* The booking is not "flows in, state out". It reads the following from its guide state, which the Newton gives it as the step's end [R]. With the start state as guide, each failed in turn [M]:
+
+1. **Balance at fittings.** The booking allows a fitting 1e-8 of imbalance; the model's fittings take a little in as their pressure rises. A least-change projection of the flows makes every fitting pass exactly what it receives.
+2. **What a phase outlet draws.** A drawn stream's fractions are frozen from the guide. On the start state a light component that passes through a vessel is overdrawn, and the booking refuses the node ("Junction mass continuity does not close", at 7e-6 against 1e-8). Shorter steps did not help down to 0.06 s. Cure, in a scratch copy of the booking: its own rule for a component that came out negative (the stream takes the guide's partition times the donor's end fraction), used for every component, with the stream's fractions scaled to sum to what it drew. It closes to 1e-15 in 7 to 31 sweeps. A gas-liquid contact's take needed the same.
+3. **A fitting's outgoing heat.** It is read at the guide's temperature. A fitting holds a few kilograms and passes tens per step, so on the start state this is an explicit step far outside its stable range: fitting records ended up to 2,500 K from their states. Cure: between two bookings, one linear solve for the enthalpy shift of all fittings that makes each record agree with its state; heat sides are left out, since a cooler set to a temperature gives the same whatever arrives. What is left: single fittings 6 to 98 K off.
+4. **The fittings' states.** Shown at the model's pressures and their booked enthalpy (a PH flash each).
+5. **A fitting on the pressure floor.** The engine cannot hold a fitting that gives its content; it is shown at its old pressure.
+
+*Proposal:* S2 in two parts. (a) The booking stands by itself: items 2 and 3 inside `ConservativeTransport`, used when its guide is not a converged point; about 150 lines. Conservation is unchanged, because every amount is still booked once at both ends. (b) The model, the projection and the fallback call in `PassiveStepSolver.solve`. *Open:* the fitting temperatures that are left; a failing island with vessels; whether the exact solver takes over cheaply after a fallback step (the dear case); the status line.
 
 **S3. The model at every start.** `BalanceStart` already solves a pressure balance with frozen vessels for cold starts [R], with rounds (`heldToTheirSets`, mint rounds, `relieveSealedPockets`) because it has no bounds. The model is that balance with bounds, so it replaces it and its rounds, and gives the device states of every step's start. Then nine of the fourteen failure answers have nothing left to answer (section 1), and the start-mode rules before the pass loop go. *Risk:* the hint experiment. S3 only pays if the Newton is also started from the model's point, pressures included, as a balance start is today; flows alone were not enough on job 5801. Measure on the replay cases before deciding S5.
 
 **S4. A line remembers its fluid.** *Expected:* a riser that stood full of oil is full of oil until something pushes the oil out. *Now [R]:* a line stores nothing. Its static column is chosen per pass from the direction of the start flow; `columnFromFirst`'s own text says both fluids are admissible and the start's direction is "the history of which fluid is in the pipe". The model did not close until each line's column was frozen [M]. *Proposal:* one stored density per line (a state: the engine can rebuild it from the donor rule), replaced as the booked flow sweeps the line's volume. It removes the column ends from the pass key and the lines with two valid answers. The first review's P3 ("read the trial point") cannot settle those lines, because the trial point does not hold the history.
 
-**S5. Segregate the step.** Solve the pressure and flow model with the vessels' pressure response; book the flows; flash each holdup by itself; repeat while properties move. This is how the common dynamic simulators are built: the HYSYS dynamics guide describes a pressure-flow solver that solves the volume balances of all holdups together, with energy and composition balances solved per holdup at lower rates (defaults 1, 2 and 10 steps) and an approximate flash in between [guide copies, 2002 onward; defaults may have changed]. What it removes here: the pass loop over devices, the device rows and modes of `StepEquations`, `DeviceModes`, most of `StartSeeds` and `OneWayClosures`. What stays: the line laws, the booking, the vessel closing, the phase rules of vessels, every unit.
+**S5. Segregate the step.** Solve the pressure and flow model with the vessels' pressure response; book the flows; flash each holdup by itself; repeat while properties move. This is how the common dynamic simulators are built: the HYSYS dynamics guide describes a pressure-flow solver that solves the volume balances of all holdups together, with energy and composition balances solved per holdup at lower rates (defaults 1, 2 and 10 steps) and an approximate flash in between [guide copies, 2002 onward; defaults may have changed]. What it removes here: the pass loop over devices, the device rows and modes of `StepEquations`, `DeviceModes`, most of `StartSeeds` and `OneWayClosures`. What stays: the line laws, the booking (made to stand by itself, S2), the vessel closing, the phase rules of vessels, every unit. The every-step run of S2 is S5 without the vessels' response in the model and without a property update within the step; its errors are the gap those two must close.
 
-- *Cost [C]:* the answer pass costs 1,330 state calls per step today (13.5 % of the total), so the floor with the monolith kept for the last solve is a seventh of today's work. With one flash per holdup it is lower, and linear in the plant.
+- *Cost:* the answer pass costs 1,330 state calls per step today (13.5 % of the total) and the probe's fallback step about the same [M]. So the floor is about a seventh of today's work and linear in the plant, if the step count stays what it is [C]; in the every-step run it did not.
 - *Risks:* every network reference moves, each within the step error of section 4 and 5, and must be stated. A fitting that boils within a step makes the outer repeat oscillate unless it is damped; the first review measured the same effect inside the monolith. Columns and units meet the step at their ports and are not touched, but were not run here.
 - *Gate:* build S5 only if, after S2 and S3, the replay cases still show most work in search passes or a cost per copy that grows.
 
@@ -172,17 +197,19 @@ In a first run, with an earlier loader (section 8; these two jobs are the same u
 | | First review | Here |
 |---|---|---|
 | Diagnosis | Device state outside the equations; fitting without volume; placeholder line | The same three, plus: the search runs inside the thermodynamic Newton (section 2), its cost follows its start (5), it scales by events times island (3), and a line has no memory (S4) |
-| Main cure | P1b: a spring at each fitting and one equation per device, inside the monolith. It solves 26 of the 29 replay cases, today's solver 28, and is more than a quarter dearer on 11 | The same physics outside the monolith, where it needs no thermodynamic call. Not run on the 29 cases |
+| Main cure | P1b: a spring at each fitting and one equation per device, inside the monolith. With today's balanced start and line filling kept, it solves 27 of the 29 replay cases, today's solver 28, at a median cost of 1.05 times | The same physics outside the monolith, where it needs no thermodynamic call. Not run on the 29 cases |
 | Static column | P3: read the trial point | S4: a stored state |
 | Replay set | P7, built | Needed as the gate for S2, S3 and S5; the probe's job list is a second, smaller set |
 | P2 (nitrogen in a new line), P4 (flash inside the fitting's row), P5 (one booking for all ports) | Proposed | Not examined. P4 becomes the per-holdup flash under S5; P5 is independent and sound |
 
 ## 8. Open items and the saves
 
-- The two steps the model did not close, and the three lines of island 17024 that are 20 % off.
+- The three steps the model did not close, and the three lines of island 17024 that are 20 % off.
+- S2: the open points of section 6. The scratch booking and the fallback live in `tools/engine-probe/patch.cjs`; nothing of them is in `src/`.
 - The probe's first loader did not wire boilers, storage tanks and check valves; the first review's early harness had the same gap. With it job 16905 failed, and with the wiring it solves. Every number here is from the corrected probe, except the first hint run named in section 5. The 16 other distinct jobs moved from 1,016,766 to 1,024,783 calls in total.
 - The model's 43 % on island 16905 is not traced: a fast transient, or the drives' power, which the first review says a replay lacks.
 - The first review's open list (the hydrogen network of run 5, the small pump legs and headers) was not run here; those cases live on its branch.
 - The probe reads saves in `run/review-world/`, `tmp/c6a/`, `tmp/u400-held/` of this worktree and `tmp/loop-holds/` of `determined-bhabha-7db0eb`. They are not tracked. Keep them until S2 is decided.
+- Section 4 first read island 16905's refused long steps as "no answer"; the fallback run showed they are solved and refused for the size of the change.
 
 Sources for section 6: [HYSYS dynamic modelling guide](https://studylib.net/doc/25587218/hysys-dynamic-modelling-guide), [Dynamic Modeling guide copy](https://www.scribd.com/document/341634462/DynModel-pdf).

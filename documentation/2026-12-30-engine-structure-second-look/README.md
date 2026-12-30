@@ -10,6 +10,7 @@ The owner asked for a review of the engine fixes since 0.45.0 and of the open is
 
 ## History
 
+- 2026-12-30, later (owner: "ok" to the S2 experiment): the step of last resort built in the probe. The model's flows are booked by the engine's booking and pass its conservation audit; on failure it takes the steps of island 16985, and forced onto every fourth step all 19 jobs run with vessels within 0.7 % of the exact run. The booking had to be made to stand by itself in a scratch copy (drawn streams, contact takes, fitting enthalpy). Review sections 4, 6 and 8 changed. No Gradle run.
 - 2026-12-30: the review. Probe and model built in `tools/engine-probe/`; 19 saved jobs replayed with today's classes for the cost shares, the copies, the step sizes, the model's predictions and the hint experiment. No Gradle run, no test run (documents and a tool only). The probe's loader was corrected during the review (boilers, storage tanks and check valves were not wired); every number is from the corrected probe.
 
 ## Tool
@@ -22,7 +23,7 @@ The owner asked for a review of the engine fixes since 0.45.0 and of the open is
 
 ## Open items
 
-- Owner: choose among S1 to S5. S1 and S2 are recommended now; S5 is the structural reform and waits for S2 and S3 to be measured.
-- S2's experiment is not built: book the model's flows for one step of each state of the review's section 4 and check the ledger.
+- Owner: choose among S1 to S5. S1 and S2 are recommended now; S2 is a medium change, since the booking must first stand by itself. S5 is the structural reform and waits for S2 and S3 to be measured.
+- S2, open: fitting temperatures 6 to 98 K off at single fittings; no failing island with vessels in the set; the exact solver was dear after forced fallback steps on island 4514.
 - The model's vessels do not move within its step; three steps did not close; three lines of island 17024 are 20 % off.
 - The saves the probe reads are untracked and live in two worktrees; `tools/engine-probe/jobs.txt` lists them.
