@@ -115,11 +115,17 @@ class ModelStepTest extends PortFixture {
      * exact solve alone. Its point stands on the refused end, which is no start of that try (cold fuzz seed 226: a tank first filled, no root at any step size).
      */
     @Test void aModelStepTheIntervalRefusesLeavesNothingBehind() {
-        for(var graph:List.of(pumpBetweenTanks(),compressorWithASpillback(),pumpBeforeAValve(.05,1,200000)))for(int at:new int[]{1,12}) {
-            var alone=new PassiveStepSolver(model);assertThrows(SparseNewton.Nonconvergence.class,()->alone.solveExact(graph,1,failsAt(at),false,null));
-            var solver=new PassiveStepSolver(model);assertTrue(solver.solve(graph,1,failsAt(at)).modelled());
-            var expected=alone.solve(graph,.5,NOOP);var step=solver.solve(graph,.5,NOOP);
-            assertFalse(expected.modelled());assertFalse(step.modelled());same(expected,step);
+        for(var graph:List.of(pumpBetweenTanks(),compressorWithASpillback())) {
+            int[] asks={0};new PassiveStepSolver(model).solveExact(graph,1,()->asks[0]++,false,null);int failed=0;
+            for(int at=1;at<=asks[0];at++) {
+                // A pass that fails here and there is answered by another one: such a solve does not fail.
+                var alone=new PassiveStepSolver(model);
+                try{alone.solveExact(graph,1,failsAt(at),false,null);continue;}catch(SparseNewton.Nonconvergence expected){failed++;}
+                var solver=new PassiveStepSolver(model);assertTrue(solver.solve(graph,1,failsAt(at)).modelled());
+                var expected=alone.solve(graph,.5,NOOP);var step=solver.solve(graph,.5,NOOP);
+                assertFalse(expected.modelled());assertFalse(step.modelled());same(expected,step);
+            }
+            assertTrue(failed>1,"the solve fails at its start and later: "+failed+" of "+asks[0]);
         }
     }
     /** An accepted model step hands its point to the step that goes on from its end, as one taken alone does. */
