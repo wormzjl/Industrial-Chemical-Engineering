@@ -340,3 +340,22 @@ Packages A, B, C and D are built, reviewed and merged into the batch branch (`f7
 Left: the final lane and the merge preparation (changelog, version, the translation of one key, the code guide's remaining pages, tooling cleanup), on the owner's word.
 
 Open, each for the owner when wanted: solids in the model's step; a vessel that gives more than it keeps in a step; the first fill of an empty line on the model; the plant jobs still ended by the wall clock; `startedPumps` and `drainedSeeds`, needed on one single-step test each; a rigid cold tank whose crystals depend on the step size (cold seed 48, before this batch too); the notice's prefix; the model on every step.
+
+## 20. The merge prepared (2026-12-30, 23:40)
+
+Owner: "Prepare the merge". The batch branch (`20d3b03d3`) holds the changelog's entry, the code guide, the translation commit, the tooling cleanup and [MERGE_PREP_REVIEW.md](../2026-12-30-work-limit-and-last-resort/MERGE_PREP_REVIEW.md). The tutorial and the saved formats did not change.
+
+**The final lane** ran on the code before two fixes it led to:
+
+| Step | Result | What followed |
+|---|---|---|
+| Picked classes | pass | |
+| Regression class | exact | |
+| GameTests | 211 of 212 | The residue reactor's test judged the reactor on its first table: the test server outran the worker. Every wait of the class is now paced to the worker; its four tests pass |
+| Watch list | 62 of 66 clean, no world refused | Cold seed 226 held, new; coking 279 no longer holds |
+
+**Cold seed 226** was traced by five single replays to package C, not to a removed rule (my first candidate, `flashes`, was wrong). A step solved on the model left its point as the solver's start; when the interval refused that step's size, every shorter try started from it and found no answer. Fix (`04209dc56`): the model's point is carried only into the step that goes on from its end. On the fix: the new tests, the picked classes, the replay gate with every end and every case's calls as before, and the seed clean to its end.
+
+**Not run on that fix** (owner: "Targeted runs only"): the regression class, the GameTest step, the watch list.
+
+**In section 15 and 19, "28 before, within 3 million calls"** is the count under the cases' cap: the solver before the batch solves all 29 within 4 million (valves-in-turn takes 3,217,873).

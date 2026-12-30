@@ -27,6 +27,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 ### Fixed
 
 - A vessel whose closure failed after a phase below the vanishing share had been folded away was read in the wrong layout and threw (`InventoryEquilibrium`; bundled fuzz seed 47; commit `3abf8c625`).
+- The hydroprocessing reactors' GameTests judged a reactor on the table of its first oil when the test server outran the worker that solves the tables: every wait of the class holds the tick while a worker solves, as the column tests do (commit `fb5ccd72b`). The residue reactor is now read on a bed about 30 cycles older: 55.3 % of the sulfur removed for the sheet's 56.2 %, within the test's bound.
 
 ### Added
 
