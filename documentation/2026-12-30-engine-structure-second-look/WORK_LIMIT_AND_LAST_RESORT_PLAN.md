@@ -289,3 +289,10 @@ Packages B, C and D are built and merged into the batch branch (`2041bd248`). Ag
 Left: the final lane and the merge preparation, on the owner's word; package A, which waits for the first review's branch on `main`.
 
 Not in this batch, each for the owner to rule on when wanted: solids in the model's step (722 of its 725 refusals in the cold worlds are networks with solids); the vessels' heat solved with the fittings' (a vessel that gives more than it keeps); the first fill of an empty line on the model; the five answers that never fired on the replays (about 230 lines); the notice's prefix; the model on every step.
+
+## 16. Package A before the merge (owner, 2026-12-30: "Package A first"; "other session is abandoned")
+
+- The first review's branch will not reach `main`. Section 1's base question and decision 6 fall away: package A is built on this batch branch, and the runtime lane is free.
+- Its replay set was taken over onto this branch (`1c7529ab7`): `HeldJobCasesTest` in `holdGates`, its reader `SolverJobText`, the 22 lane cases, `tools/held-job-cases/` with the seven dear cases. Its review and its model tool came with it as concluded research. Its other code (P5: every unit owes what a line takes beyond its account) is not taken over.
+- Package A follows section 3, with these changes: its measurement (A0) runs on the cases now on this branch; the model's step counts into the work; a result that arrives after 45 s but inside the stall guard is committed; the stored cut-off jobs are listed with what the new limit does to each.
+- The merge preparation follows package A.

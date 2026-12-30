@@ -18,7 +18,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 
 | | Package | State |
 |---|---|---|
-| A | The job limit in counted work | Waits: its lane is held by the first review's branch (`claude/gallant-bouman-9fcf9d`, not merged), and its first step needs that branch's replay cases |
+| A | The job limit in counted work | Started 2026-12-30 (owner: "Package A first"). Its lane is free: the first review's session is abandoned, and its replay set was taken over onto this branch (`1c7529ab7`) |
 | B | The booking from the step's start | Built, reviewed and merged 2026-12-30 ([BOOKING_FROM_START_REVIEW.md](BOOKING_FROM_START_REVIEW.md)) |
 | T | Trial: the model on every step, with the vessels' response (probe only; owner, 2026-12-30: "Trial before C") | Done and merged 2026-12-30 ([EVERY_STEP_TRIAL_REVIEW.md](EVERY_STEP_TRIAL_REVIEW.md)) |
 | C | The pressure and flow model, and its step where the exact step first fails (owner, 2026-12-30: "First failed step"; plan, section 12) | Built, reviewed and merged into the batch branch 2026-12-30 ([MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md)); gate and picked tests green |
@@ -26,6 +26,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 
 ## History
 
+- 2026-12-30, 19:40: the owner chose package A before the merge and said the first review's session is abandoned. Its replay set (`HeldJobCasesTest`, `SolverJobText`, the cases, `tools/held-job-cases/`) and its documents were taken over onto this branch (`1c7529ab7`); its other code (P5) was not. Package A started in the same thread.
 - 2026-12-30, 19:30: the seed 47 fix and the two removals reviewed by the main thread and merged into the batch branch (`2041bd248`). The gate repeats from the stored run: 29 of 29 cases at 6,927,874 state calls, ×0.65 of the solver before this batch; the 19 jobs at ×0.96.
 - 2026-12-30, night: package D, second part (owner: "Remove both"): `openFailedRegulators` and `liftForLevel` removed (`2afa4e9c0`, `88b98e01a`). The 29 cases end where they did, at x0.84 of the state calls; 368 picked classes pass; the quick check has no new hold.
 - 2026-12-30, night: the crash of bundled seed 47 fixed (`3abf8c625`): a vessel's failed closure is read in the layout it was solved in. The line was on `main` since before this batch; package C's narrower catch showed it. The seed runs clean.
@@ -46,4 +47,4 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 - From package C: the open list of [MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md): the notice's prefix, a vessel that gives more than it keeps in a step.
 - The first fill of an empty line is left to the exact step (package C's scope).
 - Not traced: the 3 K in makeup-ring-old-gas; which step fills two dead-end fittings.
-- The base: package A needs the first review's branch on `main`, or this batch on top of it. Package C's replay tests need that branch's case reader; until then its cases run through `tools/engine-probe/cases.sh`.
+- `HeldJobCasesTest` is new on this branch and has not run here yet; package A's selection picks it.
