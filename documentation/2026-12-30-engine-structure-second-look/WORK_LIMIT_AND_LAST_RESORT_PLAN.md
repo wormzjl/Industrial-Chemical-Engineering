@@ -310,3 +310,15 @@ Merged into the batch branch (`933a53d00`); its review is `WORK_LIMIT_REVIEW.md`
 Open from it: the column, still, desalter, purifier, storage and pollution jobs are still ended by the wall clock at 45 s; a computer more than about six times slower reaches the guard before the limit; a new kept result in the solver needs a hold around it (a test for that is asked).
 
 **The 12 remaining failure answers** (owner, 2026-12-30: "Test all 12"): each is being tested by removal, on the replays and on the lane tests in which it fires, in scratch; the verdicts will be `RULES_REVIEW.md` in the batch folder. Nothing is removed without a ruling.
+
+## 18. The 12 remaining answers, tested and ruled on (2026-12-30, 22:00)
+
+The trials are `RULES_REVIEW.md` in the batch folder (on the thread's branch at `6f8fa5176` until package A's last fix has run its tests). Each answer was counted in the lane's tests (one instrumented run), in 800 random worlds and on the replays, then taken out where it fires.
+
+| Verdict | Answers |
+|---|---|
+| Needed: a case, a plant's test or a random world breaks without it | `foldedIterate`, `stalled`, `cavitates`, `openForLevel`, `runsDry`, `bubbleFlashes`; `startedPumps` and `drainedSeeds` on one single-step test each; `refuted` (not among the 12) |
+| Stays: everything passes without it, but one fitting ends 17.8 K off | `openPumping` |
+| Removed on the owner's ruling ("Remove the four") | `shutReversed`, `flashes`, `openStarved`, and `LineCapacity.throttle` (not among the 12): 229 lines; the 29 cases end in the same states at ×0.913 of the state calls |
+
+Of the 14 answers the batch began with, eight are then left. The removal is package D's fourth part: one commit each, the picked tests, the replay gate, the 200-seed quick check. Known to move: one cold random seed freezes 117.8 kg of crystals for 108.9 without `flashes`.
