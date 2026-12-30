@@ -72,8 +72,8 @@ public final class HydroReactorGameTests {
     /** The rounds a column's bottoms take to their rest: the resins, of which a bed turns the least, go round some 70 % at a time. */
     private static final int ROUNDS = 25;
     /**
-     * Online ticks a wait may take before the test fails and cleans up; the cycles in a row the steady reactor reads the sheet's rises. The test server ticks as
-     * fast as it can and a table is solved on a worker, so a table can take some thousand ticks here.
+     * Online ticks a wait may take before the test fails and cleans up; the cycles in a row the steady reactor reads the sheet's rises, with no table on its way.
+     * The test server ticks as fast as it can and a table is solved on a worker, so a table can take some thousand ticks here, and the reactor runs on the one before it.
      */
     private static final int PATIENCE = 20000, CYCLES = 30;
 
@@ -325,6 +325,12 @@ public final class HydroReactorGameTests {
         ReactorOperation.Shown shown() {
             return world.reactors().operation().shown(id);
         }
+
+        /** Whether the reactor has asked a table that is not in force yet: from the state a save would carry, which its last cycle wrote. */
+        boolean tableOnItsWay() {
+            var state = world.capture().world().reactors().get(id).state();
+            return state != null && !state.pending().isEmpty();
+        }
     }
 
     /** {@code stream} as a generator's charge, each tag it states by carrier; one that states none holds its cuts' own contents. */
@@ -411,8 +417,8 @@ public final class HydroReactorGameTests {
                     last[0] = shown.tick();
                     shown.conditions().forEach(c -> conditions.add(c.name()));
                     shown.table().forEach(c -> conditions.add(c.name()));
-                    if (!rises(bench, shown)) {
-                        // the table of its start is still in force, or none is
+                    if (!rises(bench, shown) || rig.tableOnItsWay()) {
+                        // the table of its start is still in force, or none is; or the next one is asked, and this reading is not the steady one
                         cycles[0] = 0;
                         seen[0] = Double.POSITIVE_INFINITY;
                         seen[1] = 0;
@@ -423,7 +429,7 @@ public final class HydroReactorGameTests {
                     }
                     rig.sound();
                     return cycles[0] >= CYCLES;
-                }, () -> CYCLES + " cycles in a row at the sheet's rises " + Arrays.toString(bench.rises()) + ", " + cycles[0] + " seen; now " + (rig.shown().readings() == null ? "none" : Arrays.toString(rig.shown().readings().zoneRise()))))
+                }, () -> CYCLES + " cycles in a row at the sheet's rises " + Arrays.toString(bench.rises()) + ", " + cycles[0] + " seen; a table on its way: " + rig.tableOnItsWay() + "; now " + (rig.shown().readings() == null ? "none" : Arrays.toString(rig.shown().readings().zoneRise()))))
                 .thenExecute(() -> rig.step(() -> {
                     var shown = rig.shown();
                     double sulfur = bench.sulfurIn() * (1 - shown.readings().sulfurRemoved());
