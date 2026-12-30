@@ -503,7 +503,9 @@ public final class PassiveStepSolver {
     }
     public record Result(List<FluidThermodynamics.State> states,double[] massFlows,double deltaTime,SparseNewton.Result numerical,
                          List<FlowControl.Mode> modes,double[] devicePressureChanges,double pumpWorkJoule,double[] externalMoles,double externalEnergyJoule,
-                         List<PassiveNetwork.Inventory> inventories,List<ConservativeTransport.BoundaryTransfer> boundaries,List<PipeTransfer> pipeTransfers,Map<Long,InlineFilter> filters,StepObservations.Readings readings,Map<Long,TowerExchange.Rates> towers) {
+                         List<PassiveNetwork.Inventory> inventories,List<ConservativeTransport.BoundaryTransfer> boundaries,List<PipeTransfer> pipeTransfers,Map<Long,InlineFilter> filters,StepObservations.Readings readings,Map<Long,TowerExchange.Rates> towers,boolean modelled) {
+        /** A step of the exact solve; {@code modelled} is one taken on the pressure and flow model in its place ({@link #modelStep}). */
+        public Result(List<FluidThermodynamics.State> states,double[] massFlows,double deltaTime,SparseNewton.Result numerical,List<FlowControl.Mode> modes,double[] devicePressureChanges,double pumpWorkJoule,double[] externalMoles,double externalEnergyJoule,List<PassiveNetwork.Inventory> inventories,List<ConservativeTransport.BoundaryTransfer> boundaries,List<PipeTransfer> pipeTransfers,Map<Long,InlineFilter> filters,StepObservations.Readings readings,Map<Long,TowerExchange.Rates> towers){this(states,massFlows,deltaTime,numerical,modes,devicePressureChanges,pumpWorkJoule,externalMoles,externalEnergyJoule,inventories,boundaries,pipeTransfers,filters,readings,towers,false);}
         public Result(List<FluidThermodynamics.State> states,double[] massFlows,double deltaTime,SparseNewton.Result numerical,List<FlowControl.Mode> modes,double[] devicePressureChanges,double pumpWorkJoule,double[] externalMoles,double externalEnergyJoule,List<PassiveNetwork.Inventory> inventories,List<ConservativeTransport.BoundaryTransfer> boundaries,List<PipeTransfer> pipeTransfers,Map<Long,InlineFilter> filters){this(states,massFlows,deltaTime,numerical,modes,devicePressureChanges,pumpWorkJoule,externalMoles,externalEnergyJoule,inventories,boundaries,pipeTransfers,filters,StepObservations.Readings.NONE,Map.of());}
         public Result(List<FluidThermodynamics.State> states,double[] massFlows,double deltaTime,SparseNewton.Result numerical,List<FlowControl.Mode> modes,double[] devicePressureChanges,double pumpWorkJoule,double[] externalMoles,double externalEnergyJoule,List<PassiveNetwork.Inventory> inventories,List<ConservativeTransport.BoundaryTransfer> boundaries,List<PipeTransfer> pipeTransfers){this(states,massFlows,deltaTime,numerical,modes,devicePressureChanges,pumpWorkJoule,externalMoles,externalEnergyJoule,inventories,boundaries,pipeTransfers,Map.of());}
         public Result {towers=Map.copyOf(towers);filters=Map.copyOf(filters);states=List.copyOf(states);massFlows=massFlows.clone();modes=List.copyOf(modes);devicePressureChanges=devicePressureChanges.clone();externalMoles=externalMoles.clone();inventories=List.copyOf(inventories);boundaries=List.copyOf(boundaries);pipeTransfers=List.copyOf(pipeTransfers);}
@@ -514,6 +516,102 @@ public final class PassiveStepSolver {
         public List<PipeObservation> observations(){return readings.rows();}
     }
     public Result solve(PassiveNetwork graph,double dt,Runnable checkpoint){return solve(graph,dt,checkpoint,false,null);}
+    /**
+     * One step. Where its exact solve fails, the step is taken on the pressure and flow model ({@link #modelStep}; owner decision of 2026-12-30): halving it instead asked
+     * a held island for tens of solves, each of which failed for the reason of the first. A failure a phase hold decided stays a hold. Where the model's step does not
+     * stand either, the first failure is thrown and all is as the exact solve left it, so the shorter step that follows is the one it always was. A rate solve moves
+     * nothing and is never taken so.
+     */
+    private Result solve(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
+        if(rateOnly)return solveExact(inputGraph,dt,checkpoint,true,acceptedEndpointModes);
+        var start=marks();
+        try{return solveExact(inputGraph,dt,checkpoint,false,acceptedEndpointModes);}
+        catch(SparseNewton.Nonconvergence failed) {
+            if(SparseNewton.phaseHold(failed)!=null)throw failed;
+            var left=marks();stand(start);
+            try{return modelStep(inputGraph,dt,checkpoint,acceptedEndpointModes);}
+            // A refusal is what the interval's controller takes for a rejected trial of the exact step: no answer, or a state the thermodynamics refuse, whose refusals and
+            // phase holds are IllegalArgumentExceptions too. The one refusal of the passes that is neither, StepEquations.PhaseLeaves, is thrown at a Newton's accepted point,
+            // which this step has not. Anything else is no refusal and passes through as it is: the job's deadline, a cancellation, a defect.
+            catch(SparseNewton.Nonconvergence|IllegalArgumentException refused){SolverDiagnostics.count(SolverDiagnostics.modelStepsRefused);stand(left);throw failed;}
+            catch(RuntimeException|Error other){stand(left);throw other;}
+        }
+    }
+    /** What a solve takes up at its start and leaves for the next: the point, the lines just reopened, the first fill, the take, the balance it started from. */
+    private record Marks(CarriedPoint carry,Set<PassiveNetwork.Pipe.Identity> keepOpen,boolean fillsFirst,CarriedPoint beforeTake,boolean stepTooLong,
+                         PassiveNetwork balanceFor,BalanceStart.Start balance,boolean[] balanceClosed) {}
+    private Marks marks(){return new Marks(carry,keepOpen,fillsFirst,beforeTake,stepTooLong,balanceFor,balanceCache,balanceClosedFor);}
+    private void stand(Marks marks) {
+        carry=marks.carry;keepOpen=marks.keepOpen;fillsFirst=marks.fillsFirst;beforeTake=marks.beforeTake;stepTooLong=marks.stepTooLong;
+        balanceFor=marks.balanceFor;balanceCache=marks.balance;balanceClosedFor=marks.balanceClosed;
+    }
+    /** Whether the solve in progress takes its step on the pressure and flow model ({@link #modelStep}). */
+    private boolean onModel;
+    /**
+     * The step on the pressure and flow model: its flows, booked by the engine's own booking from the step's start ({@link #modelPass}). It has no converged point, so
+     * nothing reads an accepted solve after it. Refused with solids or a filter, whose laws the model does not state.
+     */
+    Result modelStep(PassiveNetwork inputGraph,double dt,Runnable checkpoint,List<FlowControl.Mode> acceptedEndpointModes) {
+        for(var pipe:inputGraph.pipes())if(pipe.filter()!=null)throw noModelStep("a filter is in the network");
+        for(var node:inputGraph.reservoirs())if(!node.inventory().solids().empty()||!node.state().solids().empty())throw noModelStep("solids are in the network");
+        onModel=true;
+        try{var step=solvePasses(inputGraph,dt,checkpoint,false,acceptedEndpointModes);SolverDiagnostics.count(SolverDiagnostics.modelSteps);return step;}
+        finally{onModel=false;movedDonors.clear();}
+    }
+    private static SparseNewton.Nonconvergence noModelStep(String why){return new SparseNewton.Nonconvergence("No step on the pressure and flow model: "+why);}
+    /**
+     * The pass of a model step, on the closures, seeds and equations the exact solve's first pass has. The model answers the flows and pressures on the fluid the step
+     * starts with; they are booked from that start; the model is stated again on the booked end, until flows, pressures and full fittings stand
+     * ({@link PressureFlowModel#again}). Each booking is conservative by itself. {@code entered}: the modes before the start pressures shut a mover, which the model
+     * finds for itself.
+     */
+    private Result modelPass(PassiveNetwork graph,double dt,List<FlowControl.Mode> modes,List<FlowControl.Mode> entered,boolean[] boundaryClosed,List<FluidThermodynamics.State> seeds,
+                             boolean[][] reachable,byte[][] supports,StepEquations equations,List<PassiveNetwork.Pipe.Identity> pipeIdentities,long[] nodeIds,
+                             List<FluidThermodynamics.State> inputStates,ConservativeTransport.Emptying[] full,boolean[] settled,Runnable checkpoint) {
+        for(int i=0;i<seeds.size();i++)if(dry(graph.reservoirs().get(i),seeds.get(i)))throw noModelStep("a dry vessel is in the network");
+        var open=new ArrayList<>(modes);for(int e=0;e<open.size();e++)if(open.get(e)==FlowControl.Mode.CLOSED)open.set(e,entered.get(e));
+        var rows=new PressureFlowModel(this,model,graph,dt,checkpoint);if(!rows.start(open,carry.flows()))throw noModelStep("it has no answer");
+        int edges=graph.pipes().size(),donors=0;List<FluidThermodynamics.State> guide=null;boolean resampled=false;
+        for(int round=0;;round++) {
+            checkpoint.run();var stoodModes=List.copyOf(modes);var stoodClosed=boundaryClosed.clone();rows.state(modes,boundaryClosed);
+            if(resampled||!stoodModes.equals(modes)||!Arrays.equals(stoodClosed,boundaryClosed))
+                equations=new StepEquations(this,model,graph,dt,modes,boundaryClosed,seeds,reachable,supports,pipeIdentities,checkpoint,PassStart.NONE);
+            final var stated=equations;double[] x=rows.point(stated,modes,boundaryClosed);stated.residual(x);var states=stated.states(x);
+            double[] flows=PressureFlowModel.balanced(graph,rows.flows(),rows.gives()),lawFlows=Arrays.copyOfRange(x,stated.edgeOffset,stated.edgeOffset+edges),heads=new double[edges];
+            for(int e=0;e<edges;e++)if(stated.controlOffsets[e]>=0)heads[e]=x[stated.controlOffsets[e]]*1e5;
+            var booking=ConservativeTransport.bookFromStart(graph,guide==null?states:guide,flows,heads,dt,model,checkpoint,transport,at->stated.draws(flows,at),stated.supports,emptyings,
+                    stated.releases,stated::bookedHeat,stated::moverPower,rows.pressures(),PressureFlowModel.BOOKINGS);
+            var projection=booking.projection();var ends=projection.states();guide=ends;resampled=false;
+            boolean again=rows.again(projection,flows,round,emptyings,false);
+            // Where the rounds stand: the fittings that ended full and the heat sides whose donors changed, as at an exact pass's converged point.
+            if(!again&&round<PressureFlowModel.ROUNDS) {
+                var fuller=phaseSet.full(graph,ends,flows,full,settled,dt,checkpoint);if(fuller!=null){full=fuller;emptyings=phaseSet.emptyings(graph,null,full,dt);}
+                if(donors<DONOR_SAMPLES&&resampledDonors(graph,stated,flows,ends)){donors++;resampled=true;}
+                if(fuller!=null||resampled)again=rows.again(projection,flows,round,emptyings,true);
+            }
+            if(again)continue;
+            if(rows.refusal()!=null)throw noModelStep(rows.refusal());
+            // What the streams left with is then no answer: the next booking would say something else.
+            if(!booking.settled())throw noModelStep("its booking does not settle");
+            for(int e=0;e<edges;e++)if(flows[e]!=0) {
+                var pipe=graph.pipes().get(e);
+                if(graph.reservoirs().get(pipe.first()).inventory().placeholder()||graph.reservoirs().get(pipe.second()).inventory().placeholder())throw noModelStep("an empty line is first reached");
+            }
+            for(int i=0;i<ends.size();i++) {
+                var node=graph.reservoirs().get(i);var end=projection.inventories().get(i);if(node.kind()!=PassiveNetwork.NodeKind.RESERVOIR||end.equals(node.inventory()))continue;
+                if(new PassiveNetwork.Reservoir(node.id(),node.elevation(),ends.get(i),node.kind(),end).empty())throw noModelStep("a vessel runs dry");
+            }
+            observations.checkConservation(graph,projection);rows.movers(modes);
+            carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,ends,false,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),null);
+            acceptedPipes=pipeIdentities;acceptedNodeIds=nodeIds;
+            var shown=new ArrayList<>(modes);
+            for(int e=0;e<edges;e++)if(boundaryClosed[e]&&graph.pipes().get(e).control() instanceof FlowControl.Passive)shown.set(e,FlowControl.Mode.CLOSED);
+            devices.askEmptyLines(graph,modes,states,heads);
+            var accepted=new Result(ends,flows,dt,new SparseNewton.Result(x,0,0,1,0,0),shown,heads,projection.pumpWork(),projection.externalMoles(),projection.externalEnergy(),projection.inventories(),projection.boundaries(),
+                    PipeTransfer.sample(model,graph,ends,flows,dt,booking.draws()),projection.filters(),observations.observe(stated,states,flows,lawFlows,heads,shown,checkpoint),TowerExchange.readings(graph,states,flows,booking.draws(),model),true);
+            stated.releaseDecodeCache();return accepted;
+        }
+    }
     /** The interval controller supplies only modes of its matching accepted endpoint, never a rejected attempt. */
     Result solve(PassiveNetwork graph,double dt,Runnable checkpoint,List<FlowControl.Mode> acceptedEndpointModes){return solve(graph,dt,checkpoint,false,acceptedEndpointModes);}
     public Result solveRate(PassiveNetwork graph,Runnable checkpoint){return solve(graph,1,checkpoint,true,null);}
@@ -549,7 +647,7 @@ public final class PassiveStepSolver {
      * Nor is it made at first in a step that goes on from an accepted one: that step's end is closer to it than any line at rest, and a shorter
      * step comes closer still. Nor where the first start found the step itself too long ({@link #stepTooLong}).
      */
-    private Result solve(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
+    Result solveExact(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
         if(beforeTake!=null&&untaken(carry,inputGraph))carry=beforeTake;
         var entry=carry;var kept=keepOpen;
         try{var solved=solvePasses(inputGraph,dt,checkpoint,rateOnly,acceptedEndpointModes);if(carry.taken()!=null)beforeTake=entry;return solved;}
@@ -672,6 +770,8 @@ public final class PassiveStepSolver {
                 modes.set(edge,start);
             }
         }
+        // The modes the model's step asks for before the start pressures close a mover ({@link #modelPass}).
+        var enteredModes=onModel?List.copyOf(modes):null;
         // A mover the previous point left on its suction limit opens there where this step's suction has a vapour pressure to
         // stand at ({@link MoverSuction#suctionFloors}, the water its first node holds); one it left closed stays closed while its rise at no
         // flow ({@link MoverSuction#riseDensity}) still loses to the demand; see {@link CarriedPoint#modes}.
@@ -822,6 +922,10 @@ public final class PassiveStepSolver {
             var supports=supports(graph,seeds,reachable,promoted);
             var origin=new PassOrigin(carry,seeds,balanceLawFlows,passStart);
             var equations=new StepEquations(this,model,graph,dt,modes,boundaryClosed,seeds,reachable,supports,pipeIdentities,checkpoint,passStart);passStart=PassStart.NONE;
+            if(onModel) {
+                if(taken!=null||filledLine)throw noModelStep("an empty line is first reached");
+                return modelPass(graph,dt,modes,enteredModes,boundaryClosed,seeds,reachable,supports,equations,pipeIdentities,nodeIds,inputStates,full,settled,checkpoint);
+            }
             // Valves that regulate every flow of a set of junctions, and do not balance: no root, whatever the pass starts from.
             if(devices.levelHasNoRoot(equations,modes,boundaryClosed,startClosed)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);passStart=origin.start();continue;}
             // A phase the last converged point's check proposed is not struck: the pass laid out with it goes to its end, which is what confirms or refutes it (D39 B, below).

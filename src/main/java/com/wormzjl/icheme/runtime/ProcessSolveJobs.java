@@ -75,7 +75,9 @@ public final class ProcessSolveJobs {
         /**
          * The full solve, on the whole wall budget. Owner decision D37 (S2) removed the approximate fallback a soft budget
          * used to start: it refused every interval it was tried on (M5), and the island was held and retried with the
-         * full solve alone on the whole budget, which is now every attempt.
+         * full solve alone on the whole budget, which is now every attempt. That fallback was started on a budget; the step on the
+         * pressure and flow model ({@code PassiveStepSolver.modelStep}, owner decision of 2026-12-30) starts on a failed step, and the
+         * interval that holds one says so ({@link #notices}).
          */
         ProcessSolveResult solve(BoundedCpuSolveService.CancellationToken cancellationToken,java.util.function.LongSupplier nanoClock) {
             Objects.requireNonNull(cancellationToken);Objects.requireNonNull(nanoClock);long start=nanoClock.getAsLong();
@@ -98,10 +100,12 @@ public final class ProcessSolveJobs {
     /**
      * The data ranges an accepted interval's end state lies outside, node by node in the network's order (owner rule of
      * 2026-10-16, RANGE_EXTRAPOLATION_PLAN section 5): read once per committed interval, here in the worker, and published
-     * with the interval's status line. A vessel that holds nothing keeps the ambient as its state and is skipped.
+     * with the interval's status line. A vessel that holds nothing keeps the ambient as its state and is skipped. First of them, that a step was taken
+     * on the pressure and flow model: a sentence of the whole island, said at its first node.
      */
     static List<com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.Notice> notices(FluidThermodynamics model,PassiveIntervalSolver.Result candidate) {
         var notices=new com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices();
+        if(candidate.rejectionReasons().getOrDefault(PassiveIntervalSolver.MODEL_STEP,0)>0)notices.say(com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.MODEL_STEP,candidate.graph().reservoirs().getFirst().id());
         for(var reservoir:candidate.graph().reservoirs())if(!reservoir.empty()) {
             model.dataRanges(reservoir.state(),reservoir.id(),notices);
             if(reservoir.water().outside())notices.say(com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.WATER_CHEMISTRY,reservoir.id());

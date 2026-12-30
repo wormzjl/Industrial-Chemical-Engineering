@@ -747,4 +747,8 @@ class IslandCertificateTest {
         assertTrue(IslandCertificate.transitionFree(Map.of("Embedded pipe error #",3)));
         assertFalse(IslandCertificate.transitionFree(Map.of("Embedded pipe error #",3,"phase-hold: phases THREE_PHASES",1)));
     }
+    /** A step on the pressure and flow model stands for one the exact solve could not take: such an interval is no trajectory to replay. */
+    @Test void aStepOnThePressureAndFlowModelKeepsTheIntervalFromCertifying() {
+        assertFalse(IslandCertificate.transitionFree(Map.of(PassiveIntervalSolver.MODEL_STEP,1)));
+    }
 }

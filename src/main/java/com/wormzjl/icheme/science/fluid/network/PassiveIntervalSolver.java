@@ -316,6 +316,11 @@ public final class PassiveIntervalSolver {
     }
     private static final String TRANSITION_REJECTION="Solid transport transition inside the step";
     private static final String REOPEN_REJECTION="Backward-Euler boundary reopened";
+    /**
+     * The reason an interval counts its steps taken on the pressure and flow model under ({@link PassiveStepSolver#modelStep}), each in place of an exact step that
+     * failed. It is never folded into "Other": the certificate reads it as a transition ({@code IslandCertificate.transitionFree}) and the player is told.
+     */
+    public static final String MODEL_STEP="Step on the pressure and flow model";
 
     /** The interval from {@code start}, the island's refresh at the interval's start (its graph and the boundaries the
      * refresh booked, which the result's boundaries begin with). */
@@ -456,6 +461,7 @@ public final class PassiveIntervalSolver {
                     for(int e=0;e<accepted.pipes().size()&&e<result.modes().size();e++)if(accepted.pipes().get(e).control() instanceof FlowControl.ControlValve)valves.put(accepted.pipes().get(e).id(),result.modes().get(e).name());
                     SolverDiagnostics.stepModes(valves);}
                 accepted=implicit.readBack(replace(accepted,result),result);last=result;lastStep=step;elapsed+=step;tally.ended(true);acceptedCount++;consecutiveRejects=0;previousStateChange=0;
+                if(result.modelled())rejectionReasons.merge(MODEL_STEP,1,Integer::sum);
                 var flush=flushTraces(accepted,checkpoint);if(flush!=null)accepted=flush.graph();
                 // What moves with no drive: gas up through the lines at rest, and as much liquid down.
                 var risen=RisingGas.after(accepted,result.massFlows(),step,model,checkpoint);if(risen!=null){accepted=risen.graph();gasRose=true;}

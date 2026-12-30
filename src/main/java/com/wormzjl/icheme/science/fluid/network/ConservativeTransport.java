@@ -968,8 +968,8 @@ public final class ConservativeTransport {
             catch(SparseNewton.Nonconvergence|IllegalArgumentException none){refused.addSuppressed(none);throw refused;}
         }
     }
-    /** A step booked from its start ({@link #bookFromStart}): the booking, and the phase draws it was booked with. */
-    record FromStart(Projection projection,double[][] draws) {}
+    /** A step booked from its start ({@link #bookFromStart}): the booking, the phase draws it was booked with, and whether it ends where its own guide stood ({@link #agrees}). */
+    record FromStart(Projection projection,double[][] draws,boolean settled) {}
     /**
      * The step's end from its flows and the state it starts from, where no converged end is known (batch 2026-12-30-work-limit-and-last-resort). The start is the
      * first booking's guide; each later one is guided by the one before ({@link #guideAtEnd}), its phase draws read on that guide ({@code draws}). Every booking is
@@ -985,13 +985,14 @@ public final class ConservativeTransport {
         for(int round=0;;round++) {
             var drawn=draws.apply(guide);
             var booked=reconstruct(graph,guide,flows,heads,dt,model,checkpoint,workspace,false,drawn,supports,emptying,releases,heat,moverWork,true);
-            if(round<rounds&&!agrees(graph,guide,booked,model)){guide=guideAtEnd(graph,booked,flows,drawn,dt,model,pressures,checkpoint);continue;}
+            boolean settled=agrees(graph,guide,booked,model);
+            if(!settled&&round<rounds){guide=guideAtEnd(graph,booked,flows,drawn,dt,model,pressures,checkpoint);continue;}
             var states=new ArrayList<>(booked.states());
             for(int node=0;node<states.size();node++) {
                 double mass=fittingMass(graph,booked,node,model);
                 if(mass>0)states.set(node,atEnthalpy(model,states.get(node),pressures[node],booked.inventories().get(node).internalEnergy()/mass,checkpoint));
             }
-            return new FromStart(new Projection(booked.inventories(),states,booked.boundaries(),booked.externalMoles(),booked.externalEnergy(),booked.pumpWork(),booked.filters(),booked.held(),booked.melted()),drawn);
+            return new FromStart(new Projection(booked.inventories(),states,booked.boundaries(),booked.externalMoles(),booked.externalEnergy(),booked.pumpWork(),booked.filters(),booked.held(),booked.melted()),drawn,settled);
         }
     }
     /**

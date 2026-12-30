@@ -34,6 +34,10 @@ public final class SolverDiagnostics {
     public static final LongAdder flowValveSolves=new LongAdder();
     /** The active-set passes of those solves. */
     public static final LongAdder flowValvePasses=new LongAdder();
+    /** Steps taken on the pressure and flow model where the exact solve failed ({@code PassiveStepSolver.modelStep}), and failed steps it refused too. */
+    public static final LongAdder modelSteps=new LongAdder(),modelStepsRefused=new LongAdder();
+    /** The times that model was stated again on the end it was booked to ({@code PressureFlowModel.again}), and its Newton iterations. */
+    public static final LongAdder modelRounds=new LongAdder(),modelIterations=new LongAdder();
     // ---- Newton ----
     public static final LongAdder newtonSolves=new LongAdder();
     public static final LongAdder newtonIterations=new LongAdder();
@@ -313,6 +317,7 @@ public final class SolverDiagnostics {
         var map=new LinkedHashMap<String,LongAdder>();
         map.put("implicitSolves",implicitSolves);map.put("activeSetPasses",activeSetPasses);
         map.put("valveModeChanges",valveModeChanges);map.put("valveFailureOpenings",valveFailureOpenings);map.put("reversedValvesShut",reversedValvesShut);map.put("valveBalanceRestarts",valveBalanceRestarts);map.put("flowValveSolves",flowValveSolves);map.put("flowValvePasses",flowValvePasses);
+        map.put("modelSteps",modelSteps);map.put("modelStepsRefused",modelStepsRefused);map.put("modelRounds",modelRounds);map.put("modelIterations",modelIterations);
         map.put("newtonSolves",newtonSolves);map.put("newtonIterations",newtonIterations);map.put("newtonBacktracks",newtonBacktracks);
         map.put("residualEvaluations",residualEvaluations);map.put("residualEvaluationsInJacobian",residualEvaluationsInJacobian);
         map.put("jacobianBuilds",jacobianBuilds);map.put("jacobianColors",jacobianColors);map.put("jacobianNonzeros",jacobianNonzeros);

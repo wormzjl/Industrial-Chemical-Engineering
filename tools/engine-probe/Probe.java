@@ -159,7 +159,6 @@ public class Probe {
                 out("FLOWS dt="+size+" against first: weighted difference "+f(weight==0?0:sum/weight)+" worst "+f(worst)+" at pipe "+at+(at<0?"":" ("+f(reference[at])+" -> "+f(q[at])+" kg/s)"));
             }
         }
-        try{out(String.valueOf(Class.forName("com.wormzjl.icheme.science.fluid.network.Surrogate").getMethod("report").invoke(null)));}catch(ReflectiveOperationException none){}
         System.exit(0);
     }
     static PassiveIntervalSolver.Settings settings(ProcessSolveJobs.FluidIslandCommand c) {
