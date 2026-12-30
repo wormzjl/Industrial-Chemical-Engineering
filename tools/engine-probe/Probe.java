@@ -44,12 +44,12 @@ public class Probe {
         var saved=loaded.checkpoint().islands().stream().filter(e->e.snapshot().id()==ISLAND).findFirst().orElseThrow().snapshot();
         out("saved island "+ISLAND+" nodes="+saved.graph().reservoirs().size()+" pipes="+saved.graph().pipes().size()+" status="+String.valueOf(saved.status()).replaceAll("[\\r\\n]"," ").replaceAll("(.{200}).*","$1"));
         var w=new EventPathWorld(10000,loaded.world().orElseThrow(),loaded.checkpoint().islands());
-        w.separators(ElectricStores.Settings.DEFAULT);w.reactors();w.purifiers();
+        w.separators(ElectricStores.Settings.DEFAULT);w.boilers();w.reactors();w.purifiers();w.storages();
         loaded.world().orElseThrow().heatTransits().forEach(w.coordinator::transit);
         var ops=new ColumnOperation(w.ledger,w.registry,w.coordinator,w.model);ops.solves(new ColumnOperation.Solves(){
             public com.wormzjl.icheme.science.column.v3.V3ColumnInput design(ColumnUnit unit){return null;}
             public boolean submit(long unit,com.wormzjl.icheme.science.plant.column.ColumnSolve.Job job,java.util.function.Consumer<com.wormzjl.icheme.science.plant.column.ColumnSolve.Outcome> done){return false;}});
-        w.coordinator.ports(IslandCoordinator.Ports.both(ops,IslandCoordinator.Ports.both(w.cut,IslandCoordinator.Ports.both(w.reactors,w.purifiers))));ops.refresh();
+        w.coordinator.ports(IslandCoordinator.Ports.both(ops,w.units()));ops.refresh();
         // The control boxes' last word: each valve on the law its saved graph has, each quench on its saved total.
         var laws=new HashMap<Long,FlowControl>();var quench=new HashMap<Long,Double>();
         for(var e:loaded.checkpoint().islands()){var g=e.snapshot().graph();for(var q:g.pipes()){if(q.control() instanceof FlowControl.ControlValve v){
