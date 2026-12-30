@@ -23,6 +23,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 
 ## History
 
+- 2026-12-30, evening: trial T, the model on every step, in the probe only ([EVERY_STEP_TRIAL_REVIEW.md](EVERY_STEP_TRIAL_REVIEW.md)). With the vessels' rows and the fluid at the step's end it solves the 29 cases and the 19 saved jobs within the vessel and flow bounds, at x0.51 and x0.90 of today's state calls; a step that does not close goes to the exact solver. Its reading: package C first as the last resort, with that form in it.
 - 2026-12-30, later: the first review's session ran the prototype on its 29 cases and sent the results (plan, section 9). The last resort at exhaustion never starts on them; from the third failure it solves all 29 with one wrong transient. Asked of the owner: a trial of the model on every step, with the vessels' response, before package C.
 - 2026-12-30: the batch opened; package B's thread started from `ed023f7ed`.
 - 2026-12-30: package B built from `ecac5661d` (steps B1 to B6). The booking from a step's start is within 0.047 K and 1.04e-5 in amount of the exact booking on 122 exact steps; the fittings still off in forced runs are the model's (its review, B6). Picked tests green: 346 classes of `test`, 11 of `holdGates`, 2,428 tests.
