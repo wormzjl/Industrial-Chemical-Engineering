@@ -322,3 +322,21 @@ The trials are `RULES_REVIEW.md` in the batch folder (on the thread's branch at 
 | Removed on the owner's ruling ("Remove the four") | `shutReversed`, `flashes`, `openStarved`, and `LineCapacity.throttle` (not among the 12): 229 lines; the 29 cases end in the same states at ×0.913 of the state calls |
 
 Of the 14 answers the batch began with, nine are then left (five removed: two in the second part, three here). The removal is package D's fourth part: one commit each, the picked tests, the replay gate, the 200-seed quick check. Known to move: one cold random seed freezes 117.8 kg of crystals for 108.9 without `flashes`.
+
+## 19. The batch complete on its branch (2026-12-30, 22:35)
+
+Packages A, B, C and D are built, reviewed and merged into the batch branch (`f7f435e6c`). Against the solver before the batch (0.47.0), on the production build:
+
+| | Solved | State calls |
+|---|---|---|
+| 29 cases | 29 (28 before, within 3 million calls) | 6,325,487 for 10,587,949 (×0.60) |
+| 19 saved jobs | 19 | 1,096,456 for 1,138,795 (×0.96) |
+
+- **What changed in the engine:** a step whose exact solve fails is taken on the pressure and flow model and booked exactly from its start; an island job ends after a fixed amount of counted work; six rules are gone (five of the pass loop's 14 answers to a failed pass, and `LineCapacity`); one crash of a vessel's closure is fixed.
+- **Checks on the final code:** the last selection picked 558 classes and 3,828 tests, all passing; no numeric reference moved in the whole batch; the 200-seed quick check has one hold, the stored one (coking 6); every replay case ends as it did before the removals.
+- **Under `src/main`:** 1,157 lines added and 411 removed in 27 files.
+- **Not run yet, the final lane's:** the regression class (`fluidSolverRegression`) and the GameTests.
+
+Left: the final lane and the merge preparation (changelog, version, the translation of one key, the code guide's remaining pages, tooling cleanup), on the owner's word.
+
+Open, each for the owner when wanted: solids in the model's step; a vessel that gives more than it keeps in a step; the first fill of an empty line on the model; the plant jobs still ended by the wall clock; `startedPumps` and `drainedSeeds`, needed on one single-step test each; a rigid cold tank whose crystals depend on the step size (cold seed 48, before this batch too); the notice's prefix; the model on every step.
