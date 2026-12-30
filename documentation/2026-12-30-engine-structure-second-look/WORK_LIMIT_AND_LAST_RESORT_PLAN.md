@@ -217,3 +217,18 @@ Options for package C:
 The model on every step is not proposed: half of the saved jobs cost more with it, and the test that its rounds stand took a wrong answer once (flows 6.3 % off, with 20 rounds).
 
 Whatever the form, package C takes over from the trial: the vessels' rows and the lines' fluid at the step's end, at most 8 rounds, a step refused where they do not stand; the test that a full fitting passes on what the flows were solved with; a refused try gives back the step solver's one-shot marks (`keepOpen`, `fillsFirst`); a flow under the solve's tolerance is no flow. Its size grows from about 700 to about 1,200 lines, the model being about 750 of them. Its replay cases run through `tools/engine-probe/cases.sh` until the first review's branch is on `main`; no file of that branch is touched, so package C can start before it.
+
+## 12. Package C as decided (owner, 2026-12-30: "First failed step")
+
+The model's step is taken where a step's exact solve first fails. This replaces decision 4 of section 2 and changes section 5:
+
+- **The entry is `PassiveStepSolver.solve` alone.** Today's body becomes `solveExact`; on a failure that carries no phase hold the model's step is tried; where it does not stand the first failure is thrown and the step is halved as today. Section 5's C5, the switch at exhaustion in `PassiveIntervalSolver`, is not built. The crystal settle at exhaustion stays as it is.
+- **The model is the trial's form f:** the rows with their full slopes, the relaxation of the fittings' spring, a row for each vessel that answers, the lines' fluid at the step's end for at most 8 rounds, a step refused where the rounds do not stand.
+- **The first scope stands** (decision 5): no model step on an island with solids or a filter, nor on a step in which an empty line or a dry vessel is first reached. The trial's ×0.75 and ×0.92 were measured without that rule; package C's first step measures them with it, in the probe, and those are its expected numbers. The gain on bottoms-pump-starts is given up with it, and so are the four fills that today's solver does not make.
+- **The trial's four fixes are part of the law** (section 11).
+- **The test that the rounds stand** is tried with two rounds in a row under the bound, and taken if it costs under 5 % in state calls.
+- **What moves.** Every lane test in which an exact step fails today may get a new reference. Each is listed with its old and new value and its bound; a move over a bound, a changed behaviour (a hold, a mode, a step count, a certificate) or more than 20 moved references stop the package for a ruling.
+- **The replay gate** is the probe's `cases.sh` and `batch.sh` on the production build against the stored runs of today's solver, until the first review's branch is on `main`.
+- **Size:** about 1,200 lines. With package B's 250 the batch is near its 1,500 lines; package A (150 lines, another lane) may become a batch of its own.
+
+The brief is "Package C" in the batch's briefs; the review will be `MODEL_STEP_REVIEW.md` in the batch folder.
