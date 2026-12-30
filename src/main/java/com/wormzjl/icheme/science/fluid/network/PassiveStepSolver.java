@@ -883,7 +883,7 @@ public final class PassiveStepSolver {
         // The one-way ends a converged point of this solve shut, each with the mode it had: a new statement of the step takes them back.
         var shutHere=new FlowControl.Mode[graph.pipes().size()];
         // The pressure valves a failed pass has shut in this solve ({@link DeviceModes#shutReversed}).
-        boolean[] shutOnFailure=new boolean[graph.pipes().size()],liftedOnFailure=new boolean[graph.pipes().size()];
+        boolean[] shutOnFailure=new boolean[graph.pipes().size()];
         boolean filledOnFailure=false,fillFirst=fillsFirst&&!rateOnly,filledLine=false;if(!rateOnly)fillsFirst=false;
         // A try that needed the empty line behind a starting pump filled was refused for its size: the next one fills it before its first pass.
         if(fillFirst) {
@@ -989,8 +989,6 @@ public final class PassiveStepSolver {
                 if(DeviceModes.shutReversed(graph,modes,boundaryClosed,trialFlows,shutOnFailure)){SolverDiagnostics.count(SolverDiagnostics.reversedValvesShut);continue;}
                 // Junctions between regulating flow valves alone, whose set flows do not balance, have no root: one valve stands open.
                 if(devices.openForLevel(equations,failure.lastVariables(),modes,boundaryClosed,startClosed)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
-                // Where they balance, a pocket's pressure past the set of a shut pressure valve opens it.
-                if(DeviceModes.liftForLevel(graph,()->equations.states(failure.lastVariables()),modes,boundaryClosed,startClosed,liftedOnFailure))continue;
                 // Owner decisions D59 (4) and D14: a pump whose law pulled its suction below the vapour pressure of the liquid
                 // it draws cavitates; the pass is solved again with it on its suction limit.
                 if(devices.cavitates(equations,failure.lastVariables(),modes,boundaryClosed,tolerance,offLimit))continue;
