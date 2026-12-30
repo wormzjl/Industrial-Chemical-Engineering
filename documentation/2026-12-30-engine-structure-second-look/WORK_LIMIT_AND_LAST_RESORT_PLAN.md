@@ -1,0 +1,157 @@
+# Build plan: the counted job limit (S1) and the step of last resort (S2)
+
+2026-12-30. Plan only; nothing is built. It follows [ENGINE_STRUCTURE_SECOND_LOOK_REVIEW.md](ENGINE_STRUCTURE_SECOND_LOOK_REVIEW.md), section 6. The working prototype of S2 is [tools/engine-probe/](../../tools/engine-probe/README.md): `Surrogate.java` and the three blocks of `patch.cjs`.
+
+Marks: **[M]** measured in the review, **[R]** read in the code at `main` 0.47.0 (`a22429ba6`), **[C]** candidate.
+
+## Summary
+
+Four packages, in this order. Each leaves `main` working.
+
+| | Package | Lane, hot file | Class | Size | Moves results |
+|---|---|---|---|---|---|
+| A | A job is cut off by counted work; the wall clock stays only as a guard against a stalled worker | runtime: `IslandCoordinator` | DEFECT | about 150 lines | No solver number. Which jobs are cut off changes |
+| B | The booking gives the step's end from a guide that is the step's start | fluid laws: `ConservativeTransport` | STRUCTURE | about 250 lines | None: the new path is off until C |
+| C | The pressure and flow model, and the step of last resort | fluid step: `PassiveStepSolver`; fluid laws: `PassiveIntervalSolver` | PHYSICS | about 700 lines, 440 of them the model | Only jobs that hold today |
+| D | Qualification against exact steps, the campaign, and what the last resort lets go | documents and tools | | | |
+
+**What each cures.** A: the same save holds on one machine and runs on another, and a held job cannot be replayed. B and C: a step whose search fails holds the whole island, though the failure is numerical and not a limit of the model (`rules/physics.md`: a numerical guard is a rejected trial step, never a hold).
+
+**Owner decisions**, each with my recommendation (section 2): the unit and size of the work limit; the stall guard's length; decision D37 amended; where the last resort starts; its first scope; the base branch.
+
+**Not in this plan:** S3 (the model replaces `BalanceStart`), S4 (a line stores its fluid), S5 (the segregated step). C builds what S3 and S5 need; neither is started.
+
+## 1. Base, lanes and threads
+
+- **Base branch.** The replay set (`HeldJobCasesTest`, `tools/held-job-cases/`) is the gate of C and D, and it is on `claude/gallant-bouman-9fcf9d`, not on `main`. That branch also holds the first step of its P5, which writes in the runtime lane (`FluidFacts`, `UnitCut`, `WorldTopologyLedger`). So this batch starts after that branch has merged, or on top of it (decision 6).
+- **Lanes** (`COLLABORATION.md`, section 2). A is in the runtime lane and touches its hot file `IslandCoordinator`. B touches the fluid laws lane's hot file `ConservativeTransport`. C touches the fluid step lane's hot file `PassiveStepSolver`. The first review's P1b would write in the fluid step lane too: C and a P1b branch do not run side by side.
+- **Batch folder** when the build starts: `documentation/<start date>-work-limit-and-last-resort/`, its README naming lanes and classes. Briefs go to the main checkout, `research/<batch>/BRIEFS.md`.
+- **Rules to read first:** `rules/physics.md`, `rules/measurement.md`, `rules/engine-schedule.md` (A changes when a job ends; C changes a status line), `COLLABORATION.md` sections 2 and 7.
+- **Threads.** Each package is one sub-thread in its own worktree, since each needs Gradle runs. A: Opus medium (a clear brief, no physics). B and C: Opus high (a solver change in a hot file with an exactness condition). D's lane: Opus medium. The main thread reviews each diff before the next package starts. Reporting cadence as in the owner's instructions.
+
+## 2. Decisions for the owner
+
+1. **The unit of the work limit (A).** State calls alone do not track the time a job takes: at today's 45 s the stored cut-off lines show 224 thousand to 3.8 million state calls and 29 to 565 passes [R: six lines in `run/review-world/logs`, and `TEST_WORLD_HYDROGEN_PLAN.md` line 450]. *Recommended:* step A0 measures which counters predict a job's time, once, and the limit is a fixed weighted sum of them, sized to 45 s on the owner's machine. *Alternative:* two plain limits, 4 million state calls or 600 passes, whichever comes first; simpler, and some island kinds then run three to five times longer than today before they are cut.
+2. **The stall guard (A).** The wall deadline stays, to stop a worker that no longer counts. *Recommended:* 300 s by default (config `solver.deadlineMilliseconds`, range raised to 600 s). At 45 s it would still decide on a slow machine.
+3. **Decision D37 is amended (C).** D37 (2026-10-17) deleted the approximate fallback because it refused every interval it was tried on. This one was taken on 2 of 2 failed steps and 23 of 23 forced ones, and each passed the booking and the conservation audit [M]. It starts on a failed step, never on a budget.
+4. **Where the last resort starts (C).** *Recommended:* only where the step refinement is exhausted, the point that holds today. No job that solves today changes. *Alternative, measured in D:* from the third failed attempt of a step; in the probe, starting at the first failure made island 16985's jobs 61 % and 43 % cheaper, and every step that fails then moves.
+5. **First scope (C).** *Recommended:* islands without solids or filters, and steps in which no empty line or dry vessel is first reached. Elsewhere the hold stays as today. The probe did not cover those.
+6. **Base branch.** *Recommended:* wait for the first review's branch to merge, then start from `main`.
+
+## 3. Package A: the counted job limit
+
+**Expected.** A job ends when it has done a fixed amount of work. The same save gives the same result, hold or not, on any machine and beside any load.
+
+**Now [R].**
+- `ProcessSolveJobs.FluidIslandCommand.solve`: the checkpoint `hard` throws `FluidWallDeadline` once `nanoClock - start >= wallBudgetNanos`; the result is `WALL_DEADLINE` ("HELD: wall deadline"). The field is fed from `IslandCoordinator.Settings.jobLimitNanos` (config `solver.deadlineMilliseconds`, 45 s).
+- `IslandCoordinator.completed`: a result that arrives after `jobLimitNanos` is dropped (`lateResult`, "no result within the solve limit"). `closeRound` holds an island whose job is past the limit; `hold` shortens the retry (`passedTicks`, `RetainedSolver.afterCutOff`).
+- `SolveTally` already counts the job's passes and state calls on the worker's thread (`FluidThermodynamics.stateCalls()`, always on).
+- A counted limit exists elsewhere: `BedSolve.BUDGET`, "counted, the same on every machine (no wall clock)".
+
+**Steps.**
+
+- **A0. Choose the unit (measurement, no production code).** On the 29 replay cases and the 7 dear ones, run alone and timed (the one timed run of this batch): per job the wall time and, from `SolverDiagnostics`, state calls, passes, Newton iterations, residual evaluations, factorizations and factor nonzeros. Fit time as a non-negative weighted sum. Take the fewest counters that predict it within 30 %. *Done:* a table of weights and the spread, in the batch's review; decision 1 confirmed or its alternative taken.
+- **A1. The counter.** A per-thread `long` work counter beside `FluidThermodynamics.STATE_CALLS`, incremented where the chosen counters are (each an always-on increment; no clock). New class `science/fluid/diagnostics/SolveWork` with `static long now()` and the weights as named constants with their source.
+- **A2. The cut-off.** In `FluidIslandCommand`: a new record component `long workLimit`, the old constructors passing `IslandCoordinator.Settings.DEFAULT_JOB_WORK_LIMIT`. In `solve`: read `SolveWork.now()` at the start; `hard` throws a new `FluidWorkLimit` when the difference reaches `workLimit`; the catch returns `WORK_LIMIT = "HELD: work limit"`. The wall test stays in `hard` as the stall guard.
+- **A3. The coordinator.** `Settings` gains `jobWorkLimit`; `pump` passes it into the command where it builds it (line 1057). `budgetHold` is also true for `WORK_LIMIT`, so the cut-off listener, `passedTicks` and `afterCutOff` act as they do today. `completed` and `closeRound` keep `jobLimitNanos` as the stall guard only.
+- **A4. Config and text.** `IChemE`: new `solver.workLimit`; the comment and range of `deadlineMilliseconds` per decision 2; `FluidOptions` and `FluidWorldAuthority` (line 184) carry it; `HoldReportCommand` prints it. `SolveTally.line()` gains `work=`. `rules/measurement.md`: the line "Replay a wall-clock budget hold alone before you count it" now names the stall guard.
+
+**Pitfalls.**
+- The counter is per thread. A job runs on one worker thread; check that nothing the job counts runs on another.
+- The checkpoint is polled per pass, per Newton iteration and in the booking's loops. The overshoot past the limit is one poll's work and is the same on every run.
+- A cut-off job's accepted steps (`SolveTally.elapsed`) must come out the same on two runs: that makes `passedTicks` and the retry reproducible.
+
+**Tests.** `FluidIslandCommandTest`: a job with a small work limit returns `WORK_LIMIT`, at the same pass and work count on two runs; a fake clock that jumps past 45 s does not cut a job under its work limit. `IslandCoordinatorTest`: a `WORK_LIMIT` outcome is a budget hold (listener called, retry slice from the tally). `RetainedSolverTest` is unchanged.
+
+**Done.** The picked tests pass; `HeldJobCasesTest` numbers are unchanged; the batch review states which of the stored cut-off jobs are cut under the new limit and at what work.
+
+## 4. Package B: the booking stands by itself
+
+**Expected.** Given the flows of a step and the state it starts from, the booking gives the state it ends in, with every amount booked once at both ends.
+
+**Now [R, M].** `ConservativeTransport.reconstruct` takes a guide state per node, which the Newton gives it as the step's converged end. It reads three things from the guide. With the start state as guide each failed [M, review section 6]:
+
+| What it reads from the guide | Where | With the start as guide |
+|---|---|---|
+| A drawn stream's fractions | `reconstruct0`, `drawn[edge]` and the block "Nothing is drawn that is not there (B3)" | A light component passing a vessel is overdrawn; the node's fractions sum to 1 − 7e-6 and the check at 1e-8 refuses it, down to steps of 0.06 s |
+| A gas-liquid contact's take | the same block, `contacts[n]` | The same |
+| A fitting's outgoing enthalpy | the energy loop, `upstream.enthalpy()/upstream.mass()` | A small fitting holds about a kilogram and passes 20 to 200 per step: records end up to 2,500 K from their states |
+
+**Physics.** A phase outlet takes each component in proportion to what its donor holds at the step's end: stream fraction s_c = r_c w_c / Σ r_k w_k, with r_c the guide's stream fraction over its bulk fraction. A fitting's enthalpy at the step's end is h = (m h_old + dt Σ q h_in) / (m + dt q_out), which lies between what it held and what arrives.
+
+**Steps.**
+
+- **B1. Drawn streams and contacts.** A new parameter `boolean fromStart` on `reconstruct` (the existing callers pass false). In the B3 block, with `fromStart`: every component takes the path that today only a component that came out negative takes, inside a sweep over a per-stream divisor until each stream's fractions sum to what it drew (to 1e-14; the probe needed 7 to 31 sweeps; cap 60, then refuse). Keep a copy of the streams' first fractions for the right-hand side. For a contact, keep its first loss for the right-hand side and move the node's end mass and its diagonal by what its take changed. The code is the third block of `tools/engine-probe/patch.cjs`; move it as it stands.
+- **B2. The guide at the step's end.** New `static List<State> guideAtEnd(...)` in `ConservativeTransport`, from the probe's `Surrogate.implicitGuide` and `atEnthalpy`: after one booking, one linear solve for the enthalpy shift d of all fittings, (m + out) d_j − Σ moved_ij d_i = record_j − m h_j, heat sides left out of the coupling; then each fitting flashed at its pressure and new enthalpy. Vessels take the booked states. Use `SparseLuSolver`, not the probe's dense solve. Reuse `BalanceStart.mixingBracket` (make it package-private) where the PH flash gives no answer.
+- **B3. One entry.** New `static Projection bookFromStart(...)`: booking, `guideAtEnd`, booking, twice (the probe's `-Dsur.rounds=2`), then the fittings shown at their booked enthalpy. C calls only this.
+- **B4. The fittings that are left.** At every fourth step forced, single fittings ended 6 to 85 K from the exact run [M]. Find the cause before C, in this order: a fitting with a phase draw out of it (the shift assumes all it gives moves with it); a heat side with a fixed duty (corrected only by the rounds); a fitting whose flash went to halving; a machine's work, which reads its suction. Tool: `state-diff.mjs` and the probe's `-Dsur.debug`. *Bound:* 2 K at every fourth step on the 19 jobs. If the guide cannot reach it, the enthalpy solve moves into the booking's energy loop.
+
+**Pitfalls.**
+- With `fromStart` false the arithmetic must not change in order or value. The block's own comment promises it: "every step accepted before is unchanged to the bit". The lane's exact references prove it.
+- A component the guide's bulk does not hold has ratio 0 and is not drawn. That is right: it is not there.
+- Solid columns, filters and crystal melting are not touched. C keeps the last resort off where they exist (decision 5).
+
+**Tests.** New `StandaloneBookingTest`:
+1. A converged step of two vessels with a gas outlet: `bookFromStart` on the start state and the converged flows gives vessel amounts within 1e-6 and fitting temperatures within 0.5 K of the booking on the end state, and passes `checkConservation`.
+2. A vessel whose gas outlet draws a light component faster than it arrives: no refusal.
+3. The same through a contact vessel.
+4. A line of ten fittings with a hot front: every fitting's temperature between its old one and the inlet's.
+5. `fromStart` false: the `Projection` of every fixture of `ConservativeTransportTest` equals today's.
+
+**Done.** Those pass; the picked existing tests pass; no production caller passes `fromStart` true.
+
+## 5. Package C: the model and the step of last resort
+
+**Expected.** Where no step can be found by the search, the island still moves: each line carries what its own law gives at the pressures that balance the fittings, each device at its limit or free. The amounts and the heat are booked exactly. The status says that it happened.
+
+**Now [R].** `PassiveIntervalSolver` (line 498 on): a failed step is halved; after 20 failures in a row, or when the step no longer advances time, the fittings settle their crystals once and the loop starts again; a second exhaustion throws "Substep refinement exhausted" and the job holds.
+
+**Steps.**
+
+- **C1. `PressureFlowModel`** (new, `science/fluid/network/`), from `tools/engine-probe/Surrogate.java`: the constructor on `BalanceStart.BalanceNet`, `edge`, `evaluate`, `residual`, `solve`, `flowAt`, `nodeRow`, `sweep`, `balanced`. Its six statements are in the review, section 5. Output: a record of law flows, device heads, fitting pressures, valve states. Drop the probe's static counters; count `lastResortSteps`, `lastResortRefused` and the model's iterations in `SolverDiagnostics`. Replace the dense solve by `SparseLuSolver`. Poll the checkpoint in every loop and count the model's law evaluations into the job's work (A).
+- **C2. The last-resort pass** in `PassiveStepSolver.solvePasses`, right after the first pass's `StepEquations` is built, when the field `lastResort` is set. It is the second block of `patch.cjs`: the pass's start point with the model's law flows and heads; `equations.residual` once, so that the readers have their caches; flows and heads read as at a converged point; `PressureFlowModel.balanced`; `ConservativeTransport.bookFromStart`; `takes.merged`; `observations.checkConservation`; the carry, the accepted modes, the end states and the `Result` as the accepted path builds them. No equation gate.
+- **C3. When it is refused.** It throws the failure it was called for when: the solve is a rate solve; the graph holds solids or a filter; a dry vessel, a placeholder fitting or an emptying vessel is in the pass; the failure carries a phase hold (`SparseNewton.phaseHold`), which is a limit of the model and stays a hold; the model has no answer; the booking or the audit refuses.
+- **C4. The entry** `PassiveStepSolver.solve`: after the exact attempt and its second start have failed, with `lastResort` set, the carry goes back to the entry's and `solvePasses` runs once more in last-resort mode. Any failure there rethrows the first one.
+- **C5. The switch** in `PassiveIntervalSolver`, at the exhaustion point, after the crystal settle has had its turn: instead of throwing, set `implicit.lastResort(true)`, go back to the step size the refinement began at, and remember the start time. A second exhaustion at the same start time throws as today. An accepted step clears the switch. The state-change test applies to a last-resort step as to any.
+- **C6. What the player sees.** Each last-resort step is counted in `Result.rejectionReasons` under one key. `FluidIslandCommand.solve` says it in the result's detail, so the status line reads it; a new key in `en_us.json`. Check every reader of the detail "FULL" and of `rejectionReasons`: an interval with a last-resort step must not ground a rest or steady-flow certificate.
+- **C7. The step after.** On island 4514 the exact steps after forced last-resort steps cost 1.4 and 1.8 million state calls against 44 and 65 thousand [M]. Compare two forms on the cases: the next step starts from the last-resort step's carry, or from no carry (the balanced start). Take the cheaper.
+
+**Pitfalls.**
+- A fitting the model puts on the pressure floor cannot be stated by the engine; it keeps its old pressure. Count such steps.
+- The model holds vessels and properties at the step's start. Its flows are within 0.1 to 0.3 % of the exact step's at 0.25 s and 2 to 10 % at 4 s [M]. At exhaustion the step is short, which is where it is best.
+- Three steps of 116 did not close in the probe (islands 16860, 16882, 16883). Trace them with `-Dsur.trace` and make each a case of `PressureFlowModelTest`.
+- Lost updates: `solvePasses` writes fields as it goes (`carry`, `lastSolve`, `acceptedPipes`). The last-resort pass sets each as the accepted path does, and `lastSolve` to null.
+
+**Tests.**
+- `PressureFlowModelTest`: a one-way line never flows back; a flow valve never passes more than its set; a pressure valve is shut below its set and open above its band; a pump whose suction is at its floor passes what arrives; two different starts give the same answer to 1e-6.
+- `LastResortStepTest`, on text cases cut with the replay set's `CutJob`: island 16985 (from `tmp/c6a/hold8/joined-5801`) solves its interval where a 4 s step has no exact answer, passes the audit, and ends with the exact run's flows to 1e-3; an island with a phase hold still holds; an island with solids fails as today.
+- `HeldJobCasesTest`: every case that solves today gives the same numbers.
+
+**Done.** Those pass; the lane's exact references are unchanged (the last resort does not start where no job fails); on the cases today's solver fails, each is solved or fails with today's message.
+
+## 6. Package D: qualification, campaign, removals
+
+- **Against exact steps.** The design of 2026-09-15 asked that a fallback's error be qualified against full solves. A test-only switch forces every N-th step onto the last resort; `tools/engine-probe/state-diff.mjs` compares the ends. *Bounds, from the probe at N = 4 [M]:* vessels within 1 % in pressure and amount, flows within 6 %, fittings within 2 K after B4. On the 29 cases and the probe's 19 jobs.
+- **Forms.** At most three on the 200-seed quick check: exhaustion only; from the third failure; and the form of C7. One campaign for the form chosen (`lane.sh head campaign`).
+- **The probe.** Its three scratch blocks leave `patch.cjs` once B and C are in; the tool keeps the cost shares, the copies, the step sizes and `state-diff.mjs`.
+- **What the last resort may let go**, each judged on the cases and each put to the owner first: `DeviceModes.openFailedRegulators` (the pass loop's own last resort: every regulating flow valve opened at once); the second start of `PassiveStepSolver.solve` (`SHUT_AGAIN`, `shutFailed`). The crystal settle stays: it is an owner rule of 2026-11-30.
+
+## 7. Ruled out
+
+- A predictor in front of the pass loop: measured, it does not pay (review, section 5).
+- A looser check in the booking: the continuity check stays at 1e-8. The predictor bookings of the first probe version loosened it and still did not converge.
+- Shorter steps as the cure for the booking's refusals: they persisted down to 0.06 s.
+- The last resort at the work limit: a job cut off for its work keeps today's retry. It is a later option.
+- The last resort on every step: steady islands took 62 to 192 steps for 3, and four islands ended 82 to 100 % off in flows [M]. That is S5's work, with the vessels in the model and properties moved within the step.
+
+## 8. Test runs
+
+Every thread runs only what the selection picks (`AGENTS.md`, "Gradle, measurement and verification"):
+
+1. `testClasses`.
+2. `node tools/merge-lane/affected.mjs select --since <the package's start commit, later its last passing commit>`; read its `CAUSE` and `NOTE` lines.
+3. Its `PICK` lines, with `PICK ` stripped, into a file under the worktree's `tmp/`.
+4. The tasks those lines name, with `--init-script tools/merge-lane/record.init.gradle -PlaneTests=<file>` and at most 4 workers.
+5. No `PICK` line: no run. A `FULL` line: no run; report it.
+
+`LanguageFilesTest` and `UnitTextTest` wait for the translation commit. A0's timed run is alone on the machine. The final lane runs once, after D.

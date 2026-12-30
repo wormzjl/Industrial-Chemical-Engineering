@@ -1,15 +1,17 @@
 # Engine structure, second look (2026-12-30)
 
-**Status:** Concluded 2026-12-30. Research only; no file under `src/` changed. Branch `claude/unruffled-cartwright-ef11ee`.
+**Status:** Review concluded 2026-12-30; S1 and S2 planned, not started. Research only; no file under `src/` changed. Branch `claude/unruffled-cartwright-ef11ee`.
 
 The owner asked for a review of the engine fixes since 0.45.0 and of the open issues, for structural weaknesses, and for fixes that make the code simpler, each claim checked by experiment. This is the second review of that day. It was made independently; the first ([2026-12-30-engine-structure-review](../2026-12-30-engine-structure-review/README.md), on branch `claude/gallant-bouman-9fcf9d`) served as a reference.
 
 ## Documents
 
+- [WORK_LIMIT_AND_LAST_RESORT_PLAN.md](WORK_LIMIT_AND_LAST_RESORT_PLAN.md): the build plan for S1 and S2 in four packages, with six owner decisions. Nothing of it is built.
 - [ENGINE_STRUCTURE_SECOND_LOOK_REVIEW.md](ENGINE_STRUCTURE_SECOND_LOOK_REVIEW.md): the verdict, the five measurements, the pressure and flow model, proposals S1 to S5, and the comparison with the first review.
 
 ## History
 
+- 2026-12-30, later (owner: "Plan S1 and S2"): the build plan. It found that state calls alone do not track a job's time (224 thousand to 3.8 million at the 45 s limit), so its first step measures the unit; and that decision D37 removed an earlier approximate fallback, which the plan asks the owner to amend.
 - 2026-12-30, later (owner: "ok" to the S2 experiment): the step of last resort built in the probe. The model's flows are booked by the engine's booking and pass its conservation audit; on failure it takes the steps of island 16985, and forced onto every fourth step all 19 jobs run with vessels within 0.7 % of the exact run. The booking had to be made to stand by itself in a scratch copy (drawn streams, contact takes, fitting enthalpy). Review sections 4, 6 and 8 changed. No Gradle run.
 - 2026-12-30: the review. Probe and model built in `tools/engine-probe/`; 19 saved jobs replayed with today's classes for the cost shares, the copies, the step sizes, the model's predictions and the hint experiment. No Gradle run, no test run (documents and a tool only). The probe's loader was corrected during the review (boilers, storage tanks and check valves were not wired); every number is from the corrected probe.
 
