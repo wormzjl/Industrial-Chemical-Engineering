@@ -10,7 +10,7 @@ import java.util.*;
  * carry's tests {@link #shutoffMargin} and {@link #moverBounds}), the one statement of the transitions at a converged
  * point ({@link #nextMode}, with the band its tests read, {@link #shutoffBand}, and the head a closed mover must beat,
  * {@link #demand}), the pumps that return to their law with a flow valve that opens ({@link #lawBehindOpening}), the series rule of a pressure valve beside a flow regulator ({@link #regulatesInSeries},
- * {@link #regulating}), and the changes a failed pass makes ({@link #cavitates}, {@link #openForLevel}, {@link #openStarved}, {@link #openPumping}). One per solver
+ * {@link #regulating}), and the changes a failed pass makes ({@link #cavitates}, {@link #openForLevel}, {@link #openPumping}). One per solver
  * ({@code PassiveStepSolver.devices}), built with it; it reads the solve constants, the suction readings and the movers'
  * laws through {@code solver} and holds no state of its own: the modes are the solve's (S-01, batch
  * 2026-11-13-codebase-review, D-S5: moved out of the solver with every body unchanged but its qualifiers, and two
@@ -270,15 +270,6 @@ final class DeviceModes {
     double[] moverBounds(PassiveNetwork graph) {
         return ControlConstraints.moverBounds(graph,e->{var pipe=graph.pipes().get(e);
             return ((FlowControl.Mover)pipe.control()).targetVolumeFlow()*PortStreams.endDensity(model,graph.reservoirs().get(pipe.first()).state(),PortEnd.first(graph,pipe));});
-    }
-    /** Sets every regulating flow valve that {@link InletPhase#starved} finds without stock on {@code graph} (the solve's
-     * input graph; {@code emptying} the vessels this pass runs dry, or null) to open; whether any was. */
-    static boolean openStarved(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] emptying) {
-        boolean changed=false;
-        for(int edge=0;edge<modes.size();edge++)
-            if(modes.get(edge)==FlowControl.Mode.VALVE_REGULATING&&graph.pipes().get(edge).control() instanceof FlowControl.Valve valve&&!valve.pressureControl()
-                    &&InletPhase.starved(graph,edge,node->emptying!=null&&emptying[node])){modes.set(edge,FlowControl.Mode.VALVE_OPEN);changed=true;}
-        return changed;
     }
     /**
      * A failed pass whose modes state every flow into and out of a set of junctions (batch 2026-12-23-test-world-hydroprocessing,

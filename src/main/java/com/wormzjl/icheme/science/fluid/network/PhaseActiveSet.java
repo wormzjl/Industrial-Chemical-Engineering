@@ -592,8 +592,7 @@ final class PhaseActiveSet {
      * {@code emptying} with the vessels released that feed flow valve {@code edge}, which starts to regulate, where nothing else
      * feeds it ({@link InletPhase#starved}); null where none is. Their pass gave the valve all they held within the step, more
      * than its target, so at the target they hold contents at the step's end. Stated empty behind it, they have no root: a drum
-     * of 2.16 kg stood to give 2.16 kg/s to a valve set to 1.56 for a step of 1 s, and {@link DeviceModes#openStarved} opened
-     * the valve again, pass after pass (batch 2026-12-23-test-world-hydroprocessing, fault 21).
+     * of 2.16 kg stood to give 2.16 kg/s to a valve set to 1.56 for a step of 1 s (batch 2026-12-23-test-world-hydroprocessing, fault 21).
      */
     static boolean[] heldBack(PassiveNetwork graph,int edge,boolean[] emptying) {
         if(!InletPhase.starved(graph,edge,node->emptying[node]))return null;

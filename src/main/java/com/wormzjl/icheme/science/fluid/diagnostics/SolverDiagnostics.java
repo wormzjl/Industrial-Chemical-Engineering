@@ -24,7 +24,7 @@ public final class SolverDiagnostics {
     public static final LongAdder activeSetPasses=new LongAdder();
     /** Converged passes whose one device change moved a flow valve between VALVE_OPEN and VALVE_REGULATING, either way. */
     public static final LongAdder valveModeChanges=new LongAdder();
-    /** Failed passes, in solves that hold a flow valve, solved again because DeviceModes.openForLevel, openStarved or openPumping opened a flow valve. */
+    /** Failed passes, in solves that hold a flow valve, solved again because DeviceModes.openForLevel or openPumping opened a flow valve. */
     public static final LongAdder valveFailureOpenings=new LongAdder();
     /** Regulated balances started for a flow valve's change to regulation, in solves that hold a flow valve. */
     public static final LongAdder valveBalanceRestarts=new LongAdder();

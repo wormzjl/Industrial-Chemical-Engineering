@@ -761,7 +761,7 @@ public final class PassiveStepSolver {
                 // mover setting the flow, as an open valve's first pass would find; the pass loop regulates again where the open line
                 // passes more. Regulating there asked the mover for its target: 50 kg/s of a 10 kg/s pump stood a thousand relief
                 // rises below its suction, where the thermo failed. Owner option 1 of FEED_STEP_HOLD_REVIEW.md: one whose supply holds
-                // nothing ({@link InletPhase#starved}, a drained drum) starts open too, as {@link DeviceModes#openStarved} opens it in a pass.
+                // nothing ({@link InletPhase#starved}, a drained drum) starts open too.
                 else if(accepted==FlowControl.Mode.VALVE_REGULATING&&!valve.pressureControl()) {
                     if(bound==null)bound=devices.moverBounds(graph);
                     var pipe=graph.pipes().get(edge);
@@ -1000,11 +1000,6 @@ public final class PassiveStepSolver {
                 // passes folded out of it.
                 var drained=equations.runsDry(failure.lastVariables(),emptying);
                 if(drained!=null){seeds=PhaseActiveSet.stockSeeds(original,seeds,drained,emptying);emptying=drained;continue;}
-                // Owner option 1 of FEED_STEP_HOLD_REVIEW.md: a regulating flow valve fed only by vessels that hold nothing or that
-                // this pass runs dry cannot hold a target above what reaches it; its regulation row has no root at any step size
-                // (a drained level-loop drum held its island at residual = the valve's flow). It is solved again open, passing
-                // what reaches it; the converged open point regulates again where it passes more than the target.
-                if(DeviceModes.openStarved(original,modes,emptying)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 // A point the Newton never reached is not read as evidence about this pass's frozen junction donors or the
                 // junction basis they state (unlike the converged tests below): a diverged trial's flow sign handed a
                 // junction the tank's nitrogen as a seeded trace nothing delivers, and every swept pressure lost an interval
@@ -1200,7 +1195,7 @@ public final class PassiveStepSolver {
             // decide whether the balance states it; a connection of a set that did not converge keeps this pass's flow.
             // The law flows the next pass starts from: this pass's own; after a flow valve's change to regulation, each connection
             // whose law flow stands past its cap starts at its transported flow, off the plateau ({@link #offPlateau}).
-            // The inverse of openStarved: a flow valve that regulates passes less than the pass that ran its vessels dry gave it, so they keep stock.
+            // A flow valve that regulates passes less than the pass that ran its vessels dry gave it, so they keep stock.
             if(emptying!=null&&deviceChange>=0&&deviceNext==FlowControl.Mode.VALVE_REGULATING&&flowValve(graph.pipes().get(deviceChange))) {
                 var held=PhaseActiveSet.heldBack(original,deviceChange,emptying);
                 if(held!=null) {
