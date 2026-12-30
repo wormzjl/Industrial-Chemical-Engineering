@@ -155,3 +155,25 @@ Every thread runs only what the selection picks (`AGENTS.md`, "Gradle, measureme
 5. No `PICK` line: no run. A `FULL` line: no run; report it.
 
 `LanguageFilesTest` and `UnitTextTest` wait for the translation commit. A0's timed run is alone on the machine. The final lane runs once, after D.
+
+## 9. The 29 replay cases (added 2026-12-30, after the build started)
+
+The first review's session ran this plan's prototype (`patch.cjs` and `Surrogate.java` at `ed023f7ed`) on its 29 held-job cases and sent the results. They are its measurements, written in its review (`documentation/2026-12-30-engine-structure-review/ENGINE_STRUCTURE_REVIEW.md`, "P1b against the second look's model", branch `claude/gallant-bouman-9fcf9d`, commit `189c7d56e`). I read that section; I did not run the cases. State calls are against today's solver where both solve.
+
+| On the 29 cases | Solved | State calls |
+|---|---|---|
+| Today | 28; valves-in-turn needs 3,218,000 calls, over the 3 million cap | 1 |
+| The model where a step first fails | 29 | ×1.08 |
+| The same, from the third failure in a row | 29 | ×1.00; taken in 3 cases |
+| The same, at exhaustion only (decision 4 as taken) | as today: it never starts | ×1.00 |
+| The model forced on every 4th step | 27 | ×0.95 |
+| The model on every step | 29 | ×0.44; valves-in-turn 11,000 calls |
+
+What it changes in this plan:
+
+1. **Decision 4 gives nothing on these cases.** No case reaches exhaustion: the one case today's solver does not finish is cut off for its work, not for a step without an answer. So package C, as decided, is a safety net for plants not met yet, and its gain cannot be shown on the known cases. Started from the third failure it solves the 29th case and costs nothing over all.
+2. **One wrong answer where it steps in.** header-spillback-opens: today the header reaches 160 bar and the spillback passes 0.27 kg/s; with the model the header stays at 156 bar, the spillback stays shut and the supply gives 0.17 kg/s. Candidate cause, not traced: what the model's fittings take in as their pressure rises, which `balanced` then moves onto other lines. Whatever form C takes, this case becomes one of `LastResortStepTest`, with the header's pressure and the spillback's flow as its numbers.
+3. **Section 6's bounds do not carry over.** At every 4th step five cases pass 1 % in a vessel's pressure (1.2 to 2.7 %, and 49 % in one vessel of 8 kg), flows pass 6 % in five, starved-quench runs over the cap and hydrogen-network-late fails in the tag transport. The bounds were read on 19 jobs; they must be met on the 29 cases too, or be stated per case.
+4. **For C3.** With the model on every step the booking refused twice with "Candidate overdraws a reservoir" (a step too long: refused and halved, as intended) and twice with an `IllegalArgumentException`, "Invalid empty/overflowed inventory" (wash-header-without-water). C treats that exception from the booking as a refusal too.
+5. **Scaling is not this plan's cure.** Two copies of island 4514 cost the same with the last resort as without. The first review's P1b, with each device as one equation inside the step, takes 66,041, 146,902 and 355,128 calls for 1, 2 and 4 copies with no failed pass, against 1,655,822 for 4 today. That is evidence for S5, where the model's devices are stated the same way and the search is gone.
+6. **A trial before package C** (the other session's suggestion; I agree). After package B, in the probe only: the vessels' pressure response in the model, every step on the model, on the 29 cases and the 19 jobs. It needs B's `bookFromStart` and no change under `src/`. Its numbers decide C's form: a last resort, or the first stage of S5. This reorders the plan and is the owner's call.

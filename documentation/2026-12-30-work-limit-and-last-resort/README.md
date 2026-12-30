@@ -22,8 +22,11 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 
 ## History
 
+- 2026-12-30, later: the first review's session ran the prototype on its 29 cases and sent the results (plan, section 9). The last resort at exhaustion never starts on them; from the third failure it solves all 29 with one wrong transient. Asked of the owner: a trial of the model on every step, with the vessels' response, before package C.
 - 2026-12-30: the batch opened; package B's thread started from `ed023f7ed`.
 
 ## Open items
 
+- Owner: whether the trial of plan section 9, point 6, runs before package C.
+- header-spillback-opens: with the model the header stays at 156 bar where it reaches 160 today; not traced.
 - The base: packages A and C need the first review's branch on `main`, or this batch on top of it.
