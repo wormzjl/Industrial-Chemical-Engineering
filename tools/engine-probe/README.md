@@ -37,6 +37,8 @@ From the repository root, after `testClasses`:
 | `-Dsur.apply=true` | Writes the model's valve states into the pass loop's start; with `-Dsur.flows=true` its flows into the first pass's start point |
 | `-Dsur.nosuction=true`, `-Dsur.nofloor=true` | Leaves out the pump's suction floor, the fitting's pressure floor |
 | `-Dsur.fallback=fail` | Where the exact step fails, the step is the model's flows, booked by the engine's booking and checked by its conservation audit. `=always`: every step, the exact one where the booking refuses |
+| `-Dsur.exact=true` | Each line row's slope with its two end pressures is taken by difference. Without it the model's Newton stalls on compressors in a row |
+| `-Dsur.settle=N` | The model's step is solved again from its own answer, at most N times, until the fittings' pressures stand: the engine's fitting stores nothing, the model's spring is only the way to the answer. `-Dsur.grow` lengthens the pseudo-time each round (default 1) |
 | `-Dsur.failEvery=N` | With `fail`: every N-th step is treated as failed |
 | `-Dsur.rounds=N` | The most bookings after the first (default 12); they end where a booking agrees with its guide |
 | `-Dsur.check=true` | Books each accepted exact step again from its start on its own flows (`bookFromStart`) and prints how far the ends stand from the exact booking: the booking's own error, without the model's. `-Dsur.checkKelvin=K` (0.5): a fitting further off is printed with its connections |
