@@ -279,7 +279,10 @@ public final class FluidThermodynamics {
         var engine=phaseEngine;
         if(engine==null)synchronized(this) {
             engine=phaseEngine;
-            if(engine==null)phaseEngine=engine=NetworkPhaseEngine.of(this,catalog,hydrocarbon.propertyPackage().id(),FluidTpEquilibrium.Settings.DEFAULT);
+            if(engine==null) {
+                SolveWork.hold();
+                try{phaseEngine=engine=NetworkPhaseEngine.of(this,catalog,hydrocarbon.propertyPackage().id(),FluidTpEquilibrium.Settings.DEFAULT);}finally{SolveWork.release();}
+            }
         }
         return engine;
     }
@@ -290,7 +293,10 @@ public final class FluidThermodynamics {
         var crystals=crystalSolids;
         if(crystals==null)synchronized(this) {
             crystals=crystalSolids;
-            if(crystals==null)crystalSolids=crystals=NetworkCrystals.of(this,phaseEngine(),crystalIds,hydrocarbon.propertyPackage().id());
+            if(crystals==null) {
+                SolveWork.hold();
+                try{crystalSolids=crystals=NetworkCrystals.of(this,phaseEngine(),crystalIds,hydrocarbon.propertyPackage().id());}finally{SolveWork.release();}
+            }
         }
         return crystals;
     }
