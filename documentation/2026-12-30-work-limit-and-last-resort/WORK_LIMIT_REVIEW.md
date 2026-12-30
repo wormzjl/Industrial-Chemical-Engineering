@@ -1,6 +1,39 @@
 # Package A: a job is cut off by counted work
 
-2026-12-30, from `eca849f8a`.
+2026-12-30, from `eca849f8a`. Class DEFECT: no solver number moves; only which jobs are cut off changes.
+
+## Summary
+
+1. **An island job now ends after 450 million units of counted work, the same on every run and every computer** (`HELD: work limit`). That is about 45 s on this machine. Before, it ended after 45 s of wall time, so load and the processor decided how far it got.
+2. **Work is three counts:** the laws of the pressure and flow model, the compounds of each equation-of-state evaluation, and 40 for each phase a Jacobian takes from a tangent. State calls alone miss a case's time by up to 90 %; this sum misses it by at most 25 % (A0).
+3. **The wall clock is a stall guard only**, 300 s, in a setting of its own.
+4. **Of the 135 stored cut-offs, at least 49 would have run on** past the point where the clock cut them. On today's solver the 29 cases and the 19 saved jobs all end by themselves, the largest at a third of the limit (A6).
+5. **Nothing moved:** the 29 cases take 6,930,123 state calls with and without the counter. All 714 picked classes pass (609 of `test`, 19 of `holdGates` with `HeldJobCasesTest`, 86 of `columnGates`; 4,754 tests).
+
+**Decided by the main thread (19:55):** the guard is `solver.stallMilliseconds`, not a higher `solver.deadlineMilliseconds` as the brief had it. That setting also ends the column, still, desalter, purifier, storage and pollution jobs, and a value already written in a player's config would not take a new default.
+
+**Different from the brief:**
+- Two of the three counters are new. None of the existing ones, up to three together, came within 30 %.
+- The kernel counts its own compounds (`PengRobinsonKernel.compoundsEvaluated`) and `SolveWork` reads them: `ThermoLayeringTest` forbids `science/thermo` to name the fluid layer. A change in the kernel makes `select` pick 86 classes of `columnGates` as well.
+
+**Open:**
+- The column, still, desalter, purifier, storage and pollution jobs still end by the wall clock.
+- Work whose result is kept for later (four places, A0) is not counted. A job that loops there is ended by the guard. A new cache read by the solver needs `SolveWork.hold` around the work it saves, or the count differs between runs again. No test finds a missing one by itself; `aJobIsCutOffAtTheSameWorkOnEveryRun` covers a pipe between two vessels only.
+- On a computer more than about six times slower than this one the guard comes before the work limit.
+- Five old probe tools read `HELD: wall deadline` as the budget class and do not know `HELD: work limit`: `M5MinimizerTest` in three folders, `HoldMinimizerTest`, `FluidPumpedFillCoordinatedProbeTest`. So do the `fuzzcmp.js` and `compare.js` of `tools/jdk-determinism`. Not changed.
+
+## What was built
+
+| Where | What |
+|---|---|
+| `SolveWork` (new) | The count per thread, always on; the weights; `DEFAULT_JOB_WORK_LIMIT`; `hold` and `release` around work that is kept |
+| `FluidIslandCommand` | `workLimit`; the checkpoint tests the work first, then the clock |
+| `IslandCoordinator` | `Settings.jobWorkLimit`; a work-limit hold is a budget hold: the retry runs what the job had passed |
+| Config | `solver.workLimit` (45 million to 4.5 billion), `solver.stallMilliseconds` (1,000 to 600,000); `deadlineMilliseconds` keeps its value and range, its comment says plant jobs |
+| `SolveTally`, `HoldReportCommand` | `work=` in the cut-off line; both limits in the hold report |
+| Tests | The same step, pass and work on two runs with different clocks; 46 s and 299 s do not end a job, 300 s does; a result at 46 s is committed; a work-limit hold is told to the listener and retried on the passed ticks |
+
+A job runs on one worker thread and nothing it counts runs on another: the one parallel stream under `science/` fits the activity pairs when a material package is built. No screen names the wall deadline, so no text changed in `en_us.json`; no saved format changed.
 
 ## A0: what a job's work is counted in
 
@@ -61,3 +94,33 @@ One unit is 98 ns on this machine, so **45 s is 458 million units; the limit is 
 | starved-quench | 9919.8 (9604.6 to 9977.7) | 5733372 | 33764774 | 1288000 | 8946.1 | -10 % |
 | valves-in-turn | 7207.4 (6994.6 to 8101.4) | 6706509 | 17332133 | 1042986 | 6463.3 | -10 % |
 
+## A6: the stored cut-offs
+
+**The 135 `CUT_OFF` lines** in the two worktrees that hold them (2026-12-28 to 12-30). They hold state calls, not work. The large hydrogen and oil cases take 72 to 120 units a state call, which brackets the work each job had done when the clock ended it.
+
+| Run (log) | Island | Jobs | State calls, million | Work, million | Over the limit | Under it | Either |
+|---|---|---|---|---|---|---|---|
+| 2026-12-28-4 | 1936 | 10 | 2.4 to 4.2 | 175 to 503 | 0 | 7 | 3 |
+| 2026-12-28-6 | 11474, 11484 | 2 | 3.9 to 5.3 | 280 to 638 | 0 | 0 | 2 |
+| 2026-12-28-7 | 11471, 11472 | 19 | 2.8 to 5.6 | 202 to 677 | 0 | 9 | 10 |
+| 2026-12-28-8 | 2835 | 2 | 4.1 to 4.3 | 295 to 518 | 0 | 0 | 2 |
+| 2026-12-28-12 | 2833 | 1 | 4.0 | 290 to 483 | 0 | 0 | 1 |
+| 2026-12-28-25 | 1934 | 2 | 4.3 to 4.4 | 312 to 526 | 0 | 0 | 2 |
+| 2026-12-28-28 | 1943, 1955 | 10 | 3.2 to 3.8 | 234 to 461 | 0 | 9 | 1 |
+| 2026-12-28-32 | 2823 | 5 | 7.3 to 8.2 | 529 to 981 | 5 | 0 | 0 |
+| 2026-12-28-45 | 9667, 9670 | 21 | 4.5 to 5.4 | 323 to 653 | 0 | 0 | 21 |
+| 2026-12-29-91 | 14850, 14853 | 7 | 3.5 to 3.7 | 255 to 450 | 0 | 7 | 0 |
+| 2026-12-29-92 | 14850 | 14 | 2.3 to 4.2 | 165 to 506 | 0 | 10 | 4 |
+| 2026-12-29-93 | 14846, 14851 | 15 | 4.0 to 5.2 | 289 to 625 | 0 | 0 | 15 |
+| 2026-12-29-94 | 14799, 14832, 14841 | 9 | 3.1 to 4.0 | 223 to 476 | 0 | 7 | 2 |
+| 2026-12-29-97 | 2055 | 3 | 4.3 to 4.4 | 307 to 534 | 0 | 0 | 3 |
+| 2026-12-29-98 | 2055 | 3 | 4.1 to 4.4 | 294 to 523 | 0 | 0 | 3 |
+| 2026-12-30-6 | 16985 | 11 | 3.9 to 6.3 | 278 to 761 | 1 | 0 | 10 |
+| 2026-12-30-14 | 16898 | 1 | 4.4 | 319 to 532 | 0 | 0 | 1 |
+
+- **49 jobs were cut below the limit** by any reading: under this change they run on, to their end or to 450 million.
+- **6 were past it** and would have been cut sooner. Five of them are a small network's (2823), where a call may cost less than 72 units; then they are "either".
+- **80 stand on both sides of it**, as they should: the limit is 45 s of this machine. What changes for them is that the cut no longer depends on what else the machine ran.
+- The lines are of solvers older than this batch, so they say where the limit lies, not what happens now.
+
+**What happens now.** On today's solver none of the replays reaches the limit. The 29 cases do at most 146 million (hydrogen-network-3701), then 91, 72, 68 and 66. The 19 saved jobs all solve, the largest at 55 million (joined-5801), all others under 14.

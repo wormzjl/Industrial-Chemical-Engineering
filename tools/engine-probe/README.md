@@ -6,7 +6,7 @@ Nothing here is compiled by Gradle, and nothing under `src/` is changed.
 
 | File | What it is |
 |---|---|
-| `Probe.java` | Loads a save's `data` folder, takes the first job of one island as the engine dispatches it, runs it with a sampler on `SolverDiagnostics` |
+| `Probe.java` | Loads a save's `data` folder, takes the first job of one island as the engine dispatches it, runs it with a sampler on `SolverDiagnostics` and prints its work (`SolveWork`) |
 | `build.sh` | Compiles the probe into `tmp/engine-probe/classes/` |
 | `run.sh`, `batch.sh` | One job; every job of a list, in parallel |
 | `anatomy.mjs`, `compare.mjs` | Tables of a batch's result lines: cost shares per job; passes and calls of several batches side by side |

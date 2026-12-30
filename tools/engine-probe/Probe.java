@@ -72,7 +72,7 @@ public class Probe {
 
     /** Samples the counters at each pass's start; the job's own cap on state calls. */
     static final class Sampler implements Runnable {
-        final SolveTally tally;final long cap;long last=-1;final List<long[]> rows=new ArrayList<>();
+        final SolveTally tally;final long cap,before=com.wormzjl.icheme.science.fluid.diagnostics.SolveWork.now();long last=-1;final List<long[]> rows=new ArrayList<>();
         Sampler(SolveTally tally,long cap){this.tally=tally;this.cap=cap;}
         long[] now(){return new long[]{SolverDiagnostics.stepAttempts.sum(),SolverDiagnostics.stateCalls.sum(),tally.failedPasses(),SolverDiagnostics.newtonIterations.sum(),SolverDiagnostics.phasesLeft.sum(),SolverDiagnostics.implicitSolves.sum()};}
         @Override public void run() {
@@ -171,7 +171,7 @@ public class Probe {
         var sampler=new Sampler(solver.tally(),cap);long t0=System.nanoTime();
         try {
             var r=solver.solve(c.model(),net,seconds,settings,sampler,reads,ports,c.plan(),c.decokes());
-            out("RESULT "+label+": SOLVED "+f(seconds)+" s steps="+r.acceptedSubsteps()+" refused="+r.rejectedSubsteps()+" ms="+(System.nanoTime()-t0)/1_000_000+" "+sampler.anatomy()+" reasons "+r.rejectionReasons());
+            out("RESULT "+label+": SOLVED "+f(seconds)+" s steps="+r.acceptedSubsteps()+" refused="+r.rejectedSubsteps()+" ms="+(System.nanoTime()-t0)/1_000_000+" work="+(com.wormzjl.icheme.science.fluid.diagnostics.SolveWork.now()-sampler.before)+" "+sampler.anatomy()+" reasons "+r.rejectionReasons());
             if(k>1) {
                 // Each copy against the first: they are the same network and should end the same.
                 int n=net.reservoirs().size()/k;double worst=0;
@@ -186,7 +186,7 @@ public class Probe {
             }
             return r;
         } catch(RuntimeException e) {
-            out("RESULT "+label+": FAILED "+e.getClass().getSimpleName()+" "+String.valueOf(e.getMessage()).replaceAll("[\\r\\n]"," ").replaceAll("(.{300}).*","$1")+" ms="+(System.nanoTime()-t0)/1_000_000+" "+sampler.anatomy());
+            out("RESULT "+label+": FAILED "+e.getClass().getSimpleName()+" "+String.valueOf(e.getMessage()).replaceAll("[\\r\\n]"," ").replaceAll("(.{300}).*","$1")+" ms="+(System.nanoTime()-t0)/1_000_000+" work="+(com.wormzjl.icheme.science.fluid.diagnostics.SolveWork.now()-sampler.before)+" "+sampler.anatomy());
             return null;
         }
     }
