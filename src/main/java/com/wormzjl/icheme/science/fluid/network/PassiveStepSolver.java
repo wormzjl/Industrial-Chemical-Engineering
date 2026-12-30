@@ -882,7 +882,6 @@ public final class PassiveStepSolver {
         double[] ranBack=new double[graph.pipes().size()];Arrays.fill(ranBack,Double.POSITIVE_INFINITY);
         // The one-way ends a converged point of this solve shut, each with the mode it had: a new statement of the step takes them back.
         var shutHere=new FlowControl.Mode[graph.pipes().size()];
-        // The flow valves a failed pass has opened in this solve ({@link DeviceModes#openFailedRegulators}).
         // The pressure valves a failed pass has shut in this solve ({@link DeviceModes#shutReversed}).
         boolean[] shutOnFailure=new boolean[graph.pipes().size()],liftedOnFailure=new boolean[graph.pipes().size()];
         boolean filledOnFailure=false,fillFirst=fillsFirst&&!rateOnly,filledLine=false;if(!rateOnly)fillsFirst=false;
@@ -897,6 +896,7 @@ public final class PassiveStepSolver {
                 seeds=filled.states();seeded=filled;filledLine=true;
             }
         }
+        // The flow valves a failed pass has opened in this solve ({@link DeviceModes#openPumping}).
         boolean[] openedOnFailure=new boolean[graph.pipes().size()],unstalled=new boolean[graph.reservoirs().size()];
         // What the next pass's start point is handed (S-03): the first pass the junctions the seeds restated; each pass consumes it.
         var passStart=new PassStart(null,false,seeded.flashRestated());
@@ -1047,20 +1047,13 @@ public final class PassiveStepSolver {
                     var bubbled=seeding.bubbleFlashes(equations.graph,equations.modes,equations.boundaryClosed,seeds,iterate,flashedNodes,checkpoint);
                     if(bubbled!=null){seeds=bubbled.states();passStart=new PassStart(null,false,bubbled.flashRestated());continue;}
                 }
-                // Option B of VALVE_HOLD_TRACE.md (batch 2026-11-16-review-plant-sizing): where nothing else changed, a flow valve
-                // regulating in this pass is solved open, once per solve; asked for more than its line passes it has no root.
-                // The regulated pass that failed has not been decided (a column outlet's valve planned from 2 kg/s down to 0.148
-                // kg/s started from the old plan's flows and stalled with its void line reversed): the open pass may hand it back
-                // to regulation from its own point or the balance's, a new start for its key (PassRecord).
                 // Fault 58 of batch 2026-12-23-test-world-hydroprocessing: a fitting whose phases' equilibrium Newton stalled on starts
                 // again from its own flash (PhaseActiveSet.stalled), before a flow valve is taken for what has no root.
                 // A pass of its own key, as an allowed restart is: under the failed pass's it would take the one retry that key has.
                 if(changedSeeds==null){changedSeeds=phaseSet.stalled(equations,failure.lastVariables(),seeds,unstalled,checkpoint);if(changedSeeds!=null)restarts++;}
-                // The valve that is short is opened first: its line brings less than its set, so the iterate has its inlet under its
-                // outlet. Every other valve goes on regulating. A network of four units had one such valve, a column's feed asked for
-                // 30 kg/s, and all 16 opened with it, a let-down from 142 bar to 6 among them; no step size passed that point.
+                // A flow valve that is short is opened last: its line brings less than its set, so the iterate has its inlet under its
+                // outlet. Every other valve goes on regulating.
                 if(changedSeeds==null&&devices.openPumping(graph,modes,boundaryClosed,openedOnFailure,iterate)){tally.openedShort();if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
-                if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure,failuresAllowed==SHORT_FAILURES)){tally.openedAll();if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 if(changedSeeds==null)throw new SparseNewton.Nonconvergence(failure.getMessage()+"; active-set pass="+pass,failure.lastVariables(),failure.phaseHold());
                 seeds=changedSeeds;continue;
             }

@@ -34,7 +34,6 @@ class ShortValveTest extends PortFixture {
             System.out.println("SHORT_VALVE asked="+asked+" flows="+run.endpointFlows()[SHORT]+", "+run.endpointFlows()[OTHER]+" modes="+run.endpointModes()+" "+tally.line());
             assertEquals(WITHIN,run.endpointFlows()[OTHER],1e-6*WITHIN,"the valve within reach passes its set");
             assertEquals(FlowControl.Mode.VALVE_REGULATING,run.endpointModes().get(OTHER));
-            assertEquals(0,tally.openedAllPasses(),"no pass opened both");
         }
         assertEquals(FlowControl.Mode.VALVE_OPEN,run.endpointModes().get(SHORT),"asked for more than its line brings it stands open");
         assertTrue(run.endpointFlows()[SHORT]>50&&run.endpointFlows()[SHORT]<1000,"and passes what comes: "+run.endpointFlows()[SHORT]);
