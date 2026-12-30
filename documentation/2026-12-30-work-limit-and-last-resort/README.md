@@ -56,7 +56,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 ## Open items
 
 - `HydroReactorGameTests.theResidueReactorMakesItsProduct` judges the reactor's first table when the second is late on the worker ([MERGE_PREP_REVIEW.md](MERGE_PREP_REVIEW.md), section 5).
-- The campaign's 43 watch seeds above 200 have not run on this batch's solver; the quick check ran seeds 1 to 200.
+- Cold watch seed 226 holds again at tick 2,705, as before 2026-12-25; it ran clean in 0.47.0's lane ([MERGE_PREP_REVIEW.md](MERGE_PREP_REVIEW.md), section 5).
 - A rigid cold tank whose last gas pocket closes and opens again: the crystals it ends with depend on the step size (cold seed 48, 53 to 118 kg, before the removals too; [RULES_REVIEW.md](RULES_REVIEW.md), "Built").
 - Solids are outside the model's step: 722 of its 725 refusals in the cold worlds of the quick check.
 - From package C: the open list of [MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md): the notice's prefix, a vessel that gives more than it keeps in a step.

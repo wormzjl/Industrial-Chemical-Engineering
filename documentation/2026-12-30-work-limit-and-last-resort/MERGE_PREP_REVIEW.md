@@ -10,8 +10,7 @@ Batch `2026-12-30-work-limit-and-last-resort`, thread branch `claude/booking-fro
 - **Tools:** `network-rows-model` removed as single-use (`c9d45844d`). Nothing of the batch is in `src/main` that only tests reach.
 - **Saved and wire formats:** none changed.
 - **Final lane:** tests and regression green; **one of 212 GameTests failed**, a race in the test between the server's ticks and a worker (section 5). Its one replay alone passes on the values of 0.47.0's lane. The test is not changed; that is open.
-- **Not run:** the campaign's 43 watch seeds above 200 (section 5).
-- **One number in the changelog's entry is wrong:** "(28 before)" (section 6).
+- **Campaign, on `75166ac1f`:** `refused=0` in all 66 watch seeds, 62 clean. **Cold 226 holds, which ran clean in 0.47.0's lane;** coking 279 no longer holds.
 
 ## 1. Tutorial: no change
 
@@ -79,7 +78,7 @@ What a player meets of this batch is one sentence, two config settings and a cha
 | test | 2 classes picked (`LanguageFilesTest`, `HeatDiagramTest`), 7 tests, all pass |
 | regression | chain-100 exact: every deviation 0 |
 | gametest | 212 run, 211 pass; `theResidueReactorMakesItsProduct` fails |
-| campaign | not run, see below |
+| campaign | run after it, on `75166ac1f`: 62 of 66 clean, one hold more and one fewer than in 0.47.0's lane, see below |
 
 ### The failed GameTest
 
@@ -97,13 +96,35 @@ What a player meets of this batch is one sentence, two config settings and a cha
 
 - **The replay passes** with rises 12.394 / 14.953 / 13.520 K and 56.156 % removed. 0.47.0's lane read the same to nine digits. So the reactor's steady state has not moved.
 - **Is it this batch's?** The test's wait is as it was, and no reactor code changed. In 0.47.0's lane the first table removed 42.2 %, in this lane 49.5 % and in the replay 50.1 %, so what it is made on differs from run to run. Whether the batch makes a close first table more likely was not measured.
-- **A fix for the test, not made:** count a cycle only while no table is on its way, so that the 30 cycles are cycles of a table that stands. The reactor's page data does not say so today; the test would read it from `ReactorOperation`.
+- **First form of a fix, `75166ac1f`: not enough.** A cycle counted only while no table was on its way. The four batches of the class ran once on it. R-301, R-501 and R-502 pass on 0.47.0's values. **R-401 ran into the wait's limit**, with 0 cycles seen and a table on its way.
+  - R-401 cokes. A table is asked again when a zone's activity has moved by 2 %. In the replay zone 1 fell to 0.968 within 29 cycles, which is about what the worker needs for one table while the test server ticks flat out. So a table is always on its way.
+  - At the limit the bed had aged out of the 2 K: 10.46 / 12.81 / 12.01 K. The limit was not raised. The next form is to be ruled on.
+- **Other GameTests that wait on a unit whose table a worker solves:** none has this defect, none was changed.
+  - `UnitRun` (hydrogen, sour water and treating units, and the hydroprocessing review worlds): three reports in a row, 600 ticks apart. It has the same form, but each report is judged by the same bounds as the result, so no late table can fail it.
+  - `ColumnOperationReviewWorld`: reports in a row on a solved table; a column off its table does not count, and it holds the tick while a solve runs.
+  - `ColumnOperationGameTests`, `TutorialUnitGameTests`: one reading, with the tick held while a solve runs.
+  - `ReactorGameTests`, `ReactorCatalystGameTests`: they wait for a flow or for wear and judge no value of a table.
 
-- `main` stood at `a22429ba6` before and after.
-- **The campaign step did not run.** What it loads has not changed since the quick check on `22446a185`. That check ran seeds 1 to 200 of each distribution; 43 of the 66 watch seeds lie above 200 and have not run on this batch's solver. `bash tools/merge-lane/lane.sh head campaign` runs the watch list.
+`main` stood at `a22429ba6` before and after.
+
+### The campaign
+
+`lane.sh head campaign` on `75166ac1f`, 8 workers, beside no other run. The solver is that of `22446a185`. Compared with 0.47.0's lane (`48b025df3`) by `compare.mjs` and by the reports.
+
+| Line | Clean now | Clean in 0.47.0 | Held now |
+|---|---|---|---|
+| cold random | 17 of 18 | 18 | **226** |
+| bundled random | 14 of 14 | 14 | none |
+| coking random | 31 of 34 | 30 | 6, 621, 678 |
+
+- `refused=0` in every seed. No hold is a work-limit or a stall-guard hold.
+- **Cold 226, class E5 (the step's line search stalls), tick 2,705, island 41:** "Substep refinement exhausted: Newton line search stalled at residual 0.264; active-set pass=0". It held at the same tick with nearly the same residual (0.264) in every stored lane from 2026-12-10 to 12-24, and ran clean on 2026-12-25 and 2026-12-30. So a cure that came between is lost again in this batch. Which change lost it was not traced.
+- **No step on the model was taken:** the hold's list of reasons names none. The harness does not print why it was refused.
+- Coking 6 and 621 hold at the ticks they held at before (1,702 and 1,554). Coking 678 holds later, at tick 3,782 for 2,055, on another island. **Coking 279 held in 0.47.0's lane and runs to its end now.**
 
 ## 6. For the merge
 
-- **Open: the residue reactor's GameTest** fails when the worker is slower than 30 test cycles. The GameTest step is not stamped as passed, so the next lane runs it again.
-- **The changelog's entry says 28 of the 29 jobs solved before.** The stored table has all 29 solved before the batch ([MODEL_STEP_REVIEW.md](MODEL_STEP_REVIEW.md), C0). The 28 there is the count of refused steps ("174/28"). The factor 0.60 and the bounds agree with the reviews.
+- **Open: the residue reactor's GameTest** (section 5). The GameTest step is not stamped as passed, so the next lane runs it again.
+- **The changelog's count of the jobs solved before** is corrected on the batch branch (`ae8566048`). Both readings had a basis: the solver before the batch solves 28 of the 29 within the cases' bound of 3 million state calls, and all 29 within 4 million (valves-in-turn takes 3,217,873). The entry now gives the dearest job's cost.
+- **Open: cold seed 226** (section 5).
 - Left to the merge commit: the version, the changelog's heading, and the date on which the three batches of 2026-12-30 reached `main` in `documentation/INDEX.md`.
