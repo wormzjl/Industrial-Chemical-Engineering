@@ -11,6 +11,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 - The plan: [WORK_LIMIT_AND_LAST_RESORT_PLAN.md](../2026-12-30-engine-structure-second-look/WORK_LIMIT_AND_LAST_RESORT_PLAN.md), in the review's folder. Its section 2 holds the owner's six decisions; the owner took the recommended form of each on 2026-12-30 ("look ok, start").
 - The review it follows: [ENGINE_STRUCTURE_SECOND_LOOK_REVIEW.md](../2026-12-30-engine-structure-second-look/ENGINE_STRUCTURE_SECOND_LOOK_REVIEW.md).
 - Package B: [BOOKING_FROM_START_REVIEW.md](BOOKING_FROM_START_REVIEW.md).
+- The trial before package C: [EVERY_STEP_TRIAL_REVIEW.md](EVERY_STEP_TRIAL_REVIEW.md).
 
 ## Packages
 
@@ -18,12 +19,14 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 |---|---|---|
 | A | The job limit in counted work | Waits: its lane is held by the first review's branch (`claude/gallant-bouman-9fcf9d`, not merged), and its first step needs that branch's replay cases |
 | B | The booking from the step's start | Built, reviewed and merged 2026-12-30 ([BOOKING_FROM_START_REVIEW.md](BOOKING_FROM_START_REVIEW.md)) |
-| T | Trial: the model on every step, with the vessels' response (probe only; owner, 2026-12-30: "Trial before C") | Started 2026-12-30 in package B's thread |
-| C | The pressure and flow model and the last-resort step | Waits for the trial, which decides its form |
+| T | Trial: the model on every step, with the vessels' response (probe only; owner, 2026-12-30: "Trial before C") | Done and merged 2026-12-30 ([EVERY_STEP_TRIAL_REVIEW.md](EVERY_STEP_TRIAL_REVIEW.md)) |
+| C | The pressure and flow model and the last-resort step | Waits for the owner's choice of its form (plan, section 11) |
 | D | Qualification, campaign, removals | Waits for C |
 
 ## History
 
+- 2026-12-30, 17:10: the trial reviewed by the main thread (its totals repeat from the stored runs with `cases-compare.mjs`) and merged into the batch branch. Package C's form is put to the owner (plan, section 11).
+- 2026-12-30, evening: trial T, the model on every step, in the probe only ([EVERY_STEP_TRIAL_REVIEW.md](EVERY_STEP_TRIAL_REVIEW.md)). With the vessels' rows and the fluid at the step's end it solves the 29 cases and the 19 saved jobs within the vessel and flow bounds, at x0.51 and x0.90 of today's state calls; a step that does not close goes to the exact solver. Its reading: package C first as the last resort, with that form in it.
 - 2026-12-30, 14:06: package B reviewed and merged into the batch branch. The owner chose the trial before package C. The main thread found the cause of the wrong answer on header-spillback-opens (the model's fittings stored gas; the engine's store nothing) and its cure in the probe; with it the model where a step first fails solves 29 of 29 cases at ×0.92 of today's state calls with no vessel or end flow over the bounds (plan, section 10). The trial went to package B's thread.
 - 2026-12-30, later: the first review's session ran the prototype on its 29 cases and sent the results (plan, section 9). The last resort at exhaustion never starts on them; from the third failure it solves all 29 with one wrong transient. Asked of the owner: a trial of the model on every step, with the vessels' response, before package C.
 - 2026-12-30: the batch opened; package B's thread started from `ed023f7ed`.
@@ -31,7 +34,7 @@ A job is cut off by counted work and no longer by the wall clock; and where a st
 
 ## Open items
 
-- The trial's result, and with it package C's form and the plan's decision 4.
-- bottoms-pump-starts: the one case the model makes dearer where it steps in (×2.26), with one fitting 74 % off in pressure; not traced (the trial's step T5).
-- The model on every step is not right yet: a vessel over 1 % in 18 of 29 cases, an end flow over 6 % in 19.
-- The base: packages A and C need the first review's branch on `main`, or this batch on top of it.
+- Owner: package C's form (plan, section 11).
+- From the trial, for package C: the test that the rounds stand is not sound yet (one job settled on a wrong answer with 20 rounds; 8 rounds refuse it); the first fill of an empty line (bottoms-pump-starts 43 K off in its fittings); fittings over 2 K in 2 cases and 2 jobs where the model only steps in for a failed step.
+- Not traced: the 3 K in makeup-ring-old-gas; which step fills two dead-end fittings.
+- The base: package A needs the first review's branch on `main`, or this batch on top of it. Package C's replay tests need that branch's case reader; until then its cases run through `tools/engine-probe/cases.sh`.

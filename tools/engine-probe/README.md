@@ -39,6 +39,18 @@ From the repository root, after `testClasses`:
 | `-Dsur.fallback=fail` | Where the exact step fails, the step is the model's flows, booked by the engine's booking and checked by its conservation audit. `=always`: every step, the exact one where the booking refuses |
 | `-Dsur.exact=true` | Each line row's slope with its two end pressures is taken by difference. Without it the model's Newton stalls on compressors in a row |
 | `-Dsur.settle=N` | The model's step is solved again from its own answer, at most N times, until the fittings' pressures stand: the engine's fitting stores nothing, the model's spring is only the way to the answer. `-Dsur.grow` lengthens the pseudo-time each round (default 1) |
+| `-Dsur.vessels=true` | A vessel whose pressure answers what enters it has a row: `rho_v (P - P0) / (K dt)` against its connections' volumes, K from its gas and liquid |
+| `-Dsur.secant=N` | After a booking, each vessel's K takes the ratio of the booked pressure change to the model's, and the model is solved again, at most N times. `-Dsur.secantRounds=0`: one booking in each round but the last (with `sur.fluid` too) |
+| `-Dsur.fluid=N` | After a booking the model is stated on the fluid the step was booked to end with (densities, viscosities, columns, levels, suction limits, what a full fitting gives) and solved again, at most N times, until flows and vessels stand; 8 is the best form of trial T. A flow under the solve's tolerance, or through a valve the model shuts, counts as none. Takes the place of the secant: a vessel's row stands on its booked pressure and K is only the slope |
+| `-Dsur.stands=1e-2` | With `sur.fluid`: the share of the largest flow, and of a vessel's pressure, by which a round may still move the answer |
+| `-Dsur.mix=5`, `-Dsur.patience=4` | The past rounds Anderson's step mixes (0: none); the rounds after which a step that comes no closer is given up (0: never) |
+| `-Dsur.tables=true` | A fitting that holds a liquid, or a liquid with gas, reads its density at the trial pressure from the engine's table (`BalanceStart.Table`): it flashes in the model's solve |
+| `-Dsur.strict=true` | A step whose rounds do not stand, or whose fittings have not settled, is refused and the exact step is taken |
+| `-Dsur.nofull`, `-Dsur.nowarm` | With `sur.fluid`: without the full fittings; each booking guided by the step's start and not by the booking before |
+| `-Dsur.rows=true` | At each accepted exact step: what is left of the model's rows at the exact end, on the fluid the step starts with and on the one it ends with. It names the law that differs |
+| `-Dsur.told=true` | Per step, by how much a vessel's mass changed beyond the flows the step reports (over 0.01 kg): the booking and the model must agree on what moved |
+| `-Dsur.refuse=true` | The model's step is worked out and then refused, every time. The ends must be today's: a refused try leaves nothing behind |
+| `-Dsur.report=true` | Prints the model's counters when the JVM ends (for `cases.sh`) |
 | `-Dsur.failEvery=N` | With `fail`: every N-th step is treated as failed |
 | `-Dsur.rounds=N` | The most bookings after the first (default 12); they end where a booking agrees with its guide |
 | `-Dsur.check=true` | Books each accepted exact step again from its start on its own flows (`bookFromStart`) and prints how far the ends stand from the exact booking: the booking's own error, without the model's. `-Dsur.checkKelvin=K` (0.5): a fitting further off is printed with its connections |
@@ -47,6 +59,6 @@ From the repository root, after `testClasses`:
 ## Limits
 
 - The fallback step is an experiment. Its booking is within 0.05 K of the exact one on the exact step's flows (`-Dsur.check`); on the model's flows single fittings end 2 to 75 K from the exact run, and a fitting the model puts on the pressure floor is shown at its old pressure.
-- The model holds vessels and all properties at the step's start. Its flows match the solver's to a few parts in a thousand at steps of 0.25 s and differ by 2 to 10 % at 4 s.
+- Without `-Dsur.vessels` and `-Dsur.fluid` the model holds vessels and all properties at the step's start. Its flows match the solver's to a few parts in a thousand at steps of 0.25 s and differ by 2 to 10 % at 4 s.
 - Its matrix is dense and its sweeps are bracketed scalar solves: its time is no measure of what such a model costs.
 - Counters are the measure. Times printed by the probe depend on what else the machine runs.

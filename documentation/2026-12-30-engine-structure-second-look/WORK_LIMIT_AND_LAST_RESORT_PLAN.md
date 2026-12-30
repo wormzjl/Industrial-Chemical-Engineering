@@ -191,3 +191,29 @@ First results, measured by the main thread on the 29 cases before the trial's th
 - **Why the many steps** [M, makeup-ring-old-gas: 154 steps, 4 refused for state change]. The model holds each vessel at the pressure the step starts with; the engine's step is implicit. A small vessel on a wide line swings every step, and the step control, which reads the vessels, never lets the step grow. This is what the vessels' response in the model is for.
 
 Section 2's decision 4 (the last resort only at exhaustion) and section 6's bounds are open again until the trial reports.
+
+## 11. The trial's result, and package C's form (2026-12-30)
+
+The trial is in `documentation/2026-12-30-work-limit-and-last-resort/EVERY_STEP_TRIAL_REVIEW.md`. Its totals repeat from its stored runs with `cases-compare.mjs` (checked by the main thread). State calls are against today's solver; the bounds are a vessel's pressure or amount over 1 %, an end flow over 6 % of the case's largest.
+
+| Form | 29 cases | Dearer than today | 19 saved jobs | Dearer | Over the bounds |
+|---|---|---|---|---|---|
+| The model's step only at exhaustion (decision 4 as taken) | ×1.00, it never starts | 0 | ×1.00 | 0 | none |
+| The model's step where the exact step first fails | ×0.75 | 1 (by 6 %) | ×0.92 | 0 | none; a fitting over 2 K in 2 cases and 2 jobs |
+| The model on every step, the exact solver where it does not close | ×0.51 | 9 (up to ×3.65) | ×0.90 | 9 | none; a fitting over 2 K in 7 cases and 5 jobs |
+
+What the trial found:
+
+- **The model's laws are the engine's.** Put at the exact step's end and read on the fluid the step ends with, its rows close to about 1e-8 Pa. What was off before was the fluid they were read on: the lines' fluid at the step's end, a fitting that flashes with its pressure, a full fitting that gives its stock, a pump's suction limit with its NPSH.
+- **Where every step closes, the cost is ×0.06** (13 of the 29 cases). Where none closes it is ×1.09 (6 cases): the step pays for its rounds and then for the exact step. Of the model's 176 steps on the cases 103 stood.
+- **A model step is as exact as its rounds.** They are taken when a round moves the flows by under 1 % of the case's largest. The exact step closes to 1e-8.
+
+Options for package C:
+
+1. **The model's step where the exact step first fails** (recommended). The gain measured is here, nothing known becomes dearer by more than 6 %, and it is the code a later first stage would use. Results move in every job in which a step fails today: such a step is no longer halved and solved exactly, it is taken on the model within the rounds' bound. Lane tests in which a step fails get new references, each stated with its old and new value. Package C first counts them.
+2. **Only at exhaustion**, as decided before the trial. Nothing moves and nothing known gains: a safety net for plants not met yet.
+3. **Not now.** The booking (package B) and the probe stay; the next work is the model's closure (the six cases where no step stands, the test that the rounds stand), toward the model on every step.
+
+The model on every step is not proposed: half of the saved jobs cost more with it, and the test that its rounds stand took a wrong answer once (flows 6.3 % off, with 20 rounds).
+
+Whatever the form, package C takes over from the trial: the vessels' rows and the lines' fluid at the step's end, at most 8 rounds, a step refused where they do not stand; the test that a full fitting passes on what the flows were solved with; a refused try gives back the step solver's one-shot marks (`keepOpen`, `fillsFirst`); a flow under the solve's tolerance is no flow. Its size grows from about 700 to about 1,200 lines, the model being about 750 of them. Its replay cases run through `tools/engine-probe/cases.sh` until the first review's branch is on `main`; no file of that branch is touched, so package C can start before it.
