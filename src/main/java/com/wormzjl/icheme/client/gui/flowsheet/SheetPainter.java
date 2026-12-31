@@ -76,7 +76,7 @@ public final class SheetPainter {
         boolean schematicHeads = directions == null && capture == null;
         for (var box1 : layout.boxes()) unit(p, box1, state, selected, t, schematicHeads);
         for (var box1 : layout.boxes())
-            for (var place : box1.places()) {
+            if (!box1.junction()) for (var place : box1.places()) {
                 boolean free = overlay != null && overlay.freed() != null && overlay.freed().equals(place);
                 // Too small for a name, a held port's square would hide the unit; its line already shows it.
                 if (place.held() && !free && !p.labels()) continue;
@@ -190,6 +190,7 @@ public final class SheetPainter {
         var tone = state.tone(box.unit().id());
         var look = look(tone);
         if (box.placeholder()) placeholder(p, box, t);
+        else if (box.junction()) p.circle(p.x(r.x() + r.w() / 2), p.y(r.y() + r.h() / 2), Math.max(1, p.px(2)), DOT);
         else if (box.column()) block(p, box.block(), frame(tone, look), tone == SheetState.Tone.SOLVED, look, slot -> look, t, schematicHeads);
         else sprite(p.canvas(), box.symbol(), p.ox() + r.x() * p.scale(), p.oy() + r.y() * p.scale(), r.w() * p.scale(), r.h() * p.scale(), look);
         boolean ringed = tone == SheetState.Tone.ACTIVE || selected != null && selected.unit() && selected.id().equals(box.unit().id());
@@ -205,6 +206,9 @@ public final class SheetPainter {
             p.tag(box.unit().name(), box.tagX(), box.tagY(), 0f, tone == SheetState.Tone.WARNING ? Palette.WARN : Palette.TEXT, 0);
         } else p.tag(box.unit().name(), box.tagX(), box.tagY(), box.tagAnchor(), tone == SheetState.Tone.WARNING ? Palette.WARN : Palette.TEXT, PLATE);
     }
+
+    /** A junction of a plant's pipes: a dot of the lines' colour. */
+    private static final Look DOT = new Look(Palette.MUTED, Palette.MUTED, Palette.MUTED);
 
     private static int frame(SheetState.Tone tone, Look look) {
         return tone == SheetState.Tone.WARNING || tone == SheetState.Tone.FAILED ? look.stroke() : FRAME;

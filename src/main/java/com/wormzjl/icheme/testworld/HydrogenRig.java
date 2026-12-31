@@ -158,8 +158,8 @@ public final class HydrogenRig extends HydroUnitRig {
     }
 
     @Override
-    UnitSheet sheet() {
-        return UnitSheet.hydrogen();
+    UnitPage page() {
+        return UnitPages.hydrogen();
     }
 
     @Override

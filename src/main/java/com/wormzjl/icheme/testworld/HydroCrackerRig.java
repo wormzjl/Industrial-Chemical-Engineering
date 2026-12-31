@@ -418,8 +418,8 @@ public final class HydroCrackerRig extends HydroUnitRig {
     }
 
     @Override
-    UnitSheet sheet() {
-        return UnitSheet.cracker();
+    UnitPage page() {
+        return UnitPages.cracker();
     }
 
     @Override

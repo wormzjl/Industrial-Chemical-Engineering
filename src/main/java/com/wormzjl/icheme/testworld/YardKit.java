@@ -501,16 +501,27 @@ public final class YardKit {
      */
     static void console(PlantBuilder plant, UUID id, List<UUID> trends, Map<String, ControlFacts.Place> places,
                         Map<BlockPos, String> names) {
-        var world = plant.world;
+        console(plant.world, id, trends, places, named(plant, id, names));
+    }
+
+    /** The same with the streams' names, and the places of their open ends where they have one, by their keys ({@link PlantSheet#boundaryKey}). */
+    static void console(FluidWorldAuthority world, UUID id, List<UUID> trends, Map<String, ControlFacts.Place> places, Map<String, ControlFacts.StreamStyle> styles) {
         var p = panelFacts(world, id);
         var kept = trends.stream().distinct().limit(ControlFacts.Panel.TRENDS).toList();
         var streams = p.streams();
-        for (var e : names.entrySet()) {
-            var boundary = world.at(plant.position(e.getKey()));
-            if (boundary.isPresent()) streams = ControlFacts.Panel.styled(streams, PlantSheet.boundaryKey(boundary.get().device().id()), e.getValue(), null);
-            else IChemE.LOGGER.warn("control_yard station={} stream={} at={}: no registered boundary", id, e.getValue(), e.getKey().toShortString());
-        }
+        for (var e : styles.entrySet()) streams = ControlFacts.Panel.styled(streams, e.getKey(), e.getValue().name(), e.getValue().route());
         world.controls().facts().panel(p.edit(p.settings(), p.program(), kept, places, streams));
+    }
+
+    /** {@code names}, by the blocks their streams end at, as console {@code id} saves them. */
+    static Map<String, ControlFacts.StreamStyle> named(PlantBuilder plant, UUID id, Map<BlockPos, String> names) {
+        var out = new java.util.LinkedHashMap<String, ControlFacts.StreamStyle>();
+        names.forEach((at, name) -> {
+            var boundary = plant.world.at(plant.position(at));
+            if (boundary.isPresent()) out.put(PlantSheet.boundaryKey(boundary.get().device().id()), new ControlFacts.StreamStyle(name, List.of()));
+            else IChemE.LOGGER.warn("control_yard station={} stream={} at={}: no registered boundary", id, name, at.toShortString());
+        });
+        return out;
     }
 
     static String lineLabel(String line) {

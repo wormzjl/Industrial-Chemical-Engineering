@@ -1,6 +1,8 @@
 package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.runtime.control.PlantSheet;
+import com.wormzjl.icheme.runtime.fluid.CheckCut;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.testworld.HydroUnitRig.End;
@@ -463,20 +465,30 @@ final class RackLines {
             var at = route.stub().get(CHECK);
             var outlet = route.supplies() ? route.end().out().getOpposite() : route.end().out();
             plant.installCheck(at, outlet);
-            boundary(new Boundary(route.line() + " CHECK", at, outlet));
+            long id = boundary(new Boundary(route.line() + " CHECK", at, outlet));
+            // Each side's page names the end it sees there: the unit's by its own stream, the home's by the line.
+            var unit = units.get(route.unit());
+            var home = units.get(route.header().home);
+            unit.parted.put(PlantSheet.boundaryKey(CheckCut.port(id, !route.supplies())), unit.stream(route.end()));
+            home.parted.put(PlantSheet.boundaryKey(CheckCut.port(id, route.supplies())), route.line());
+            if (route.home() == null) home.joints.put(route.line(), route.after());
             var meter = YardKit.fit(plant, route.stub().get(METER), Sensor.Kind.FLOW, route.line());
             if (meter == null) throw new IllegalStateException("No flowmeter for " + route.line());
             meters.put(route.line(), meter);
         }
-        units.forEach((name, unit) -> unit.unitBoundaries().forEach((check, end) -> boundary(new Boundary(name + " " + check, end.at(), end.out()))));
+        units.forEach((name, unit) -> unit.unitBoundaries().forEach((check, end) -> {
+            long id = boundary(new Boundary(name + " " + check, end.at(), end.out()));
+            unit.parted.put(PlantSheet.boundaryKey(CheckCut.port(id, false)), unit.line(end.at()));
+        }));
     }
 
-    /** Marks the check valve {@code valve} a unit boundary: the engine parts the unit from the line there. */
-    private void boundary(Boundary valve) {
+    /** Marks the check valve {@code valve} a unit boundary: the engine parts the unit from the line there. Its device. */
+    private long boundary(Boundary valve) {
         long id = plant.world.at(plant.position(valve.at())).orElseThrow(() -> new IllegalStateException("No pipe for " + valve.name() + " at " + valve.at().toShortString())).device().id();
         if (plant.world.unitBoundary(id, true) == null) throw new IllegalStateException(valve.name() + " takes no unit boundary mark");
         boundaries.add(valve);
         IChemE.LOGGER.info("rack_lines boundary \"{}\" at {} outlet={}", valve.name(), valve.at().toShortString(), valve.outlet());
+        return id;
     }
 
     /** The chunks the lines are laid in. */

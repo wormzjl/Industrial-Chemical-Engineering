@@ -12,6 +12,8 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class FlowsheetPainter {
     public static final double MIN_FONT = 0.5;
+    /** How much smaller a label may be drawn to fit its box, rather than leave the box empty. */
+    private static final double SQUEEZE = 0.9;
     public static final int BODY = 0xFF33434D, EDGE = 0xFF444441;
 
     /** A part's fill, stroke and text colours. */
@@ -283,14 +285,15 @@ public final class FlowsheetPainter {
         c.outline(x(x), y(y - half), x(x + w) - x(x), y(y + half) - y(y - half), Palette.LINE);
     }
 
-    /** A label centred on design point ({@code x}, {@code y}), drawn only if it fits {@code width} design units; whether it was drawn. */
+    /** A label centred on design point ({@code x}, {@code y}), drawn only if it fits {@code width} design units, up to a tenth smaller where it just misses them; whether it was drawn. */
     public boolean fitted(String text, int x, int y, int width, int colour) {
         float fs = fontScale();
         int textWidth = c.measure().width(text);
         double room = width * scale - 2;
         if (textWidth * fs > room) {
             // A display wall can enlarge free labels while keeping narrow, fixed tags readable at their ordinary size.
-            if (font <= 1 || textWidth * Math.clamp(scale, MIN_FONT, 1.0) > room) return false;
+            double least = font <= 1 ? fs : Math.clamp(scale, MIN_FONT, 1.0);
+            if (textWidth * least * SQUEEZE > room) return false;
             fs = (float) (room / textWidth);
         }
         label(text, x, y, 0.5f, colour, fs);

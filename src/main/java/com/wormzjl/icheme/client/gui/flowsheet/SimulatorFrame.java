@@ -277,10 +277,10 @@ public final class SimulatorFrame {
         return slots;
     }
 
-    /** The box a tile gives its symbol: its natural shape, a column's squatter, fitted to {@code roomW} by {@code room}. */
+    /** The box a tile gives its symbol: its natural shape, a column's and a trickle bed's squatter, fitted to {@code roomW} by {@code room}. */
     public static int[] tileSize(Symbol symbol, int roomW, int room) {
-        boolean column = symbol == Symbol.COLUMN_TOP;
-        int gw = column ? 16 : symbol.w, gh = column ? 44 : symbol.h, feet = symbol == Symbol.LYING ? 7 : 0;
+        boolean tall = symbol == Symbol.COLUMN_TOP || symbol == Symbol.TRICKLE;
+        int gw = tall ? 16 : symbol.w, gh = tall ? 44 : symbol.h, feet = symbol == Symbol.LYING ? 7 : 0;
         double s = Math.min(1, Math.min(roomW / (double) gw, room / (double) (gh + feet)));
         return new int[]{(int) Math.round(gw * s), (int) Math.round(gh * s)};
     }

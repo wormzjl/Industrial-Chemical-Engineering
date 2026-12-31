@@ -426,8 +426,8 @@ public final class HydroResidueRig extends HydroUnitRig {
     }
 
     @Override
-    UnitSheet sheet() {
-        return UnitSheet.residue();
+    UnitPage page() {
+        return UnitPages.residue();
     }
 
     @Override

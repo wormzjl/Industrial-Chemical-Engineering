@@ -239,10 +239,10 @@ public final class WallPainter {
 
     private static Geometry geometry(PlantSheet plant, Measure measure, double labelScale) {
         var layout = PlantOverlay.layout(plant, measure);
-        // Budget room for a long reading before fitting the mirrored view, without moving labels on each sample.
+        // Budget room for a long reading before fitting the mirrored view, without moving labels on each sample. A controller shows its ID alone.
         int readingWidth = labelScale > 1 ? Math.max(40, measure.width("-0000.0 kg/min") + 2) : 40;
         var overlay = PlantOverlay.place(layout, plant.bubbles(),
-                b -> (int) Math.ceil(Math.max(measure.width(b.id()), readingWidth) * labelScale),
+                b -> (int) Math.ceil(Math.max(measure.width(b.id()), b.controller() ? 0 : readingWidth) * labelScale),
                 (int) Math.ceil(PlantOverlay.H * labelScale));
         return new Geometry(layout, overlay);
     }

@@ -6,7 +6,6 @@ import com.wormzjl.icheme.client.gui.flowsheet.SheetLayout;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
 import com.wormzjl.icheme.science.flowsheet.SheetBody;
-import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
@@ -16,7 +15,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** A unit's arrangement on its screens: every piece of its sheet has a cell of its own, the stored case has it there, nothing stands on another piece, and the flow reads from left to right. */
+/** A unit's arrangement on its process simulator's sheet: every piece of its sheet has a cell of its own, the stored case has it there, nothing stands on another piece, and the flow reads from left to right. */
 final class UnitSheetTest {
     /** Each unit's arrangement by its stored case. */
     private static final Map<String, UnitSheet> UNITS = Map.of(HydroUnit.CASE, UnitSheet.diesel(), HydroResidueUnit.CASE, UnitSheet.residue(), HydroCrackerUnit.CASE, UnitSheet.cracker(),
@@ -26,7 +25,7 @@ final class UnitSheetTest {
         return FlowsheetFile.read(SheetBody.unpack(HydroUnit.simulatorCase(path)).sheet());
     }
 
-    /** The process simulator opens each piece at its cell's corner, where the Control station has its tile. */
+    /** The process simulator opens each piece at its cell's corner. */
     @Test
     void theStoredCasesStandOnTheCells() throws Exception {
         for (var unit : UNITS.entrySet()) {
@@ -97,14 +96,6 @@ final class UnitSheetTest {
         flows(water, "D-701", "P-701", "E-701");
         assertTrue(water.cell("T-701").column() > water.cell("E-701").column());
         flows(water, "A-701", "D-702", "S-701", "P-702");
-    }
-
-    /** A station's tiles take their pieces' cells; a piece with no cell of its own takes none. */
-    @Test
-    void aStationsTilesTakeTheirCells() {
-        var sheet = UnitSheet.sourWater();
-        var pump = new BlockPos(4, 1, 7);
-        assertEquals(Map.of(YardKit.key(pump), sheet.cell("P-702").place()), sheet.places(Map.of("P-702", pump, "C-701", new BlockPos(0, 9, 0))));
     }
 
     @Test

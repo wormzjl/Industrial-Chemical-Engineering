@@ -359,8 +359,8 @@ public final class HydroDieselRig extends HydroUnitRig {
     }
 
     @Override
-    UnitSheet sheet() {
-        return UnitSheet.diesel();
+    UnitPage page() {
+        return UnitPages.diesel();
     }
 
     @Override

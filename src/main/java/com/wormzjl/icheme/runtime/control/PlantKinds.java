@@ -13,8 +13,10 @@ import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.Port;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitType;
+import com.wormzjl.icheme.science.flowsheet.unit.AdsorberUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
+import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -101,7 +103,9 @@ public final class PlantKinds {
             case GAS_TURBINE -> new Kind("gas_turbine", null, "TURBINE");
             // A substation stands on a power circuit, no process line: no tile, as a motor (control system brief 18).
             case MOTOR, GENERATOR, GEARBOX, SUBSTATION -> null;
-            // Reactors, the cyclone, boilers, gasifiers, the adsorber and the converters have no simulator model.
+            case TRICKLE_BED_REACTOR -> new Kind(TrickleBedUnit.TYPE, null, "TRICKLE");
+            case ADSORBER -> new Kind(AdsorberUnit.TYPE, null, "ADSORBER");
+            // The other reactors, the cyclone, the other boilers, gasifiers and the converters have no simulator model.
             default -> Kind.PLACEHOLDER;
         };
     }
@@ -328,6 +332,19 @@ public final class PlantKinds {
                 case WATER_INLET -> "water_a";
                 case WATER_OUTLET -> "water_b";
                 case FUEL -> "fuel";
+                default -> null;
+            };
+            case TrickleBedUnit.TYPE -> switch (role) {
+                case FEED -> TrickleBedUnit.FEED;
+                case HYDROGEN -> TrickleBedUnit.HYDROGEN;
+                case QUENCH -> TrickleBedUnit.QUENCH;
+                case EFFLUENT -> TrickleBedUnit.EFFLUENT;
+                default -> null;
+            };
+            case AdsorberUnit.TYPE -> switch (role) {
+                case FEED -> AdsorberUnit.IN;
+                case PRODUCT -> AdsorberUnit.PRODUCT;
+                case REGENERATION_OUTLET -> AdsorberUnit.OFF_GAS;
                 default -> null;
             };
             case "flare" -> role == EquipmentShape.Role.FLARE_GAS ? "in" : null;
