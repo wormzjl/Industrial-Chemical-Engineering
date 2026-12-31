@@ -1,22 +1,23 @@
 # The hold of island 17039 (2026-12-31)
 
-**Status:** Diagnosed 2026-12-31; nothing built. The fix waits for the owner's ruling (review, section 5). Branch `claude/laughing-dijkstra-cd556c`.
+**Status:** Built 2026-12-31 (review, section 9); not merged, no final lane. Branch `claude/laughing-dijkstra-cd556c`.
 
 In the owner's reaction test world the sour water drum's network held at tick 30,400 with "Invalid composition", and the plant fell some 8,500 ticks behind.
 
 ## Documents
 
-- [HOLD_17039_REVIEW.md](HOLD_17039_REVIEW.md): the expected behaviour, both causes with their measurements, the proposal and its options.
+- [HOLD_17039_REVIEW.md](HOLD_17039_REVIEW.md): the expected behaviour, both causes with their measurements, the proposal and its options, and what was built.
 
 ## History
 
 - 2026-12-31: the held job cut from the save and replayed; the refused amount traced to a check valve's stock; the wait of the other networks measured on a reload of the save.
+- 2026-12-31: the owner chose "Build both". Built: the ports' floor, the split, the repeated hold, the load sample; and the valves' catch-up, a ring the reload showed after the release.
 
 ## Code areas
 
-`science/thermo/phase/ThreeSlotFlash`, `TwoPhaseFlash`; `science/fluid/network/PortPlan`; `runtime/fluid/IslandCoordinator`, `IslandClock`. Read only.
+`science/thermo/phase/ThreeSlotFlash`, `TwoPhaseFlash`; `science/fluid/network/PortPlan`; `SolveTally`; `runtime/fluid/IslandCoordinator`, `CheckCut`.
 
 ## Open items
 
-- The owner's ruling on A (the ports' floor and the split) and B (how long a plant waits for a held network).
-- Two faults of network 17036, seen after the hold: "Newton workspace structure changed", and a slice that spends its whole work limit without a step (review, section 6).
+- Before a merge: the final lane, with GameTests, regression and campaign due.
+- Two faults of network 17036, seen after the hold: "Newton workspace structure changed", and a slice that spends its whole work limit without a step (review, sections 6 and 9). The second still stops the reloaded plant at tick 37,100.

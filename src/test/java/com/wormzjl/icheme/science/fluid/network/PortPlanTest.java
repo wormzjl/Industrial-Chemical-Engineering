@@ -17,8 +17,8 @@ class PortPlanTest {
         var given=plan(account,TagSet.of(new double[][]{{1,2,3,4,0},{-5,6,-7,8,0}},5,new boolean[]{false,true}));
         assertArrayEquals(new double[]{100,2e-22,0,0,0},given.moles());
         assertArrayEquals(new double[]{100,2e-22,5e-23,5.3e-317,0},account,"the caller's own amounts stand");
-        assertArrayEquals(new double[]{1,2,0,0,0},given.tags().kg()[0]);
-        assertArrayEquals(new double[]{-5,6,0,0,0},given.tags().kg()[1]);
+        assertArrayEquals(new double[]{1,2,0,0,0},given.tags().kg()[0],1e-300);
+        assertArrayEquals(new double[]{-5,6,0,0,0},given.tags().kg()[1],1e-300);
         assertEquals(given,given.at(Double.NaN),"a plan of a plan is the same");
     }
     /** A stock that passes on 93 % of itself a cycle and takes in water: what washes out of it stops at the limit, and every mole is given or still there. */

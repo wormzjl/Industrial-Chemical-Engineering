@@ -1,6 +1,6 @@
 # The hold of island 17039 and the standstill behind it
 
-2026-12-31, on `9e7514d95` (0.47.3). Diagnosis only: nothing is built. World: the owner's reaction test world, save of 10:33:43 (online tick 45,500), its log, and its last save (10:46:16, tick 60,512).
+2026-12-31, on `9e7514d95` (0.47.3). Sections 1 to 8 are the diagnosis; section 9 is what was built the same day on the owner's word ("Build both"). World: the owner's reaction test world, save of 10:33:43 (online tick 45,500), its log, and its last save (10:46:16, tick 60,512).
 
 Marks: **[M]** measured (a save, the log, a replay), **[R]** read in the code, **[C]** candidate, not proved.
 
@@ -144,3 +144,39 @@ Neither option changes the second brake. It needs no rule of its own while A is 
 ## 8. How to repeat it
 
 `tmp/hold-17039/` in this worktree: the saves (`data`, `data-1009`, `data-later`), the logs, the cases, `trace/` (the kernel and the split with a print at the refusal) and `read/` (readers: `Traces` for the valves' stocks, `Vessels`, `Cols`, `Chain` for who is joined to whom, `Ladder` for the reload).
+
+## 9. What was built
+
+| Fix | Where | What it does |
+|---|---|---|
+| A1 | `PortPlan` | A plan leaves out a compound under 1e-24 of its moles, with its tags; the account keeps it |
+| A2 | `ThreeSlotFlash.slotOutcome`, `TwoPhaseFlash` | A share of 0 of nothing is 0, so the compound is whole in one phase; the tie line skips a compound that neither slot holds |
+| B1 | `IslandCoordinator.hold`, `Ending`; `SolveTally.ending` | A one-tick retry with the steps and passes of the one before makes the hold unsolvable: units run on, the retries keep their waits. The phase hold's own test is one case of it |
+| B2 | `IslandCoordinator.closeRound` | Only an accepted slice is a load sample |
+| **B3, not in the proposal** | `CheckCut.through` | Below |
+
+**B3: the plant would have stood still for good after the release [M].** On the reload with A and B, 17039 solves at its first retry and rests at tick 33,800, and then nothing moved for 2,600 ticks:
+- Four check valves feed 17039. Their cycles ran past it while it was held, so it catches up a cycle at a time, and no further than each of the four has asked.
+- A valve asked its downstream line only once its upstream line had come. The lines before 14197 and 14506 stood at 36,900, a cycle short, so these two never asked.
+- Those lines waited for 17036, which waited for valve 14452, which waited for 17039. The ring was closed.
+
+A valve now asks a line that catches up even while its own upstream line is late. The line still goes no further than every valve on it has asked. The rule is general: any line behind two or more marked check valves could close such a ring after a hold.
+
+**Results**
+
+| Check | Before | Now |
+|---|---|---|
+| The held job | fails after 67,423 state calls | 3 steps, 4,497 state calls |
+| The next job of 17036 | 3 steps, 171,494 calls | 3 steps, 171,544 calls |
+| The save, reloaded: 17039 | held to 60,512 | solved at its first retry, tick 49,379; caught up with the plant at 49,418 |
+| The save, reloaded: the 51 others | stood until 59,739 | go on from 49,418 |
+
+**The reload stops again at 49,425 [M]:** 17036 is held at 37,100 on its work limit. This is the second fault of section 6, not a wait; the other networks wait for its retries. It is the network at 37,100 that the first reload also ended on. The reload has no control boxes, so it does not show whether the game would stop there too; in the game 17036 came past that tick.
+
+**Tests:** `affected.mjs select --since` picked 485 classes for A, B1 and B2 (3,296 tests), then 98 for B3. No existing test failed and no reference moved. Three of the new tests failed at first by their own mistakes (a tolerance of 0, a minus sign on 0, a rig without pipes between its fittings); corrected, they pass.
+
+New tests: `HeldJobCasesTest.theSourWaterDrumBehindAWashedOutStock` (bound 6,700 calls) and `aFlashKeepsACompoundTooScarceToSplit`, `PortPlanTest`, `IslandCoordinatorTest.aRetryThatEndsAsTheOneBeforeIsWaitedForNoLonger` and `aHeldJobLeavesTheCadence`, `CheckCutTest.aLineBehindTwoValvesCatchesUpThoughOneOfItsSourcesIsLate`.
+
+**What changes for the player:** the chat notice of an unsolvable hold comes at the second equal one-tick failure, minutes sooner.
+
+**Not run:** no game, no GameTest, no regression chain, no campaign; `select` says all three are due in the final lane. `TwoPhaseFlash`'s own division has no test that reaches it with 0.

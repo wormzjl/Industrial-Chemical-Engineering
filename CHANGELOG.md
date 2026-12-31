@@ -21,6 +21,7 @@ Batch `2026-12-31-hold-17039`.
 
 - A network held for good on "Invalid composition" where a check valve had passed on its stock for so long that an old compound was down to less than a molecule: the phase split divided nothing by nothing. An outlet no longer gives a compound below 1e-24 of its stream, which stays in its account, and the phase split takes any amount.
 - A plant waited up to 9,900 ticks for a network that could not be solved. Units now run on once a retry of one tick ends exactly as the one before it, and a failed solve no longer lengthens a network's cadence.
+- After such a hold a plant could stand still for good where several check valves feed one line: the line caught up only once every valve had asked it to, and one of them waited for a line that waited for the others.
 
 ## [0.47.3] - 2026-12-31
 

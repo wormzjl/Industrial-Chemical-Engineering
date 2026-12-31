@@ -533,6 +533,45 @@ class CheckCutTest {
         rig.closes("a held line");
     }
 
+    /**
+     * Two valves feed one line, which was held while their cycles ran on. It recovers, stands full and catches up, though the line before one of the valves is late: that line may be waiting for this one
+     * through the other valve, and the reaction test world stood still for good on such a ring (batch 2026-12-31-hold-17039).
+     */
+    @Test void aLineBehindTwoValvesCatchesUpThoughOneOfItsSourcesIsLate() {
+        var rig = new Rig();
+        var valves = new long[2];
+        for (int k = 0; k < 2; k++) {
+            int z = 2 * k;
+            rig.source(0, z);
+            rig.pipes(1, 1, z);
+            rig.meter(2, z, 1);
+            rig.pipes(3, 3, z);
+            valves[k] = rig.check(4, z);
+            rig.pipes(5, 5, z);
+        }
+        rig.w.place(5, Y, 1, Kind.PIPE, EAST, BORE);
+        rig.pipes(6, 6, 0);
+        rig.meter(7, 0, 1.5);
+        rig.pipes(8, 8, 0);
+        rig.sink(9, 0);
+        rig.watch(valves[1]);
+        rig.cycles(12);
+        rig.w.beforeSolves = () -> rig.w.failing.add(rig.side(false));
+        rig.edit(rig.metered(7, 0, 0));
+        rig.cycles(20);
+        assertTrue(rig.w.coordinator.held(rig.side(false)), "the line behind them is held");
+        long line = rig.side(false), late = rig.side(true);
+        // From here on the source's line stands at a fence.
+        rig.w.coordinator.fence(UUID.randomUUID(), rig.w.ledger.onlineTick() + CYCLE / 2, List.of(late));
+        rig.w.beforeSolves = () -> { };
+        rig.w.failing.clear();
+        rig.cycles(90);
+        long stands = rig.w.coordinator.observe(late).clock().committedTick();
+        assertTrue(stands < rig.w.ledger.onlineTick() - 80 * CYCLE, "one source is late, at " + stands);
+        assertTrue(rig.w.coordinator.certified(line), rig.w.coordinator.observe(line).status());
+        assertTrue(rig.w.coordinator.observe(line).clock().committedTick() >= stands, "the line has caught up with it: " + rig.w.describe(line));
+    }
+
     /** A steady flow through the valve costs no solve: fifty cycles on certified lines. */
     @Test void aSteadyLineRests() {
         var rig = metered(2);

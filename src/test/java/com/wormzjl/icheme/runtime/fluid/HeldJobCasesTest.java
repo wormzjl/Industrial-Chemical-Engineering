@@ -179,14 +179,12 @@ class HeldJobCasesTest {
     /** The stock of that case alone: its flash splits what divides into no share too, and loses none of it. */
     @Test void aFlashKeepsACompoundTooScarceToSplit() throws IOException {
         String text;try(var in=Objects.requireNonNull(HeldJobCasesTest.class.getResourceAsStream("/fluid/jobs/sour-water-drum.json"))){text=new String(in.readAllBytes(),StandardCharsets.UTF_8);}
-        var job=SolverJobText.read(text,FluidTestSupport.networkModel());int scarce=job.model().components().indexOf("crude_pc09"),seen=0;
-        for(var node:job.network().reservoirs()) {
-            var held=node.inventory().moles();if(!(held[scarce]>0&&held[scarce]<Double.MIN_NORMAL))continue;
-            seen++;
-            var split=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(job.model().flashTP(node.state().temperature(),node.state().pressure(),held,()->{}));
-            for(int c=0;c<held.length;c++)assertEquals(held[c],split[c],1e-12*held[c],job.model().components().get(c)+" at node "+node.id());
-        }
-        assertTrue(seen>0,"the case holds such a node");
+        var job=SolverJobText.read(text,FluidTestSupport.networkModel());long port=-72057594037465470L;
+        // The plan as the valve's stock made it, before a port left such a trace out ({@link com.wormzjl.icheme.science.fluid.network.PortPlan}).
+        var plan=job.ports().get(port);var held=plan.moles();held[job.model().components().indexOf("crude_pc09")]=5.344098e-317;double total=0;for(double n:held)total+=n;
+        double pressure=job.network().reservoirs().stream().filter(n->n.id()==port).findFirst().orElseThrow().state().pressure();
+        var split=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(job.model().equilibriumPH(plan.temperature(),pressure,plan.enthalpy()*total,held.clone(),()->{}));
+        for(int c=0;c<held.length;c++)assertEquals(held[c],split[c],1e-12*held[c]+Double.MIN_VALUE,job.model().components().get(c));
     }
     /** The rich solvent drum of three absorbers, cut off at the solve limit in the run. */
     @Test void theRichSolventDrum() throws IOException {
