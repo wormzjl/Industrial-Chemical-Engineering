@@ -12,7 +12,7 @@
 - **Level loop.**
   - `InventoryControl.target(volume, desired, meanFlow, previous, elapsed, horizon, …)` returns the balance flow plus the inventory error over the horizon.
   - `InventoryControl.steady` is the same law for an inventory large against its stream, a cooling tower's basin and a boiler's drum ([steam-generation.md](steam-generation.md)): the flow stands on the balance while the inventory is within `BAND` (a thousandth) of its set.
-  - The volume is `DenseReadings.levelVolume` on the vessel's view and `FluidWorldAuthority.denseWeight`: both liquids and the solids, plus one dense fluid's vapour row times its liquid-like weight, so a loop on a dense vessel holds a density, monotone in its inventory. A sensor on a drum's boot counts the water alone, from the boot's floor (`DenseReadings.waterVolume`, as `Sensor.read` shows it); `LevelRead` gives each loop the volume, the mass and the target its sensor means.
+  - The volume is `DenseReadings.levelVolume` on the vessel's view and `FluidWorldAuthority.denseWeight`: both liquids and the solids, plus one dense fluid's vapour row times its liquid-like weight, so a loop on a dense vessel holds a density, monotone in its inventory. A sensor on a drum's boot counts the water alone, from the boot's floor (`DenseReadings.waterVolume`, as `Sensor.read` shows it); `LevelRead` gives each loop the volume, the mass and the target its sensor means. A loop whose actuator is on the line of the drum's oil outlet (`LevelRead.overWater`, from the graph) leaves out the water between the boot's capacity and the outlet's weir, which that outlet cannot take: a separator with only water left shuts its oil valve.
   - The balance flow is the actuated stream's mean flow over the interval between two samples, corrected by the volume change over the same interval.
   - `previous` NaN is a first decision (no earlier sample of that sensor and output). Its balance flow is 0, so it acts on the level error alone.
   - The horizon is `InventoryControl.horizon`: the larger of the cadence (`ControlService.CADENCE`), the process time between the last two samples and the island's slice. All times are in process seconds (`world.time().seconds`).
@@ -152,4 +152,4 @@ read of this tick's state needs, and keeps what changes with the facts:
   sensor port chosen at a cell (`ControlHosts`), the listed panels (`ControlPublication`), the sensor IDs assigned at
   load (`ControlService`'s constructor) and its panel lists. Test: `IdOrderTest`.
 
-**Snapshot:** `22446a185`, 2026-12-30 (batch 2026-12-30-work-limit-and-last-resort).
+**Snapshot:** `22446a185`, 2026-12-30 (batch 2026-12-30-work-limit-and-last-resort). Batch 2026-12-31-hold-17039: `36ee33201`, 2026-12-31.

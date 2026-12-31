@@ -10,7 +10,7 @@ A job is one network over one interval: what the solver gets, without the world 
 | `run.sh cut` | One case from a save (`CutJob.java`) |
 | `run.sh solve` | Solves cases and prints steps, passes, Newton iterations and state calls (`SolveCase.java`) |
 | `classpath.init.gradle` | Gives `build.sh` the test classpath |
-| `hard/` | Seven cases too dear for the lane, 0.2 to over 3 million state calls each |
+| `hard/` | Ten cases too dear for the lane, 0.2 to over 3 million state calls each |
 
 ## A new hold becomes a case
 

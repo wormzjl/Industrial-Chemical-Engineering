@@ -425,13 +425,16 @@ public final class CheckCut extends UnitCut {
         coordinator.flushPortWakes();
     }
 
-    /** Whether both of valve {@code id}'s lines have booked through {@code tick}: a held one is run past. */
+    /**
+     * Whether both of valve {@code id}'s lines have booked through {@code tick}: a held one is run past. A downstream line that catches up is asked even where the upstream one is late: it
+     * goes no further than each valve on it has asked, and the late one may be waiting for it through another of them (batch 2026-12-31-hold-17039: the plant stood still for good).
+     */
     private boolean through(long id, long tick) {
-        for (boolean in : new boolean[] {true, false}) {
-            Long island = owner.apply(port(id, in));
-            if (island != null && !coordinator.held(island) && !(in ? coordinator.through(island, tick) : caughtUp(run(id), island, tick))) return false;
-        }
-        return true;
+        Long up = owner.apply(port(id, true)), down = owner.apply(port(id, false));
+        var r = run(id);
+        boolean above = up == null || coordinator.held(up) || coordinator.through(up, tick);
+        if (!above && !r.behind) return false;
+        return (down == null || coordinator.held(down) || caughtUp(r, down, tick)) && above;
     }
 
     /** Whether {@code r}'s downstream line has not come to {@code tick}. */

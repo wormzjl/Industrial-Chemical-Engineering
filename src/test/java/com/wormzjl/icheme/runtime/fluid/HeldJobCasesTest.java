@@ -169,6 +169,23 @@ class HeldJobCasesTest {
     @Test void theHydrogenNetworkAfterALongHold() throws IOException {
         solve("/fluid/jobs/hydrogen-network-late.json",190_000);
     }
+    /**
+     * The drum that gathers a plant's sour water, 1.2 bar. One of the check valves before it had renewed its stock for so long that 5e-317 mol of a residue cut were left, a
+     * share of 0 in both phases (batch 2026-12-31-hold-17039).
+     */
+    @Test void theSourWaterDrumBehindAWashedOutStock() throws IOException {
+        solve("/fluid/jobs/sour-water-drum.json",6_700);
+    }
+    /** The stock of that case alone: its flash splits what divides into no share too, and loses none of it. */
+    @Test void aFlashKeepsACompoundTooScarceToSplit() throws IOException {
+        String text;try(var in=Objects.requireNonNull(HeldJobCasesTest.class.getResourceAsStream("/fluid/jobs/sour-water-drum.json"))){text=new String(in.readAllBytes(),StandardCharsets.UTF_8);}
+        var job=SolverJobText.read(text,FluidTestSupport.networkModel());long port=-72057594037465470L;
+        // The plan as the valve's stock made it, before a port left such a trace out ({@link com.wormzjl.icheme.science.fluid.network.PortPlan}).
+        var plan=job.ports().get(port);var held=plan.moles();held[job.model().components().indexOf("crude_pc09")]=5.344098e-317;double total=0;for(double n:held)total+=n;
+        double pressure=job.network().reservoirs().stream().filter(n->n.id()==port).findFirst().orElseThrow().state().pressure();
+        var split=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(job.model().equilibriumPH(plan.temperature(),pressure,plan.enthalpy()*total,held.clone(),()->{}));
+        for(int c=0;c<held.length;c++)assertEquals(held[c],split[c],1e-12*held[c]+Double.MIN_VALUE,job.model().components().get(c));
+    }
     /** The rich solvent drum of three absorbers, cut off at the solve limit in the run. */
     @Test void theRichSolventDrum() throws IOException {
         solve("/fluid/jobs/rich-solvent-drum.json",4_300);

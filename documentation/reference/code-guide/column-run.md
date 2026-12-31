@@ -227,6 +227,8 @@ finds no crystal; a set-point solve that finds one is refused as `SETPOINT_REFUS
   fallback, so a product leaves at its account's energy and the condenser's totals carry no difference.
 - `PortPlan(node, valve, massTarget, temperature, moles, solids, enthalpy)` (enthalpy J/mol, NaN: by temperature). `pressure`
   (`at`): the pressure the port's node moves to, Pa; NaN, its own, for every port but a reactor's inlets.
+  Every plan leaves out a compound below `TRACE_FLUSH_FRACTION` (1e-24) of its moles, with its tags: the port gives none and its
+  account keeps it (`PortPlanTest`).
   `PassiveStepSolver.ports` runs after `sizeJunctionHoldups` and before `couple`: it restates an outlet's generator
   unless it `stands`: no solids, and its shares, tags and enthalpy the plan's. For a plan that takes its whole account that
   is to 1e-12 and `ENTHALPY_DEADBAND`. A column's and every cut unit's say what share they take
@@ -556,4 +558,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `d6e5eb530`, 2026-12-25 (batch 2026-12-25-amine-absorption).
+**Snapshot:** `d6e5eb530`, 2026-12-25 (batch 2026-12-25-amine-absorption). Batch 2026-12-31-hold-17039: `a3d206a7b`, 2026-12-31.

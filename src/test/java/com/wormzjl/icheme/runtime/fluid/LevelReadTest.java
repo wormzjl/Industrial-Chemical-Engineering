@@ -2,6 +2,9 @@ package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.runtime.instrument.Instrument;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.PipeResistance;
 import com.wormzjl.icheme.science.fluid.network.VesselGeometry;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import org.junit.jupiter.api.Test;
@@ -60,5 +63,46 @@ class LevelReadTest {
             assertEquals(0, level.mass(boot, Double.NaN, WEIGHTS), 0, mount);
             assertEquals(new LevelRead(state(2, .1), DRUM).volumeAt(boot, .4), level.volumeAt(boot, .4), 0, mount);
         }
+    }
+
+    /**
+     * A loop on the oil outlet does not count the water that came out of a full boot and lies under the outlet's weir (batch 2026-12-31-hold-17039); while the
+     * boot holds its water, and over the weir, it counts what the sensor reads.
+     */
+    @Test
+    void aLoopOnTheOilOutletLeavesOutTheWaterUnderTheWeir() {
+        double boot = DRUM.bootCapacity(), weir = DRUM.weirVolume();
+        for (double[] c : new double[][] {{.5 * boot, 0}, {boot, 0}, {boot + .4, .4}, {weir, weir - boot}, {weir + 1, weir - boot}}) {
+            var state = state(.7, c[0]);
+            var oil = new LevelRead(state, DRUM, true);
+            assertEquals(.7 + c[0] - c[1], oil.volume(false, Double.NaN), 1e-12, "water " + c[0]);
+            assertEquals(560 + 1000 * (c[0] - c[1]), oil.mass(false, Double.NaN, WEIGHTS), 1e-9, "water " + c[0]);
+            assertEquals(c[0], oil.volume(true, Double.NaN), 1e-12, "the boot's own loop");
+            assertEquals(.7 + c[0], new LevelRead(state, DRUM).volume(false, Double.NaN), 1e-12, "a loop elsewhere");
+        }
+        assertEquals(0, new LevelRead(null, DRUM, true).volume(false, Double.NaN));
+    }
+
+    /** Which loops those are: the oil outlet's line leads to the actuator; the water drain's does not, though both lines meet behind their valves. */
+    @Test
+    void theOilOutletIsTracedToTheActuator() {
+        var model = com.wormzjl.icheme.fluid.support.FluidTestSupport.networkModel();
+        var n = new double[model.componentCount()];
+        n[model.components().indexOf("Nitrogen")] = 100;
+        var gas = model.flashTP(300, 2e5, n, () -> {});
+        var nodes = new java.util.ArrayList<PassiveNetwork.Reservoir>();
+        nodes.add(new PassiveNetwork.Reservoir(1, 0, gas));
+        for (int id = 2; id <= 6; id++) nodes.add(new PassiveNetwork.Reservoir(id, 0, gas, PassiveNetwork.NodeKind.JUNCTION));
+        nodes.add(new PassiveNetwork.Reservoir(7, 0, gas, PassiveNetwork.NodeKind.VOID));
+        var run = new PipeResistance.Geometry(5, .05, .000045, 0);
+        var valve = new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, 1, new UUID(5, 1), 1);
+        var graph = new PassiveNetwork(nodes, List.of(
+                new PassiveNetwork.Pipe(10, 0, 1, run).withPorts(PassiveNetwork.PhasePort.BOOT_HC, PassiveNetwork.PhasePort.BULK), new PassiveNetwork.Pipe(11, 1, 2, run),
+                new PassiveNetwork.Pipe(12, 2, 5, run, valve),
+                new PassiveNetwork.Pipe(13, 0, 3, run).withPorts(PassiveNetwork.PhasePort.BOOT_WATER, PassiveNetwork.PhasePort.BULK), new PassiveNetwork.Pipe(14, 3, 4, run),
+                new PassiveNetwork.Pipe(15, 4, 5, run, valve), new PassiveNetwork.Pipe(16, 5, 6, run)));
+        assertEquals(true, LevelRead.overWater(graph, 1, java.util.Set.of(3L)), "the oil valve");
+        assertEquals(false, LevelRead.overWater(graph, 1, java.util.Set.of(5L)), "the water valve");
+        assertEquals(false, LevelRead.overWater(graph, 9, java.util.Set.of(3L)), "another vessel");
     }
 }

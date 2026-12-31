@@ -3149,6 +3149,13 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public @org.jetbrains.annotations.Nullable FluidView publishedView(long id){owned();var menu=publishedMenuData.get(id);return menu==null?null:menu.data().view();}
     /** Vessel {@code id}'s state and geometry as {@link #view} shows them, or null where it shows none, without building the view. */
     public @org.jetbrains.annotations.Nullable LevelRead levelRead(long id){owned();return views.levelRead(id);}
+    /** As {@link #levelRead(long)}, for a loop on device {@code actuator}: whether that stands on the vessel's oil outlet ({@link LevelRead#overWater()}), behind check valves too. */
+    public @org.jetbrains.annotations.Nullable LevelRead levelRead(long id,long actuator){
+        var read=levelRead(id);Long owner=registry.owner(id);if(read==null||owner==null||!read.geometry().boot())return read;
+        var ends=new java.util.HashSet<Long>();ends.add(actuator);
+        var reach=registry.reach(id,actuator);if(reach!=null&&reach.down())for(long valve:reach.steps().getFirst())ends.add(CheckCut.port(valve,true));
+        return LevelRead.overWater(presentation(owner).graph(),id,ends)?new LevelRead(read.state(),read.geometry(),true):read;
+    }
     /**
      * The liquid-like weight of what device {@code id} shows, on the server's own state ({@link DenseReadings}, P2 of batch
      * 2026-11-16-supercritical-followups): NaN unless it is one dense fluid. Read with {@link #view} by a level's readers

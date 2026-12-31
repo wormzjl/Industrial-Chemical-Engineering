@@ -116,7 +116,7 @@ class CheckLoopLawTest {
         public long onlineTick() { return tick; }
         public SimulationTime time() { return new SimulationTime(4); }
         public CheckPath path(long source, long output, long tick) { return valves == null ? null : valves.path(behind); }
-        public LevelRead level(long vessel) { return level; }
+        public LevelRead level(long vessel, long actuator) { return level; }
         public ShaftTrains.Machine machine(long driver) { return new ShaftTrains.Machine(8, OUTPUT, passes / DENSITY, stands, DENSITY, null); }
 
         /** The next cadence: what the output passes and the water in the drum of 20 m³ and 5 m. */
@@ -370,5 +370,29 @@ class CheckLoopLawTest {
         var inside = HoldLaws.driveFlow(4, 4, 4, Sensor.Unit.KILOGRAM_PER_SECOND, .004, 1000);
         assertEquals(inside.out().value(), HoldLaws.driveFlow(4, 4, 4, Sensor.Unit.KILOGRAM_PER_SECOND, .004, 1000, rest).out().value(), 1e-18);
         assertEquals(HoldLaws.driveFlow(3, 3, 4, Sensor.Unit.KILOGRAM_PER_SECOND, .005, 1000), HoldLaws.driveFlow(3, 3, 4, Sensor.Unit.KILOGRAM_PER_SECOND, .005, 1000, null), "inside one network, to the bit");
+    }
+
+    // ---------------- a separator whose oil is gone ----------------
+
+    /**
+     * A separator of 3 m by 8 m whose water drain is shut (batch 2026-12-31-hold-17039): the water rises out of its boot, the last oil leaves, and the oil
+     * valve shuts. The gas that follows the oil counts as volume that passes the valve and does not hold it open. {@code overWater} false is the loop that
+     * counts all the liquid, which emptied a hydrogen loop.
+     */
+    @Test void theOilValveShutsWhenOnlyWaterIsLeft() {
+        var drum = VesselGeometry.round(VesselGeometry.Form.HORIZONTAL_DRUM, 3, 8, 1, 1.6);
+        double set = .075, water = 1.2, oil = drum.volumeAt(set) - water, asked = 0;
+        var loop = new Loop(null, true);
+        for (int n = 0; n < 200; n++) {
+            double left = Math.min(oil, asked * CYCLE);
+            loop.shows(asked * DENSITY, 0);
+            oil += (n < 60 ? .002 : 0) * CYCLE - left;
+            water += .001 * CYCLE;
+            double gas = drum.capacity() - oil - water;
+            loop.level = new LevelRead(new FluidView.State(130e5, 318, drum.capacity(), (oil + water) * DENSITY, new double[] {oil, water, gas}, new double[][] {{oil}, {water}, {gas}}, SolidInventory.EMPTY, drum.capacity()), drum, true);
+            asked = loop.decide(Sensor.Kind.LEVEL, Sensor.Unit.METRE, drum.heightAt(oil + water), 0, 3, set, OUTPUT, ControlOutput.Kind.VALVE_VOLUME_FLOW);
+        }
+        assertTrue(water > drum.bootCapacity() + .5 && oil < 1e-3 + drum.volumeAt(set), "water " + water + ", oil " + oil);
+        assertEquals(0, asked, "the valve's flow, m3/s, with oil " + oil);
     }
 }
