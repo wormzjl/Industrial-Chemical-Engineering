@@ -180,3 +180,23 @@ New tests: `HeldJobCasesTest.theSourWaterDrumBehindAWashedOutStock` (bound 6,700
 **What changes for the player:** the chat notice of an unsolvable hold comes at the second equal one-tick failure, minutes sooner.
 
 **Not run:** no game, no GameTest, no regression chain, no campaign; `select` says all three are due in the final lane. `TwoPhaseFlash`'s own division has no test that reaches it with 0.
+
+## 10. Merge preparation (0.47.5 proposed)
+
+The final checks ran on `8e24cbe89`, which holds main 0.47.4 (`c927753fc`). All [M]:
+
+| Check | Result |
+|---|---|
+| Test classes | The classes the selection picks passed on the final code in the batch's own runs (WORK_LIMIT_17036_REVIEW.md, section 7). Eight classes had last run with option A in the source; they ran again here, none failed |
+| chain-100 | Exact, deviation 0 |
+| GameTests | 212 of 212 |
+| Campaign, cold random | 18 of 18 clean; seed 226, held in the last campaign, is clean |
+| Campaign, bundled random | 14 of 14 clean, Newton counters equal |
+| Campaign, coking random | 32 of 34 clean. Seeds 6 and 621 hold at the ticks and residuals they held at before (1,702 and 1,554); seed 678, held before, is clean |
+
+The baseline is the campaign of 2026-12-30 (0.47.1's lane). No new hold.
+
+- **Translations:** none, no language file changed. **Tutorial:** no change. **Formats:** no change.
+- **Code guide:** column-run, fluid-step, process-control, runtime-engine, runtime-units.
+- **Tools:** `tools/held-job-cases/` keeps three more dear cases. No probe is in the sources and no tool folder became single-use.
+- **Not run:** the game.
