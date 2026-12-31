@@ -15,6 +15,13 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.47.3] - 2026-12-31
+
+### Fixed
+
+- Moving through a large plant stuttered: the reflections of each 32-block square were packed on the render thread as the player came near, up to 0.13 s a frame, and again as each structure of the square came into range. A background worker packs them now, once a square (batch `2026-12-30-reactor-world-crash`; commit `5cc0e71b0`).
+- Cable sockets take 28 % less time to draw each frame (commit `706a06db9`).
+
 ## [0.47.2] - 2026-12-31
 
 Batch `2026-12-30-reactor-world-crash`.
