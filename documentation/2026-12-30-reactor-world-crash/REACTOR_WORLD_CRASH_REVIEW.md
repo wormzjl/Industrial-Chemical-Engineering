@@ -92,7 +92,7 @@ Tutorial: no change. Translations: no change (`en_us.json` untouched). Tools: th
 
 Section 2 was measured with the camera standing still. The owner then reported "a lot of stutter when moving" on 0.47.2.
 
-**Measured.** A flight recording of the owner's running client, 90 s in use (render distance 22, vsync, 120 fps limit). The machine also ran two Gradle builds and a server of another session, so absolute times are upper values.
+**Measured.** A flight recording of the owner's running client, 90 s in use (render distance 22, vsync, 120 fps limit). Another session's review server ran on the machine too, so absolute times are upper values.
 
 | Cause | Share |
 |---|---|
