@@ -25,6 +25,10 @@ import java.util.Objects;
  * island's tag axis, for the {@code moles} given (the generator holds them in the same ratio to its moles): what the outlet
  * supplies. Null: the default profile on its moles.</p>
  *
+ * <p>An outlet gives no compound below {@link PassiveIntervalSolver#TRACE_FLUSH_FRACTION} of its {@code moles}: the plan holds none of it, nor its tags, and it
+ * stays in the account. It is under the last digit of the stream, and a network flushes the same from its nodes. A stock renewed each cycle thins an old
+ * compound without end otherwise, to amounts no phase split can divide (batch 2026-12-31-hold-17039).</p>
+ *
  * <p>{@code taken} (batches 2026-12-23-engine-rest-rhythm and -desalter-rest): the share of its account the target takes over
  * the slice, for a port whose unit asks {@code PassiveStepSolver.stands} again after every cycle and wakes the island where it
  * says no: the generator may then stand while the account's makeup moves within the deadband of its own and what stays behind
@@ -57,6 +61,9 @@ public record PortPlan(long node,long valve,double massTarget,double temperature
             moles=moles.clone();double total=0;
             for(double n:moles){if(!(n>=0)||!Double.isFinite(n))throw new IllegalArgumentException("Invalid port composition");total+=n;}
             if(!(total>0)||!(temperature>0)||!Double.isFinite(temperature))throw new IllegalArgumentException("An outlet port needs a composition and a temperature");
+            double[] kept=null;
+            for(int c=0;c<moles.length;c++)if(moles[c]>0&&moles[c]<PassiveIntervalSolver.TRACE_FLUSH_FRACTION*total){if(kept==null)kept=moles.clone();kept[c]=0;}
+            if(kept!=null){if(tags!=null)tags=tags.rescaled(moles,kept);moles=kept;}
         }
     }
     @Override public double[] moles(){return moles==null?null:moles.clone();}

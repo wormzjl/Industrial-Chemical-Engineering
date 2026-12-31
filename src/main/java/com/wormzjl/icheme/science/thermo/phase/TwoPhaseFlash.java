@@ -424,7 +424,8 @@ final class TwoPhaseFlash {
             }
             w.newtonIterations++;
         }
-        // The amounts: each component's smaller share by its own mole number, the larger by difference.
+        // The amounts: each component's smaller share by its own mole number, the larger by difference. One too scarce for a mole
+        // number in either phase is whole in the liquid.
         Arrays.fill(w.vaporAmounts, 0.0);
         Arrays.fill(w.liquidAmounts, 0.0);
         for (int a = 0; a < m; a++) {
@@ -432,10 +433,10 @@ final class TwoPhaseFlash {
             double v = w.vaporMoles[i];
             double l = w.liquidMoles[i];
             if (v <= l) {
-                w.vaporAmounts[i] = Math.min(material.amounts[i], material.amounts[i] * (v / (v + l)));
+                w.vaporAmounts[i] = Math.min(material.amounts[i], material.amounts[i] * share(v, v + l));
                 w.liquidAmounts[i] = material.amounts[i] - w.vaporAmounts[i];
             } else {
-                w.liquidAmounts[i] = Math.min(material.amounts[i], material.amounts[i] * (l / (v + l)));
+                w.liquidAmounts[i] = Math.min(material.amounts[i], material.amounts[i] * share(l, v + l));
                 w.vaporAmounts[i] = material.amounts[i] - w.liquidAmounts[i];
             }
         }
@@ -648,6 +649,11 @@ final class TwoPhaseFlash {
     /** {@link #split} with both fractions positive: the K-values divide the feed into two populated phases. */
     private boolean twoPhaseSplit(Feed material, Workspace w) {
         return split(material, w) && w.vapourFraction > 0.0 && w.liquidFraction > 0.0;
+    }
+
+    /** The share {@code part} is of {@code whole}: 0 of a whole that has rounded to nothing, which divides into no share. */
+    static double share(double part, double whole) {
+        return part == 0.0 ? 0.0 : part / whole;
     }
 
     /**

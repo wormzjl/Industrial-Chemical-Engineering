@@ -17,6 +17,8 @@ public final class SolveTally {
     static final int SHOWN=40;
     private record Step(double size,boolean accepted) {}
     private final List<Step> steps=new ArrayList<>();
+    /** How a job ended, to tell a retry that did the same again: every step it tried, accepted or refused, and its passes. */
+    public record Ending(List<?> steps,int passes,int failed) {}
     private int passes,failed,pass,openedShort;
     private long before,states,workBefore,work;
     private double duration,elapsed,step;
@@ -41,6 +43,8 @@ public final class SolveTally {
     public synchronized double largest(){double most=Double.NaN;for(var s:steps)if(s.accepted&&!(s.size<=most))most=s.size;return most;}
     /** The smallest step size the job had accepted, s; NaN for none. */
     public synchronized double smallest(){double least=Double.NaN;for(var s:steps)if(s.accepted&&!(s.size>=least))least=s.size;return least;}
+    /** How the job ended; null where it ended no step. */
+    public synchronized Ending ending(){return steps.isEmpty()?null:new Ending(List.copyOf(steps),passes,failed);}
     /** Whether the job has ended a step, accepted or refused. */
     public synchronized boolean tried(){return !steps.isEmpty();}
     /** Failed passes that opened the valves short of their set. */

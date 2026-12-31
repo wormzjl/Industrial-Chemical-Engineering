@@ -161,7 +161,7 @@ final class ExchangerCoupling {
         return found;
     }
     /** Plan section 5.2: an explicit stopped state (held, phase-parked, suspended), never lag. */
-    private static boolean stoppedSide(Island island){return island.held||island.phaseParked||island.suspended;}
+    private static boolean stoppedSide(Island island){return island.held||island.parked()||island.suspended;}
     /**
      * The coupling fence (owner Q16, form C): each of the island's exchangers' other sides has committed through the
      * island's committed tick, or can be materialised there (certified, with no dated wake before it: that side solves

@@ -201,12 +201,12 @@ public final class IslandCoordinator {
         LineCarry.Fill fill;
         // Holds in a row at the one-tick slice, for the retry wait; see {@link #hold}. Ephemeral like the slice hint.
         int holdStreak;
-        // The phase hold (a phase set the network cannot carry; leaving a data range is never one, owner rule of
-        // 2026-10-16) the last held attempt failed on, awaiting its fresh-solver retry, and whether that
-        // retry reproduced it (the island then waits for an input change); cleared by an accepted interval or an input
-        // change. With the last warned hold's key and online tick, for the rate limit on the log. Ephemeral.
-        com.wormzjl.icheme.science.fluid.thermo.ThermoHold phaseHold;
-        boolean phaseParked;
+        // How the last held attempt ended and whether the one before it ended the same way ({@link Ending}); cleared by an accepted
+        // interval or an input change. Ephemeral.
+        Ending ending;
+        boolean repeated;
+        /** Whether the retry of a phase hold met the same one: the island then waits for an input change. */
+        boolean parked(){return repeated&&ending.phase!=null;}
         // The last attempt that closed was held (not accepted): a topology event fenced on the island is accepted at its
         // committed tick instead of waiting for a solve (acceptAtFence). Cleared by an accepted interval. Ephemeral.
         boolean held;
@@ -468,7 +468,7 @@ public final class IslandCoordinator {
 
     long committedTick(long id){return require(id).clock.committedTick();}
     /** Where island {@code id}'s next slice starts while it is held, parked or suspended (units' cycles may have run on past it, {@link #through}); {@code Long.MAX_VALUE} for any other. */
-    long heldFrom(long id){var island=islands.get(id);return island!=null&&(island.held||island.phaseParked||island.suspended)?island.clock.committedTick():Long.MAX_VALUE;}
+    long heldFrom(long id){var island=islands.get(id);return island!=null&&(island.held||island.parked()||island.suspended)?island.clock.committedTick():Long.MAX_VALUE;}
     long admittedThrough(long id){var island=islands.get(id);return island==null?-1:island.clock.admittedThrough();}
     private long shaftFence(Island island){return shafts.inputThrough(island.id,island.clock.committedTick());}
     private long sliceFence(Island island){return Math.min(Math.min(island.fence(),shaftFence(island)),ports.inputThrough(island.id,island.graph,island.clock.committedTick()));}
@@ -809,15 +809,16 @@ public final class IslandCoordinator {
     /** Whether the island keeps solver caches; a certified island has released them. For tests. */
     boolean retainsSolver(long id){owned();return require(id).retained!=null;}
     /** Whether a phase hold reproduced on its retry and the island now waits for an input change. For tests. */
-    boolean waitsForInputs(long id){owned();return require(id).phaseParked;}
+    boolean waitsForInputs(long id){owned();return require(id).parked();}
     /**
      * Whether the island's hold is unsolvable (batch 2026-12-01-hold-report, plan 2a): held, with no capability limit,
-     * not parked on a reproduced phase hold, and at the top of the retry ladder ({@link #MAXIMUM_RETRY_DOUBLINGS} holds in
-     * a row at the one-tick slice, or as many refusals of an edit's rebuild). Neither the player's to solve nor cleared by the retries. False for an unknown island.
+     * not parked on a reproduced phase hold, and past what a retry can be expected to pass: the last one ended exactly as the one before
+     * ({@link Ending}), or the island is at the top of the retry ladder ({@link #MAXIMUM_RETRY_DOUBLINGS} holds in
+     * a row at the one-tick slice, or as many refusals of an edit's rebuild). The retries go on. Neither the player's to solve nor cleared by the retries. False for an unknown island.
      */
     public boolean unsolvable(long id) {
         owned();var island=islands.get(id);
-        return island!=null&&island.held&&island.capability==null&&!island.phaseParked&&Math.max(island.holdStreak,island.editRefusals)>=MAXIMUM_RETRY_DOUBLINGS;
+        return island!=null&&island.held&&island.capability==null&&!island.parked()&&(island.repeated||Math.max(island.holdStreak,island.editRefusals)>=MAXIMUM_RETRY_DOUBLINGS);
     }
     /**
      * The rebuild of the {@code affected} islands for an edit fenced on them was refused, {@code times} times in a row
@@ -835,9 +836,9 @@ public final class IslandCoordinator {
     }
     /**
      * Whether nothing the island does by itself brings it on: suspended, a capability limit, parked on a reproduced phase hold, or
-     * held at the top of the retry ladder ({@link #unsolvable}; a retry that passes makes it late again). What reads it runs on.
+     * held past its retries ({@link #unsolvable}; a retry that passes makes it late again). What reads it runs on.
      */
-    private boolean runPast(Island island){return suspension!=null||island.suspended||island.capability!=null||island.phaseParked||unsolvable(island.id);}
+    private boolean runPast(Island island){return suspension!=null||island.suspended||island.capability!=null||island.parked()||unsolvable(island.id);}
     /** Whether island {@code id} is held, parked or suspended: what its meters read is its last committed interval's. */
     public boolean held(long id){owned();return heldFrom(id)!=Long.MAX_VALUE;}
     /** Why the island's last closed interval did not certify it, or null; diagnostics only, never a decision. */
@@ -912,7 +913,7 @@ public final class IslandCoordinator {
         var certificate=island.certificate;
         if(certificate==null) {
             if(island.clock.committedTick()>=tick){certificates.inputsChangedAt(island,tick);return true;}
-            return island.held||island.phaseParked||island.suspended||island.capability!=null;
+            return island.held||island.parked()||island.suspended||island.capability!=null;
         }
         if(island.clock.committedTick()<=tick) {
             certificates.materialise(island,tick);
@@ -1154,7 +1155,7 @@ public final class IslandCoordinator {
                 cutOffs.cut(island.id,attempt.slice,entry.tally.line(),sets(entry.dispatched,entry.ports));
             if(suspension==null&&!accept&&refusal==null&&attempt.revision==island.revision)hold(island,attempt.slice,outcome);
             else if(accept) {
-                island.holdStreak=0;island.phaseHold=null;island.phaseParked=false;
+                island.holdStreak=0;island.ending=null;island.repeated=false;
                 if(island.maximumSliceTicks!=Integer.MAX_VALUE) {
                     int cadence=island.clock.snapshot().cadenceTicks();
                     island.maximumSliceTicks=island.maximumSliceTicks>=cadence/2?Integer.MAX_VALUE:island.maximumSliceTicks*2;
@@ -1163,10 +1164,11 @@ public final class IslandCoordinator {
             }
             var timed=outcome!=null?outcome:entry.late;
             island.metrics=new Metrics(island.metrics==null?1:Math.addExact(island.metrics.sequence(),1),attempt.slice.startTick(),attempt.slice.endTick(),entry.dispatchedAtTick,island.clock.snapshot().onlineTick(),timed==null?-1:timed.workerNanos(),timed==null?-1:timed.workerCpuNanos(),Math.max(0,nanoClock.getAsLong()-entry.admittedNanos),accept);
-            if(settings.adaptive&&outcome!=null) {
+            // Only a solved slice tells what the island costs: a held one is tried again on the ladder's own waits, which a longer cadence would stretch (batch 2026-12-31-hold-17039).
+            if(settings.adaptive&&accept) {
                 long cpu=outcome.workerCpuNanos(),wall=outcome.workerNanos();
                 boolean cpuBound=cpu>=0&&wall>0&&cpu/(double)wall>=.75;
-                island.clock.performanceSample(cpuBound&&wall>=settings.softBudgetNanos,accept&&cpu>=0&&wall<settings.softBudgetNanos/4);
+                island.clock.performanceSample(cpuBound&&wall>=settings.softBudgetNanos,cpu>=0&&wall<settings.softBudgetNanos/4);
             }
             entry.closed=true;
             if(entry.terminal){pending.remove(attempt.slice.requestId());island.pendingEntries--;}else dispatcher.cancel(attempt.slice.requestId());
@@ -1190,6 +1192,19 @@ public final class IslandCoordinator {
     /** The longest a held island waits between retries at the shortest slice, in cadences: 2^6 = 64. */
     static final int MAXIMUM_RETRY_DOUBLINGS=6;
     /**
+     * How a held attempt ended (batch 2026-12-31-hold-17039): the phase hold it met, if any, the ticks of its slice, and the steps and passes of its
+     * solve; null for a job without a step. The state an island is held at never moves, so an attempt that ends as the one before was the same computation, and the
+     * next is too until something changes for the island. A phase hold repeats on the same phase set at the same node; any other hold on every step and pass
+     * of a one-tick slice, the shortest there is.
+     */
+    record Ending(com.wormzjl.icheme.science.fluid.thermo.ThermoHold phase,int ticks,com.wormzjl.icheme.science.fluid.network.SolveTally.Ending solve) {
+        boolean repeats(Ending before) {
+            if(before==null)return false;
+            if(phase!=null)return phase.sameAs(before.phase);
+            return before.phase==null&&ticks==1&&before.ticks==1&&solve!=null&&solve.equals(before.solve);
+        }
+    }
+    /**
      * The hold policy: what a held attempt (no committed candidate, no refused transaction) changes before the retry.
      * Every hold hands the retry a fresh {@link RetainedSolver}: the one the attempt used carries the step solver's last
      * flows, modes and factorizations from wherever inside the slice that attempt stopped, and a retry that warm-starts
@@ -1198,12 +1213,15 @@ public final class IslandCoordinator {
      * same computation as the first attempt (but a job the limit cut off, whose retry starts at the smallest step that one had passed), so every hold also changes the problem: a slice longer than one tick is
      * halved, or cut to what a job the limit cut off had passed ({@link #passedTicks}) (a shorter whole interval, never a partial commit; the first full acceptance doubles it back), and a hold
      * at one tick waits {@code cadence * 2^k} ticks for its retry, k the number of such holds in a row, at most
-     * {@link #MAXIMUM_RETRY_DOUBLINGS}. Anything that changes the island's inputs (a fence, a released fence, a property
+     * {@link #MAXIMUM_RETRY_DOUBLINGS}. A retry that ends as the one before it ({@link Ending}) changes no wait, but what reads the island waits for it no
+     * longer ({@link #unsolvable}). Anything that changes the island's inputs (a fence, a released fence, a property
      * resume) clears the wait and the count. Online ticks only: no wall clock decides a delay.
      */
     private void hold(Island island,IslandClock.Slice slice,ProcessSolveJobs.FluidIslandSolveResult outcome) {
         FluidRuntimeDiagnostics.count(budgetHold(outcome)?FluidRuntimeDiagnostics.budgetHolds:FluidRuntimeDiagnostics.numericalHolds);
-        var hold=outcome==null?null:outcome.phaseHold().orElse(null);
+        var hold=outcome==null?null:outcome.phaseHold().orElse(null);int ticks=(int)(slice.endTick()-slice.startTick());
+        var ending=new Ending(hold,ticks,outcome==null||island.retained==null?null:island.retained.tally().ending());
+        island.repeated=ending.repeats(island.ending);island.ending=ending;
         if(hold!=null) {
             // A phase hold (a capability limit, owner decision D21 option C; leaving a data range is never one since the
             // owner rule of 2026-10-16) is retried once, on a fresh solver like every hold (and on the halved slice the
@@ -1212,17 +1230,14 @@ public final class IslandCoordinator {
             // network does not carry - so no retry on the ladder can pass it: the island waits, dispatching nothing, until its
             // inputs change (a fence, a released one, a property resume; a topology or control edit makes a
             // new island). Every other failure keeps the ladder.
-            boolean reproduced=hold.sameAs(island.phaseHold);
-            island.phaseHold=hold;
-            warnPhaseHold(island,hold,reproduced);
-            if(reproduced) {
-                island.phaseParked=true;island.status=phaseHoldStatus(hold,true);
+            warnPhaseHold(island,hold,island.repeated);
+            if(island.repeated) {
+                island.status=phaseHoldStatus(hold,true);
                 island.clock.holdUntilInputsChange();FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.phaseHolds);
                 if(island.certificate==null)island.retained=new RetainedSolver();
                 return;
             }
         }
-        int ticks=(int)(slice.endTick()-slice.startTick());
         if(ticks>1)island.maximumSliceTicks=budgetHold(outcome)?passedTicks(island,ticks):ticks/2;
         else {
             int cadence=island.clock.snapshot().cadenceTicks();
@@ -1260,7 +1275,7 @@ public final class IslandCoordinator {
     }
     /** Something the island solves against changed: a held island is retried at once, from its first retry again - a
      * phase hold included, which starts a new episode. */
-    static void inputsChanged(Island island){island.clock.inputsChanged();island.holdStreak=0;island.phaseHold=null;island.phaseParked=false;}
+    static void inputsChanged(Island island){island.clock.inputsChanged();island.holdStreak=0;island.ending=null;island.repeated=false;}
     /** The dedicated status line of a phase hold: a phase set the network cannot carry, see
      * {@link com.wormzjl.icheme.science.fluid.thermo.ThermoHold}. */
     private String phaseHoldStatus(com.wormzjl.icheme.science.fluid.thermo.ThermoHold hold,boolean parked) {

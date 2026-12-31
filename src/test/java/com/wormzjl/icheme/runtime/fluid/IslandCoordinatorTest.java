@@ -412,6 +412,48 @@ class IslandCoordinatorTest {
         coordinator.fence(UUID.randomUUID(),committed+10_000,List.of(3L));coordinator.pump();
         assertFalse(coordinator.unsolvable(3),"an input change clears it");
     }
+    /**
+     * A one-tick retry that takes the steps and passes of the one before is the same computation again (batch 2026-12-31-hold-17039): what reads the island waits for it no
+     * longer, while the retries go on at their own waits. One that ends another way makes the island late again.
+     */
+    @Test void aRetryThatEndsAsTheOneBeforeIsWaitedForNoLonger() {
+        var flowing=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,0,model.initialNitrogenCharge(1,350,150000,()->{}),PassiveNetwork.NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(2,0,model.initialNitrogenCharge(1,350,149000,()->{}))),List.of(new PassiveNetwork.Pipe(1,0,1,new PipeResistance.Geometry(100,.01,.000045,0))));
+        coordinator.register(new IslandCoordinator.Snapshot(1,0,flowing,new IslandClock.Snapshot(1_000_000,0,0,100),Optional.empty(),"READY"),model);
+        coordinator.pump();
+        int[] slices={100,50,25,12,6,3,1,1,1,1},waits={0,100,100,100,100,100,100,100,200,400};
+        for(int k=0;k<slices.length;k++) {
+            var next=nextAttempt();var attempt=next.getValue();
+            assertEquals(waits[k],next.getKey(),"wait before attempt "+k);assertEquals(slices[k],attempt.slice().endTick(),"slice of attempt "+k);
+            // The last one ends a step later.
+            failAfter(attempt,k==9?2:1);
+            assertEquals(k==7||k==8,coordinator.unsolvable(1),"after hold "+(k+1));
+            assertEquals(k==7||k==8,coordinator.through(1,1000),"what reads it runs on, after hold "+(k+1));
+        }
+    }
+    /** Solves {@code attempt} until {@code steps} steps are accepted, fails it there and closes it held. */
+    private void failAfter(IslandCoordinator.Attempt attempt,int steps) {
+        var command=dispatch.commands.get(attempt.slice().requestId());var solver=command.retained();double step=command.durationSeconds()/8;
+        assertThrows(IllegalStateException.class,()->solver.solve(model,command.snapshot(),command.durationSeconds(),new PassiveIntervalSolver.Settings(step,step,command.settings().maximumAttempts()),
+                ()->{if(solver.tally().line().contains("steps_accepted="+steps+" "))throw new IllegalStateException("cut");}));
+        hold(attempt,"HELD: Substep refinement exhausted: test");
+    }
+    /** A held job says nothing of the island's cost: only solved slices lengthen its cadence, whose multiples are the retries' waits (batch 2026-12-31-hold-17039). */
+    @Test void aHeldJobLeavesTheCadence() {
+        var adaptive=new IslandCoordinator(dispatch,publications::add,time::get,new IslandCoordinator.Settings(1000,750,64,true));
+        var graph=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,0,model.initialNitrogenCharge(1,298.15,101325,()->{}))),List.of());
+        adaptive.register(new IslandCoordinator.Snapshot(1,0,graph,new IslandClock.Snapshot(1_000_000,0,0,100),Optional.empty(),"READY"),model);
+        adaptive.pump();
+        for(int k=0;k<9;k++) {
+            boolean solved=k>=6;
+            for(int tick=0;tick<1000&&dispatch.attempts.isEmpty();tick++)adaptive.tick();
+            var attempt=dispatch.attempts.values().iterator().next();var command=dispatch.commands.remove(attempt.slice().requestId());dispatch.attempts.remove(attempt.slice().requestId());
+            var candidate=solved?Optional.of(new PassiveIntervalSolver(model).solve(command.snapshot(),command.durationSeconds(),command.settings(),()->{})):Optional.<PassiveIntervalSolver.Result>empty();
+            adaptive.completed(attempt,Optional.of(new ProcessSolveJobs.FluidIslandSolveResult(candidate,solved?"FULL":"HELD: Substep refinement exhausted: test",900,900,Optional.empty())));
+            adaptive.pump();
+            assertEquals(k<8?100:125,adaptive.observe(1).clock().cadenceTicks(),"after job "+(k+1));
+        }
+    }
     /** The retry of a job the limit cut off runs the whole ticks that job had passed, on a fresh solver that starts at the smallest step it had accepted; where it had accepted none, half the slice. */
     @Test void theRetryOfACutOffJobRunsWhatItHadPassed() {
         var flowing=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,0,model.initialNitrogenCharge(1,350,150000,()->{}),PassiveNetwork.NodeKind.GENERATOR),

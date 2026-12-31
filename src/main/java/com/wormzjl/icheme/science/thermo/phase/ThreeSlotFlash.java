@@ -814,7 +814,8 @@ final class ThreeSlotFlash {
      * The converged slots as the core's outcome: one present slot is the feed (SINGLE on its root); two fill the two-slot
      * workspace (the denser the liquid) for {@link DryCore#twoPhaseResult}, merged where the split is below the model's
      * resolution; three are THREE for {@link DryCore#threePhaseResult}. Each component's amounts: every share but the largest by
-     * its own mole number, the largest by difference, so each component conserves to rounding.
+     * its own mole number, the largest by difference, so each component conserves to rounding. A component too scarce for a
+     * mole number in any slot is whole in the first.
      */
     private int slotOutcome(double t, int present, Feed material, Workspace w) {
         Slots s = w.slots;
@@ -831,7 +832,7 @@ final class ThreeSlotFlash {
             double rest = material.amounts[i];
             for (int k = 0; k < SLOT_COUNT; k++) {
                 if (!s.present[k] || k == major) continue;
-                s.amounts[k][i] = Math.min(rest, material.amounts[i] * (s.moles[k][i] / sum));
+                s.amounts[k][i] = Math.min(rest, material.amounts[i] * TwoPhaseFlash.share(s.moles[k][i], sum));
                 rest -= s.amounts[k][i];
             }
             s.amounts[major][i] = rest;
@@ -848,6 +849,7 @@ final class ThreeSlotFlash {
                 double tie = 0.0;
                 for (int a = 0; a < material.presentCount; a++) {
                     int i = material.present[a];
+                    if (s.composition[k][i] == 0.0 && s.composition[l][i] == 0.0) continue;
                     double d = DeterministicMath.log(s.composition[k][i]) - DeterministicMath.log(s.composition[l][i]);
                     tie += material.z[i] * d * d;
                 }
