@@ -558,4 +558,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `d6e5eb530`, 2026-12-25 (batch 2026-12-25-amine-absorption).
+**Snapshot:** `d6e5eb530`, 2026-12-25 (batch 2026-12-25-amine-absorption). Batch 2026-12-31-hold-17039: `a3d206a7b`, 2026-12-31.

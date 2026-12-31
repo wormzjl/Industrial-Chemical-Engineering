@@ -134,4 +134,4 @@ The coordinator's state is saved through the checkpoint ([runtime-saves.md](runt
 - **A certified island's view is a preview**, not a materialisation: no clock, booking, metrics, replay listener or payload moves, so bookings and the heat in transit are the same bits with or without viewers.
 - **`IslandSets` positions are not compound ids** across islands; map by id.
 
-**Snapshot:** `22446a185`, 2026-12-30 (batch 2026-12-30-work-limit-and-last-resort). Batch 2026-12-30-reactor-world-crash: `ef446deb5`, 2026-12-31.
+**Snapshot:** `22446a185`, 2026-12-30 (batch 2026-12-30-work-limit-and-last-resort). Batch 2026-12-30-reactor-world-crash: `ef446deb5`, 2026-12-31. Batch 2026-12-31-hold-17039: `a3d206a7b`, 2026-12-31.

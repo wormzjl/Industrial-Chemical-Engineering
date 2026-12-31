@@ -15,17 +15,19 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.47.5] - 2026-12-31
+
 Batch `2026-12-31-hold-17039`.
 
 ### Fixed
 
-- A network held for good on "Invalid composition" where a check valve had passed on its stock for so long that an old compound was down to less than a molecule: the phase split divided nothing by nothing. An outlet no longer gives a compound below 1e-24 of its stream, which stays in its account, and the phase split takes any amount.
-- A plant waited up to 9,900 ticks for a network that could not be solved. Units now run on once a retry of one tick ends exactly as the one before it, and a failed solve no longer lengthens a network's cadence.
-- After such a hold a plant could stand still for good where several check valves feed one line: the line caught up only once every valve had asked it to, and one of them waited for a line that waited for the others.
-- A separator whose water drain was shut let its gas out through the oil valve: the level loop counted water that the oil outlet cannot take. A loop on a drum's oil outlet now leaves out the water that lies between the boot and the outlet's weir.
-- A pipe fitting of gas with a few drops of condensate was solved as if it stood full of liquid, and a network with heated gas passing it could spend its whole work limit without a step.
-- A network was held on "Newton workspace structure changed" where crystals lay in a fitting that another fluid passed over.
-- A network with a drum full of liquid could be held for good: the pressure valve on the drum's gas line opened and ran backwards, over and over, at every step size. Such a valve now stands shut for the step.
+- A network held for good on "Invalid composition" where a check valve had passed on its stock for so long that an old compound was down to less than a molecule: the phase split divided nothing by nothing. An outlet no longer gives a compound below 1e-24 of its stream, which stays in its account, and the phase split takes any amount (commit `a3d206a7b`).
+- A plant waited up to 9,900 ticks for a network that could not be solved. Units now run on once a retry of one tick ends exactly as the one before it, and a failed solve no longer lengthens a network's cadence (commit `a3d206a7b`).
+- After such a hold a plant could stand still for good where several check valves feed one line: the line caught up only once every valve had asked it to, and one of them waited for a line that waited for the others (commit `c4fa60946`).
+- A separator whose water drain was shut let its gas out through the oil valve: the level loop counted water that the oil outlet cannot take. A loop on a drum's oil outlet now leaves out the water that lies between the boot and the outlet's weir (commit `36ee33201`).
+- A pipe fitting of gas with a few drops of condensate was solved as if it stood full of liquid, and a network with heated gas passing it could spend its whole work limit without a step (commit `36ee33201`).
+- A network was held on "Newton workspace structure changed" where crystals lay in a fitting that another fluid passed over (commit `36ee33201`).
+- A network with a drum full of liquid could be held for good: the pressure valve on the drum's gas line opened and ran backwards, over and over, at every step size. Such a valve now stands shut for the step (commit `986cee1bb`).
 
 ## [0.47.4] - 2026-12-31
 

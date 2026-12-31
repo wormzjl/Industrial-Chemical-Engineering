@@ -152,4 +152,4 @@ read of this tick's state needs, and keeps what changes with the facts:
   sensor port chosen at a cell (`ControlHosts`), the listed panels (`ControlPublication`), the sensor IDs assigned at
   load (`ControlService`'s constructor) and its panel lists. Test: `IdOrderTest`.
 
-**Snapshot:** `22446a185`, 2026-12-30 (batch 2026-12-30-work-limit-and-last-resort).
+**Snapshot:** `22446a185`, 2026-12-30 (batch 2026-12-30-work-limit-and-last-resort). Batch 2026-12-31-hold-17039: `36ee33201`, 2026-12-31.

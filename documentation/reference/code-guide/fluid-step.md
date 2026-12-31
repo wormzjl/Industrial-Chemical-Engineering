@@ -230,4 +230,4 @@ Several gates run on placed worlds in `runtime/fluid` (see [verification.md](ver
 - **`columnDensity` and "static column"** mean the fluid standing in a line or port, not the distillation column.
 - **Find the parts of `PassiveStepSolver` by name**, in file order: the private `solve` (a failed solve leaves `carry` as it found it, so a retry at a shorter interval starts from the point the failed attempt started from) and `solvePasses` (the pass loop, ending at the `Device active-set limit` throw), the slice planners `plan`, `couple` and `ports`, and the mint's `balanceStarts`. All row assembly is `StepEquations` (layout, draws, rows and block Jacobian in one class: its constructor sets the fields all three read). Most constants carry their measurement history in Javadoc: read it before changing one.
 
-**Snapshot:** `04209dc56`, 2026-12-30 (batch 2026-12-30-work-limit-and-last-resort).
+**Snapshot:** `04209dc56`, 2026-12-30 (batch 2026-12-30-work-limit-and-last-resort). Batch 2026-12-31-hold-17039: `986cee1bb`, 2026-12-31.
