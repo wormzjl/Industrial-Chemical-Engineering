@@ -14,7 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-12-31-hold-17039/](2026-12-31-hold-17039/README.md) | The sour water network of the reaction test world held on a trace of 5e-317 mol, and the plant waited for it: both causes and their fixes | Built 2026-12-31, not merged; no final lane yet. Network 17036's three fixes built 2026-12-31 |
+| [2026-12-31-hold-17039/](2026-12-31-hold-17039/README.md) | The sour water network of the reaction test world held on a trace of 5e-317 mol, and the plant waited for it: both causes and their fixes | Built 2026-12-31, not merged; no final lane yet. Network 17036's four fixes built 2026-12-31 |
 | [2026-12-31-reaction-world-dcs-layout/](2026-12-31-reaction-world-dcs-layout/README.md) | The refinery stations' Flowsheet pages as flow diagrams; a DCS sheet's lines, tees, valves and instruments laid out by cost; the trickle bed's symbol at a column's height | Merged as 0.47.4 (2026-12-31); open items in its README |
 | [2026-12-30-reactor-world-crash/](2026-12-30-reactor-world-crash/README.md) | The refinery test world crashed and stuttered: a check valve's offer bounded, an edit that cannot be rebuilt holds its network only, shape answers kept apart from the facets; reflections packed by a worker | Merged as 0.47.2 and 0.47.3 (2026-12-31); open items in its README |
 | [2026-12-30-work-limit-and-last-resort/](2026-12-30-work-limit-and-last-resort/README.md) | A job is cut off by counted work; a step whose search fails is taken on a pressure and flow balance and booked exactly; six rules of the step solver removed | Merged as 0.47.1 (2026-12-30); open items in its README |

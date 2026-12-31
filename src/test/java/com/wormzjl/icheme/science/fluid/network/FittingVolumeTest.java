@@ -587,4 +587,41 @@ class FittingVolumeTest {
         solver.solve(iceFirst ? iced : clean, .05, NOOP);
         solver.solve(iceFirst ? clean : iced, .05, NOOP);
     }
+
+    /**
+     * A tank full of water whose bottom line and top line meet 12 m up, a pressure valve on the top one and a little gas in the fitting before it (batch
+     * 2026-12-31-hold-17039, a let-down drum full of oil). Shut, the light fitting gives the valve a hair of head; open, the tank's own head runs the water back.
+     * Where neither lasts the valve stands shut for the step, which held the network at every step size; where the reopened valve finds a forward flow it keeps it.
+     */
+    @ParameterizedTest
+    @CsvSource({".002, true", ".006, false", ".012, true"})
+    void aFullTanksGasValveWithNoLastingPlaceStandsShut(double nitrogen, boolean shut) {
+        double pressure = 5e5, tall = 3, weight = 992 * PassiveStepSolver.GRAVITY;
+        var full = wet(0, pressure, 2);
+        var own = new PassiveNetwork.Reservoir(1, 0, full).inventory();
+        var tank = new PassiveNetwork.Reservoir(1, 0, full, NodeKind.RESERVOIR, new PassiveNetwork.Inventory(own.volume(), own.moles(), own.internalEnergy(), own.solids(), tall).withRigid(true));
+        var low = new PassiveNetwork.Reservoir(2, 4, wet(nitrogen, pressure - 4 * weight, 0), NodeKind.JUNCTION);
+        var top = new PassiveNetwork.Reservoir(3, 12, wet(0, pressure - (12 - tall) * weight, 0), NodeKind.JUNCTION);
+        var run = List.of(new PipeResistance.Geometry(6, .05, .000045, 0));
+        var valve = new FlowControl.ControlValve(FlowControl.ValveSource.PRESSURE, 2e5, 1, .01, new java.util.UUID(5, 1), 1);
+        var graph = PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(List.of(tank, low, top), List.of(
+                new PassiveNetwork.Pipe(10, 0, 2, run, new FlowControl.Passive(), 0, null, PassiveNetwork.PhasePort.LIQUID, PassiveNetwork.PhasePort.BULK),
+                new PassiveNetwork.Pipe(11, 0, 1, run, new FlowControl.Passive(), 0, null, PassiveNetwork.PhasePort.VAPOR, PassiveNetwork.PhasePort.BULK),
+                new PassiveNetwork.Pipe(12, 1, 2, run, valve, 0, null, PassiveNetwork.PhasePort.BULK, PassiveNetwork.PhasePort.BULK))), MODEL);
+        var result = new PassiveStepSolver(MODEL).solve(graph, 4, NOOP);
+        assertEquals(shut ? FlowControl.Mode.CLOSED : FlowControl.Mode.VALVE_OPEN, result.modes().get(2));
+        if (shut) for (double flow : result.massFlows()) assertEquals(0, flow, 1e-9, "nothing flows round");
+        else assertEquals(.73, result.massFlows()[2], .01, "the lighter leg rises, kg/s");
+    }
+
+    /** Water at 40 °C with {@code nitrogen} mol to a mole of it, a mole or {@code volume} m3 where that is over 0. */
+    private static FluidThermodynamics.State wet(double nitrogen, double pressure, double volume) {
+        var n = new double[MODEL.componentCount()];
+        n[MODEL.components().indexOf("Water")] = 1;
+        n[MODEL.components().indexOf("Nitrogen")] = nitrogen;
+        var once = MODEL.flashTP(WARM, pressure, n, NOOP);
+        if (!(volume > 0)) return once;
+        for (int c = 0; c < n.length; c++) n[c] *= volume / once.volume();
+        return MODEL.flashTP(WARM, pressure, n, NOOP);
+    }
 }

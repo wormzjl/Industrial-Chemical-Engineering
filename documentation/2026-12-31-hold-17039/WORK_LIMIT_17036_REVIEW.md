@@ -22,7 +22,7 @@ Sections 1 to 4 are the diagnosis, section 5 compares the plant with its design,
 | 2a | A fitting stands as liquid only where its liquid fills a tenth of its volume | The stuck job solves in 3 steps, none refused [M] |
 | 3a | The solver key says whether the network holds solids | Removes the second hold; no result moves |
 
-**Not cured:** a network with a completely full let-down drum can still use up its work limit. Diagnosed in section 7; a fix is proposed, not built.
+**Also:** a network with a completely full let-down drum could use up its work limit too: a fourth fault, diagnosed and fixed in section 7.
 
 1a removes the cause of the cold; 2a and 3a are faults that other plants can meet without it.
 
@@ -143,7 +143,7 @@ So 1a is no cure for the upset. It keeps a stopped water drain, whatever stops i
 
 New tests: `LevelReadTest` (two), `CheckLoopLawTest.theOilValveShutsWhenOnlyWaterIsLeft`, `FittingVolumeTest.aGasWithADewDoesNotStand` and `iceInAFittingsStockAloneIsAnotherSystem`. The stuck job is `tools/held-job-cases/hard/hydrogen-loop-gone-cold.json`: at 926,000 calls it is too dear for the lane.
 
-## 7. The full let-down drum (diagnosis, nothing built)
+## 7. The full let-down drum
 
 **Expected.** D-403 is full of oil at 120 bar and its outlets lead to a stopped column. Its oil line and its gas line meet behind their valves. Both are full of the same oil, so nothing flows round that loop.
 
@@ -172,13 +172,37 @@ So 1a alone does not cure this hold. That D-404 can stall a job at an open valve
 
 | Option | What it does | 31 stored and hard cases [M] |
 |---|---|---|
-| **A (recommended)**: a full drum's gas nozzle has the liquid's head | Where a vessel holds no gas, its gas nozzle gets the oil outlet's head. The overflow nozzle has the same rule for the same reason. One line in `PortStreams.portHead` | 30 the same; `hydrogen-loop-gone-cold` takes 778 iterations for 766, same steps and passes |
+| **A (recommended at first)**: a full drum's gas nozzle has the liquid's head | Where a vessel holds no gas, its gas nozzle gets the oil outlet's head. The overflow nozzle has the same rule for the same reason. One line in `PortStreams.portHead` | 30 the same; `hydrogen-loop-gone-cold` takes 778 iterations for 766, same steps and passes |
 | B: a valve that ran backwards once stays shut for the solve | Ends the search only; the 15.7 kPa stay, and a loop without a valve would run on them | 31 the same |
 | C: every gas nozzle at its real height | The most exact: the gas in the line weighs too. Moves every plant's gas lines by up to 1 kPa | Of the 23 stored, 8 change their iterations; hard ones not run |
 
 A leaves one gap: while a drum holds its last litre or two of gas, less than its gas line, the head is still missing.
 
-**Not run:** any option in the source, the test classes, or a reload with it. That the game's own work limit hold at tick 38,500 is this fault is [C]: D-403 was full then, but no save holds that tick.
+That the game's own work limit hold at tick 38,500 is this fault is [C]: D-403 was full then, but no save holds that tick.
+
+**What was built (2026-12-31).** The owner chose option A. It does not hold up, and nor do two corrected forms of it; the valve rule was built in its place. All [M]:
+
+| Form of the head | The job | What it breaks |
+|---|---|---|
+| A as proposed: the gas nozzle gets the head | solved | `EmptyTankFillsTest`: the side nozzle has no head, so 7.8 kg/s run for good through a full tank at rest |
+| Every nozzle gets it, over the last hundredth of the volume | solved | 8 tests. A full tank reads the pressure at its top, 9.8 kPa a metre under what five of them state; in one a feed no longer enters |
+| The bottom outlet loses it, over the last hundredth | solved, 31 of 31 cases the same | `RigidVesselTest`: a full tank on a 9.5 m leg stands at 8.4 kPa and does not boil at its top, as it must |
+
+A vessel has one pressure. For a full one it is the floor's in some tests and the top's in others, and no rule at the nozzles serves both. That needs a ruling of its own on what a full vessel's pressure means; nothing of it is in the source, and the 15.7 kPa stay.
+
+Built: option B, made narrower (`PassiveStepSolver.ShutBack`). Where the pass search comes round to a pass it has solved, it gave up. If a valve had opened again there after it ran backwards, the solve now goes on with that valve shut for the step, once a valve. Every solve that did not come round is the same to the bit. As first proposed, B also shut a valve that finds a forward flow when it opens again.
+
+| Check | Result [M] |
+|---|---|
+| The job with the oil valve shut, 20 s | 66 steps, 2 refused, 716,000 calls; before, no end within 1 million |
+| 23 stored and 8 hard cases | All the same |
+| Test classes that the rule reaches | 602 picked, 2,476 tests, none failed; no reference moved |
+| Save of tick 36,700 reloaded, oil valve shut | 17036 runs from 36,700 to 38,600 with no hold; before, held at 37,100, 37,200 and 37,300 |
+| Last save reloaded | Goes on to 40,000, as before |
+
+New: `FittingVolumeTest.aFullTanksGasValveWithNoLastingPlaceStandsShut`, three nodes; the job as `tools/held-job-cases/hard/full-drum-gas-valve.json`. `let-down-drum-full.json`, with the oil valve open, still fails on D-404.
+
+**Main.** 0.47.4 is merged into the branch. Its new cases give the same design flows as section 5, stream for stream.
 
 ## 8. Tools
 

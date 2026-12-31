@@ -25,6 +25,7 @@ Batch `2026-12-31-hold-17039`.
 - A separator whose water drain was shut let its gas out through the oil valve: the level loop counted water that the oil outlet cannot take. A loop on a drum's oil outlet now leaves out the water that lies between the boot and the outlet's weir.
 - A pipe fitting of gas with a few drops of condensate was solved as if it stood full of liquid, and a network with heated gas passing it could spend its whole work limit without a step.
 - A network was held on "Newton workspace structure changed" where crystals lay in a fitting that another fluid passed over.
+- A network with a drum full of liquid could be held for good: the pressure valve on the drum's gas line opened and ran backwards, over and over, at every step size. Such a valve now stands shut for the step.
 
 ## [0.47.4] - 2026-12-31
 

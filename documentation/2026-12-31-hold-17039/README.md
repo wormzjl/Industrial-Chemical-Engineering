@@ -16,6 +16,7 @@ In the owner's reaction test world the sour water drum's network held at tick 30
 - 2026-12-31: network 17036 diagnosed: gas lost through the separator's oil valve, a fitting of gas stated as standing liquid, and solids missing from a solver key. Three fixes proposed.
 - 2026-12-31: "Build all three": built. The owner asked for the flows against the design: the hold of 17039 started it, through three shut water drains and a full let-down drum.
 - 2026-12-31: the hold that is left, a full let-down drum, diagnosed. The owner ruled interlocks and plant changes out of this work.
+- 2026-12-31: main 0.47.4 merged in. "Build option A": A and two corrected forms each broke a case that was right; built instead: a valve with no lasting place stands shut for the step.
 
 ## Code areas
 
@@ -24,5 +25,6 @@ In the owner's reaction test world the sour water drum's network held at tick 30
 ## Open items
 
 - Before a merge: the final lane, with GameTests, regression and campaign due.
-- A network with a completely full let-down drum still uses up its work limit in the reload: diagnosed 2026-12-31, the gas nozzle of a full drum lacks the liquid's head; option A waits for the owner (WORK_LIMIT_17036_REVIEW.md, section 7; case `let-down-drum-full.json`).
+- What a full vessel's pressure means, its floor's or its top's: its nozzles disagree by its own head, and tests hold both readings (WORK_LIMIT_17036_REVIEW.md, section 7).
+- A drum that fills to the brim while a valve blows gas into it can still stall a job (case `let-down-drum-full.json`); not traced.
 

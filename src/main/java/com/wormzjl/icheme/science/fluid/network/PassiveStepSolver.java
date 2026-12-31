@@ -888,6 +888,7 @@ public final class PassiveStepSolver {
         // end this solve has restarted in their allowed direction ({@link OneWayClosures#allowedRestart}), and how many restarts it took.
         boolean[] restarted=new boolean[graph.pipes().size()];int restarts=0;
         // What ran back into each supply when full fittings were last told to keep it ({@link PhaseActiveSet#untaken}).
+        var shutBack=new HashMap<Integer,ShutBack>();var heldShut=new HashSet<Integer>();int openedAgain=-1;
         double[] ranBack=new double[graph.pipes().size()];Arrays.fill(ranBack,Double.POSITIVE_INFINITY);
         // The one-way ends a converged point of this solve shut, each with the mode it had: a new statement of the step takes them back.
         var shutHere=new FlowControl.Mode[graph.pipes().size()];
@@ -948,7 +949,13 @@ public final class PassiveStepSolver {
             // one starts from where that one started (PassRecord); a failed pass gave no verdict on its active set.
             var passRecord=seen.get(passKey);
             if(passRecord==null)seen.put(passKey,passRecord=new PassRecord(origin));
-            else if(!passRecord.solvedAgainFrom(origin))throw new SparseNewton.Nonconvergence("Phase/device active-set cycle");
+            else if(!passRecord.solvedAgainFrom(origin)) {
+                // A valve that ran back each time it opened has no lasting place: it stands shut for the step ({@link ShutBack}).
+                if(openedAgain<0||!heldShut.add(openedAgain))throw new SparseNewton.Nonconvergence("Phase/device active-set cycle");
+                var shut=shutBack.get(openedAgain);for(int i=0;i<modes.size();i++)modes.set(i,shut.modes().get(i));
+                System.arraycopy(shut.closed(),0,boundaryClosed,0,boundaryClosed.length);
+                openedAgain=-1;seen.clear();passStart=origin.start();continue;
+            }
             var key=new WorkspaceKey(Double.doubleToLongBits(dt),nodeIds,kinds,pipeIdentities,pipesHash,phases,componentMask,structure.supports,modeCodes,structure.boundaryClosed,structure.junctionDonors,structure.gasAlone,structure.solids);
             var workspace=workspaces.get(key);
             SolverDiagnostics.count(workspace==null?SolverDiagnostics.workspaceBuilds:SolverDiagnostics.workspaceReuses);
@@ -1070,7 +1077,7 @@ public final class PassiveStepSolver {
                 // the closure taken stands for the step (batch 2026-12-23-test-world-hydroprocessing, fault 42).
                 if(!boundaryAllowed(graph,pipe,flows[i])&&Math.abs(flows[i])>1e-10){if(reversed<0&&DeviceModes.letsBack(graph,modes,boundaryClosed,i,flows[i],states))reversed=i;if(illegalDirection<0||Math.abs(flows[i])>Math.abs(flows[illegalDirection]))illegalDirection=i;continue;}
                 if(boundaryClosed[i])continue;
-                next=devices.nextMode(equations,x,modes,i,mode,flows[i],heads[i],states,up,suction,tolerance);
+                next=heldShut.contains(i)&&mode==FlowControl.Mode.CLOSED?mode:devices.nextMode(equations,x,modes,i,mode,flows[i],heads[i],states,up,suction,tolerance);
                 // Owner decision of 2026-11-02 ("Lower target wins") in a series of a pressure valve and a flow regulator (batch
                 // 2026-11-11-valve-followups, item 3): a flow regulator that would regulate goes before the pressure valve of its
                 // series, and one that would regulate while the other regulates opens the other in its place, the change of this
@@ -1127,6 +1134,10 @@ public final class PassiveStepSolver {
                 // before a check valve that points back at it each time the valve behind regulated, the next pass opened the pump, and the search came back to its first pass
                 // (batch 2026-12-25-amine-absorption, CHECK_VALVE_CUT_PLAN.md section 18).
                 if(deviceNext==FlowControl.Mode.CLOSED&&flowValve(graph.pipes().get(deviceChange)))relieveSealedPockets(graph,modes,boundaryClosed);
+                if(graph.pipes().get(deviceChange).control() instanceof FlowControl.Valve) {
+                    if(deviceBefore==FlowControl.Mode.CLOSED){if(shutBack.containsKey(deviceChange))openedAgain=deviceChange;}
+                    else if(deviceNext==FlowControl.Mode.CLOSED&&flows[deviceChange]<-1e-10)shutBack.put(deviceChange,new ShutBack(List.copyOf(modes),boundaryClosed.clone()));
+                }
             }
             // A passive connection showing a direction its own boundary forbids, next to a device that has just decided it
             // cannot run in its current mode, is that device's symptom: a pump held above its shutoff head pushes its whole
@@ -1547,6 +1558,13 @@ public final class PassiveStepSolver {
             retried=true;origin=next;return true;
         }
     }
+    /**
+     * The modes and closures as a valve left them that shut because it ran backwards. A full drum's gas line holds a light fluid while its valve is shut, which
+     * gives the valve a hair of head, and the drum's liquid once it is open, which runs back: the search opened and shut the valve until it came round to a pass it
+     * had solved, and every step size was refused (batch 2026-12-31-hold-17039, WORK_LIMIT_17036_REVIEW.md, section 7). There, and nowhere else, the
+     * solve goes on from here with the valve held shut, once a valve.
+     */
+    private record ShutBack(List<FlowControl.Mode> modes,boolean[] closed) {}
     /**
      * A proposal (owner decision D39 B): the phases ({@link FluidThermodynamics#phaseBits} bits) the check of a converged
      * pass's point added to one node ({@link PhaseActiveSet#phaseCorrection}), the node's seed holding them and the point they were
