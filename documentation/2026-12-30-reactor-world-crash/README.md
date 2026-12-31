@@ -1,6 +1,6 @@
 # The refinery test world: crash and stutter (2026-12-30)
 
-**Status:** First part merged as 0.47.2 (2026-12-31). The stutter while moving: built and tested on the branch, not merged. Branch `claude/focused-archimedes-4f64bc`.
+**Status:** Merged as 0.47.2 (the crash and the freeze once a second) and 0.47.3 (the stutter while moving), 2026-12-31. Branch `claude/focused-archimedes-4f64bc`.
 
 The owner reported: "Reactor test world is extremely laggy on client, and crashes after a while".
 
