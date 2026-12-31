@@ -171,7 +171,7 @@ A valve now asks a line that catches up even while its own upstream line is late
 | The save, reloaded: 17039 | held to 60,512 | solved at its first retry, tick 49,379; caught up with the plant at 49,418 |
 | The save, reloaded: the 51 others | stood until 59,739 | go on from 49,418 |
 
-**The reload stops again at 49,425 [M]:** 17036 is held at 37,100 on its work limit. This is the second fault of section 6, not a wait; the other networks wait for its retries. It is the network at 37,100 that the first reload also ended on. The reload has no control boxes, so it does not show whether the game would stop there too; in the game 17036 came past that tick.
+**The reload stops again at 49,425 [M]:** 17036 is held at 37,100 on its work limit. This is the second fault of section 6, not a wait; the other networks wait for its retries. The first reload also ended on one network at 37,100, likely this one [C]. The reload has no control boxes, so it does not show whether the game would stop there too; in the game 17036 came past that tick.
 
 **Tests:** `affected.mjs select --since` picked 485 classes for A, B1 and B2 (3,296 tests), then 98 for B3. No existing test failed and no reference moved. Three of the new tests failed at first by their own mistakes (a tolerance of 0, a minus sign on 0, a rig without pipes between its fittings); corrected, they pass.
 
