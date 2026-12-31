@@ -35,8 +35,15 @@ class ShapeRasterizerTest {
         var instruments = ShapeRasterizer.instruments(cooler);
         var moving = ShapeRasterizer.moving(cooler);
         assertFalse(moving.isEmpty());
-        for (int length = 0; length < 100; length++)
-            assertNotNull(ShapeRasterizer.fluidCell(drum(1, 2 + .25 * length, Orientation.HORIZONTAL, Heading.EAST, 2, List.of(), false)));
+        var asked = new HashSet<EquipmentShape>();
+        for (var heading : Heading.values())
+            for (int size = 3; size <= 7; size++)
+                for (int length = 4; length <= 8; length++) {
+                    var vessel = drum(.5 * size, length, Orientation.HORIZONTAL, heading, 2, List.of(), false);
+                    assertNotNull(ShapeRasterizer.fluidCell(vessel));
+                    asked.add(vessel);
+                }
+        assertEquals(100, asked.size());
         assertSame(layout, ShapeRasterizer.layout(cooler));
         assertSame(ports, ShapeRasterizer.ports(cooler));
         assertSame(shafts, ShapeRasterizer.shafts(cooler));
