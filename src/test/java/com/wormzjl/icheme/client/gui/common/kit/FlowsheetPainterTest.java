@@ -90,6 +90,8 @@ class FlowsheetPainterTest {
         assertEquals(.9375f, c.texts.getLast().scale());
         assertTrue(p.fitted("Shell", 100, 50, 36, Palette.TEXT));
         assertEquals(25f / 30, c.texts.getLast().scale(), 1e-6f);
-        assertFalse(p.fitted("Shell", 100, 50, 30, Palette.TEXT));
+        assertTrue(p.fitted("Shell", 100, 50, 30, Palette.TEXT), "it just misses its box: smaller, rather than an empty box");
+        assertEquals(20.5f / 30, c.texts.getLast().scale(), 1e-6f);
+        assertFalse(p.fitted("Shell", 100, 50, 28, Palette.TEXT));
     }
 }

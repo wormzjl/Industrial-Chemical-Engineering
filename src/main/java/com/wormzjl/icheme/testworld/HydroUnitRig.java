@@ -238,6 +238,10 @@ public abstract class HydroUnitRig {
     public final Map<String, BlockPos> ends = new LinkedHashMap<>();
     /** Each end left open for the lines between the units, by its stream. */
     public final Map<String, End> joins = new LinkedHashMap<>();
+    /** The tees by the line that begins or ends there on another; a line between two others has its first under {@link UnitPage#off}. */
+    final Map<String, BlockPos> joints = new LinkedHashMap<>();
+    /** The names, on its station's page, of the ends its networks have at the check valves that part them from other networks, by the key the page saves each under ({@link RackLines}). */
+    final Map<String, String> parted = new LinkedHashMap<>();
     /** Whether the unit's solvent, hydrogen and waters come from other units and go back to them: told before the build, their ends are then {@link #joins}. */
     public boolean joined;
     /** The amine absorber in the unit's gas loop; null without one. */
@@ -942,6 +946,7 @@ public abstract class HydroUnitRig {
                 }
                 lay(name, new PlantBuilder.Way(cells, options), from.meets(), at, bore);
                 tees.add(at);
+                joints.put(name, at);
                 return;
             }
         }
@@ -1046,6 +1051,7 @@ public abstract class HydroUnitRig {
                     continue;
                 }
                 tees.add(at);
+                joints.put(UnitPage.off(name), at);
                 return at.relative(side, 2);
             }
         }
@@ -1749,8 +1755,8 @@ public abstract class HydroUnitRig {
     /** What is set on the unit's own equipment: supplies and voids, coolers, purifiers, heaters. */
     protected abstract void settings();
 
-    /** The unit's arrangement on its screens; null: its station's tiles stand as its blocks do. */
-    @Nullable UnitSheet sheet() {
+    /** The arrangement of its station's page; null: the tiles stand as its blocks do. */
+    @Nullable UnitPage page() {
         return null;
     }
 
@@ -1759,14 +1765,33 @@ public abstract class HydroUnitRig {
         return null;
     }
 
-    /** The places of its station's tiles by {@link #sheet}; null where it has none. */
-    @Nullable Map<String, com.wormzjl.icheme.runtime.control.ControlFacts.Place> tiles() {
-        var sheet = sheet();
-        if (sheet == null) return null;
-        var at = new LinkedHashMap<String, BlockPos>();
-        units.forEach((tag, vessel) -> at.put(tag, vessel.origin()));
-        if (!sections.isEmpty() || columnTag() != null) for (var column : columns()) at.put(column.tag(), column.origin());
-        return sheet.places(at);
+    /** What its station's page shows by the names its arrangement ({@link UnitPage}) has for them, each with the key the page saves it under: the equipment, the valves, the tees and the lines' open ends. */
+    Map<String, String> pageKeys() {
+        var out = new LinkedHashMap<String, String>();
+        units.forEach((tag, vessel) -> out.put(tag, YardKit.key(vessel.origin())));
+        if (!sections.isEmpty() || columnTag() != null) for (var column : columns()) {
+            out.put(column.tag(), YardKit.key(column.origin()));
+            column.tools().utilities.keySet().forEach(at -> out.put(UnitPage.end(UnitPage.water(column.tag(), !column.tools().sinks.contains(at))), boundaryKey(at)));
+        }
+        valves.forEach((name, valve) -> out.put(UnitPage.valve(name), Long.toString(tools.id(valve.at()))));
+        joints.forEach((line, at) -> out.put(UnitPage.tee(line), com.wormzjl.icheme.runtime.control.PlantSheet.TEE + tools.id(at)));
+        ends.forEach((stream, at) -> out.put(UnitPage.end(stream), boundaryKey(at)));
+        parted.forEach((key, stream) -> out.put(UnitPage.end(stream), key));
+        return out;
+    }
+
+    private String boundaryKey(BlockPos at) {
+        return com.wormzjl.icheme.runtime.control.PlantSheet.boundaryKey(tools.id(at));
+    }
+
+    /** The stream whose line another unit's goes on with at {@code end}. */
+    String stream(End end) {
+        return joins.entrySet().stream().filter(join -> join.getValue().equals(end)).map(Map.Entry::getKey).findFirst().orElseThrow(() -> new IllegalArgumentException("No stream of " + name + " at " + end));
+    }
+
+    /** The line whose pipe {@code at} is. */
+    String line(BlockPos at) {
+        return lines.entrySet().stream().filter(line -> line.getValue().contains(at)).map(Map.Entry::getKey).findFirst().orElseThrow(() -> new IllegalArgumentException("No line at " + at.toShortString()));
     }
 
     /** Each reactor's oil at its full rate, kg/s, and the streams the unit makes: what a review asks of it ({@link #marks}). */

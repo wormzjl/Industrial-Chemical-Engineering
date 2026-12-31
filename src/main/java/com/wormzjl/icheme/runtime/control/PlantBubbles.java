@@ -28,6 +28,8 @@ public final class PlantBubbles {
     private PlantBubbles() {}
 
     public static final int MAX = 256;
+    /** A program's letters. */
+    public static final String PROGRAM = "XC";
 
     /**
      * Where a bubble belongs: a tile's id, or a stream's id (at its middle), and on a column one slot ({@code "part:index"}) or two
@@ -97,7 +99,7 @@ public final class PlantBubbles {
             // A controller stands by its output's tile, else by the reading it reads; with neither it is not drawn.
             var at = !outputs.isEmpty() ? outputs.getFirst() : !reads.isEmpty() ? anchorOf.get(reads.getFirst()) : Anchor.NONE;
             if (at.none()) continue;
-            String letters = c.program() ? "XC" : (c.readsId() == null || c.readsId().isEmpty() ? "X" : c.readsId().substring(0, 1).toUpperCase(Locale.ROOT)) + "IC";
+            String letters = c.program() ? PROGRAM : (c.readsId() == null || c.readsId().isEmpty() ? "X" : c.readsId().substring(0, 1).toUpperCase(Locale.ROOT)) + "IC";
             all.add(new Bubble(c.id(), c.key(), true, letters, c.name(), at, reads, outputs));
         }
         all.sort(Comparator.comparing(Bubble::id).thenComparing(Bubble::key));

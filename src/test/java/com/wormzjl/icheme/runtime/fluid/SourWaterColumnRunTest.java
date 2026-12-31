@@ -298,6 +298,13 @@ class SourWaterColumnRunTest {
         assertFalse(run.last.passing(), () -> r.ops.status(r.unit));
         assertEquals(135, r.ammonia(), 5);
         closes(r);
+        // Water trays: the feed and the bottoms read as free water, the feed's ammonia as it came and the bottoms' as stripped.
+        var shown = r.ops.contents(r.unit, FluidWorldAuthority.contentsAxis(r.world.catalog, r.world.model));
+        var feedWater = shown.stream().filter(x -> x.kind() == com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.FEED).findFirst().orElseThrow().reading();
+        var stripped = shown.stream().filter(x -> x.kind() == com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.BOTTOMS).findFirst().orElseThrow().reading();
+        System.out.printf(Locale.ROOT, "SOUR_WATER_CONTENTS ammonia in %.1f mg/kg, out %.1f mg/kg%n", feedWater.waterBase(), stripped.waterBase());
+        assertEquals(r.ammonia(), stripped.waterBase(), .05 * r.ammonia());
+        assertTrue(feedWater.waterBase() > 20 * stripped.waterBase());
         int asked = r.solves.asked;
         run(r, 12_000, "SOUR_WATER");
         assertEquals(asked, r.solves.asked, () -> "no solve at a steady feed: " + r.solves.log);

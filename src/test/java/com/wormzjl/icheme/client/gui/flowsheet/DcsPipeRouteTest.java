@@ -3,6 +3,8 @@ package com.wormzjl.icheme.client.gui.flowsheet;
 import com.google.gson.JsonObject;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.runtime.control.PlantKinds;
+import com.wormzjl.icheme.runtime.control.PlantSheet;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
 import com.wormzjl.icheme.science.flowsheet.Params;
@@ -114,8 +116,12 @@ class DcsPipeRouteTest {
 
             assertTrue(crosses(simulator.line(pipe.id()).points(), box));
             assertFalse(crosses(line.points(), box));
-            assertArrayEquals(simulator.line(pipe.id()).at(true), line.at(true));
-            assertArrayEquals(simulator.line(pipe.id()).at(false), line.at(false));
+            // At its nozzle, and on any side of the open end's name.
+            assertArrayEquals(simulator.line(pipe.id()).at(!fromBoundary), line.at(!fromBoundary));
+            int[] open = line.at(fromBoundary);
+            var name = (fromBoundary ? line.start() : line.end()).rect();
+            assertTrue((open[0] == name.x() || open[0] == name.right()) && open[1] > name.y() && open[1] < name.bottom()
+                    || (open[1] == name.y() || open[1] == name.bottom()) && open[0] > name.x() && open[0] < name.right(), Arrays.toString(open) + " " + name);
         }
     }
 
@@ -150,6 +156,53 @@ class DcsPipeRouteTest {
         var authored = sheet(280, 40, List.of(new Flowsheet.Point(160, 112)));
         assertArrayEquals(SheetLayout.of(authored, MEASURE).line("pipe").points(),
                 SheetLayout.forPlant(authored, MEASURE).line("pipe").points());
+    }
+
+    /** A tee of the pipes is a dot, not a symbol with nozzles: its lines meet there, and the one that runs through it runs straight. */
+    @Test
+    void aTeeIsThePointItsLinesMeetIn() {
+        var from = new Flowsheet.Unit("source", "drum", "Source", 40, 100, Params.none());
+        var through = new Flowsheet.Unit("through", "drum", "Through", 400, 100, Params.none());
+        var under = new Flowsheet.Unit("under", "drum", "Under", 400, 300, Params.none());
+        int line = SheetLayout.of(new Flowsheet(SheetFixture.basis(), List.of(from), List.of(), FlowsheetSolver.Settings.DEFAULT), MEASURE).place("source", "oil").y();
+        var tee = new Flowsheet.Unit(PlantSheet.TEE + "1", "splitter", "", 250, line - Symbol.SPLITTER.h / 2, PlantKinds.tee("splitter", 3));
+        var streams = List.of(stream("a", from.id(), "oil", tee.id(), "in"), stream("b", tee.id(), "out/1", through.id(), "in"), stream("c", tee.id(), "out/2", under.id(), "in"));
+        var dcs = SheetLayout.forPlant(new Flowsheet(SheetFixture.basis(), List.of(from, through, under, tee), streams, FlowsheetSolver.Settings.DEFAULT), MEASURE);
+        var box = dcs.box(tee.id());
+        assertTrue(box.junction());
+        assertEquals(4, dcs.line("a").points().length, "straight in");
+        assertEquals(4, dcs.line("b").points().length, "and straight out");
+        for (var at : List.of(dcs.line("a").at(false), dcs.line("b").at(true), dcs.line("c").at(true))) {
+            var r = box.rect();
+            assertTrue(at[0] >= r.x() && at[0] <= r.right() && at[1] >= r.y() && at[1] <= r.bottom(), Arrays.toString(at));
+        }
+        assertFalse(SheetLayout.of(new Flowsheet(SheetFixture.basis(), List.of(tee), List.of(), FlowsheetSolver.Settings.DEFAULT), MEASURE).box(tee.id()).junction(), "the simulator keeps its symbol");
+    }
+
+    /** Lines whose plain paths would share a run, so that they read as one, are laid apart. */
+    @Test
+    void linesThatWouldLieOnEachOtherAreLaidApart() {
+        var units = List.of(new Flowsheet.Unit("a", "drum", "A", 40, 100, Params.none()), new Flowsheet.Unit("b", "drum", "B", 40, 200, Params.none()),
+                new Flowsheet.Unit("c", "drum", "C", 400, 300, Params.none()), new Flowsheet.Unit("d", "drum", "D", 400, 400, Params.none()));
+        var sheet = new Flowsheet(SheetFixture.basis(), units, List.of(stream("ac", "a", "oil", "c", "in"), stream("bd", "b", "oil", "d", "in")), FlowsheetSolver.Settings.DEFAULT);
+        assertTrue(together(SheetLayout.of(sheet, MEASURE)) > 0, "the plain paths share a run");
+        assertEquals(0, together(SheetLayout.forPlant(sheet, MEASURE)));
+    }
+
+    /** The px over which the first two lines of {@code layout} lie within {@link DcsPipeRoute#APART} of each other, side by side. */
+    private static int together(SheetLayout layout) {
+        int[] p = layout.lines().getFirst().points(), q = layout.lines().getLast().points();
+        int together = 0;
+        for (int i = 0; i + 3 < p.length; i += 2) for (int k = 0; k + 3 < q.length; k += 2) {
+            int along = p[i + 1] == p[i + 3] ? 0 : 1;
+            if (along != (q[k + 1] == q[k + 3] ? 0 : 1) || Math.abs(p[i + 1 - along] - q[k + 1 - along]) >= DcsPipeRoute.APART) continue;
+            together += Math.max(0, Math.min(Math.max(p[i + along], p[i + 2 + along]), Math.max(q[k + along], q[k + 2 + along])) - Math.max(Math.min(p[i + along], p[i + 2 + along]), Math.min(q[k + along], q[k + 2 + along])));
+        }
+        return together;
+    }
+
+    private static Flowsheet.Stream stream(String id, String from, String out, String to, String in) {
+        return new Flowsheet.Stream(id, "", new Flowsheet.End(from, out), new Flowsheet.End(to, in), null);
     }
 
     private static Flowsheet sheet(int sourceX, int sinkX, List<Flowsheet.Point> route) {

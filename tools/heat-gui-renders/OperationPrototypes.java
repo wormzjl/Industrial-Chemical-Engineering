@@ -64,6 +64,8 @@ final class OperationPrototypes {
                 composition("operation-compositions-pa", 464, 254, Group.PA, UNITS),
                 contents("operation-compositions-contents", 464, 254),
                 contents("operation-compositions-contents-320x240", 320, 240),
+                feedContents("operation-compositions-feed-contents", 624, 344),
+                feedContents("operation-compositions-feed-contents-small", 464, 254),
                 new GuiPrototypes.Prototype("operation-compositions-pa-pair", 624, 344,
                         (d, s) -> door(d, pairedPumparound(), Page.COMPOSITIONS, false, false, UNITS, InformationDetail.NORMAL, Group.PA), true),
                 composition("operation-compositions-utilities-minimum", 304, 224, Group.UTILITIES, UNITS),
@@ -99,6 +101,14 @@ final class OperationPrototypes {
     private static GuiPrototypes.Prototype contents(String name, int width, int height) {
         return new GuiPrototypes.Prototype(name, width, height,
                 (d, s) -> door(d, withContents(), Page.COMPOSITIONS, false, false, UNITS, InformationDetail.NORMAL, Group.OUTPUT), true);
+    }
+
+    /** The feed with its Contents open, as after a press on their heading: they stand in the feed's own frame. */
+    private static GuiPrototypes.Prototype feedContents(String name, int width, int height) {
+        var view = withReadings();
+        var feed = view.compositions().stream().filter(c -> c.kind() == CompositionKind.FEED).findFirst().orElseThrow();
+        return new GuiPrototypes.Prototype(name, width, height, (d, s) -> door(d, view.withContents(List.of(tagged(CompositionKind.FEED, feed.fractions(), true))),
+                Page.COMPOSITIONS, false, false, UNITS, InformationDetail.NORMAL, Group.INPUT, Map.of(), java.util.Set.of(new StreamKey(CompositionKind.FEED, 0))), true);
     }
 
     /** {@link #withReadings} with a bottoms, and the distillate's and the bottoms' contents from the catalog. */
@@ -331,6 +341,12 @@ final class OperationPrototypes {
 
     private static void door(GuiPrototypes.Door d, OperationView view, Page page, boolean settings, boolean pending,
                              OperationColumn.Units units, InformationDetail detail, Group group, Map<StreamKey, CompositionPhase> selections) {
+        door(d, view, page, settings, pending, units, detail, group, selections, java.util.Set.of());
+    }
+
+    private static void door(GuiPrototypes.Door d, OperationView view, Page page, boolean settings, boolean pending,
+                             OperationColumn.Units units, InformationDetail detail, Group group, Map<StreamKey, CompositionPhase> selections,
+                             java.util.Set<StreamKey> open) {
         var t = GuiPrototypes.DIALOG;
         d.title(t.get(AssemblyColumn.KEY + (view.setpoints().absorber() ? "title_absorber" : "title")));
         var tabs = AssemblyColumn.tabs(true, true, t);
@@ -351,7 +367,7 @@ final class OperationPrototypes {
                 t.get(OperationColumn.KEY + "off"), t.get(OperationColumn.KEY + "on"), false);
         for (var tab : OperationReadouts.tabs(layout, page, settings, t, d.m))
             d.skin.button(d.c, tab.slot(), tab.button().text(), tab.button().latched() ? Skin.Press.CURRENT : Skin.Press.REST, false);
-        if (!settings) drawReadout(d, page, in, on, layout, detail, group, selections);
+        if (!settings) drawReadout(d, page, in, on, layout, detail, group, selections, open);
         if (!layout.compact() || settings) drawSettings(d, in, layout.settings());
         var keys = OperationColumn.footerButtons(OperationColumn.applies(in, java.util.Map.of()), t);
         var footer = FluidGuiLayout.footer(d.w);
@@ -370,7 +386,7 @@ final class OperationPrototypes {
     }
 
     private static void drawReadout(GuiPrototypes.Door d, Page page, OperationColumn.Input in, boolean on, OperationColumn.Layout layout,
-                                    InformationDetail detail, Group group, Map<StreamKey, CompositionPhase> selections) {
+                                    InformationDetail detail, Group group, Map<StreamKey, CompositionPhase> selections, java.util.Set<StreamKey> open) {
         var t = GuiPrototypes.DIALOG;
         var box = d.well(layout.glass());
         if (page == Page.COMPOSITIONS) {
@@ -382,7 +398,8 @@ final class OperationPrototypes {
         var diagram = page == Page.COMPOSITIONS ? AssemblyDiagram.of(GuiPrototypes.COUNTED) : null;
         var catalog = MaterialCatalog.bundled();
         var reading = OperationReadouts.layout(page, in.view(), in.units(), t, lines.w(), d.m, detail, group,
-                id -> catalog.name(id).english().replace(" (estimated)", ""), diagram, selections, layout.compact());
+                id -> catalog.name(id).english().replace(" (estimated)", ""), diagram, selections, open, layout.compact(),
+                com.wormzjl.icheme.client.gui.common.ColumnComposition::of);
         var glassView = new ScrollView();
         glassView.layout(box, box.right() - ScrollView.BAR, reading.height());
         if (!selections.isEmpty())
