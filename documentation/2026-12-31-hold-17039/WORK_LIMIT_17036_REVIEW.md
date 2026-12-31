@@ -22,7 +22,7 @@ Sections 1 to 4 are the diagnosis, section 5 compares the plant with its design,
 | 2a | A fitting stands as liquid only where its liquid fills a tenth of its volume | The stuck job solves in 3 steps, none refused [M] |
 | 3a | The solver key says whether the network holds solids | Removes the second hold; no result moves |
 
-**Not cured:** a network with a completely full let-down drum can still use up its work limit (section 6).
+**Not cured:** a network with a completely full let-down drum can still use up its work limit. Diagnosed in section 7; a fix is proposed, not built.
 
 1a removes the cause of the cold; 2a and 3a are faults that other plants can meet without it.
 
@@ -125,8 +125,6 @@ The order of events:
 
 So 1a is no cure for the upset. It keeps a stopped water drain, whatever stops it, from emptying a hydrogen loop.
 
-**Seen, not changed:** nothing shuts the let-down valve from D-401 when D-403 is full; only the feed pump stops. The drum then takes the loop's pressure.
-
 ## 6. What was built
 
 - **1a** (`LevelRead`, `HoldLaws`, `FluidWorldAuthority.levelRead`): a loop whose actuator is on the line of a drum's oil outlet leaves out the water between the boot's capacity and the weir. While the boot holds its water, and for the water over the weir, it counts what it did, so a drum in normal operation is unchanged. A loop on the boot, on the water outlet, or on a drum's inlet is unchanged too: the solvent drums stand full of water solution. On the save's graph the oil valve 5554 is found and the drain 5290 is not [M].
@@ -141,10 +139,47 @@ So 1a is no cure for the upset. It keeps a stopped water drain, whatever stops i
 | Last save (tick 39,733), reloaded | 17036 passes its held job and goes on to 40,000, no new hold, in the 7 minutes the run was given |
 | Earlier save (tick 36,700), reloaded | **Still held on its work limit at 37,100, 37,200 and 37,300**, for another reason (below); it creeps on between |
 
-**Left: a full let-down drum.** The job at 37,100 is cut (`tools/held-job-cases/hard/let-down-drum-full.json`) and fails the same way on replay. D-403 is full at 122 bar, and its gas valve is set for 6. The pass loop opens and shuts that valve (line 67) while the 1.7 L fitting before it (5710) turns between liquid and two phases, until it gives up on a cycle; at the smaller steps Newton also stalls [M]. Why the two do not settle is not traced. The game passed these ticks without a hold; it has the control boxes, the reload does not.
+**Left: a full let-down drum.** The job at 37,100 is cut (`tools/held-job-cases/hard/let-down-drum-full.json`) and fails the same way on replay. Section 7 has the cause.
 
 New tests: `LevelReadTest` (two), `CheckLoopLawTest.theOilValveShutsWhenOnlyWaterIsLeft`, `FittingVolumeTest.aGasWithADewDoesNotStand` and `iceInAFittingsStockAloneIsAnotherSystem`. The stuck job is `tools/held-job-cases/hard/hydrogen-loop-gone-cold.json`: at 926,000 calls it is too dear for the lane.
 
-## 7. Tools
+## 7. The full let-down drum (diagnosis, nothing built)
 
-Scratch only, in `tmp/hold-17036/`: the traced solver copies, both forms (`srcB` = 2a, `srcC` = 2b), and the probes (`CutAt` cuts a job from the middle of a reload, `Follow` follows one network, `Design` runs a unit's sheet, `Ends` lists every equipment line of a save).
+**Expected.** D-403 is full of oil at 120 bar and its outlets lead to a stopped column. Its oil line and its gas line meet behind their valves. Both are full of the same oil, so nothing flows round that loop.
+
+**What the engine does [M].** It finds 29.7 kg/s round the loop, out of the oil outlet and back in by the gas nozzle, with no pump:
+
+- Every line of a vessel starts at the height of the vessel's floor. The oil outlet's pressure has the weight of the liquid over it added; the gas nozzle's has nothing added ([R] `PortStreams.portHead`). For D-403 that is 15.7 kPa, 2 m of oil.
+- With gas in the gas line this is right to about 1 kPa. With oil in it, the loop has 15.7 kPa that no liquid gives.
+
+The gas valve then has no position that lasts:
+
+1. Shut, the 1.7 L fitting before it holds a quarter gas, stands lighter, and gives the valve 134 Pa forward: it opens.
+2. Open, the 15.7 kPa drive 29.7 kg/s backwards: it shuts, and the search is back at 1.
+
+The solver stops at the repeat, at 4 s and at 2 s alike.
+
+**Second thing in the same job [M].** Without the alternation the first step solves, and the job then stalls on D-404, 99 % full, which fills to the brim while the separator's oil valve blows 2.8 kg/s into it. The reload has no control boxes, so that valve stays open; fix 1a shuts it. With it shut:
+
+| Rules | The job with the oil valve shut |
+|---|---|
+| Today | fails, no end within 1 million calls |
+| Option A | solved, 376,000 calls |
+| Option B | solved, 611,000 calls |
+| Option C | solved, 436,000 calls |
+
+So 1a alone does not cure this hold. That D-404 can stall a job at an open valve is left as it is; why Newton stalls there is not traced.
+
+| Option | What it does | 31 stored and hard cases [M] |
+|---|---|---|
+| **A (recommended)**: a full drum's gas nozzle has the liquid's head | Where a vessel holds no gas, its gas nozzle gets the oil outlet's head. The overflow nozzle has the same rule for the same reason. One line in `PortStreams.portHead` | 30 the same; `hydrogen-loop-gone-cold` takes 778 iterations for 766, same steps and passes |
+| B: a valve that ran backwards once stays shut for the solve | Ends the search only; the 15.7 kPa stay, and a loop without a valve would run on them | 31 the same |
+| C: every gas nozzle at its real height | The most exact: the gas in the line weighs too. Moves every plant's gas lines by up to 1 kPa | Of the 23 stored, 8 change their iterations; hard ones not run |
+
+A leaves one gap: while a drum holds its last litre or two of gas, less than its gas line, the head is still missing.
+
+**Not run:** any option in the source, the test classes, or a reload with it. That the game's own work limit hold at tick 38,500 is this fault is [C]: D-403 was full then, but no save holds that tick.
+
+## 8. Tools
+
+Scratch only, in `tmp/hold-17036/`: the traced solver copies, both forms (`srcB` = 2a, `srcC` = 2b), and the probes (`CutAt` cuts a job from the middle of a reload, `Follow` follows one network, `Shut` solves a case with other valve sets, `Design` runs a unit's sheet, `Ends` lists every equipment line of a save).
