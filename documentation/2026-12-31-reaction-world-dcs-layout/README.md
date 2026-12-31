@@ -1,6 +1,6 @@
 # The refinery stations' Flowsheet pages laid out again (2026-12-31)
 
-**Status:** Built on branch `claude/priceless-wilson-7c161a`, not merged.
+**Status:** Merged into `main` as 0.47.4 (2026-12-31).
 
 The owner reported, with a picture of U-300's big screen: "DCS page is messed up like hell in the test page in the reaction test world, redo layout". Then, on the reactor's symbol: "as big as column, also need to look better than current one, it looks like a gas cylinder right now", "no need to draw its skirt" and "drum needs their skirt removed as well".
 
@@ -21,5 +21,4 @@ The owner reported, with a picture of U-300's big screen: "DCS page is messed up
 ## Open items
 
 - Not looked at in the game. The pages were judged on renders of what the stations send.
-- Before a merge: the changelog, the version, the owner's word. No line of `en_us.json` changed.
 - An existing test world keeps the pages it was built with: a station's places are facts of its console. A new world shows the new ones.

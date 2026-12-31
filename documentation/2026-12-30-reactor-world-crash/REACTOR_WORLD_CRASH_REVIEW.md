@@ -88,3 +88,36 @@ Not run: the GameTests (due by `select`), a fuzz campaign and the final lane; th
 
 Tutorial: no change. Translations: no change (`en_us.json` untouched). Tools: the frame probe gained the freeze counts; the single-use probes of this batch stayed in the worktree's `tmp/`.
 
+## 5. The stutter while moving
+
+Section 2 was measured with the camera standing still. The owner then reported "a lot of stutter when moving" on 0.47.2.
+
+**Measured.** A flight recording of the owner's running client, 90 s in use (render distance 22, vsync, 120 fps limit). Another session's review server ran on the machine too, so absolute times are upper values.
+
+| Cause | Share |
+|---|---|
+| `EquipmentReflectionRenderer` packing squares | 18 % of the render thread's samples, unbroken for up to 133 ms |
+| `DataControlRenderer` writing cable sockets | 23 %, spread evenly over the frames: no stop, but less room in each |
+| Collector pauses | 40 in 90 s, median 17 ms, 25 over 16 ms, longest 44 ms |
+
+**What it did.** The pass merges the shiny faces of each 32-block square within 144 blocks into one buffer. It took structures in one by one as each came within that distance, and every change packed the whole square again, on the render thread. A square with ten structures was packed ten times as the player came near and ten times on leaving.
+
+**The fix.**
+
+- A worker packs the square (`ReflectionMerge`), as the chunk meshers do; the render thread uploads one a frame. The square draws its last buffer until then.
+- A square holds every loaded structure whose origin lies in it, so its content does not depend on where the player stands. It is let go one square farther out than it is taken in.
+- `QuadMesh.write` writes a vertex in one call: the same bytes, 0.49 ms for 0.69 ms a frame of 60 sockets.
+
+**A simulated flight** through the owner's world, end to end and back at creative flying speed, 52 s, 127 structures:
+
+| | Before | After |
+|---|---|---|
+| Squares packed | 345 | 57 |
+| Packing on the render thread | 3.9 s; median 8.3 ms, longest 129 ms, 88 over 16 ms | none; uploads of at most 3.6 MB |
+| Packing on a worker | none | 0.6 s |
+
+The longest stop agrees with the recording (129 and 133 ms).
+
+**Tests.** `select --since 0e4feadac`: 8 classes of `test`, 55 tests with the three new ones of `ReflectionMergeTest`, and `select --since 5cc0e71b0`: 8 classes, 53 tests; all pass. The other tasks, the regression, the GameTests and the campaign load nothing that changed.
+
+**Not done.** No client run on the fix yet. The collector's pauses stay.

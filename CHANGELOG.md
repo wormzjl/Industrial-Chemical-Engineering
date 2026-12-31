@@ -15,6 +15,29 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.47.4] - 2026-12-31
+
+Batch `2026-12-31-reaction-world-dcs-layout`.
+
+### Changed
+
+- The Flowsheet pages of the refinery test world's stations (U-300 to U-800) are arranged as process flow diagrams (owner 2026-12-31: "DCS page is messed up like hell [...] redo layout"; commit `fb3ce832b`). A test world built before keeps its pages; a new one shows the new ones.
+- On every DCS sheet the lines the player has not drawn are laid together, round the equipment and apart from each other; a tee is a dot; a valve stands in its line and faces along it; instruments and controllers stand by what they read and move; a control program's lines show only while the program or one of its readings is picked (commit `fb3ce832b`).
+- The trickle bed's symbol is as tall as a column and shows its beds, distributor trays, quench ring and outlet collector; it, the standing drum, the gas purifier and the ebullated bed are drawn without skirts, on the DCS and in the process simulator (commit `fb3ce832b`).
+
+### Fixed
+
+- The trickle-bed reactors and the hydrogen purifier read "Not drawn" on a DCS sheet: they have their symbols and nozzles (commit `fb3ce832b`).
+- A column's Compositions page showed no Contents for the feed: it read what the feed port held between two cycles, often nothing. It reads what the last cycle took. The liquids of an amine or sour water column read as free water (commit `42a8b40f0`).
+- A stream's Contents, and a vessel sample's solids, stand inside the stream's frame, and the Copy key no longer covers the pressure on a small window (commit `42a8b40f0`).
+
+## [0.47.3] - 2026-12-31
+
+### Fixed
+
+- Moving through a large plant stuttered: the reflections of each 32-block square were packed on the render thread as the player came near, up to 0.13 s a frame, and again as each structure of the square came into range. A background worker packs them now, once a square (batch `2026-12-30-reactor-world-crash`; commit `5cc0e71b0`).
+- Cable sockets take 28 % less time to draw each frame (commit `706a06db9`).
+
 ## [0.47.2] - 2026-12-31
 
 Batch `2026-12-30-reactor-world-crash`.

@@ -49,14 +49,17 @@ final class QuadMesh {
         return mesh;
     }
 
-    /** Writes the quads at {@code pose} in {@code tint} (0: each quad's own colour) at {@code alpha}, one texture point and one light for all. */
+    /**
+     * Writes the quads at {@code pose} in {@code tint} (0: each quad's own colour) at {@code alpha}, one texture point and one light for all;
+     * each vertex in one call, which a buffer of the entity format writes straight to memory.
+     */
     void write(PoseStack.Pose pose, VertexConsumer consumer, int tint, int alpha, float u, float v, int light) {
         for (int quad = 0; quad < colours.length; quad++) {
-            int c = tint != 0 ? tint : colours[quad], red = c >> 16 & 255, green = c >> 8 & 255, blue = c & 255;
+            int colour = alpha << 24 | (tint != 0 ? tint : colours[quad]) & 0xffffff;
             for (int at = 12 * quad, end = at + 12; at < end; at += 3) {
                 var p = pose.pose().transformPosition(positions[at], positions[at + 1], positions[at + 2], POSITION);
                 var n = pose.transformNormal(normals[at], normals[at + 1], normals[at + 2], NORMAL);
-                consumer.addVertex(p.x, p.y, p.z).setColor(red, green, blue, alpha).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(n.x, n.y, n.z);
+                consumer.addVertex(p.x, p.y, p.z, colour, u, v, OverlayTexture.NO_OVERLAY, light, n.x, n.y, n.z);
             }
         }
     }
