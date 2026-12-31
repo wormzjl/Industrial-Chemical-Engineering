@@ -64,6 +64,14 @@ public final class ShapeRasterizer {
     private static final BoundedCache<EquipmentShape, Geometry> LOW_GEOMETRIES = new BoundedCache<>(16, GEOMETRY_FACETS, g -> g.mesh.facets().size());
     private static final BoundedCache<EquipmentShape, Geometry> FINE_GEOMETRIES = new BoundedCache<>(16, GEOMETRY_FACETS, g -> g.mesh.facets().size());
     /**
+     * What is asked of a shape on every tick or frame, apart from its facets: a plant of 107 shapes, each asked for its
+     * node's cell once a second, dropped and rebuilt every geometry (batch 2026-12-30-reactor-world-crash).
+     */
+    private static final BoundedCache<EquipmentShape, Facts> FACTS = new BoundedCache<>(1024);
+    /** The parts drawn every frame, likewise. */
+    private static final BoundedCache<Drawn, List<Moving>> MOVING = new BoundedCache<>(256);
+    private static final BoundedCache<Drawn, Floating> FLOATING = new BoundedCache<>(256);
+    /**
      * Whether geometries keep their facets to draw cells ({@link #surface}, {@link #facetArea}). A dedicated server never draws:
      * once a vessel's layout is known it keeps only the cell tables, the ports and the solid test ({@link #serverOnly}).
      */
@@ -83,6 +91,25 @@ public final class ShapeRasterizer {
         GEOMETRIES.clear();
         LOW_GEOMETRIES.clear();
         FINE_GEOMETRIES.clear();
+        FACTS.clear();
+        MOVING.clear();
+        FLOATING.clear();
+    }
+
+    /** A shape at one detail. */
+    private record Drawn(EquipmentShape shape, RenderDetail detail) {
+    }
+
+    /** A shape's layout, ports and places, as its {@link Geometry} works them out once; holds no facet of its mesh. */
+    private record Facts(Layout layout, List<Port> ports, List<Shaft> shafts, @Nullable Cell fluidCell, List<Cell> fluidCells, @Nullable Cell terminal,
+                         @Nullable ForgePort forgePort, @Nullable ItemPort itemInlet, @Nullable ItemPort ashOutlet, List<Set<Cell>> nozzleCells, boolean skylight,
+                         boolean floats, @Nullable Roof roof, EquipmentServices.Plan services, EquipmentSigns.Plan signs, EquipmentInstruments.Plan instruments) {
+    }
+
+    private static Facts facts(EquipmentShape shape) {
+        var facts = FACTS.get(shape);
+        if (facts == null) FACTS.put(shape, facts = geometry(shape).facts());
+        return facts;
     }
 
     public record Cell(int x, int y, int z) {
@@ -147,7 +174,7 @@ public final class ShapeRasterizer {
     }
 
     public static Layout layout(EquipmentShape shape) {
-        return geometry(shape).layout;
+        return facts(shape).layout;
     }
 
     /** The key of a cell with every nozzle unconnected. */
@@ -242,10 +269,10 @@ public final class ShapeRasterizer {
     }
 
     /** Canonical physical service layout, shared by both render profiles and both wired media. */
-    public static EquipmentServices.Plan services(EquipmentShape shape) {return geometry(shape).services;}
+    public static EquipmentServices.Plan services(EquipmentShape shape) {return facts(shape).services;}
     /** The shape's safety sign plates ({@link EquipmentSigns}), in its box. */
-    public static EquipmentSigns.Plan signs(EquipmentShape shape) {return geometry(shape).signs;}
-    public static EquipmentInstruments.Plan instruments(EquipmentShape shape) {return geometry(shape).instruments;}
+    public static EquipmentSigns.Plan signs(EquipmentShape shape) {return facts(shape).signs;}
+    public static EquipmentInstruments.Plan instruments(EquipmentShape shape) {return facts(shape).instruments;}
 
     /** Constructor ghost: the complete neutral-pose drawing, including moving parts and unconnected nozzles. */
     public static List<Polygon> renderPreview(EquipmentShape shape, RenderDetail detail) {
@@ -434,7 +461,10 @@ public final class ShapeRasterizer {
     public static List<Moving> moving(EquipmentShape shape) { return moving(shape, RenderDetail.NORMAL); }
     public static List<Moving> moving(EquipmentShape shape, RenderDetail detail) {
         if (!drawing) throw new IllegalStateException("A dedicated server keeps no surfaces");
-        return geometry(shape, detail).moving();
+        var key = new Drawn(shape, detail);
+        var parts = MOVING.get(key);
+        if (parts == null) MOVING.put(key, parts = geometry(shape, detail).moving());
+        return parts;
     }
 
     /**
@@ -501,7 +531,11 @@ public final class ShapeRasterizer {
     public static @Nullable Floating floating(EquipmentShape shape) { return floating(shape, RenderDetail.NORMAL); }
     public static @Nullable Floating floating(EquipmentShape shape, RenderDetail detail) {
         if (!drawing) throw new IllegalStateException("A dedicated server keeps no surfaces");
-        return geometry(shape, detail).floating();
+        if (!facts(shape).floats) return null;
+        var key = new Drawn(shape, detail);
+        var parts = FLOATING.get(key);
+        if (parts == null) FLOATING.put(key, parts = geometry(shape, detail).floating());
+        return parts;
     }
 
     /**
@@ -535,7 +569,7 @@ public final class ShapeRasterizer {
 
     /** A floating-roof tank's {@link Roof}, or null for any other shape. */
     public static @Nullable Roof roof(EquipmentShape shape) {
-        return geometry(shape).roof();
+        return facts(shape).roof;
     }
 
     /** Greedy merge of the cell's solid sampled at {@link #SOLID_RESOLUTION}: along z, then x, then y. */
@@ -694,12 +728,12 @@ public final class ShapeRasterizer {
 
     /** The nozzles as fluid ports, in the order of {@link EquipmentShape#nozzles()}. */
     public static List<Port> ports(EquipmentShape shape) {
-        return geometry(shape).ports;
+        return facts(shape).ports;
     }
 
     /** A machine's shaft ends, in its design's order; none for a vessel or a unit without a shaft. */
     public static List<Shaft> shafts(EquipmentShape shape) {
-        return geometry(shape).shafts;
+        return facts(shape).shafts;
     }
 
     /** A fluid converter's Forge fluid port (batch 2026-11-12-fluid-conversion, W3): the cell behind its face and the face's outward step. */
@@ -707,7 +741,7 @@ public final class ShapeRasterizer {
 
     /** A fluid converter's Forge fluid port, or null for any other shape. */
     public static @Nullable ForgePort forgePort(EquipmentShape shape) {
-        return geometry(shape).forgePort;
+        return facts(shape).forgePort;
     }
 
     /**
@@ -718,17 +752,17 @@ public final class ShapeRasterizer {
 
     /** A solid fire's item inlet (its feeder hopper's open top), or null for a shape with none. */
     public static @Nullable ItemPort itemInlet(EquipmentShape shape) {
-        return geometry(shape).itemInlet;
+        return facts(shape).itemInlet;
     }
 
     /** A solid fire's ash outlet, or null for a shape with none. */
     public static @Nullable ItemPort ashOutlet(EquipmentShape shape) {
-        return geometry(shape).ashOutlet;
+        return facts(shape).ashOutlet;
     }
 
     /** The FE terminal cell: the cell inside the service case behind its FE gland (batch 2026-12-01-equipment-visual-refinements), or null. */
     public static @Nullable Cell terminal(EquipmentShape shape) {
-        return geometry(shape).terminal;
+        return facts(shape).terminal;
     }
 
     /**
@@ -782,7 +816,7 @@ public final class ShapeRasterizer {
 
     /** The cells nozzle {@code k} may reach at its largest size: those whose keys carry its size. */
     public static Set<Cell> nozzleCells(EquipmentShape shape, int k) {
-        return geometry(shape).nozzleCells.get(k);
+        return facts(shape).nozzleCells.get(k);
     }
 
     /** Cells to redraw when a connected line's finish changes, including its authored continuation. */
@@ -802,7 +836,7 @@ public final class ShapeRasterizer {
      * bottom line; a mover's suction nozzle cell, a steam turbine's steam inlet cell (W3); null for other columns and units.
      */
     public static @Nullable Cell fluidCell(EquipmentShape shape) {
-        return geometry(shape).fluidCell;
+        return facts(shape).fluidCell;
     }
 
     /** Every node cell of {@code shape}, one per registration: a heat unit's in its sides' order ({@link HeatSides#of}), then a kettle's pool's. */
@@ -810,7 +844,7 @@ public final class ShapeRasterizer {
     public static final List<EquipmentShape.Role> STILL_DEVICES = List.of(EquipmentShape.Role.WATER_INLET, EquipmentShape.Role.DISTILLATE, EquipmentShape.Role.VENT, EquipmentShape.Role.FUEL);
 
     public static List<Cell> fluidCells(EquipmentShape shape) {
-        return geometry(shape).fluidCells;
+        return facts(shape).fluidCells;
     }
 
     /**
@@ -822,7 +856,7 @@ public final class ShapeRasterizer {
      * its shadow on the ground under it.
      */
     public static boolean skylight(EquipmentShape shape) {
-        return geometry(shape).skylight;
+        return facts(shape).skylight;
     }
 
     /** Surface polygons of the cell at its actual position, without key normalization; {@code codes} as {@link #cellCodes}. */
@@ -2034,6 +2068,11 @@ public final class ShapeRasterizer {
         }
 
         private volatile List<Moving> moving;
+
+        /** What {@link #FACTS} keeps of this geometry. */
+        Facts facts() {
+            return new Facts(layout, ports, shafts, fluidCell, fluidCells, terminal, forgePort, itemInlet, ashOutlet, nozzleCells, skylight, unit != null && unit.floating != null, roof(), services, signs, instruments);
+        }
 
         /** The unit's moving parts, cut and gathered once (the client asks for them as it meets the unit). */
         List<Moving> moving() {

@@ -34,7 +34,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.LongToIntFunction;
@@ -90,13 +89,11 @@ public final class EquipmentReflectionRenderer {
         }
     }
 
-    /** Meshes by shape and detail; equal structures share one. Bounded: a region merge rebuilds what it misses. */
-    private static final Map<Key, ReflectionMesh> MESHES = new LinkedHashMap<>(16, .75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<Key, ReflectionMesh> eldest) {
-            return size() > 64;
-        }
-    };
+    /**
+     * Meshes by shape and detail; equal structures share one. Bounded by vertices (25 bytes each): a region merge rebuilds
+     * what it misses on the render thread, up to 70 ms a large shape, and a refinery has over a hundred shapes.
+     */
+    private static final BoundedCache<Key, ReflectionMesh> MESHES = new BoundedCache<>(512, 2_000_000, ReflectionMesh::vertices);
     private static final Map<Long, Region> REGIONS = new HashMap<>();
     // Detail and level changes clear both caches. Common straight runs share a single local mesh.
     private static final BoundedCache<PipeSurface, ReflectionMesh> PIPE_MESHES =
