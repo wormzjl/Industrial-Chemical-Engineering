@@ -10,16 +10,14 @@ import com.wormzjl.icheme.client.fx.FxShaderProgram;
 import com.wormzjl.icheme.client.fx.FxShaders;
 import com.wormzjl.icheme.client.model.EquipmentShellModel;
 import com.wormzjl.icheme.client.model.FluidDeviceModel;
-import com.wormzjl.icheme.client.model.PipeSurface;
 import com.wormzjl.icheme.client.model.ReflectionDepth;
 import com.wormzjl.icheme.client.model.ReflectionLaw;
 import com.wormzjl.icheme.client.model.ReflectionMesh;
-import com.wormzjl.icheme.science.equipment.EquipmentShape;
-import com.wormzjl.icheme.science.equipment.BoundedCache;
 import com.wormzjl.icheme.science.equipment.RenderDetail;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.LoadedEquipment;
-import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.HashCommon;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -34,8 +32,10 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.LongToIntFunction;
 
 /**
@@ -45,7 +45,7 @@ import java.util.function.LongToIntFunction;
  * keeps {@code 1 - F} of what the chunk mesh drew there and adds a grey sheen and the sun's highlight ({@link ReflectionLaw}): depth
  * test LEQUAL with no depth write, each vertex's clip-space depth biased by {@link ReflectionDepth#pull}, back faces culled
  * as the shells are. As {@link EquipmentBodyRenderer}, the structures whose origins share a {@link #REGION}-block square
- * are merged into one indexed static mesh, merged again (one a frame) when a member or its light changes, and drawn in one call
+ * are merged into one indexed static mesh, packed again by a worker ({@link ReflectionMerge}) when a member or its light changes, and drawn in one call
  * per square in view; squares beyond the range are released. While the pass draws, the chunk mesh bakes no sheen
  * ({@code ShellVariant.REFLECTED}).
  *
@@ -62,16 +62,17 @@ public final class EquipmentReflectionRenderer {
     /** The pass's breaker: a failure turns it off for the session. */
     public static final FxGuard GUARD = FxGuard.effect("equipment_reflection");
 
-    private record Key(EquipmentShape shape, RenderDetail detail) {}
-
-    private record Member(BlockPos origin, EquipmentShape shape) {}
+    /** Squares packed at a time on the background workers, beside the chunk meshes. */
+    private static final int JOBS = 2;
 
     private static final class Region {
         final BlockPos corner;
         long signature;
         boolean dirty;
-        List<Member> members = List.of();
+        List<ReflectionMerge.Member> members = List.of();
         @Nullable PipeReflectionIndex.Region pipes;
+        /** The mesh a worker is packing; the square draws its last buffer until this one is uploaded. */
+        @Nullable CompletableFuture<ReflectionMerge> pending;
         @Nullable VertexBuffer buffer;
         @Nullable RegionLightSamples sky;
         @Nullable AABB box;
@@ -86,18 +87,13 @@ public final class EquipmentReflectionRenderer {
             if (buffer != null) buffer.close();
             buffer = null;
             sky = null;
+            // Whether it is done or still packing, its memory goes back.
+            if (pending != null) pending.thenAccept(ReflectionMerge::close);
+            pending = null;
         }
     }
 
-    /**
-     * Meshes by shape and detail; equal structures share one. Bounded by vertices (25 bytes each): a region merge rebuilds
-     * what it misses on the render thread, up to 70 ms a large shape, and a refinery has over a hundred shapes.
-     */
-    private static final BoundedCache<Key, ReflectionMesh> MESHES = new BoundedCache<>(512, 2_000_000, ReflectionMesh::vertices);
     private static final Map<Long, Region> REGIONS = new HashMap<>();
-    // Detail and level changes clear both caches. Common straight runs share a single local mesh.
-    private static final BoundedCache<PipeSurface, ReflectionMesh> PIPE_MESHES =
-            new BoundedCache<>(512, 512_000, ReflectionMesh::vertices);
     private static final BlockPos.MutableBlockPos SKY_CURSOR = new BlockPos.MutableBlockPos();
     private static @Nullable RenderDetail builtDetail;
     private static @Nullable ClientLevel builtLevel;
@@ -170,15 +166,16 @@ public final class EquipmentReflectionRenderer {
         double keep = range + 1.5 * REGION;
         long tick = level.getGameTime();
 
-        // Members within the range (and half a region more); a hash of what the regions are built from.
+        // The structures, and which stand within the range (and half a region more): a hash of what the regions are built from.
         var structures = EquipmentShellBlockEntity.clientStructures(level);
         long hash = System.identityHashCode(level) * 31L + range;
         int count = 0;
         for (var structure : structures) {
             var shape = structure.shape();
             var origin = structure.origin();
-            if (shape == null || structure.distanceSqr(camera.x, camera.y, camera.z) > keep * keep) continue;
-            hash = (hash * 31 + origin.asLong()) * 31 + System.identityHashCode(shape);
+            if (shape == null) continue;
+            boolean near = structure.distanceSqr(camera.x, camera.y, camera.z) <= keep * keep;
+            hash = ((hash * 31 + origin.asLong()) * 31 + System.identityHashCode(shape)) * 31 + (near ? 1 : 0);
             count++;
         }
         long pipeRevision = PipeReflectionIndex.revision(level);
@@ -195,23 +192,37 @@ public final class EquipmentReflectionRenderer {
             skyTick = tick;
             LongToIntFunction readSky = pos -> level.getBrightness(LightLayer.SKY, SKY_CURSOR.set(pos));
             for (var region : REGIONS.values()) {
-                if (!region.dirty && region.sky != null && region.sky.changed(tick, readSky)) region.dirty = true;
+                if (!region.dirty && region.pending == null && region.sky != null && region.sky.changed(tick, readSky)) region.dirty = true;
             }
         }
 
-        // Merge at most one changed region this frame, the nearest in view first.
-        var frustum = event.getFrustum();
-        Region next = null;
-        double best = Double.MAX_VALUE;
+        // Upload at most one packed region this frame, then have the changed ones packed, the nearest in view first.
+        int running = 0;
+        boolean uploaded = false;
         for (var region : REGIONS.values()) {
-            if (!region.dirty) continue;
-            double d = distanceSqr(region.corner, camera.x, camera.z) - (region.box != null && frustum.isVisible(region.box) ? 1e9 : 0);
-            if (d < best) {
-                best = d;
-                next = region;
+            if (region.pending == null) continue;
+            if (!uploaded && region.pending.isDone()) {
+                upload(region);
+                uploaded = true;
+            } else {
+                running++;
             }
         }
-        if (next != null) merge(next, level, detail, tick);
+        var frustum = event.getFrustum();
+        for (; running < JOBS; running++) {
+            Region next = null;
+            double best = Double.MAX_VALUE;
+            for (var region : REGIONS.values()) {
+                if (!region.dirty || region.pending != null) continue;
+                double d = distanceSqr(region.corner, camera.x, camera.z) - (region.box != null && frustum.isVisible(region.box) ? 1e9 : 0);
+                if (d < best) {
+                    best = d;
+                    next = region;
+                }
+            }
+            if (next == null) break;
+            pack(next, level, detail, tick);
+        }
 
         var view = ClientConfig.lodView(event.getProjectionMatrix().m11(), mc.getWindow().getHeight());
         boolean set = false;
@@ -293,133 +304,114 @@ public final class EquipmentReflectionRenderer {
         return dx * dx + dz * dz;
     }
 
-    /** This frame's members of each region; a region whose signature changed is marked to merge, one with none left is released. */
+    /**
+     * The regions to draw and their members. A region is taken in when a structure of it comes within {@code keep} or its
+     * pipes within the range, and let go a region farther out, so that walking to and fro packs nothing again. It holds every
+     * loaded structure whose origin lies in it: taken one by one as they came into range, each packed the region again. A
+     * region whose signature changed is marked to pack; one let go is released.
+     */
     private static void regions(ClientLevel level, java.util.Collection<LoadedEquipment.Structure> structures,
             double x, double y, double z, double keep, long cameraRegion, int range) {
-        var now = new HashMap<Long, List<Member>>();
+        var members = new HashMap<Long, List<ReflectionMerge.Member>>();
+        var now = new HashSet<Long>();
+        double stay = keep + REGION;
         for (var structure : structures) {
             var shape = structure.shape();
             var origin = structure.origin();
-            if (shape == null || structure.distanceSqr(x, y, z) > keep * keep) continue;
+            if (shape == null) continue;
             long id = ReflectionMesh.region(origin.getX(), origin.getZ());
-            now.computeIfAbsent(id, k -> new ArrayList<>()).add(new Member(origin, shape));
+            members.computeIfAbsent(id, k -> new ArrayList<>()).add(new ReflectionMerge.Member(origin, shape));
+            double d = structure.distanceSqr(x, y, z);
+            if (d <= keep * keep || d <= stay * stay && REGIONS.containsKey(id)) now.add(id);
         }
         // Only consult occupied pipe cells on rebuild. A one-region margin covers protruding fitting geometry.
         int rx = (int) (cameraRegion >> 32), rz = (int) cameraRegion;
         int radius = Math.ceilDiv(range, REGION) + 1;
-        for (int i = rx - radius; i <= rx + radius; i++) {
-            for (int j = rz - radius; j <= rz + radius; j++) {
+        for (int i = rx - radius - 1; i <= rx + radius + 1; i++) {
+            for (int j = rz - radius - 1; j <= rz + radius + 1; j++) {
                 long id = ReflectionMesh.region(i * REGION, j * REGION);
-                if (PipeReflectionIndex.region(level, id) != null) now.putIfAbsent(id, List.of());
+                boolean near = Math.max(Math.abs(i - rx), Math.abs(j - rz)) <= radius;
+                if ((near || REGIONS.containsKey(id)) && PipeReflectionIndex.region(level, id) != null) now.add(id);
             }
         }
         var gone = REGIONS.entrySet().iterator();
         while (gone.hasNext()) {
             var e = gone.next();
-            if (!now.containsKey(e.getKey())) {
+            if (!now.contains(e.getKey())) {
                 e.getValue().close();
                 gone.remove();
             }
         }
-        for (var e : now.entrySet()) {
-            long id = e.getKey();
+        for (long id : now) {
             var region = REGIONS.get(id);
             if (region == null) {
                 region = new Region(new BlockPos((int) (id >> 32) * REGION, 0, (int) id * REGION));
                 region.dirty = true;
                 REGIONS.put(id, region);
             }
-            long signature = signature(e.getValue());
+            var held = members.getOrDefault(id, List.of());
+            long signature = signature(held);
             var pipes = PipeReflectionIndex.region(level, id);
             if (region.dirty || signature != region.signature || region.pipes != pipes) {
                 region.signature = signature;
-                region.members = e.getValue();
+                region.members = held;
                 region.pipes = pipes;
                 region.dirty = true;
             }
         }
     }
 
-    private static long signature(List<Member> members) {
+    /** Changes with a member's origin or shape object, not with the order the members come in. */
+    private static long signature(List<ReflectionMerge.Member> members) {
         long h = members.size();
-        for (var m : members)
-            h = (h * 31 + m.origin().asLong()) * 31 + System.identityHashCode(m.shape());
+        for (var m : members) h += HashCommon.mix(m.origin().asLong() * 31 + System.identityHashCode(m.shape()));
         return h;
     }
 
-    /**
-     * One region's mesh from its members' meshes, offset from the region's corner: each vertex's sky light in Color's
-     * alpha, head-on sheen and grazing gain in UV0, the highlight's power and strength x 100 in UV2, and the smooth normal
-     * in Normal. Equipment bodies sample outside the face. Pipe surfaces, including tagged equipment pipework,
-     * interpolate the surrounding sky light.
-     */
-    private static void merge(Region region, ClientLevel level, RenderDetail detail, long tick) {
+    /** Has a worker pack {@code region} as it is now; a change from here on marks it again. */
+    private static void pack(Region region, ClientLevel level, RenderDetail detail, long tick) {
         region.dirty = false;
-        region.close();
-        region.triangles = region.vertices = region.bufferBytes = 0;
-        var c = region.corner;
-        var skyLights = new Long2IntOpenHashMap();
-        var cursor = new BlockPos.MutableBlockPos();
-        LongToIntFunction read = pos -> level.getBrightness(LightLayer.SKY, cursor.set(pos));
-        LongToIntFunction sky = pos -> skyLights.computeIfAbsent(pos, read);
-        try (var packed = new ReflectionVertexBuffer()) {
-            double size = 0;
-            for (var member : region.members) {
-                var shape = member.shape();
-                var mesh = MESHES.computeIfAbsent(new Key(shape, detail), k -> ReflectionMesh.of(k.shape(), k.detail()));
-                append(packed, member.origin(), c, mesh, sky, false);
-                size = Math.max(size, Math.max(shape.sizeX(), Math.max(shape.sizeY(), shape.sizeZ())));
-            }
-            if (region.pipes != null) {
-                for (var cell : region.pipes.cells()) {
-                    for (var surface : cell.sources()) {
-                        var mesh = PIPE_MESHES.computeIfAbsent(surface, key -> key.mesh(detail));
-                        append(packed, cell.pos(), c, mesh, sky, true);
-                    }
-                }
-            }
-            if (packed.indexCount() == 0) return;
-            try (var built = packed.build()) {
-                var state = built.drawState();
-                var buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
-                try {
-                    buffer.bind();
-                    buffer.upload(built);
-                    region.buffer = buffer;
-                } finally {
-                    VertexBuffer.unbind();
-                    if (region.buffer == null) buffer.close();
-                }
-                region.triangles = state.indexCount() / 3;
-                region.vertices = state.vertexCount();
-                region.bufferBytes = state.vertexCount() * state.format().getVertexSize() + state.indexCount() * state.indexType().bytes;
-                // Pre-merge interior samples are needed too: a new shadow can restore the tiled triangles.
-                region.sky = new RegionLightSamples(skyLights, tick, c.hashCode());
-                region.box = packed.bounds().move(c);
-                region.size = region.pipes == null ? size : Math.max(size,
-                        Math.max(region.box.getXsize(), Math.max(region.box.getYsize(), region.box.getZsize())));
-            }
-        }
+        var corner = region.corner;
+        var members = List.copyOf(region.members);
+        var pipes = region.pipes == null ? List.<PipeReflectionIndex.Cell>of() : region.pipes.cells();
+        region.pending = CompletableFuture.supplyAsync(() -> {
+            var cursor = new BlockPos.MutableBlockPos();
+            return ReflectionMerge.of(corner, members, pipes, detail, pos -> level.getBrightness(LightLayer.SKY, cursor.set(pos)), tick);
+        }, Util.backgroundExecutor());
     }
 
-    private static void append(ReflectionVertexBuffer packed, BlockPos origin, BlockPos corner, ReflectionMesh mesh,
-                               LongToIntFunction sky, boolean pipeSurface) {
-        float dx = origin.getX() - corner.getX(), dy = origin.getY() - corner.getY(), dz = origin.getZ() - corner.getZ();
-        float[] positions = mesh.positions(), normals = mesh.normals();
-        byte[] finishes = mesh.classes();
-        mesh.emit(vertex -> ReflectionSkySamples.vertexAlpha(origin, mesh, vertex, sky, pipeSurface), (vertex, light) -> {
-            int j = 3 * vertex;
-            packed.add(positions[j] + dx, positions[j + 1] + dy, positions[j + 2] + dz,
-                    normals[j], normals[j + 1], normals[j + 2], finishes[vertex], light, mesh.contactLight(vertex));
-        });
+    /** {@code region}'s packed mesh in place of the buffer it drew. A failure of the worker comes out here, to {@link #GUARD}. */
+    private static void upload(Region region) {
+        var pending = region.pending;
+        region.pending = null;
+        try (var merge = pending.join()) {
+            region.close();
+            region.triangles = region.vertices = region.bufferBytes = 0;
+            region.box = merge.box;
+            region.size = merge.size;
+            if (merge.mesh == null) return;
+            var state = merge.mesh.drawState();
+            var buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
+            try {
+                buffer.bind();
+                buffer.upload(merge.mesh);
+                region.buffer = buffer;
+            } finally {
+                VertexBuffer.unbind();
+                if (region.buffer == null) buffer.close();
+            }
+            region.triangles = state.indexCount() / 3;
+            region.vertices = state.vertexCount();
+            region.bufferBytes = state.vertexCount() * state.format().getVertexSize() + state.indexCount() * state.indexType().bytes;
+            region.sky = merge.sky;
+        }
     }
 
     /** Gives every buffer back (logout, a resource reload's new detail, the pass turned off). */
     public static void release() {
         REGIONS.values().forEach(Region::close);
         REGIONS.clear();
-        MESHES.clear();
-        PIPE_MESHES.clear();
+        ReflectionMerge.clear();
         builtLevel = null;
         seenCount = -1;
         skyTick = Long.MIN_VALUE;
