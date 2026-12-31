@@ -15,6 +15,16 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.47.2] - 2026-12-31
+
+Batch `2026-12-30-reactor-world-crash`.
+
+### Fixed
+
+- The game ended while the refinery test world ran: a check valve marked as a unit boundary read a trickle's slope as a demand for 12,000 bar, and the next edit on its network failed on the server thread. The valve now asks for at most four times the highest pressure either line has shown, and a saved offer over which no state is formed is dropped on load (commit `e2c90f1c0`).
+- An edit whose network cannot be rebuilt no longer ends the game: it stays queued and holds that network only, with the reason on its status line, and is tried again at the intervals of a hold (owner 2026-12-30: "Hold that network"; commit `e2c90f1c0`).
+- A plant of more than 64 different pieces of equipment stuttered about once a second, up to 0.24 s a freeze in the refinery test world: the sounds, instruments and shafts asked each machine for a few cells, and each question built the machine's drawing again. The answers now have a cache of their own, on the client and the server: longest frame 27 ms for 237 ms, 1,020 frames a second on average for 773 (commit `ef446deb5`).
+
 ## [0.47.1] - 2026-12-30
 
 ### Changed

@@ -6,6 +6,7 @@ import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
+import com.wormzjl.icheme.science.thermo.PengRobinsonKernel;
 import java.util.*;
 
 /**
@@ -19,7 +20,8 @@ import java.util.*;
  * queued events in batches (every queued event of one tick and one dimension whose owners are aligned), compiling only
  * the connected components of the devices it touched and of the islands it replaces. The compiled form is kept per
  * device, so replacing a component replaces exactly the entries of its devices; an island no event touched is never
- * read, recompiled, materialised or replaced.
+ * read, recompiled, materialised or replaced. An edit whose rebuild a fluid state refuses stays queued and holds only the
+ * islands it is fenced on ({@link #refuse}; owner decision 2026-12-31).
  */
 public final class PhysicalRegistry {
     /** What the registry needs from its world. Called on the owning thread only. */
@@ -86,6 +88,14 @@ public final class PhysicalRegistry {
      */
     private final Map<UUID,Map<Long,Initialized>> validatedStock=new HashMap<>();
     private record Initialized(WorldTopologyLedger.Registration registration,PassiveNetwork.Reservoir reservoir) {}
+    /**
+     * The queued events a fluid state refused to rebuild for ({@link #refuse}): how often in a row, 0 for one of several refused
+     * together, and the online tick of the next try. Each is applied alone. Never saved: a load tries again at once.
+     */
+    private record Refused(int times,long retryTick) {}
+    private final Map<UUID,Refused> refused=new HashMap<>();
+    /** The application under way has its rebuilt networks and is being committed: a failure from here on is a broken rule, not a fluid state. */
+    private boolean committing;
     /** Boundary initialisations (a TP flash each, but for an empty vessel or a void) this registry ran. For tests. */
     private long initializations;
     long initializations(){return initializations;}
@@ -633,14 +643,34 @@ public final class PhysicalRegistry {
     /** Applies what is ready, at most sixteen batches (see the class comment); returns whether one queued a solid recovery. */
     public boolean applyPending() {
         unapplied=0;boolean queuedRecovery=false;
-        for(int count=0;count<16&&topology.hasPendingEvents();count++){var batch=nextBatch();if(batch==null)break;queuedRecovery|=apply(batch);}
+        for(int count=0;count<16&&topology.hasPendingEvents();count++) {
+            var batch=nextBatch();if(batch==null)break;
+            committing=false;
+            try{queuedRecovery|=apply(batch);for(var event:batch.events())refused.remove(event.id());}
+            // What a solver's worker takes as a hold of its network (ProcessSolveJobs), and the kernel's two refusals that are no argument's.
+            catch(IllegalArgumentException|PengRobinsonKernel.NoPhysicalRoot|PengRobinsonKernel.RootCoalescence state){if(committing)throw state;refuse(batch,state);}
+        }
         return queuedRecovery;
+    }
+    /**
+     * A fluid state refused to rebuild the networks of {@code batch}, before anything was committed: the edit stays queued, its islands are held at its
+     * tick with the reason on their status lines, and it is tried again on a hold's ladder ({@link IslandCoordinator#refused}); the rest of the plant runs
+     * on (owner decision 2026-12-31, documentation/2026-12-30-reactor-world-crash). Of several edits applied together each is first tried alone, so only the
+     * failing one waits.
+     */
+    private void refuse(Batch batch,RuntimeException state) {
+        if(batch.events().size()>1){for(var event:batch.events())refused.put(event.id(),new Refused(0,0));return;}
+        var event=batch.events().getFirst();var before=refused.get(event.id());int times=before==null?1:before.times()+1;
+        long wait=host.coordinator().refused(batch.affected(),times,String.valueOf(state.getMessage()));
+        refused.put(event.id(),new Refused(times,Math.addExact(topology.onlineTick(),wait)));
+        com.wormzjl.icheme.IChemE.LOGGER.warn("fluid_edit={} status=REFUSED times={} retry_in_ticks={} devices={} islands={} detail={}",event.id(),times,wait,edited(event),batch.affected(),String.valueOf(state));
     }
     private record Batch(List<WorldTopologyLedger.Event> events,Set<Long> affected,String dimension,long tick) {}
     /**
      * The next batch, or null: in queue order, every event of the first applicable tick and dimension that meets no
      * earlier event left out and whose owners (the islands fenced for it, and the owners of what it touches) are
-     * aligned at its tick. A filter recovery is applied alone. No island snapshot is built here.
+     * aligned at its tick. A filter recovery and an event refused before are applied alone, the latter not before its next try.
+     * No island snapshot is built here.
      */
     private Batch nextBatch() {
         var coordinator=host.coordinator();var taken=new ArrayList<WorldTopologyLedger.Event>();var affected=new HashSet<Long>();String dimension=null;long tick=-1;
@@ -648,12 +678,13 @@ public final class PhysicalRegistry {
         for(var footprint:topology.footprints()) {
             var event=footprint.event();if(tick>=0&&event.tick()>tick)break;
             String eventDimension=footprint.positions().iterator().next().dimension();
-            boolean take=!footprint.meets(blockedIds,blockedPositions)&&(dimension==null||dimension.equals(eventDimension))&&(event.recovery()==null||taken.isEmpty());
+            var before=refused.get(event.id());boolean alone=event.recovery()!=null||before!=null;
+            boolean take=!footprint.meets(blockedIds,blockedPositions)&&(dimension==null||dimension.equals(eventDimension))&&(!alone||taken.isEmpty())&&(before==null||before.retryTick()<=topology.onlineTick());
             Set<Long> owners=take?owners(event):Set.of();
             if(take)take=coordinator.aligned(event.id(),owners);
             if(!take){blockedIds.addAll(footprint.ids());blockedPositions.addAll(footprint.positions());continue;}
             taken.add(event);affected.addAll(owners);dimension=eventDimension;tick=event.tick();
-            if(event.recovery()!=null)break;
+            if(alone)break;
         }
         return taken.isEmpty()?null:new Batch(List.copyOf(taken),Set.copyOf(affected),dimension,tick);
     }
@@ -849,6 +880,7 @@ public final class PhysicalRegistry {
             if (!island.boundaryContacts().isEmpty()) replacementContacts.put(id, island.boundaryContacts());
             if(!island.pipeDiverters().isEmpty())replacementDiverters.put(id,island.pipeDiverters());
         }
+        committing=true;
         var eventIds=new LinkedHashSet<UUID>();for(var event:events)eventIds.add(event.id());
         var preparation=topology.applyBatch(List.copyOf(eventIds),constructed,destroyed,weights,model.tagModel(),nextId);
         var prepared=recovered==null?preparation:topology.withRecovery(preparation,recovered);
@@ -893,6 +925,8 @@ public final class PhysicalRegistry {
             var fresh=new HashSet<Long>();for(var replacement:replacements)fresh.add(replacement.id());
             for(var future:topology.events())for(long owner:reached(future,component.keySet()))
                 if(fresh.contains(owner)&&!coordinator.hasFence(owner,future.id()))coordinator.fence(future.id(),future.tick(),List.of(owner));
+            // An edit refused on a network this batch made anew is tried on the new one at once.
+            refused.replaceAll((id,r)->Collections.disjoint(coordinator.fencedIslands(id),fresh)?r:new Refused(r.times(),0));
         }
         ruptures.forEach(Runnable::run);
         return recovered!=null;

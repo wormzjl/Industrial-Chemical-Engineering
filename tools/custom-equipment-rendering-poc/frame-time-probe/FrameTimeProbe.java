@@ -318,6 +318,18 @@ public final class FrameTimeProbe {
                 ms(sorted, .50), ms(sorted, .95), ms(sorted, .99), String.format("%.2f", count == 0 ? 0 : sorted[count - 1] / 1e6),
                 ms(GPU_FRAME, gpuFrames, .50), ms(GPU_FRAME, gpuFrames, .95), ms(GPU_SCREEN, gpuScreens, .50), ms(GPU_SCREEN, gpuScreens, .95),
                 ms(CPU_SCREEN, cpuScreens, .50), ms(CPU_SCREEN, cpuScreens, .95), gpuFrames, gpuMissed, camera);
+        // Freezes: a mean and a 99 % point hide the one long frame a second that a player sees.
+        var freezes = new StringBuilder();
+        for (int limit : new int[]{17, 33, 50, 100}) {
+            int n = 0;
+            long time = 0;
+            for (long sample : sorted) if (sample >= limit * 1_000_000L) {
+                n++;
+                time += sample;
+            }
+            freezes.append(" over").append(limit).append("ms=").append(n).append(" (").append(String.format("%.2f", time / 1e9)).append(" s)");
+        }
+        LOGGER.info("FPS_PROBE freezes label={}{}", label, freezes);
         var before = loadBefore;
         String name = label;
         double cpuLoad = cpuLoadSamples == 0 ? Double.NaN : cpuLoadSum / cpuLoadSamples;
@@ -968,6 +980,7 @@ public final class FrameTimeProbe {
                     case KETTLE -> com.wormzjl.icheme.runtime.fluid.Noise.kettle(2e6);
                     case PIPE_KNOCK -> com.wormzjl.icheme.runtime.fluid.Noise.knock(1000, 2);
                     case EJECTOR -> com.wormzjl.icheme.runtime.fluid.Noise.ejector(.218, 5.1, 1e6, 1.2e5);
+                    default -> 0;
                 };
                 if (!Double.isFinite(level)) level = 90;
                 COMMANDS.add("tp @s " + x + " " + y + " " + z + " 0 0");

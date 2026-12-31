@@ -18,6 +18,40 @@ import static com.wormzjl.icheme.science.equipment.EquipmentShape.drum;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ShapeRasterizerTest {
+    /**
+     * What the client and the server ask of every machine once a second (its node's cell, ports, shafts, instrument places)
+     * stays known in a plant of more shapes than the facets' cache holds; so do the parts drawn every frame (batch
+     * 2026-12-30-reactor-world-crash: a refinery of 107 shapes rebuilt them all each second, 90 to 200 ms on the render thread).
+     */
+    @Test
+    void aPlantOfManyShapesKeepsWhatIsAskedOfThemEachTick() {
+        var design = UnitDesign.of(Kind.AIR_COOLER);
+        int span = design.defaultLength(design.minSize());
+        var cooler = EquipmentShape.designed(Kind.AIR_COOLER, design.minSize(), span, Heading.NORTH, design.defaultSupport(design.minSize(), span), ProcessUnit.Bank.ONE);
+        var layout = ShapeRasterizer.layout(cooler);
+        var ports = ShapeRasterizer.ports(cooler);
+        var shafts = ShapeRasterizer.shafts(cooler);
+        var nodes = ShapeRasterizer.fluidCells(cooler);
+        var instruments = ShapeRasterizer.instruments(cooler);
+        var moving = ShapeRasterizer.moving(cooler);
+        assertFalse(moving.isEmpty());
+        var asked = new HashSet<EquipmentShape>();
+        for (var heading : Heading.values())
+            for (int size = 3; size <= 7; size++)
+                for (int length = 4; length <= 8; length++) {
+                    var vessel = drum(.5 * size, length, Orientation.HORIZONTAL, heading, 2, List.of(), false);
+                    assertNotNull(ShapeRasterizer.fluidCell(vessel));
+                    asked.add(vessel);
+                }
+        assertEquals(100, asked.size());
+        assertSame(layout, ShapeRasterizer.layout(cooler));
+        assertSame(ports, ShapeRasterizer.ports(cooler));
+        assertSame(shafts, ShapeRasterizer.shafts(cooler));
+        assertSame(nodes, ShapeRasterizer.fluidCells(cooler));
+        assertSame(instruments, ShapeRasterizer.instruments(cooler));
+        assertSame(moving, ShapeRasterizer.moving(cooler));
+    }
+
     @Test
     void aDrumBootShadowsTheJointAndKeepsTheStraightWallLitBelowIt() {
         var shape = drum(4, 10, Orientation.HORIZONTAL, Heading.EAST, 6, List.of(), true);

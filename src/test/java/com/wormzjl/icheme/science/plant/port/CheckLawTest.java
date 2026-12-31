@@ -467,6 +467,28 @@ class CheckLawTest {
         assertEquals(.67, ran.getLast().taken, 1e-3, "taken at the end");
     }
 
+    /**
+     * The hydrogen line of a hydrocracker whose machine stood (the refinery test world, 2026-12-30): its header passed 3.8 kg/s near the greatest speed, a held flow, and the line behind the valve took 1e-6 kg/s at
+     * 12.5 bar on a slope of 2.9e9 Pa s/kg. The law asked the header for 120,000 bar, a pressure no state is formed at. It asks for no more than four times what either line has shown and a tenth over it; the header,
+     * which stands at 15.8 bar, passes nothing there, and is not asked again for what it cannot reach.
+     */
+    @Test
+    void aTrickleAsksForNoPressureFarFromWhatTheLinesHaveShown() {
+        double held = 3.824391458881341, stands = 1577865.2239773162, behind = 1252890.7013;
+        var offer = new CheckLaw.Offer(1275231.8888322525, 5.37, stands, 5.384072474930497);
+        var state = new CheckLaw.State(true, Double.POSITIVE_INFINITY, Double.NaN, held, 0, stands, held, stands, stands, offer, CheckLaw.Swings.NONE);
+        var trickle = new CheckLaw.Side(1e-5, 1.1281714398142398e-6, behind, behind, 2.8537577051692495e9);
+        double account = 239.5;
+        state = CheckLaw.cycle(state, CYCLE, account, new CheckLaw.Side(held * CYCLE, held, 1275231.8888322525, stands, 2.7460446625160088e10), trickle, FIRST);
+        assertTrue(state.offer().voidPressure() > stands, "over what the header stands at, so it tells: " + state.offer().voidPressure());
+        for (int n = 0; n < 20; n++) {
+            assertTrue(state.offer().stands() && state.offer().voidPressure() <= 1.1 * CheckLaw.GROWTH * stands * (1 + 1e-9), "cycle " + n + ": the header is asked for " + state.offer().voidPressure() + " Pa");
+            assertTrue(state.offer().givePressure() <= stands * (1 + 1e-9), "cycle " + n + ": given at " + state.offer().givePressure() + " Pa");
+            // The header against a pressure over its own passes nothing, and shows what it stands at.
+            state = CheckLaw.cycle(state, CYCLE, account, new CheckLaw.Side(0, 0, state.offer().voidPressure(), stands, Double.NaN), trickle, FIRST);
+        }
+    }
+
     /** A slope the solve could not give leaves the law on what it knew: a settled line stays where it is. */
     @Test
     void aMissingSlopeKeepsTheLastLaw() {

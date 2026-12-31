@@ -114,7 +114,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
   `COMPRESSOR_DOOR`, `CABINET_DOOR` and `VALVE_ARROW`; `GEARBOX_FINS` is the finned lower casing's finish.
 - Own sprites, unpainted and stretched once or banded round their part: the automated shutoff valve's package (`ACTUATOR_BODY`, `ACTUATOR_CAN`, `ACTUATOR_COAT`, `ACTUATOR_CASTING`, `ACTUATOR_CAP`, `SWITCH_BOX_LID`, `SWITCH_BOX_SIDE`, `SWITCH_BOX_FRONT`, `POSITION_DOME`, `POSITION_DOME_TOP`, `SOLENOID_BODY`, `SOLENOID_COIL`; `tools/pbr-textures/actuator_textures.py`), the basket strainer in blue epoxy (`STRAINER_BODY` tiled, `STRAINER_POT` with its label, `STRAINER_COVER`), the sign faces (`SIGN_W012`, `SIGN_W017`, `SIGN_W018`, `SIGN_M003`, `SIGN_W021`, `SIGN_P003`; `tools/safety-signs`). A generator's top box faces (`GENERATOR_BOX`) and its round inlet grille (`GENERATOR_GRILLE`) take the body paint.
 - A body flange reaches past its shell at least `Mesh.boltLand(od)` (a nut across its flats and 10 mm either side: 66 mm on a 0.5 m shell, 81 mm from 1 m), so the exchanger's and the kettle's small flanges show their bolts.
-- Caches (`BoundedCache`): the geometry caches of `ShapeRasterizer`, `ProcessUnit`, `NozzleBore`, `ColumnStructure`, the world's collision and roof caches and the client renderers' caches all use it; a bound of N holds N entries; a null is not kept.
+- Caches (`BoundedCache`): the geometry caches of `ShapeRasterizer`, `ProcessUnit`, `NozzleBore`, `ColumnStructure`, the world's collision and roof caches and the client renderers' caches all use it; a bound of N holds N entries; a null is not kept. A `Geometry` is heavy (its facets, 64 shapes or 300,000 facets), so what is asked of a shape on a tick or a frame stands in caches of its own: `Facts` (layout, ports, shafts, node cells, terminal, services, signs, instrument places, roof; 1,024 shapes, about 40 kB each) and the drawn parts (`moving`, `floating`; 256). A new per-tick or per-frame question goes into `Facts`: asked of the geometry, a plant of more than 64 shapes rebuilds them all at each round (batch 2026-12-30-reactor-world-crash).
 - An 80 000-quad ceiling for one unit at its largest size is the drawing budget; no test pins it (offline sweep `tools/new-units/`).
 
 ## Formats
@@ -151,4 +151,4 @@ In `equipmentGates` (`src/test/java/com/wormzjl/icheme/science/equipment/`; run 
 - Fittings, dials and a tank's roof are not baked from a cell key alone: fittings from the pipe's state and drawn geometry, the roof, ladder, level bands, sight-glass liquid and needles per frame ([client-rendering.md](client-rendering.md)).
 - `NozzleBore.proposed` keeps no geometry in the cache: proposed sizes are shapes no world places.
 
-**Snapshot:** `e88b2d8d1`, 2026-12-26 (batch 2026-12-25-pressure-swing-adsorption).
+**Snapshot:** `e88b2d8d1`, 2026-12-26 (batch 2026-12-25-pressure-swing-adsorption). Batch 2026-12-30-reactor-world-crash: `ef446deb5`, 2026-12-31.
