@@ -1,7 +1,6 @@
 package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.runtime.control.ControlFacts;
-import net.minecraft.core.BlockPos;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -9,14 +8,14 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 
 /**
- * Where a unit's pieces stand on a screen, by their tags: one arrangement for its Control station's Flowsheet and its process simulator's, so the two read alike (batch 2026-12-25-amine-absorption,
- * {@code TEST_WORLD_LAYOUT_PLAN.md}, L7). It is the unit's process flow diagram, not its plot: the flow runs from left to right, the high-pressure train in one row, the gas loop back over it, the low pressure
+ * Where a unit's pieces stand on its process simulator's sheet, by their tags (batch 2026-12-25-amine-absorption, {@code TEST_WORLD_LAYOUT_PLAN.md}, L7). Its Control station's page reads in the same order and is
+ * drawn wider ({@link UnitPage}). It is the unit's process flow diagram, not its plot: the flow runs from left to right, the high-pressure train in one row, the gas loop back over it, the low pressure
  * under it. A motor has no tile on either screen.
  *
  * @param cells each tag's cell, columns from the left and rows from the top
  */
 record UnitSheet(Map<String, Cell> cells) {
-    /** The most columns and rows a unit takes: a big screen of 11 by 6 panels shows all of it at full size. A column takes three columns and five rows of them (six over a kettle), an absorber two and five. */
+    /** The most columns and rows a unit takes. A trickle-bed reactor takes one column and four rows of them, a column takes three columns and five rows of them (six over a kettle), an absorber two and five. */
     static final int COLUMNS = 15, ROWS = 10;
 
     record Cell(int column, int row) {
@@ -41,15 +40,6 @@ record UnitSheet(Map<String, Cell> cells) {
         return cell;
     }
 
-    /** The places of a Control station's tiles, each piece's by its origin's key ({@link YardKit#key}): those of {@code units} that have a cell. */
-    Map<String, ControlFacts.Place> places(Map<String, BlockPos> units) {
-        var out = new LinkedHashMap<String, ControlFacts.Place>();
-        units.forEach((tag, origin) -> {
-            if (cells.containsKey(tag)) out.put(YardKit.key(origin), cell(tag).place());
-        });
-        return out;
-    }
-
     /**
      * U-300: the make-up comes in at the top left and meets the recycle gas, which runs back from D-301 over the train; the absorber stands behind D-301, and the stripper at the right edge, where its products
      * leave.
@@ -63,7 +53,7 @@ record UnitSheet(Map<String, Cell> cells) {
         s.right(0, 12, HydroUnit.STRIPPER);
         s.right(1, 3, HydroUnit.QUENCH_SPLIT);
         s.right(2, 0, HydroUnit.CHARGE_PUMP, HydroUnit.FEED_EXCHANGER, HydroUnit.HEATER, HydroUnit.REACTOR, HydroUnit.HYDROGEN_EXCHANGER, HydroUnit.WASH_MIXER, HydroUnit.EFFLUENT_COOLER, HydroUnit.HP_SEPARATOR);
-        s.right(3, 4, HydroUnit.WASH_PUMP);
+        s.right(3, 5, HydroUnit.WASH_PUMP);
         s.right(3, 7, HydroUnit.LETDOWN);
         s.right(4, 7, HydroUnit.LP_SEPARATOR);
         s.right(5, 4, HydroUnit.STRIPPER_EXCHANGER);
@@ -85,15 +75,15 @@ record UnitSheet(Map<String, Cell> cells) {
         s.right(2, 0, HydroResidueUnit.CHARGE_PUMP, HydroResidueUnit.FEED_EXCHANGER, HydroResidueUnit.HEATER, HydroResidueUnit.REACTOR, HydroResidueUnit.SECOND_REACTOR, HydroResidueUnit.HYDROGEN_EXCHANGER,
                 HydroResidueUnit.HOT_SEPARATOR, HydroResidueUnit.WASH_MIXER, HydroResidueUnit.GAS_COOLER, HydroResidueUnit.COLD_SEPARATOR, HydroResidueUnit.COLD_LETDOWN);
         s.right(4, 1, HydroResidueUnit.BYPASS_MIXER);
-        s.right(4, 3, HydroResidueUnit.BYPASS_SPLIT);
+        s.right(4, 2, HydroResidueUnit.BYPASS_SPLIT);
         s.right(3, 6, HydroResidueUnit.HOT_LETDOWN);
         s.right(4, 6, HydroResidueUnit.HOT_FLASH);
         s.right(4, 10, HydroResidueUnit.COLD_FLASH);
         s.down(0, 5, HydroResidueUnit.HOT_OIL_VALVE, HydroResidueUnit.COLD_OIL_VALVE, HydroResidueUnit.FLASH_GAS_VALVE);
         s.right(6, 1, HydroResidueUnit.FEED_MIXER);
-        s.right(5, 2, HydroResidueUnit.STRIPPER);
-        s.right(8, 5, HydroResidueUnit.SURGE_DRUM, HydroResidueUnit.OIL_PUMP, HydroResidueUnit.COLUMN_HEATER);
-        s.right(5, 8, HydroResidueUnit.FRACTIONATOR);
+        s.right(7, 2, HydroResidueUnit.STRIPPER);
+        s.right(9, 5, HydroResidueUnit.SURGE_DRUM, HydroResidueUnit.OIL_PUMP, HydroResidueUnit.COLUMN_HEATER);
+        s.right(7, 8, HydroResidueUnit.FRACTIONATOR);
         return s.sheet();
     }
 
@@ -113,9 +103,9 @@ record UnitSheet(Map<String, Cell> cells) {
                 HydroCrackerUnit.TREATER_COOLER, HydroCrackerUnit.TREATER_SEPARATOR);
         s.right(3, 4, HydroCrackerUnit.CRACKER_GAS_VALVE);
         s.right(3, 7, HydroCrackerUnit.TREATER_LETDOWN);
-        s.right(4, 0, HydroCrackerUnit.OIL_PUMP, HydroCrackerUnit.GAS_HEATER);
-        s.right(4, 3, HydroCrackerUnit.CRACKER, HydroCrackerUnit.CRACKER_GAS_EXCHANGER);
-        s.right(4, 7, HydroCrackerUnit.FLASH_DRUM);
+        s.right(6, 0, HydroCrackerUnit.OIL_PUMP, HydroCrackerUnit.GAS_HEATER);
+        s.right(6, 3, HydroCrackerUnit.CRACKER, HydroCrackerUnit.CRACKER_GAS_EXCHANGER);
+        s.right(6, 7, HydroCrackerUnit.FLASH_DRUM);
         s.right(5, 5, HydroCrackerUnit.PRODUCT_EXCHANGER);
         s.right(6, 8, HydroCrackerUnit.BOTTOMS_SPLIT);
         s.right(6, 11, HydroCrackerUnit.COLUMN_HEATER);

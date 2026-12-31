@@ -265,8 +265,8 @@ public final class SourWaterRig extends HydroUnitRig {
     }
 
     @Override
-    UnitSheet sheet() {
-        return UnitSheet.sourWater();
+    UnitPage page() {
+        return UnitPages.sourWater();
     }
 
     @Override

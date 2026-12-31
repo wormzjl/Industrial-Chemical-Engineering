@@ -299,6 +299,31 @@ class PlantOverlayTest {
         }
     }
 
+    /** A loop's lines show at all times, so they go round the equipment; a program's, which reads and moves many things, only while it or its reading is picked. */
+    @Test
+    void aLoopsLinesGoRoundTheEquipmentAndAProgramsShowWhilePicked() {
+        var drum = PlantKinds.structure(EquipmentShape.Kind.DRUM, true, null);
+        var tiles = List.of(tile("V-0001", drum, Params.none(), List.of(1L), 0, 0, true, List.of()), tile("V-0002", drum, Params.none(), List.of(2L), 140, 0, true, List.of()),
+                tile("V-0003", drum, Params.none(), List.of(3L), 280, 0, true, List.of()));
+        var layout = PlantOverlay.layout(new PlantSheet(tiles, List.of(), 0), M);
+        var from = new PlantBubbles.Anchor("V-0001", "", "", "");
+        var to = new PlantBubbles.Anchor("V-0003", "", "", "");
+        var overlay = PlantOverlay.place(layout, List.of(new PlantBubbles.Bubble("LT-0001", "lt", false, "LT", "", from, List.of(), List.of()),
+                new PlantBubbles.Bubble("LIC-0001", "lic", true, "LIC", "", to, List.of("lt"), List.of(to)),
+                new PlantBubbles.Bubble("LC-0002", "xc", true, PlantBubbles.PROGRAM, "", to, List.of("lt"), List.of(to))), b -> 40);
+        assertEquals(4, overlay.signals().size());
+        for (var signal : overlay.signals()) {
+            boolean program = signal.controller().equals("xc");
+            assertEquals(!program, signal.shown(null));
+            assertTrue(signal.shown(signal.controller()));
+            assertEquals(!program || !signal.reading().isEmpty(), signal.shown("lt"));
+            int[] p = signal.points();
+            if (!program) for (int i = 0; i + 3 < p.length; i += 2)
+                for (var box : layout.boxes()) assertFalse(PlantOverlay.meet(PlantOverlay.grow(box.rect(), -1), new Rect(Math.min(p[i], p[i + 2]), Math.min(p[i + 1], p[i + 3]),
+                        Math.abs(p[i + 2] - p[i]) + 1, Math.abs(p[i + 3] - p[i + 1]) + 1)), box.unit().id());
+        }
+    }
+
     @Test
     void aPressOnAPartPicksTheMemberAndOnTheTowerTheColumn() {
         var plant = plant();

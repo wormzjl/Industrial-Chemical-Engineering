@@ -233,6 +233,28 @@ class PlantSheetTest {
         assertEquals(world.streams(), pinned.streams());
     }
 
+    /** On a sheet the player arranged a valve they have not placed stands in its line, between the equipment at its two ends, and not where its blocks do; with none of them placed it stands by its blocks. */
+    @Test
+    void aValveWithNoPlaceOfItsOwnStandsInItsLineBetweenPlacedEquipment() {
+        var specs = List.of(drum("a", "V-0001", 50), valve("v", "CV-0003"), drum("b", "V-0002", 100));
+        var nodes = List.of(port(1, "a", "oil"), port(2, "v", "a"), port(3, "v", "b"), port(4, "b", "in"));
+        var islands = List.of(new PlantSheet.Island(nodes, List.of(new PlantSheet.Run(1, 0, 1, null, null, 1), new PlantSheet.Run(2, 2, 3, null, null, 1))));
+        var world = valve(PlantSheet.build(specs, islands));
+        assertEquals(List.of(0, 0), List.of(world.x(), world.y()));
+        var places = new java.util.HashMap<>(Map.of("a", new ControlFacts.Place(100, 280), "b", new ControlFacts.Place(380, 140)));
+        var between = valve(PlantSheet.build(specs, islands, places));
+        assertEquals(240, between.x(), 7);
+        assertEquals(210, between.y(), 7);
+        assertFalse(between.placed());
+        places.put("v", new ControlFacts.Place(35, 63));
+        var own = valve(PlantSheet.build(specs, islands, places));
+        assertEquals(List.of(35, 63), List.of(own.x(), own.y()));
+    }
+
+    private static PlantSheet.Tile valve(PlantSheet sheet) {
+        return sheet.tiles().stream().filter(t -> t.id().equals("CV-0003")).findFirst().orElseThrow();
+    }
+
     @Test
     void twoStreamsOnOnePortGetAnAddedMixer() {
         var specs = List.of(pump("p", "P-0007"), pump("q", "P-0008"), drum("a", "V-0001", 0));

@@ -7,6 +7,8 @@ import com.wormzjl.icheme.runtime.fluid.DesalterCut;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.IslandCoordinator;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.runtime.fluid.PurifierCut;
+import com.wormzjl.icheme.runtime.fluid.ReactorCut;
 import com.wormzjl.icheme.runtime.fluid.StorageCut;
 import com.wormzjl.icheme.runtime.fluid.TowerCut;
 import com.wormzjl.icheme.runtime.fluid.UnitPorts;
@@ -226,7 +228,7 @@ final class PlantSources {
 
     /**
      * {@code devices} and the nodes of the cut units' external lines among them, which lie in islands of their own: a
-     * desalter's and a boiler's port nodes, one for each connected nozzle, and a fitted safety outlet's; a cooling tower's
+     * desalter's, a boiler's, a reactor's and a gas purifier's port nodes, one for each connected nozzle, and a fitted safety outlet's; a cooling tower's
      * makeup void and blowdown generator (its inner pair lie in its basin's island).
      */
     private static Set<Long> islandNodes(FluidWorldAuthority world, Set<Long> devices) {
@@ -245,6 +247,8 @@ final class PlantSources {
                     nodes.add(BoilerCut.identity(device, nozzle, true));
                 if (record.device().reliefPort() != null) nodes.add(UnitPorts.reliefPort(device));
             }
+            if (ReactorCut.cut(record)) for (var nozzle : ReactorCut.Nozzle.values()) nodes.add(ReactorCut.identity(device, nozzle, true));
+            if (PurifierCut.cut(record)) for (var nozzle : PurifierCut.Nozzle.values()) nodes.add(PurifierCut.identity(device, nozzle, true));
             // A storage tank's: each line on it is a network of its own.
             if (StorageCut.cut(record)) for (var nozzle : StorageCut.Nozzle.values()) nodes.add(StorageCut.identity(device, nozzle, true));
             if (TowerCut.tower(record)) {
@@ -279,16 +283,20 @@ final class PlantSources {
      * reads it (a cooling tower's, {@link #towerRole}), else null. Null for any other node.
      */
     static @Nullable UnitPort unitPort(long id, LongPredicate boiler, LongFunction<UnitPort> hidden) {
-        return unitPort(id, boiler, unit -> false, hidden);
+        return unitPort(id, boiler, unit -> false, unit -> false, hidden);
     }
 
-    /** {@link #unitPort(long, LongPredicate, LongFunction)}, with {@code reactor} saying which units are trickle-bed reactors (their nozzle roles by name). */
-    static @Nullable UnitPort unitPort(long id, LongPredicate boiler, LongPredicate reactor, LongFunction<UnitPort> hidden) {
+    /** {@link #unitPort(long, LongPredicate, LongFunction)}, with {@code reactor} and {@code purifier} saying which units are trickle-bed reactors and gas purifiers (their nozzle roles by name). */
+    static @Nullable UnitPort unitPort(long id, LongPredicate boiler, LongPredicate reactor, LongPredicate purifier, LongFunction<UnitPort> hidden) {
         long relief = UnitPorts.reliefOwner(id);
         if (relief > 0) return new UnitPort(relief, EquipmentShape.Role.RELIEF);
         long unit = UnitPorts.device(id);
         if (unit > 0 && reactor.test(unit)) {
-            var p = com.wormzjl.icheme.runtime.fluid.ReactorCut.port(id);
+            var p = ReactorCut.port(id);
+            return p == null ? null : new UnitPort(unit, EquipmentShape.Role.valueOf(p.nozzle().name()));
+        }
+        if (unit > 0 && purifier.test(unit)) {
+            var p = PurifierCut.port(id);
             return p == null ? null : new UnitPort(unit, EquipmentShape.Role.valueOf(p.nozzle().name()));
         }
         if (unit > 0) return new UnitPort(unit, boiler.test(unit) ? role(BoilerCut.port(id).nozzle()) : role(DesalterCut.port(id).nozzle()));
@@ -412,7 +420,8 @@ final class PlantSources {
             }
             // A cut unit's line ends at a port node of its own: on the unit's tile at its nozzle's port.
             long owner = UnitPorts.device(id);
-            var unit = owner > 0 && StorageCut.cut(registrations.get(owner)) ? storagePort(id, owner) : unitPort(id, d -> BoilerCut.cut(registrations.get(d)), d -> com.wormzjl.icheme.runtime.fluid.ReactorCut.cut(registrations.get(d)), d -> towerPort(world, d));
+            var unit = owner > 0 && StorageCut.cut(registrations.get(owner)) ? storagePort(id, owner) : unitPort(id, d -> BoilerCut.cut(registrations.get(d)), d -> ReactorCut.cut(registrations.get(d)),
+                    d -> PurifierCut.cut(registrations.get(d)), d -> towerPort(world, d));
             if (unit != null) {
                 nodes.add(unitNode(id, unit, tileOf, (tile, role) -> port(tiles.get(tile), unit.unit(), role, unit.ordinal())));
                 continue;

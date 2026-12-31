@@ -58,6 +58,7 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 | `UnitPermissives` | The programs of the column world's controller boxes: the circulation pump's basin, a pump that turns without flow, the desalter's temperature |
 | `UnitStation` | A unit's Control station: a reaction unit's in the control room, its signals on a cable along the racks; the vacuum unit's north of its box: cabled to every data socket and sensor pipe of the unit; it only reads. Beside a reaction unit's a controller box holds the unit's alarm board (`HydroControls.board`) |
 | `HydroUnit` (U-300), `HydroResidueUnit` (U-400), `HydroCrackerUnit` (U-500) | A unit without a world: tags, stream names, set points, `SIZED` (a `HydroUnit.Sized`), its reactors' designs, its column's rig options (U-400 has no column), `simulatorCase()` |
+| `UnitPage`, `UnitPages` | Where each unit's pieces stand on its station's Flowsheet page, by name; `HydroUnitRig.pageKeys` gives the key each name's place is saved under |
 | `HydroUnitSheets` | The units' flowsheets (`diesel`, `residue`, `cracker`), their feeds, and the sheets of the charge heater's cold start (`dieselCharge` and the like) |
 | `HydrogenUnit` (U-800), `HydrogenRig` | The shared hydrogen unit; its flowsheet, `HydrogenUnitSheets`, is among the tests |
 | `SourWaterUnit` (U-700), `SourWaterUnitSheets`, `SourWaterRig` | The sour water stripper with the wash water's drum and pump |
@@ -82,7 +83,7 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 
 **From sheet to plant.**
 
-1. *Sheet.* `HydroUnitSheets` draws the flowsheet from the unit's set points. The game never runs it. Its blocks stand on the cells of `UnitSheet`, which the unit's Control station gives its tiles too; a moved cell needs the stored case made again.
+1. *Sheet.* `HydroUnitSheets` draws the flowsheet from the unit's set points. The game never runs it. Its blocks stand on the cells of `UnitSheet`; a moved cell needs the stored case made again. The unit's Control station has a wider page of its own, with the valves, the tees and the lines' open ends (`UnitPages`).
 2. *Sizes.* `HydroSizing` (a test class) runs the sheet and Size all on fresh and on aged catalyst (each unit's `COKED_HOURS`: U-300 a year, U-400 500 h, U-500 7,000 h). The larger size of each item is a constant in the unit's class (`SIZED`): equipment, pumps, line bores, heater duties, the column. `SIZED` also holds the product streams of both cases.
 3. *Case.* `data/icheme/test_world/u300.case`, `u400.case` and `u500.case` hold the settled sheet with its results, as a simulator block stores it. The spawn's simulators load it, and a rig's `settings()` takes its supplies' streams from it.
 4. *Blocks.* A rig's `build()` lays its column first where it has one (`CrudeUnitPlant.Rig.layout`), then the units (`exchanger`, `drum`, `pump`, `compressor`, `heater`, `cooler`, `purifier`, `reactor`), all of stainless steel, each at its size and with its box kept clear.
@@ -114,7 +115,7 @@ The drums stand in series, and each fills to its set before the next gets any, s
 - **The settings are in memory only until they are in**, some seconds of play. A world closed before that does not resume them: its forced chunks are freed at the next load, and each login says so (`message.icheme.reaction_test.closed`). A world whose flag says built is never built in again.
 - **A world is recognised by its flat settings** (`ColumnTestWorld.isPreset`), so the two presets differ in one layer of dirt. Two presets with the same ground would both build (`ReactionTestWorldTest`).
 - **A cable cell takes at most four joints** (`CableTree.JOINTS`), its sockets' among them. A cable that lies already counts as one piece with every socket on it, so a station joins the unit's own cables instead of replacing them.
-- **To add a unit**: its class, its sheet, its case, its rig, one entry in `ReactionTestWorld.UNITS` (its rig, build, status line and the readings its station plots), its plan and its lot in `UnitPlans`, and its title in `en_us.json`.
+- **To add a unit**: its class, its sheet, its case, its rig, one entry in `ReactionTestWorld.UNITS` (its rig, build, status line and the readings its station plots), its plan and its lot in `UnitPlans`, its page in `UnitPages`, and its title in `en_us.json`.
 
 - **A loop's pressure** is bounded by the safety valve on its separator (`HydroUnitRig.relief`: 1 + (working - 1)/0.90 bar), which stays shut. A bed over its limit raises the alarm and then stops the oil (`HydroControls.Limits`).
 - **A loop is built under pressure** (`HydroUnitRig.charged`, a `StartingCharge`): each gas space at rest holds cold hydrogen at `COMMISSIONED` (97 %) of the pressure at which it first gives gas. A valve gets its meter and its set in the tick that lays it (`fit`), or it would stand open and the drum blow through it. The reactors are filled as the units stand (`filled`): one that runs takes no catalyst.
@@ -145,7 +146,7 @@ Review GameTests of `icheme_review`, not gates: `runReviewWorldServer -PreviewBa
 | `review-hydro-cracker` | The whole U-500; outages of P-502 (H-502 must go out by itself) and of the hydrogen supply |
 | `review-hydro-cracker-aged` | The whole U-500 on 7,000 h old catalyst |
 | `review-refinery` | The plot built: every unit joined and by its rack, the 19 lines between them, the 20 check valves marked unit boundaries, every station cabled; nothing set |
-| `review-reaction-start` | The world as its first load makes it, until every unit's settings are in and no chunk is held for it |
+| `review-reaction-start` | The world as its first load makes it, until every unit's settings are in and no chunk is held for it; every piece of a station's page has a place. It writes each station's page to `run/review-world/station-sheets`, for `TestWorldSheets -Dpages` |
 | `review-reaction-build` | The world's own build: all units and the lines between them fitted and their stations cabled at once, nothing set; in the last 1,200 of 2,400 ticks no network solves, and all are at rest |
 | `review-reaction-world` | The world's units set as the world sets them, side by side, until each has reached all its marks; then the solvent goes round until each absorber treats its gas, the waters go round and U-600 and U-700 stand at their sets on three reports in a row, no island held; P-302 stopped at its box for a report, and the same again. It logs the longest accepted job of each network by its counters |
 
@@ -162,4 +163,4 @@ The column world's batches: `review-operation` (the crude unit), `review-vacuum`
 - A program takes its fail action on a scan without a reading. A rebuilt network's pipes hold their last reading until it has solved, so they give none only where nothing was read before.
 - The review runs are `paced`: each tick waits for the solves. The world itself is not.
 
-**Snapshot:** `e88b2d8d1`, 2026-12-26 (batch 2026-12-25-pressure-swing-adsorption).
+**Snapshot:** `42a8b40f0`, 2026-12-31 (batch 2026-12-31-reaction-world-dcs-layout).

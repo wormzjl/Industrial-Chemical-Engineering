@@ -18,7 +18,7 @@ import java.util.function.Function;
 public final class CompositionTable {
     static final int PITCH = 12, GAP = 8, PAD = 5, CELL_MAX = 60;
     /** The room a folding heading's mark takes before its text, px. */
-    static final int MARK = 8;
+    static final int MARK = 9;
 
     private final List<String[]> rows;
     /** Each row's component id (null for the heading, a message or a row that names none) and its hover ("" for none). */
@@ -283,7 +283,7 @@ public final class CompositionTable {
                     c.text(part, box.x() + 6, noteY, Palette.MUTED);
                     noteY += PITCH;
                 }
-                if (header) c.hLine(box.x() + 2, box.right() - 2, y + line.height() - 2, Palette.LINE);
+                if (header && mark != Mark.CLOSED) c.hLine(box.x() + 2, box.right() - 2, y + line.height() - 2, Palette.LINE);
                 y += line.height();
             }
         }

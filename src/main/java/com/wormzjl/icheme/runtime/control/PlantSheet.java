@@ -273,6 +273,8 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
         final Set<String> tees = new HashSet<>();
         final Map<String, List<String>> neighbours = new HashMap<>();
         final Map<String, String> mixerBefore = new HashMap<>();
+        /** The two pieces the streams of each piece in a line (a valve, a filter) join it to, by its key. */
+        final Map<String, List<String>> beside = new HashMap<>();
         final List<Stream> streams = new ArrayList<>();
         final Map<Long, String> streamOf = new HashMap<>();
         final Map<Long, Inner> inner = new HashMap<>();
@@ -566,6 +568,10 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                 boolean atA = c.a().key() != null && tees.contains(c.a().key());
                 String id = pipe != null ? pipe.streamId() : (atA ? c.a().key() + ":" + c.a().port() : c.b().key() + ":" + c.b().port());
                 streams.add(stream(c, id, pipe == null ? 0 : pipe.id(), boundaryUses));
+                if (c.a().key() != null && c.b().key() != null) {
+                    beside.computeIfAbsent(c.a().key(), k -> new ArrayList<>()).add(c.b().key());
+                    beside.computeIfAbsent(c.b().key(), k -> new ArrayList<>()).add(c.a().key());
+                }
                 if (pipe != null) pipeForward.put(id, c.firstForward());
                 for (var p : c.pipes()) {
                     if (p.leg() == 0) streamOf.put(p.id(), id);
@@ -619,6 +625,46 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
             tees.add(key);
         }
 
+        /** Whether {@code s} is a piece of its line: a valve or a filter. */
+        private static boolean inLine(Spec s) {
+            return s.kind().type().equals("valve") || s.kind().type().equals("filter");
+        }
+
+        /** An equipment beside a piece in a line, and how many streams away it is. */
+        private record Reach(String key, int streams) {
+        }
+
+        /**
+         * The place of the piece in a line {@code key} on a sheet the player arranged: between the equipment at its line's two ends, as far along as it is by its streams; beside the one where the other end is
+         * open. Null where the player placed neither.
+         */
+        private @Nullable SheetPosition along(String key, Map<String, ControlFacts.Place> places, Map<String, SheetPosition> positions) {
+            var ends = new ArrayList<Reach>();
+            for (var next : beside.getOrDefault(key, List.of())) {
+                var reach = reach(key, next);
+                if (reach != null) ends.add(reach);
+            }
+            if (ends.stream().noneMatch(end -> places.containsKey(end.key()))) return null;
+            var a = positions.get(ends.getFirst().key());
+            if (ends.size() == 1) return new SheetPosition(a.x() + 4 * SNAP * ends.getFirst().streams(), a.y());
+            var b = positions.get(ends.get(1).key());
+            double share = (double) ends.getFirst().streams() / (ends.getFirst().streams() + ends.get(1).streams());
+            return new SheetPosition(a.x() + share * (b.x() - a.x()), a.y() + share * (b.y() - a.y()));
+        }
+
+        /** The equipment nearest to {@code key} from {@code first} on, through tees and pieces in the line; null where it ends open. */
+        private @Nullable Reach reach(String key, String first) {
+            var seen = new HashSet<>(List.of(key));
+            var queue = new ArrayDeque<>(List.of(new Reach(first, 1)));
+            while (!queue.isEmpty()) {
+                var at = queue.remove();
+                if (!seen.add(at.key())) continue;
+                if (!tees.contains(at.key()) && !inLine(specs.get(at.key()))) return at;
+                for (var next : beside.getOrDefault(at.key(), List.of())) queue.add(new Reach(next, at.streams() + 1));
+            }
+            return null;
+        }
+
         void neighbour(String tee, @Nullable String key) {
             if (key != null && !key.equals(tee)) neighbours.computeIfAbsent(tee, k -> new ArrayList<>()).add(key);
         }
@@ -638,7 +684,8 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
 
         /**
          * The tiles with their places (5.2): the player's where saved; else the lowest device's x and z, 12 design px a block from
-         * the least x and z of the drawn tiles, snapped to 14 px. An automatic tee follows its neighbours on the sheet.
+         * the least x and z of the drawn tiles, snapped to 14 px. An automatic tee follows its neighbours on the sheet; so does a
+         * valve or a filter between pieces of which the player placed one, whose blocks' place says nothing on that sheet any more.
          */
         List<Tile> tiles(Map<String, ControlFacts.Place> places) {
             int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
@@ -657,6 +704,13 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                     positions.put(s.key(), new SheetPosition((s.x() - (double) x0) * BLOCK, (s.z() - (double) z0) * BLOCK));
                 }
             }
+            var inLine = new HashMap<String, SheetPosition>();
+            for (var s : specs.values()) {
+                if (!inLine(s) || places.containsKey(s.key())) continue;
+                var along = along(s.key(), places, positions);
+                if (along != null) inLine.put(s.key(), along);
+            }
+            positions.putAll(inLine);
             for (var s : specs.values()) {
                 if (positions.containsKey(s.key())) continue;
                 var adjacent = neighbours.getOrDefault(s.key(), List.of());

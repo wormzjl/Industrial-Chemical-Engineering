@@ -199,6 +199,52 @@ class ContentsTableTest {
     }
 
     /**
+     * A sample's frame closes round its Contents, folded or open, and none of its readings lies under the Copy key (owner,
+     * 2026-12-31: "this contents part needs to be encircled in stream's case").
+     */
+    @Test
+    void theFrameClosesRoundTheContentsAndNoReadingLiesUnderTheCopyKey() {
+        var texts = new HeatControlColumnTest.Recording("gui.icheme.");
+        var stock = new FluidView.State(200_000, 330, 2, .028, new double[]{0, 1, 1}, new double[][]{{0, 4}, {1, 0}, {0, 0}}, SolidInventory.EMPTY, 3);
+        var units = new OperationColumn.Units(TemperatureUnit.CELSIUS, PressureUnit.BAR, FlowRateUnit.PER_HOUR);
+        var table = ContentsTable.table(crude(), tr(texts));
+        for (int width = 180; width <= 520; width += 7)
+            for (boolean open : new boolean[]{false, true}) {
+                boolean compact = CompositionCard.compactFor(width);
+                var card = OperationReadouts.vesselCard("inventory", "Inventory", false, VesselComposition.inventory(stock, IDS, WEIGHTS), null, units, texts,
+                        Function.identity(), Comparator.comparingInt(IDS::indexOf), compact).withContents(table, id -> null, open);
+                var layout = CompositionCard.layout(List.of(card), width, M, compact);
+                var box = new Rect(0, 0, width, layout.height());
+                var drawn = new Framed();
+                layout.draw(drawn, box, 0, M, com.wormzjl.icheme.client.gui.common.kit.Skin.PLAIN, null);
+                var key = layout.actionAt(box, 0, width - 12, 6);
+                assertTrue(key != null && key.copy(), width + ": the Copy key");
+                var frame = drawn.outlines.getFirst();
+                String at = width + (open ? ", open" : ", folded");
+                assertEquals(width, frame.w(), at);
+                assertEquals(1, drawn.words.stream().filter(w -> w.text().equals(texts.get("fluid.contents_heading"))).count(), at);
+                for (var word : drawn.words) assertTrue(word.at().inside(frame), at + ": " + word.text() + " leaves the frame");
+                for (var word : drawn.words) assertTrue(word.at().inside(key.slot()) || !word.at().overlaps(key.slot()), at + ": " + word.text() + " under the Copy key");
+            }
+    }
+
+    /** The outlines and the texts a card draws. */
+    private static final class Framed implements com.wormzjl.icheme.client.gui.common.kit.Canvas {
+        private record Word(String text, Rect at) {}
+
+        private final List<Rect> outlines = new java.util.ArrayList<>();
+        private final List<Word> words = new java.util.ArrayList<>();
+
+        @Override public Measure measure() { return M; }
+        @Override public void text(String text, int x, int y, int argb) { words.add(new Word(text, new Rect(x, y, M.width(text), M.height()))); }
+        @Override public void text(String text, float x, float y, float scale, int argb) { throw new AssertionError("the player's font size"); }
+        @Override public void fill(int x0, int y0, int x1, int y1, int argb) { }
+        @Override public void outline(int x, int y, int w, int h, int argb) { outlines.add(new Rect(x, y, w, h)); }
+        @Override public void clip(Rect area) { }
+        @Override public void unclip() { }
+    }
+
+    /**
      * A group's heading row is the table's group row: its name in the heading's colour on no band, the bands counted again
      * after it (the first row of each group bare, the second on a band), its value and unit cells empty and taking no line,
      * also where the table stacks; no cell cut at any card width.

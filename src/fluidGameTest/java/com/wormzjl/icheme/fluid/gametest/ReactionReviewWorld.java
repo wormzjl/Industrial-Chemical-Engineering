@@ -8,16 +8,26 @@ import com.wormzjl.icheme.testworld.RefineryWorld;
 import com.wormzjl.icheme.testworld.SourWaterRig;
 import com.wormzjl.icheme.testworld.SourWaterUnit;
 import com.wormzjl.icheme.testworld.TreatingRig;
+import com.wormzjl.icheme.testworld.UnitPages;
+import com.wormzjl.icheme.world.inventory.ControlPanelMenu;
+import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * The reaction test world's own path ({@link ReactionTestWorld#begin}) with all its units as a
@@ -99,7 +109,10 @@ public final class ReactionReviewWorld {
         }).thenSucceed();
     }
 
-    /** The world as its first load makes it ({@link ReactionTestWorld#begin}), until every unit's settings are in, its station is cabled and no chunk is held for it any more. What the units do then is not looked at. */
+    /**
+     * The world as its first load makes it ({@link ReactionTestWorld#begin}), until every unit's settings are in, its station is cabled and no chunk is held for it any more. What the units do then is not
+     * looked at. Then each station's page is opened once, as a player opens it, and what it is sent written to {@link #SHEETS}, one file a unit: {@code TestWorldSheets} of {@code tools/heat-gui-renders} draws them.
+     */
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-reaction-start")
     public static void theReactionWorldIsMade(GameTestHelper helper) {
         if (ReviewBatch.skipped(helper, "review-reaction-start")) return;
@@ -109,7 +122,29 @@ public final class ReactionReviewWorld {
             held[0] = Math.max(held[0], chunks.size());
             held[1] = chunks.size();
         }, ended::put);
+        var pages = new LinkedHashMap<Built<?>, ControlLoopGameTests.ViewCapture>();
         helper.startSequence().thenWaitUntil(() -> helper.assertTrue(ended.size() == world.units.size(), "Waiting for the settings")).thenExecute(() -> {
+            for (var unit : world.units) {
+                var at = unit.stationAt();
+                if (at == null) continue;
+                helper.getLevel().getChunk(at);
+                var operator = ControlLoopGameTests.operator(helper.getLevel(), at);
+                ControlPanelMenu.open(operator.player, at);
+                pages.put(unit, operator);
+            }
+        }).thenWaitUntil(() -> {
+            var waiting = pages.entrySet().stream().filter(e -> page(e.getKey(), e.getValue()) == null).map(e -> e.getKey().unit.name()).toList();
+            helper.assertTrue(waiting.isEmpty(), "Waiting for the pages of " + waiting);
+        }).thenExecute(() -> {
+            pages.forEach((unit, operator) -> {
+                var page = Objects.requireNonNull(page(unit, operator)).copy();
+                var names = new CompoundTag();
+                unit.pageKeys().forEach(names::putString);
+                page.put("pageKeys", names);
+                write(helper, unit.unit.name(), page);
+                operator.player.closeContainer();
+            });
+        }).thenExecute(() -> {
             var wrong = new ArrayList<String>();
             if (world.units.size() < ReactionTestWorld.UNITS.size()) wrong.add("only " + world.units.size() + " units built (refinery_world lines in the log)");
             ended.forEach((unit, in) -> {
@@ -117,10 +152,35 @@ public final class ReactionReviewWorld {
                 if (!in) wrong.add(unit.unit.name() + "'s settings stopped (reaction_test_world lines in the log)");
                 if (!unit.cabled() || !unit.unbound().isEmpty()) wrong.add(unit.unit.name() + "'s Control station is not cabled to all");
             });
+            for (var unit : pages.keySet()) {
+                var unplaced = new HashSet<>(unit.pageKeys().keySet());
+                unplaced.removeAll(UnitPages.of(unit.unit.name()).places().keySet());
+                if (!unplaced.isEmpty()) wrong.add(unit.unit.name() + "'s page has no place for " + unplaced);
+            }
             world.unjoined().forEach((where, what) -> wrong.add(where + ": " + what));
             if (held[0] == 0 || held[1] != 0) wrong.add(held[1] + " chunks still held of " + held[0]);
             helper.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         }).thenSucceed();
+    }
+
+    /** The folder of the review server's own that {@link #theReactionWorldIsMade} writes the stations' pages to. */
+    private static final String SHEETS = "station-sheets";
+
+    /** The latest page of {@code unit}'s station sent to {@code operator} that holds the plant's sheet; null before the first. */
+    private static @Nullable CompoundTag page(Built<?> unit, ControlLoopGameTests.ViewCapture operator) {
+        if (!(operator.player.level().getBlockEntity(Objects.requireNonNull(unit.stationAt())) instanceof ControlPanelBlockEntity box)) return null;
+        for (var view : operator.views.reversed()) if (view.panel().equals(box.identity()) && view.data().contains("plant", Tag.TAG_COMPOUND)) return view.data();
+        return null;
+    }
+
+    private static void write(GameTestHelper helper, String unit, CompoundTag page) {
+        try {
+            var folder = Files.createDirectories(helper.getLevel().getServer().getServerDirectory().resolve(SHEETS));
+            NbtIo.write(page, folder.resolve(unit + ".nbt"));
+            IChemE.LOGGER.info("reaction_review unit={} page written to {}", unit, folder);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** What each network did in the last {@link #IDLE} ticks, logged with the unit it lies in; the networks that solved in them or do not rest at the end. */

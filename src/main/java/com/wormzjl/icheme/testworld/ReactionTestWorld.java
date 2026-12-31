@@ -25,6 +25,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
@@ -117,6 +118,16 @@ public final class ReactionTestWorld {
         /** Whether its Control station is cabled and shows the unit. */
         public boolean cabled() {
             return station != null && station.cabled;
+        }
+
+        /** Where its Control station stands; null without one. */
+        public @Nullable BlockPos stationAt() {
+            return station == null ? null : station.panel.getBlockPos();
+        }
+
+        /** What its Control station's page shows by the names its arrangement has for them, each with the key the page saves it under. */
+        public Map<String, String> pageKeys() {
+            return rig.pageKeys();
         }
 
         /** The sockets its Control station's cable joins, and the names of those that were not bound when it was laid. */

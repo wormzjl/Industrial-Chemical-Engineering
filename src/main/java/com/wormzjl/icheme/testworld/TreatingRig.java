@@ -284,8 +284,8 @@ public final class TreatingRig extends HydroUnitRig {
     }
 
     @Override
-    UnitSheet sheet() {
-        return UnitSheet.treating();
+    UnitPage page() {
+        return UnitPages.treating();
     }
 
     @Override

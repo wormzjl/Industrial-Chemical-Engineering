@@ -178,6 +178,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     record Gift(long start,long end,double moles) {}
     /** A cycle's product credited to an outlet at {@code tick}, the solids it moved there and its tags (WP7a, world axis; null: the default profile on its moles). */
     record Credit(long tick,Account product,SolidInventory solids,TagSet tags) {}
+    /** An inlet's share of a cycle: its moles on the world list and its tags. */
+    record Took(double[] moles,TagSet tags) {}
     /**
      * An account's level after the cycle at {@code tick}, mol, its molar mass, kg/mol, and a rate, mol/s (0: nothing): the one
      * the column demanded of an inlet there, the one an outlet gives from there on ({@link #giveRate}).
@@ -285,6 +287,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         com.wormzjl.icheme.science.fluid.network.GasContact contact;
         final Map<Long,ArrayDeque<Gift>> gifts=new HashMap<>();
         final Map<Long,ArrayDeque<Credit>> credits=new HashMap<>();
+        /** What the last cycle that took of an inlet took, by the inlet's device: the stream the Operation page reads. Memory only: a reload reads what the inlet holds until its first cycle. */
+        final Map<Long,Took> took=new HashMap<>();
         final Map<Long,ArrayDeque<Level>> levels=new HashMap<>();
         /** The table the last applied one replaced, for plans dated before it applied. */
         SplitTable before;
@@ -776,35 +780,37 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
 
     /**
      * The contents of unit {@code unit}'s streams on {@code axis} (the owner's 2026-11-22 "show the whole stream content below
-     * the composition"): the feed's held stock where it states tags, and each product's last cycle (its newest credit: the
-     * product's moles and the tags the cycle gave them); the whole stream's readings ({@code StockContents.of}, salt in mg of
-     * sodium chloride per kg of oil) and each carrier's own tags. The sour water reads the column's sour pH. A read of cached
-     * cycle data on the presentation bucket: no flash, no solve. Empty where the column does not run or states no tags.
+     * the composition"): each stream's last cycle, an inlet's as the cycle took it (what it holds between two cycles is often
+     * nothing; read only before the first), a product's its newest credit; the whole stream's readings ({@code StockContents.of},
+     * salt in mg of sodium chloride per kg of oil) and each carrier's own tags. On water trays every liquid is an aqueous one and
+     * reads as free water; else the sour water alone, which reads the column's sour pH. An absorber's gases have no port of their
+     * own and read none, as a vessel's gas nozzle does. A read of cached cycle data on the presentation bucket: no flash, no
+     * solve. Empty where the column does not run or states no tags.
      */
     List<OperationView.Tagged> contents(long unit,com.wormzjl.icheme.science.solute.StockContents.Axis axis) {
         var u=topology.column(unit);var r=u==null||!u.running()?null:runs.get(unit);
         if(r==null||axis.tags().carrierCount()!=this.axis.size()||axis.tags().tagCount()!=tags.tagCount())return List.of();
         var stations=new ArrayList<>(u.stations());stations.removeIf(s->s.device()==0);stations.sort(Comparator.comparing((ColumnUnit.Station s)->s.port()).thenComparingInt(ColumnUnit.Station::index));
-        var out=new ArrayList<OperationView.Tagged>();
+        var out=new ArrayList<OperationView.Tagged>();boolean watery=trays(r.table)!=null;
         for(var s:stations) {
             TagSet held;double[] moles;
             if(s.port()==Port.FEED||s.port()==Port.SOLVENT) {
-                if(s.tags()==null)continue;
-                held=tagsOf(s);moles=s.account().moles();
+                var took=r.took.get(s.device());
+                held=took==null?tagsOf(s):took.tags();moles=took==null?s.account().moles():took.moles();
             } else if(!s.port().inlet()) {
                 var log=r.credits.get(s.device());var last=log==null?null:log.peekLast();
                 if(last==null||last.tags()==null)continue;
                 held=last.tags();moles=last.product().moles();
             } else continue;
-            var tagged=tagged(axis,OperationView.CompositionKind.of(s.port()),s.index(),held,moles,s.port()==Port.SOUR_WATER,s.port()==Port.SOUR_WATER?r.sourPh:Double.NaN);
+            var tagged=tagged(axis,OperationView.CompositionKind.of(s.port()),s.index(),held,moles,s.port()==Port.SOUR_WATER||watery&&!s.port().gas(),s.port()==Port.SOUR_WATER?r.sourPh:Double.NaN);
             if(tagged!=null&&out.size()<OperationView.MAX_TAGGED)out.add(tagged);
         }
         return out;
     }
     /**
-     * A stream of {@code moles} holding {@code held} as a view's contents; null where it reads nothing. Only the sour water
-     * ({@code free}) holds free water: its water is the free water's and its pH is {@code ph}, the column's own (NaN: none).
-     * Every other product (the off gas's water vapour and its molecular acid among them) and the feed pass none.
+     * A stream of {@code moles} holding {@code held} as a view's contents; null where it reads nothing. An aqueous one
+     * ({@code free}: the sour water, a liquid of water trays) holds free water: its water is the free water's and its pH is
+     * {@code ph} (NaN: none). Every other stream (the off gas's water vapour and its molecular acid among them) passes none.
      */
     private OperationView.@Nullable Tagged tagged(com.wormzjl.icheme.science.solute.StockContents.Axis axis,OperationView.CompositionKind kind,int index,TagSet held,double[] moles,boolean free,double ph) {
         int water=axis.tags().water();var oil=new double[moles.length];double[] aqueous=null;
@@ -1862,6 +1868,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         return out;
     }
 
+    /** The water trays of {@code t}'s column, or null for a column on oil or without a table. */
+    private static @Nullable WaterTrays trays(@Nullable SplitTable t) {
+        return t==null?null:t.absorber()?t.reference().solvent().trays():t.solvent()==null?null:t.solvent().trays();
+    }
+
     /** One cycle at online tick {@code tick} (plan section 5). */
     private void cycle(Run r,long tick) {
         var u=topology.column(r.unit);
@@ -1908,7 +1919,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var solventAvailable=solventStation==null?Account.empty(weights.length):available.get(solventStation.device());
         // The stream that brings the trays' liquid: an absorber's solvent, else the feed.
         var bringer=t.absorber()?solventStation:feedStation;var brought=t.absorber()?solventAvailable:feedAvailable;
-        var solvent=t.solvent();var trays=t.absorber()?t.reference().solvent().trays():solvent==null?null:solvent.trays();WaterTrays.Freed freed=null;
+        var solvent=t.solvent();var trays=trays(t);WaterTrays.Freed freed=null;
         r.ions=null;r.anion=r.cation=0;
         if(tagged()&&bringer!=null&&bringer.device()!=0&&brought.moles()[axis.size()-1]>0) {
             var held=availableTags.get(bringer.device());var charge=WaterTrays.charges(tags.aqueous(),held);
@@ -2035,6 +2046,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 var have=available.get(device);var took=taken(step,s);
                 double share=have.total()>0?took.total()/have.total():0;if(!(share>0))continue;
                 var taken=times(availableTags.get(device),share);var kg=taken.kg();
+                r.took.put(device,new Took(took.moles(),taken));
                 if(ejected&&beside>=0)besideTags=taken;
                 else {
                     for(int q=0;q<kg.length;q++)for(int c=0;c<kg[q].length;c++)pooled[q][c]+=kg[q][c];

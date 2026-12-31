@@ -17,7 +17,7 @@ import java.util.List;
  * The process simulator's equipment symbols, as vector shapes in each symbol's own design box (batch
  * 2026-11-02-process-simulator, owner: "The equipment icons needs further improvement"). One geometry per symbol, three ways
  * to paint it, so the owner can pick on the option sheets. Each is true to the mod's own equipment: a column's trays stop short
- * of one wall in turn, as downcomers do; a drum stands on saddles or a skirt; a heater has its radiant box, convection bank and
+ * of one wall in turn, as downcomers do; a lying drum stands on saddles, a standing vessel is drawn without its skirt; a heater has its radiant box, convection bank and
  * stack; an air cooler's fans blow up through its bundle. Straight corners; only heads and domes are round (the owner's rule
  * from the logo work). No gradients, shading or light.
  *
@@ -42,10 +42,15 @@ final class SimulatorIcons {
 
     /** The parts of a symbol, in its own box's units. */
     private static final class Pen {
-        final List<Shape> bodies = new ArrayList<>(), solid = new ArrayList<>(), marks = new ArrayList<>(), fine = new ArrayList<>(), dash = new ArrayList<>(), hot = new ArrayList<>();
+        final List<Shape> bodies = new ArrayList<>(), tone = new ArrayList<>(), solid = new ArrayList<>(), marks = new ArrayList<>(), fine = new ArrayList<>(), dash = new ArrayList<>(), hot = new ArrayList<>();
 
         void body(Shape... shapes) {
             bodies.addAll(List.of(shapes));
+        }
+
+        /** A part filled in a light tint of the stroke: a packing. */
+        void tone(Shape... shapes) {
+            tone.addAll(List.of(shapes));
         }
 
         void solid(Shape... shapes) {
@@ -180,6 +185,9 @@ final class SimulatorIcons {
                 graphics.setColor(colour);
                 graphics.setStroke(edge);
                 graphics.draw(all);
+                graphics.setColor(TONE.derive(colour));
+                for (var s : pen.tone) graphics.fill(at.createTransformedShape(s));
+                graphics.setColor(colour);
                 for (var s : pen.solid) graphics.fill(at.createTransformedShape(s));
                 graphics.setStroke(mark);
                 for (var s : pen.marks) graphics.draw(at.createTransformedShape(s));
@@ -220,6 +228,9 @@ final class SimulatorIcons {
             case MARKS -> {
                 graphics.setStroke(new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
                 graphics.draw(all);
+                graphics.setColor(TONE.derive(Color.WHITE));
+                for (var s : pen.tone) graphics.fill(s);
+                graphics.setColor(Color.WHITE);
                 for (var s : pen.solid) graphics.fill(s);
                 graphics.setStroke(new BasicStroke(.75f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
                 for (var s : pen.marks) graphics.draw(s);
@@ -229,6 +240,67 @@ final class SimulatorIcons {
                 for (var s : pen.dash) graphics.draw(s);
             }
         }
+    }
+
+    /** How much of the stroke a packing's tint takes. */
+    private enum TONE {
+        ;
+
+        static Color derive(Color stroke) {
+            return new Color(stroke.getRed(), stroke.getGreen(), stroke.getBlue(), stroke.getAlpha() * 26 / 100);
+        }
+    }
+
+    /**
+     * A hydroprocessing trickle-bed reactor in elevation (batch 2026-12-31-reaction-world-dcs-layout), after the vessel of US 10214699 B2, figure 1: hemispherical heads, the inlets' flanged nozzles and the basket
+     * under them, a chimney tray, the first bed on its grid, the quench ring and the mixing plates, the second tray, the second bed, the outlet's collector in inert balls. Its skirt is left out, as a column's is.
+     */
+    private static void trickle(Pen p) {
+        double x0 = 3, x1 = 45, r = 21, top = 29, foot = 219;
+        var shell = new Area(rect(x0, top, x1, foot));
+        shell.add(new Area(circle(24, top, r)));
+        shell.add(new Area(circle(24, foot, r)));
+        p.body(shell, rect(21, 238, 27, 249), rect(19, 247.5, 29, 250));
+        for (double x : new double[]{16, 32}) p.body(rect(x - 2.5, 1.5, x + 2.5, 12), rect(x - 4.5, 0, x + 4.5, 2.5));
+        p.body(rect(0, 102.2, x0, 107.8));
+        // The inlets' basket and splash plate, the tray's chimneys.
+        p.fine(rect(18, 13, 30, 21));
+        for (double x = 20; x < 30; x += 2) p.fine(line(x, 13, x, 21));
+        p.mark(line(11, 24, 37, 24));
+        tray(p, x0, x1, 37);
+        bed(p, x0, x1, 41, 95);
+        grid(p, x0, x1, 95);
+        // The quench: its pipe across, its ring cut twice, the two mixing plates under it.
+        p.mark(line(x0, 105, 38, 105));
+        p.solid(circle(12, 105, 1.7), circle(36, 105, 1.7));
+        for (double x : new double[]{17, 24, 31}) p.fine(line(x, 105, x - 2, 108.6), line(x, 105, x + 2, 108.6));
+        p.mark(line(x0, 112, 19, 112), line(29, 112, x1, 112), line(12, 115.5, 36, 115.5));
+        tray(p, x0, x1, 125);
+        bed(p, x0, x1, 129, 216);
+        grid(p, x0, x1, 216);
+        // The collector over the outlet.
+        p.mark(path(18, 239, 18, 230, 30, 230, 30, 239));
+        for (double x = 20.4; x < 30; x += 2.4) p.fine(line(x, 230, x, 239));
+        for (double[] ball : new double[][]{{9, 224}, {14, 224.4}, {34, 224.4}, {39, 224}, {12, 229}, {36, 229}, {15, 233.4}, {33, 233.4}, {19.4, 224.6}, {24, 224.6}, {28.6, 224.6}}) p.fine(circle(ball[0], ball[1], 1.7));
+    }
+
+    /** A chimney tray at {@code y}. */
+    private static void tray(Pen p, double x0, double x1, double y) {
+        p.mark(line(x0, y, x1, y));
+        for (int i = -3; i <= 3; i++) p.fine(rect((x0 + x1) / 2 + 5.8 * i - 1.2, y - 5.5, (x0 + x1) / 2 + 5.8 * i + 1.2, y));
+    }
+
+    /** A bed of catalyst: its packing in a tint, crossed as a process drawing crosses a packed bed. */
+    private static void bed(Pen p, double x0, double x1, double y0, double y1) {
+        p.tone(rect(x0, y0, x1, y1));
+        p.mark(line(x0, y0, x1, y0));
+        p.fine(line(x0, y0, x1, y1), line(x0, y1, x1, y0));
+    }
+
+    /** The grid that carries a bed. */
+    private static void grid(Pen p, double x0, double x1, double y) {
+        p.mark(line(x0, y, x1, y), line(x0, y + 2.6, x1, y + 2.6));
+        for (double x = x0 + 3; x < x1; x += 3) p.fine(line(x, y, x, y + 2.6));
     }
 
     /** The parts of {@code g} in a box {@code w} by {@code h}; {@code schematic}: a process drawing's marks in place of the equipment's own. */
@@ -348,8 +420,8 @@ final class SimulatorIcons {
                 }
             }
             case DRUM -> {
-                p.body(standing(0, 0, 28, 54), rect(3, 52, 25, 60));
-                p.dash(line(0, 36, 28, 36));
+                p.body(standing(0, 0, 28, 60));
+                p.dash(line(0, 38, 28, 38));
                 if (!schematic) p.mark(rect(0, 13, 28, 16));
             }
             case LYING, BOOT_DRUM -> {
@@ -372,7 +444,7 @@ final class SimulatorIcons {
                 p.fine(oval(12, 0, 32, 38));
             }
             case ADSORBER -> {
-                p.body(standing(0, 0, 26, 54), rect(3, 52, 23, 60));
+                p.body(standing(0, 0, 26, 60));
                 p.mark(line(0, 12, 26, 12), line(0, 42, 26, 42));
                 for (int r = 0; r < 5; r++) for (int i = 0; i < 4; i++) p.solid(circle(5 + i * 5.3 + r % 2 * 2.6, 16 + r * 5.5, .8));
             }
@@ -385,15 +457,9 @@ final class SimulatorIcons {
                 p.body(rect(13, 0, 21, 7), rect(16.2, 7, 17.8, 10), standing(3, 9, 31, 52));
                 p.mark(line(17, 12, 17, 43), line(9, 30, 25, 30), line(9, 41, 25, 41));
             }
-            case TRICKLE -> {
-                p.body(standing(0, 0, 26, 54), rect(3, 52, 23, 60));
-                for (double y : new double[]{14, 30}) {
-                    p.mark(rect(0, y, 26, y + 11));
-                    p.fine(line(3, y + 11, 10, y), line(11, y + 11, 18, y), line(19, y + 11, 25, y + 2));
-                }
-            }
+            case TRICKLE -> trickle(p);
             case EBULLATED -> {
-                p.body(standing(0, 0, 26, 54), rect(3, 52, 23, 60));
+                p.body(standing(0, 0, 26, 60));
                 p.mark(line(0, 42, 26, 42));
                 p.dash(line(0, 18, 26, 18));
                 for (int i = 0; i < 6; i++) p.fine(circle(6 + i % 3 * 7, 24 + i * 3, 1.6));

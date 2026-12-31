@@ -4,6 +4,7 @@ import com.wormzjl.icheme.client.PortColours;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.runtime.control.PlantKinds;
+import com.wormzjl.icheme.runtime.control.PlantSheet;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFailure;
 import com.wormzjl.icheme.science.flowsheet.Passage;
@@ -36,6 +37,8 @@ public final class SheetLayout {
     public static final int PILL_HALF = 9, PILL_LEAST = 38, PILL_PAD = 12, STUB = 10, LOOP = 30, PORT = 5;
     /** The least pitch of a column's ports; the room a column's ports leave at each end of its side; a column's fewest tray slices: the height the owner approved. */
     public static final int PITCH = 14, END = 17, SLICES = 14;
+    /** A junction's box on a plant's sheet: a tee of the pipes is a dot in the middle of the place its symbol would take. */
+    public static final int JUNCTION = 10;
     /** The room a column's plate leaves round its name. */
     private static final int PLATE_ROOM = 5;
     private static final String BLANKET = "blanket", RELIEF = "relief";
@@ -78,6 +81,11 @@ public final class SheetLayout {
 
         public boolean placeholder() {
             return symbol == null;
+        }
+
+        /** A tee of a plant's pipes, drawn as a dot its lines meet in, each from the side it comes. */
+        public boolean junction() {
+            return (symbol == Symbol.MIXER || symbol == Symbol.SPLITTER) && rect.w() == JUNCTION;
         }
 
         /** A column, drawn as its block. */
@@ -212,10 +220,93 @@ public final class SheetLayout {
             if (claims(stream.to(), Port.Direction.IN, live) && claimed.add("i " + stream.to().unit() + " " + stream.to().port())) held.add(new Live(stream.to().unit(), stream.to().port()));
         }
         for (var unit : sheet.units()) boxes.put(unit.id(), box(unit, live.get(unit.id()), held, wiring));
-        // The painter fills a column's whole frame, including the space between its parts.
-        var obstacles = physicalPorts ? boxes.values().stream().map(Box::rect).toList() : List.<Rect>of();
         int free = 0;
-        for (var stream : sheet.streams()) lines.put(stream.id(), line(stream, free++, obstacles));
+        for (var stream : sheet.streams()) lines.put(stream.id(), line(stream, free++));
+        if (physicalPorts) route();
+    }
+
+    /** A plant's automatic lines, laid together once every open end has its pill ({@link DcsPipeRoute}); a line with corners of the player's stays as it is. */
+    private void route() {
+        var routed = new ArrayList<Line>();
+        var wires = new ArrayList<DcsPipeRoute.Wire>();
+        var fixed = new ArrayList<int[]>();
+        for (var line : lines.values()) {
+            if (line.points().length < 4) continue;
+            int open = (line.stream().from() == null ? 1 : 0) + (line.stream().to() == null ? 1 : 0);
+            if (line.stream().route().size() > open) {
+                fixed.add(line.points());
+                continue;
+            }
+            routed.add(line);
+            int[] p = line.points();
+            wires.add(new DcsPipeRoute.Wire(p, end(line.start(), line.stream().from(), p[p.length - 2]), end(line.end(), line.stream().to(), p[0])));
+        }
+        // The painter fills a column's whole frame, including the space between its parts.
+        var laid = DcsPipeRoute.lay(wires, boxes.values().stream().map(Box::rect).toList(), labels(), fixed, DcsPipeRoute.CROSS);
+        for (int i = 0; i < routed.size(); i++) {
+            var line = routed.get(i);
+            int[] name = name(laid.get(i), line.stream().name());
+            lines.put(line.stream().id(), new Line(line.stream(), laid.get(i), line.start(), line.end(), line.hasName(), name[0], name[1], name[2], name[3]));
+        }
+    }
+
+    /** An end of a line over the sheet ({@link #over}): the box it leaves and the sides it may leave by. */
+    public record Stand(Rect box, List<Side> sides) {
+        private DcsPipeRoute.End end() {
+            return new DcsPipeRoute.End(sides.stream().map(this::middle).toList(), box);
+        }
+
+        private Anchor middle(Side side) {
+            int x = side.dx < 0 ? box.x() : side.dx > 0 ? box.right() : box.x() + box.w() / 2, y = side.dy < 0 ? box.y() : side.dy > 0 ? box.bottom() : box.y() + box.h() / 2;
+            return new Anchor(x, y, side);
+        }
+    }
+
+    /** The ways of lines drawn over the sheet, as a controller's signals, each from the first to the second of its {@code ends}: off the equipment and the boxes {@code more}, clear of the {@code labels}, over few of the sheet's lines. */
+    public List<int[]> over(List<List<Stand>> ends, List<Rect> more, List<Rect> labels) {
+        var boxes = new ArrayList<>(more);
+        for (var box : this.boxes.values()) {
+            if (box.block() == null) boxes.add(body(box));
+            else for (var part : box.block().parts()) boxes.add(part.rect());
+        }
+        var clear = new ArrayList<>(labels);
+        clear.addAll(labels());
+        var wires = new ArrayList<DcsPipeRoute.Wire>();
+        for (var pair : ends) {
+            var from = pair.getFirst().end();
+            var to = pair.getLast().end();
+            var a = from.anchors().getFirst();
+            var b = to.anchors().getFirst();
+            wires.add(new DcsPipeRoute.Wire(new int[]{a.x(), a.y(), b.x(), a.y(), b.x(), b.y()}, from, to));
+        }
+        return DcsPipeRoute.lay(wires, boxes, clear, lines.values().stream().map(Line::points).toList(), DcsPipeRoute.SIGNAL);
+    }
+
+    /** What a piece fills of its box: under a valve's body its box is empty. */
+    public static Rect body(Box box) {
+        var r = box.rect();
+        return box.symbol() == Symbol.VALVE ? new Rect(r.x(), r.y(), r.w(), 3 * r.h() / 4) : r;
+    }
+
+    /** The tags and the pills. */
+    private List<Rect> labels() {
+        var out = new ArrayList<Rect>();
+        for (var box : boxes.values()) if (!box.unit().name().isBlank()) out.add(tag(box));
+        for (var line : lines.values()) for (var pill : new Pill[]{line.start(), line.end()}) if (pill != null) out.add(pill.rect());
+        return out;
+    }
+
+    /** Where a line may leave its end from: a nozzle by its own side, a pill and a junction by any; a pill's top and foot over or under the line's other end {@code across}, where that stands within its width. */
+    private DcsPipeRoute.End end(@Nullable Pill pill, @Nullable Flowsheet.End end, int across) {
+        if (pill != null) {
+            var r = pill.rect();
+            int x = across > r.x() + PILL_HALF && across < r.right() - PILL_HALF ? across : pill.x();
+            return new DcsPipeRoute.End(List.of(new Anchor(r.x(), pill.y(), Side.LEFT), new Anchor(r.x() + 2 * (pill.w() / 2), pill.y(), Side.RIGHT), new Anchor(x, r.y(), Side.TOP), new Anchor(x, r.bottom(), Side.BOTTOM)), r);
+        }
+        var box = boxes.get(end.unit());
+        var place = place(end.unit(), end.port());
+        if (!box.junction()) return new DcsPipeRoute.End(List.of(new Anchor(place.x(), place.y(), place.side())), box.rect());
+        return new DcsPipeRoute.End(java.util.Arrays.stream(Side.values()).map(side -> new Anchor(place.x(), place.y(), side)).toList(), box.rect());
     }
 
     private Map<String, Set<String>> connectedPorts() {
@@ -310,16 +401,18 @@ public final class SheetLayout {
         var symbol = runs(unit) ? Tiles.symbol(unit, sheet.sizing()) : null;
         if (symbol == null) return placeholder(unit, ports, held);
         if (unit.type().equals("column")) return column(unit, ports, held, wiring);
+        if (physicalPorts && unit.id().startsWith(PlantSheet.TEE)) return junction(unit, symbol, ports, held);
         int w = symbol.w, h = symbol.h;
         if (symbol == Symbol.MIXER) h = Math.max(h, (ports.size() - 2) * PITCH + 12);
         if (symbol == Symbol.SPLITTER) h = Math.max(h, (ports.size() - 2) * PITCH + 12);
         if (symbol == Symbol.STILL) h = Math.max(h, (cuts(ports) - 1) * PITCH + 24);
         var at = new ArrayList<Place>();
         int inlets = 0, outlets = 0;
+        boolean turned = physicalPorts && turned(unit);
         for (var port : ports) {
             // A passage end stands where it stands whichever way its stream runs: its first end where an inlet stood.
             var passage = wiring.passage(unit.id(), port.id());
-            boolean first = passage != null ? passage.a().equals(port.id()) : port.direction() == Port.Direction.IN;
+            boolean first = passage != null ? passage.a().equals(port.id()) != turned : port.direction() == Port.Direction.IN;
             int[] spot = spot(unit, symbol, port, first, w, h, port.direction() == Port.Direction.IN ? inlets : outlets, ports);
             if (port.direction() == Port.Direction.IN) inlets++;
             else outlets++;
@@ -327,8 +420,47 @@ public final class SheetLayout {
         }
         // A lead leaves a top port upward, so the tag stands left of it.
         int lead = at.stream().filter(p -> p.side() == Side.TOP).mapToInt(Place::x).min().orElse(-1);
+        // A trickle bed takes its oil and its hydrogen at the top, one from either side, and its quench at the left: its tag stands beside the bed, at the right.
+        if (symbol == Symbol.TRICKLE) return new Box(unit, symbol, new Rect(unit.x(), unit.y(), w, h), at, List.of(), unit.x() + w + 4, unit.y() + h / 6, 0, null);
         boolean clear = lead < 0;
         return new Box(unit, symbol, new Rect(unit.x(), unit.y(), w, h), at, List.of(), clear ? unit.x() + w / 2 : lead - 5, unit.y() - 7, clear ? .5f : 1f, null);
+    }
+
+    /** A tee as a dot in the middle of its symbol's place, so one the player placed stands where it did; every port of it is that point. */
+    private Box junction(Flowsheet.Unit unit, Symbol symbol, List<Port> ports, Set<Live> held) {
+        int x = unit.x() + symbol.w / 2, y = unit.y() + symbol.h / 2;
+        var at = ports.stream().map(port -> place(unit, port, x, y, port.direction() == Port.Direction.IN ? Side.LEFT : Side.RIGHT, held)).toList();
+        return new Box(unit, symbol, new Rect(x - JUNCTION / 2, y - JUNCTION / 2, JUNCTION, JUNCTION), at, List.of(), x, unit.y() - 7, .5f, null);
+    }
+
+    /** Whether a valve, a filter or a cooler, whose symbol reads the same both ways, has its first end at the right: each end faces what its line goes to; where both stand on one side, the nearer has it. */
+    private boolean turned(Flowsheet.Unit unit) {
+        if (!unit.type().equals("valve") && !unit.type().equals("filter") && !unit.type().equals("cooler")) return false;
+        var passages = Wiring.passages(unit);
+        if (passages.size() != 1) return false;
+        int[] a = beyond(unit.id(), passages.getFirst().a()), b = beyond(unit.id(), passages.getFirst().b());
+        if (a == null || b == null) return a != null ? a[0] > unit.x() : b != null && b[0] < unit.x();
+        boolean right = a[0] > unit.x();
+        if (right != b[0] > unit.x()) return right;
+        return away(unit, a) < away(unit, b) == right;
+    }
+
+    private static int away(Flowsheet.Unit unit, int[] at) {
+        return Math.abs(at[0] - unit.x()) + Math.abs(at[1] - unit.y());
+    }
+
+    /** Where what the line on port {@code port} of {@code unit} goes to stands; null where nothing says. */
+    private int @Nullable [] beyond(String unit, String port) {
+        for (var stream : sheet.streams()) {
+            boolean from = stream.from() != null && stream.from().unit().equals(unit) && stream.from().port().equals(port);
+            if (!from && (stream.to() == null || !stream.to().unit().equals(unit) || !stream.to().port().equals(port))) continue;
+            var other = from ? stream.to() : stream.from();
+            if (other != null) return sheet.units().stream().filter(u -> u.id().equals(other.unit())).map(u -> new int[]{u.x(), u.y()}).findFirst().orElse(null);
+            if (stream.route().isEmpty()) return null;
+            var end = from ? stream.route().getLast() : stream.route().getFirst();
+            return new int[]{end.x(), end.y()};
+        }
+        return null;
     }
 
     private Place place(Flowsheet.Unit unit, Port port, int x, int y, Side side, Set<Live> held) {
@@ -393,12 +525,12 @@ public final class SheetLayout {
                 case "off_gas" -> new int[]{w / 2, 0, T};
                 default -> new int[]{w, 3 * h / 4, R};
             };
-            // A trickle bed (batch 2026-12-11-catalyst-trickle-bed, S1.4): the oil and the hydrogen into the top elbow, the cold quench
-            // at the side between the beds, the effluent out of the bottom through the skirt.
+            // A trickle bed (batch 2026-12-11-catalyst-trickle-bed, S1.4): the oil and the hydrogen into the top head, the cold quench
+            // at the side between the beds, the effluent out of the bottom.
             case "trickle_bed" -> switch (id) {
                 case "feed" -> new int[]{w / 3, 0, T};
                 case "hydrogen" -> new int[]{2 * w / 3, 0, T};
-                case "quench" -> new int[]{0, h / 2, L};
+                case "quench" -> new int[]{0, 21 * h / 50, L};
                 default -> new int[]{w / 2, h, B};
             };
             // The shell boiler (WP9): feedwater at the left, steam from the crown, blowdown from the bottom; on a plant sheet its
@@ -537,7 +669,7 @@ public final class SheetLayout {
         return Math.max(PILL_LEAST, m.width(text) + PILL_PAD);
     }
 
-    private Line line(Flowsheet.Stream stream, int order, List<Rect> obstacles) {
+    private Line line(Flowsheet.Stream stream, int order) {
         var route = new ArrayList<int[]>();
         for (var point : stream.route()) route.add(new int[]{point.x(), point.y()});
         var from = live(stream.from(), Port.Direction.OUT);
@@ -588,11 +720,6 @@ public final class SheetLayout {
             route.add(new int[]{trailX, b.y()});
         }
         int[] points = points(a, b, route);
-        if (physicalPorts && route.isEmpty()) {
-            var source = from == null ? start.rect() : boxes.get(from.unit()).rect();
-            var destination = to == null ? end.rect() : boxes.get(to.unit()).rect();
-            points = DcsPipeRoute.around(points, a, source, b, destination, obstacles);
-        }
         int[] name = name(points, stream.name());
         return new Line(stream, points, start, end, start == null && end == null, name[0], name[1], name[2], name[3]);
     }
@@ -738,7 +865,7 @@ public final class SheetLayout {
         double reach = REACH / zoom;
         Place nearest = null;
         double nearestDistance = Double.POSITIVE_INFINITY;
-        for (var box : boxes.values()) for (var place : box.places()) {
+        for (var box : boxes.values()) if (!box.junction()) for (var place : box.places()) {
             double dx = x - place.x(), dy = y - place.y();
             if (!(Math.abs(dx) <= PORT / 2.0 + reach && Math.abs(dy) <= PORT / 2.0 + reach)) continue;
             if (!physicalPorts) return new Hit(Kind.PORT, place, place.unit(), null, 0, false);
