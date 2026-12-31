@@ -17,6 +17,7 @@ In the owner's reaction test world the sour water drum's network held at tick 30
 - 2026-12-31: "Build all three": built. The owner asked for the flows against the design: the hold of 17039 started it, through three shut water drains and a full let-down drum.
 - 2026-12-31: the hold that is left, a full let-down drum, diagnosed. The owner ruled interlocks and plant changes out of this work.
 - 2026-12-31: main 0.47.4 merged in. "Build option A": A and two corrected forms each broke a case that was right; built instead: a valve with no lasting place stands shut for the step.
+- 2026-12-31: the owner keeps the valve rule in place of option A.
 
 ## Code areas
 
