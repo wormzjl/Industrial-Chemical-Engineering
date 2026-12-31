@@ -181,7 +181,7 @@ New tests: `HeldJobCasesTest.theSourWaterDrumBehindAWashedOutStock` (bound 6,700
 
 **Not run:** no game, no GameTest, no regression chain, no campaign; `select` says all three are due in the final lane. `TwoPhaseFlash`'s own division has no test that reaches it with 0.
 
-## 10. Merge preparation (0.47.5 proposed)
+## 10. Merge preparation (0.47.5)
 
 The final checks ran on `8e24cbe89`, which holds main 0.47.4 (`c927753fc`). All [M]:
 

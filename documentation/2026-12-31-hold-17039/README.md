@@ -1,6 +1,6 @@
 # The hold of island 17039 (2026-12-31)
 
-**Status:** Built and ready to merge as 0.47.5, 2026-12-31 (HOLD_17039_REVIEW.md, section 10); not merged. Branch `claude/laughing-dijkstra-cd556c`.
+**Status:** Merged into local main as 0.47.5, 2026-12-31 (HOLD_17039_REVIEW.md, section 10). Branch `claude/laughing-dijkstra-cd556c`.
 
 In the owner's reaction test world the sour water drum's network held at tick 30,400 with "Invalid composition", and the plant fell some 8,500 ticks behind.
 
@@ -18,7 +18,7 @@ In the owner's reaction test world the sour water drum's network held at tick 30
 - 2026-12-31: the hold that is left, a full let-down drum, diagnosed. The owner ruled interlocks and plant changes out of this work.
 - 2026-12-31: main 0.47.4 merged in. "Build option A": A and two corrected forms each broke a case that was right; built instead: a valve with no lasting place stands shut for the step.
 - 2026-12-31: the owner keeps the valve rule in place of option A.
-- 2026-12-31: merge prepared as 0.47.5; chain-100 exact, 212 GameTests passed, no new campaign hold.
+- 2026-12-31: merge prepared as 0.47.5; chain-100 exact, 212 GameTests passed, no new campaign hold. The owner: "Merge as 0.47.5".
 
 ## Code areas
 
