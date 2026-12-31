@@ -1,28 +1,32 @@
 # Network 17036: a job that never ends, and ice in a hydrogen loop (2026-12-31)
 
-Diagnosis only; nothing is built. [M] measured on the owner's saves, log or a replay; [R] read in the code; [C] candidate, not proven; [E] hand estimate.
+Sections 1 to 4 are the diagnosis, section 5 compares the plant with its design, section 6 is what was built the same day ("Build all three"). [M] measured on the owner's saves, log or a replay; [R] read in the code; [C] candidate, not proven; [E] hand estimate.
 
 ## Summary
 
 **Expected.** With its oil feed stopped, the hydrogen loop should stay near 130 bar and 40 to 50 °C. The separator's oil valve shuts when the oil is gone. No line of this plant comes near 0 °C, so there is no ice.
 
-**What happened.** Three faults in a row:
+**What started it.** Not this network: the hold of 17039. Every feed of the plant stood at its design; the outlets into 17039 and the column behind it were shut (section 5). That hold is fixed (HOLD_17039_REVIEW.md, section 9).
+
+**What happened then.** Three faults in a row:
 
 1. **Gas left through the separator's oil valve.** The separator D-402 held no oil but 2.8 m³ of water. Its level loop counts that water, which the oil outlet cannot take, so it kept the oil valve open and 2.1 to 3.7 kg/s of hydrogen went out, against 0.45 kg/s of make-up. The loop fell from 130 to 64 bar, its gas cooled by expansion to 269 K, and traces of ice formed in two fittings.
 2. **A solver rule contradicts itself.** A fitting with 5.5 mL of oil dew in 1.64 m³ of gas is treated as standing full of liquid. With a trickle of heated gas through it, the step's equations and its booking state two different temperatures. Every step size is refused, and the job uses up its work limit.
 3. **Ice in a fitting's stock is missing from a solver key.** This is the "Newton workspace structure changed" hold at tick 39,700.
 
-**Proposal** (each for the owner's ruling; sections 2 to 4):
+**Fixes, all built** (sections 2 to 4 and 6):
 
 | | Fix | Effect |
 |---|---|---|
-| 1a | The level loop of a drum with a boot counts only the liquid its oil outlet can take | The oil valve shuts when the oil is gone. By calculation, not run |
+| 1a | The level loop of a drum with a boot counts only the liquid its oil outlet can take | The oil valve shuts when the oil is gone [M, on a loop stated by hand] |
 | 2a | A fitting stands as liquid only where its liquid fills a tenth of its volume | The stuck job solves in 3 steps, none refused [M] |
 | 3a | The solver key says whether the network holds solids | Removes the second hold; no result moves |
 
-Recommended: all three. 1a removes the cause of the cold; 2a and 3a are faults that other plants can meet without it.
+**Not cured:** a network with a completely full let-down drum can still use up its work limit (section 6).
 
-**Not run:** 1a in any form; the reloaded plant with 2a past this one job; the game, GameTests, regression, campaign; two of the seven hard cases.
+1a removes the cause of the cold; 2a and 3a are faults that other plants can meet without it.
+
+**Not run:** 1a in a whole plant (the reload has no control boxes); the game, GameTests, regression, campaign.
 
 ## 1. The chain, in numbers
 
@@ -30,14 +34,14 @@ Recommended: all three. 1a removes the cause of the cold; 2a and 3a are faults t
 |---|---|---|---|
 | Separator D-402: oil, m³ | 1.11 | 0.024 | 0.0016 |
 | Separator: water, m³ (its boot holds 1.39) | 0.64 | 2.24 | 2.82 |
-| Water drain valve | open, 1.11 kg/s | shut, set 0 | shut, set 0 |
+| Water drain | 1.11 kg/s | 0 | 0 |
 | Oil valve's set, m³/s | 0 | 0.084 | 0.197 |
 | Oil valve's flow, kg/s | 0 | 3.65 | 2.15 |
 | Drum 16771 (compressor suction): bar, K | 139.6, 326 | 129.7, 322 | 64.9, 269 |
 
 All [M], from the saves of 10:09, 10:39 and 10:46.
 
-- The water drain is column 16774's feed valve, and its plan was 0 [M]. That column stood still because of the hold of 17039 [C: from HOLD_17039_REVIEW.md, not traced to this valve's plan].
+- The water drain valve 5290 asks for 0.021 m³/s; behind it stands the check valve into 17039, which takes nothing while 17039 is held [M]. (The first version of this review said that the drain is column 16774's feed valve. That was wrong: that valve is 2351, on the line of the let-down drums.)
 - The oil outlet draws water only over a weir 1.0 m high, under which 19.7 m³ fit [M]. The 2.8 m³ of water can never leave that way.
 - Expansion explains the cold: 322 K x (64.9/129.7)^0.286 = 264 K; the drum stood at 269 K [M].
 - The ice is 0.6 mg in fitting 3511 (271.9 K) and 4.5 mg in fitting 3524 (270.5 K) [M].
@@ -86,6 +90,61 @@ Of 2a's 926,000 calls, 829,000 are the same start-of-job solve done four times. 
 
 3a puts `hasSolids` into the key. It rests on no assumption and moves no result.
 
-## 5. Tools
+## 5. The flows against the design
 
-Scratch only, in `tmp/hold-17036/`: the case, the traced solver copies, both forms (`srcB` = 2a, `srcC` = 2b), and the probes. If 2a is built, the case goes to `src/test/resources/fluid/jobs/` or, for its cost, to `tools/held-job-cases/hard/`.
+The owner asked whether an upset elsewhere caused this. It did. The design is each unit's stored simulator sheet, run again (U-400 settles, and gives the plant's own constants). Flows in kg/s, from the save at tick 36,700 [M].
+
+| Everything that comes in | Design | Tick 36,700 |
+|---|---|---|
+| Oil feeds: U-300, U-500, U-500 recycle | 22.71, 26.40, 39.98 | 22.63, 26.28, 39.83 |
+| Lean solvent, U-400 | 14.11 | 14.11 |
+| Wash waters: U-300, U-400, U-500 | 0.721, 1.80, 2.88 | 0.721, 1.80, 2.75 |
+| Make-up hydrogen: U-300, U-400, U-500 | 0.063, 0.391, 0.557 | 0.063, 0.451, 0.513 |
+| **Residue feed, U-400** | **31.97** | **0** (31.86 at tick 16,100) |
+
+| What goes out of the three units | Design | Tick 36,700 |
+|---|---|---|
+| **Separators' water: U-300, U-400, U-500** | **0.721, 1.82, 2.89** | **0, 0, 0** |
+| **Let-down drum D-403's oil** | **29.3** | **0** |
+
+| U-400's hydrogen loop | Design | Tick 36,700 |
+|---|---|---|
+| Separator's oil valve | 1.51, oil | 3.65, mostly gas |
+| Flash gas of D-404 | 0.055 | 1.76 |
+| Recycle gas | 5.36 | 2.71 |
+| Hydrogen to R-401's top | 3.58 | 0.81 |
+
+The order of events:
+
+1. **Tick 30,400:** 17039 is held. Its check valves fill and then take nothing [M].
+2. **About 32,250:** U-400's separator drain stops: 1.6 m³ of water at the wash's 1.8 kg/s, counted back from 36,700 [E]. The drains of the other two units end at the same network.
+3. **32,500:** column 16774 (T-402) takes no more feed: its own sour water has nowhere to go [M]. D-403, before it, fills.
+4. **About 34,400:** D-403 passes its high mark and the interlock stops the feed pump P-401 [E for the tick]. The save's permissive says so: `hydrogen` 1, `drum_full` 1 [M]. Hydrogen did not trip it.
+5. **About 35,400:** the separator's water passes the level loop's set, 1.78 m³ [E]. From here the loop holds the oil valve open whatever the feed does, and gas leaves.
+6. **36,700:** D-403, a drum for 6 bar, stands full of liquid at 129.8 bar [M].
+
+So 1a is no cure for the upset. It keeps a stopped water drain, whatever stops it, from emptying a hydrogen loop.
+
+**Seen, not changed:** nothing shuts the let-down valve from D-401 when D-403 is full; only the feed pump stops. The drum then takes the loop's pressure.
+
+## 6. What was built
+
+- **1a** (`LevelRead`, `HoldLaws`, `FluidWorldAuthority.levelRead`): a loop whose actuator is on the line of a drum's oil outlet leaves out the water between the boot's capacity and the weir. While the boot holds its water, and for the water over the weir, it counts what it did, so a drum in normal operation is unchanged. A loop on the boot, on the water outlet, or on a drum's inlet is unchanged too: the solvent drums stand full of water solution. On the save's graph the oil valve 5554 is found and the drain 5290 is not [M].
+- **2a** (`PhaseActiveSet.arrives`): under a tenth of the fitting's volume, by the liquid its whole stock holds, a liquid does not stand.
+- **3a** (`PassiveStepSolver.WorkspaceKey`): one more part, whether the network holds solids.
+
+| Check | Result [M] |
+|---|---|
+| The stuck job | 3 steps, 0 refused, 926,321 state calls; before, no end within 2.6 million |
+| 23 stored cases and all 7 hard ones | Same steps, passes and iterations as before |
+| Selected test classes | 621 picked, 2,570 tests, none failed; no reference moved |
+| Last save (tick 39,733), reloaded | 17036 passes its held job and goes on to 40,000, no new hold, in the 7 minutes the run was given |
+| Earlier save (tick 36,700), reloaded | **Still held on its work limit at 37,100, 37,200 and 37,300**, for another reason (below); it creeps on between |
+
+**Left: a full let-down drum.** The job at 37,100 is cut (`tools/held-job-cases/hard/let-down-drum-full.json`) and fails the same way on replay. D-403 is full at 122 bar, and its gas valve is set for 6. The pass loop opens and shuts that valve (line 67) while the 1.7 L fitting before it (5710) turns between liquid and two phases, until it gives up on a cycle; at the smaller steps Newton also stalls [M]. Why the two do not settle is not traced. The game passed these ticks without a hold; it has the control boxes, the reload does not.
+
+New tests: `LevelReadTest` (two), `CheckLoopLawTest.theOilValveShutsWhenOnlyWaterIsLeft`, `FittingVolumeTest.aGasWithADewDoesNotStand` and `iceInAFittingsStockAloneIsAnotherSystem`. The stuck job is `tools/held-job-cases/hard/hydrogen-loop-gone-cold.json`: at 926,000 calls it is too dear for the lane.
+
+## 7. Tools
+
+Scratch only, in `tmp/hold-17036/`: the traced solver copies, both forms (`srcB` = 2a, `srcC` = 2b), and the probes (`CutAt` cuts a job from the middle of a reload, `Follow` follows one network, `Design` runs a unit's sheet, `Ends` lists every equipment line of a save).

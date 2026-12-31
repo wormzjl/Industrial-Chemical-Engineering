@@ -29,7 +29,7 @@ class CheckLoopWorldTest {
         public long onlineTick() { return rig.tick(); }
         public SimulationTime time() { return rig.time(); }
         public CheckPath path(long source, long output, long tick) { return rig.path(source, output, tick); }
-        public LevelRead level(long vessel) { return rig.level(); }
+        public LevelRead level(long vessel, long actuator) { return rig.level(); }
 
         void decide() {
             long sensor = flow ? rig.meter : rig.drum;

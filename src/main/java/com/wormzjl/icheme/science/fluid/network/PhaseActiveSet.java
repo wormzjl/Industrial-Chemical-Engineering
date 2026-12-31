@@ -523,6 +523,9 @@ final class PhaseActiveSet {
      * fittings took 52 kg of it in a cycle, and the loop's drum fell from 142 to 93 bar (batch 2026-12-23-test-world-hydroprocessing, fault 63). A slower gas
      * runs over or bubbles through the liquid and leaves it standing: 3 g/s of off gas into a DN50 line full of crude, whose valve is set to those 3 g/s,
      * would first have to push out the crude.
+     * <p>There is a liquid to stand only where it fills the tenth of the fitting that one is let stand over its volume. Under that the stock is a gas with a dew,
+     * and a gas pushes a gas on: 5 mL of oil had the 1.6 m3 of hydrogen of an exchanger's inlet set aside as standing liquid, and the few grams a second that
+     * crept over it out of the hot tubes were refused at every step size (batch 2026-12-31-hold-17039, WORK_LIMIT_17036_REVIEW.md).
      */
     private Arrives arrives(FluidThermodynamics.State held,double area,@Nullable Arriving arriving,ConservativeTransport.Emptying filled,double ends,double pressure,Runnable checkpoint) {
         if(arriving==null||ends<=filled.ends(arriving.mass()))return Arrives.MIXES;
@@ -534,6 +537,7 @@ final class PhaseActiveSet {
         if(!(filled.stock()*(1/comes-1/own)>(OVERFULL-1)*filled.volume()))return Arrives.MIXES;
         // The liquid's own density, not the mean: a buffer that keeps its mass counts many volumes of gas in one that is nearly all oil.
         for(int phase:new int[]{FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS})if(FluidThermodynamics.holdsPhase(held,phase))liquid=Math.max(liquid,PortStreams.phaseDensity(model,held,phase));
+        if(filled.stock()*(held.volume()-held.vaporVolume())/held.mass()<(OVERFULL-1)*filled.volume())return Arrives.SWEEPS;
         double diameter=2*Math.sqrt(area/Math.PI),speed=volume/area;
         return speed*speed*density>SWEEP*SWEEP*PassiveStepSolver.GRAVITY*diameter*(liquid-density)?Arrives.SWEEPS:Arrives.PASSES;
     }

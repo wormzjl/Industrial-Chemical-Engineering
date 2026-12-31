@@ -68,8 +68,8 @@ final class HoldLaws implements Scan.Regulator {
         /** What the check valves between a sensor and an output have under way for a reading of tick {@code tick}; null inside one network. */
         default CheckPath path(long sensorSource, long output, long tick) { return null; }
 
-        /** What a level's sensor counts, or null. */
-        default LevelRead level(long vessel) { return null; }
+        /** What a level's loop on device {@code actuator} counts, or null. */
+        default LevelRead level(long vessel, long actuator) { return null; }
 
         /** {@link FluidWorldAuthority#denseWeight}. */
         default double denseWeight(long vessel) { return Double.NaN; }
@@ -89,7 +89,7 @@ final class HoldLaws implements Scan.Regulator {
                 public long onlineTick() { return world.onlineTick(); }
                 public com.wormzjl.icheme.science.fluid.SimulationTime time() { return world.time(); }
                 public CheckPath path(long sensorSource, long output, long tick) { return world.controlPath(sensorSource, output, tick); }
-                public LevelRead level(long vessel) { return world.levelRead(vessel); }
+                public LevelRead level(long vessel, long actuator) { return world.levelRead(vessel, actuator); }
                 public double denseWeight(long vessel) { return world.denseWeight(vessel); }
                 public ShaftTrains.Machine machine(long driver) { return world.shafts().machine(driver); }
                 public boolean coupled(long sensorSource, long output) { return world.controlCoupled(sensorSource, output); }
@@ -411,7 +411,7 @@ final class HoldLaws implements Scan.Regulator {
             return Scan.Regulated.of(Signal.of(ControlLaw.flowFeed(mass, molarMass), Dimension.NUMBER));
         }
         if (s.action() != ControlSettings.Action.OUTLET) return refusal("LEVEL: OUTLET ACTION");
-        var level = world.levelRead(sensor.key().host());
+        var level = world.levelRead(sensor.key().host(), world.columnFeedValve(unit));
         if (level == null) return refusal("NO LEVEL BALANCE");
         double height = s.unit() == Sensor.Unit.HEIGHT_PERCENT ? goal * reading.span() / 100 : goal;
         if (height > reading.span()) return refusal("TARGET OUT OF RANGE");
@@ -455,7 +455,7 @@ final class HoldLaws implements Scan.Regulator {
      */
     private Scan.Regulated level(double goal, long actuator, double flow, boolean outlet) {
         long vessel = sensor.key().host();
-        var level = process.level(vessel);
+        var level = process.level(vessel, actuator);
         if (level == null || !Double.isFinite(flow)) return refusal("NO LEVEL BALANCE");
         double height = settings.unit() == Sensor.Unit.HEIGHT_PERCENT ? goal * reading.span() / 100 : goal;
         if (height > reading.span()) return refusal("TARGET OUT OF RANGE");

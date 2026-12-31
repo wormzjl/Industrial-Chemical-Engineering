@@ -14,7 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-12-31-hold-17039/](2026-12-31-hold-17039/README.md) | The sour water network of the reaction test world held on a trace of 5e-317 mol, and the plant waited for it: both causes and their fixes | Built 2026-12-31, not merged; no final lane yet. Network 17036 diagnosed, fixes proposed 2026-12-31 |
+| [2026-12-31-hold-17039/](2026-12-31-hold-17039/README.md) | The sour water network of the reaction test world held on a trace of 5e-317 mol, and the plant waited for it: both causes and their fixes | Built 2026-12-31, not merged; no final lane yet. Network 17036's three fixes built 2026-12-31 |
 | [2026-12-30-reactor-world-crash/](2026-12-30-reactor-world-crash/README.md) | The refinery test world crashed and stuttered: a check valve's offer bounded, an edit that cannot be rebuilt holds its network only, shape answers kept apart from the facets; reflections packed by a worker | Merged as 0.47.2 and 0.47.3 (2026-12-31); open items in its README |
 | [2026-12-30-work-limit-and-last-resort/](2026-12-30-work-limit-and-last-resort/README.md) | A job is cut off by counted work; a step whose search fails is taken on a pressure and flow balance and booked exactly; six rules of the step solver removed | Merged as 0.47.1 (2026-12-30); open items in its README |
 | [2026-12-30-engine-structure-second-look/](2026-12-30-engine-structure-second-look/README.md) | Independent review of the engine fixes since 0.45.0: where the solver's work goes, a pressure and flow model with no failure rules, proposals S1 to S5; a build plan for S1 and S2 | Concluded 2026-12-30; S1 and S2 built in `2026-12-30-work-limit-and-last-resort`, merged as 0.47.1 (2026-12-30) |
