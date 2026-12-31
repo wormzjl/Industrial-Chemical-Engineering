@@ -54,4 +54,11 @@ An absorber's gas inlet and treated gas still show no Contents, as every vessel 
 - Game test batch `review-reaction-start`: passed. It builds the world, writes each station's page and fails when a piece has no place on it. One valve of U-400 (V-404) moved 38 px on its page after that run; the renders and `UnitPageTest` have its new place.
 - Renders of the six pages as the built world sends them, on a big screen of 11 by 6 panels and on the station at 944 by 524: no two pieces overlap. At 464 by 254 the names of the equipment drop out below the least size of the font, as before.
 - Cost: a page is laid out again only when the sheet itself changes, not when a reading does. U-400, the largest, takes about 25 ms for lines, instruments and signal lines.
+- After the column's fixes: the 67 lines `select --since fb3ce832b` picks, all in `test`. No failure.
 - Not looked at in the game.
+
+## Merge
+
+- Tutorial: no change. No step names what a program's lines or a stream's frame show.
+- Tools: `tools/heat-gui-renders/` extended; no tool folder added or removed.
+- Translations: no change, `en_us.json` is as it was.

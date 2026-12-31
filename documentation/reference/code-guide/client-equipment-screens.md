@@ -141,4 +141,4 @@ The ghost, the blocked-cells line, Enter in a name entry and the Operation page'
 
 - The reactor's control index of a quench valve is its distributor's place from the top ([process-control.md](process-control.md)); the pages' FV number counts only the distributors that inject. The two differ where a distributor above an injecting one does not inject.
 
-**Snapshot:** `e88b2d8d1`, 2026-12-26 (batch 2026-12-25-pressure-swing-adsorption).
+**Snapshot:** `42a8b40f0`, 2026-12-31 (batch 2026-12-31-reaction-world-dcs-layout).

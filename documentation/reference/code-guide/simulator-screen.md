@@ -171,4 +171,4 @@ properties pick a sheet, count draw calls per page or set the flow basis; `-Donl
 - Results carry no column warm start: the first Run after opening starts the column from the learned start.
 - A stream's T and P under its name read the run's values, or a feed's set values before a run.
 
-**Snapshot:** `e88b2d8d1`, 2026-12-26 (batch 2026-12-25-pressure-swing-adsorption).
+**Snapshot:** `42a8b40f0`, 2026-12-31 (batch 2026-12-31-reaction-world-dcs-layout).
