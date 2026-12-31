@@ -30,6 +30,17 @@ A unit's process flow diagram: the make-up gas along the top, the recycle gas un
 
 The three hydroprocessing units' simulator sheets had to make room for the taller reactors: one piece of U-300, six of U-400 and five of U-500 moved to other cells. The three stored cases were written again with the pieces' new places and the same results, no run repeated.
 
+## The column's Compositions page
+
+| Seen | Cause | Now |
+|---|---|---|
+| The feed shows no Contents | They were read from what the feed port holds between two cycles. A cycle takes all that has arrived where the column runs below its set feed, so the port is empty. | The feed reads what the last cycle took of it, as a product reads its last cycle (`ColumnOperation.Run.took`, memory only). |
+| An amine or sour water column shows none for its feed, solvent and bottoms | Only the sour water outlet was read as water. | On water trays every liquid stream reads as free water: salt, dissolved solids, ammonia. Their pH is not shown: the cycle does not calculate it. |
+| The Contents hang under the stream's frame | The frame closed after the components. | The frame closes round the Contents, and round a vessel sample's solids. The vessels' Overviews share it. |
+| The Copy key covers the top of the pressure on a small window | The readings' line began under the key. | It begins below the key. |
+
+An absorber's gas inlet and treated gas still show no Contents, as every vessel nozzle that passes gas alone.
+
 ## Choices open to the owner
 
 - A program's lines hidden until it is picked.

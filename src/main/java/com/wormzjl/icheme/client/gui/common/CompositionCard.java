@@ -105,21 +105,24 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
         for (var card : cards) {
             var band = placeHeader(card, y, width, headers, m, compact);
             var table = card.table().place(width - 2 * band.tableInset(), m);
-            int frameHeight = band.height() + table.height() + 4;
-            int height = frameHeight;
+            int bodyHeight = band.height() + table.height() + 4;
+            int height = bodyHeight;
+            // The frame closes round the sample's other tables too: its solids, its Contents (owner, 2026-12-31).
             var extraTables = new ArrayList<CompositionTable.Placed>(card.extraTables().size());
             for (var extra : card.extraTables()) {
-                var layout = extra.place(width, m);
+                var layout = extra.place(width - 2 * INSET, m);
                 extraTables.add(layout);
                 height += CompositionTable.GAP + layout.height();
             }
-            placed.add(new PlacedCard<>(y, frameHeight, height, band, table, List.copyOf(extraTables)));
+            if (!extraTables.isEmpty()) height += 2;
+            placed.add(new PlacedCard<>(y, bodyHeight, height, band, table, List.copyOf(extraTables)));
             y += height + CompositionTable.GAP;
         }
         return new Layout<>(List.copyOf(placed), cards.isEmpty() ? 0 : y - CompositionTable.GAP + 2);
     }
 
-    private record PlacedCard<K, P>(int y, int frameHeight, int height, Band<K, P> band,
+    /** {@code bodyHeight}: the header, the phases and the composition; {@code height}: the frame, round the other tables too. */
+    private record PlacedCard<K, P>(int y, int bodyHeight, int height, Band<K, P> band,
                                      CompositionTable.Placed table, List<CompositionTable.Placed> extraTables) {
     }
 
@@ -166,8 +169,8 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
                 if (contentY < card.y()) break;
                 if (contentY >= card.y() + card.height()) continue;
                 int top = card.y() + card.band().height();
-                if (contentY < card.y() + card.frameHeight()) return contentY < top ? null : card.table().hintAt(contentY - top);
-                top = card.y() + card.frameHeight();
+                if (contentY < card.y() + card.bodyHeight()) return contentY < top ? null : card.table().hintAt(contentY - top);
+                top = card.y() + card.bodyHeight();
                 for (var extra : card.extraTables()) {
                     top += CompositionTable.GAP;
                     if (contentY < top + extra.height()) return contentY < top - 2 ? null : extra.hintAt(contentY - top);
@@ -184,14 +187,14 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
             double contentY = y - viewport.y() + offset;
             for (var card : cards) {
                 if (contentY < card.y()) break;
-                if (contentY < card.y() + card.frameHeight())
+                if (contentY < card.y() + card.bodyHeight())
                     return card.band().actionAt(x - viewport.x(), contentY);
-                int top = card.y() + card.frameHeight();
+                int top = card.y() + card.bodyHeight();
                 for (var extra : card.extraTables()) {
                     top += CompositionTable.GAP;
                     if (extra.mark() != CompositionTable.Mark.NONE && contentY >= top - 2 && contentY < top - 2 + extra.headingHeight())
                         return new Action<>(card.band().copy().key(), null, false, true,
-                                new Rect(0, top - 2, viewport.w(), extra.headingHeight()), "", true);
+                                new Rect(INSET, top - 2, viewport.w() - 2 * INSET, extra.headingHeight()), "", true);
                     top += extra.height();
                 }
             }
@@ -227,16 +230,16 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
                 if (y >= viewport.bottom()) break;
                 if (y + card.height() <= viewport.y()) continue;
                 var band = card.band();
-                if (y + card.frameHeight() > viewport.y()) {
-                    band.draw(c, skin, viewport, y, card.frameHeight(), offset, m, hovered);
-                    int inset = band.tableInset();
-                    var tableBox = new Rect(viewport.x() + inset, viewport.y(), viewport.w() - 2 * inset, viewport.h());
-                    card.table().draw(c, tableBox, y + band.height(), m, band.phaseInset());
-                }
-                y += card.frameHeight();
+                band.draw(c, skin, viewport, y, card.bodyHeight(), card.height(), offset, m, hovered);
+                int inset = band.tableInset();
+                var tableBox = new Rect(viewport.x() + inset, viewport.y(), viewport.w() - 2 * inset, viewport.h());
+                card.table().draw(c, tableBox, y + band.height(), m, band.phaseInset());
+                y += card.bodyHeight();
+                var extraBox = new Rect(viewport.x() + INSET, viewport.y(), viewport.w() - 2 * INSET, viewport.h());
                 for (var extra : card.extraTables()) {
+                    c.hLine(viewport.x() + 1, viewport.right() - 2, y + 1, FRAME);
                     y += CompositionTable.GAP;
-                    extra.draw(c, viewport, y, m, false);
+                    extra.draw(c, extraBox, y, m, false);
                     y += extra.height();
                 }
             }
@@ -287,7 +290,7 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
             return null;
         }
 
-        void draw(Canvas c, Skin skin, Rect box, int y, int frameHeight, int offset, Measure m,
+        void draw(Canvas c, Skin skin, Rect box, int y, int bodyHeight, int frameHeight, int offset, Measure m,
                   @Nullable Action<K, P> hovered) {
             int x = box.x(), originY = box.y() - offset;
             c.fill(x + 1, y + 1, box.right() - 1, y + frameHeight - 1, GLASS);
@@ -300,7 +303,7 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
             }
             if (phaseInset) {
                 int left = x + INSET, right = box.right() - INSET;
-                int top = y + height - 3, bottom = y + frameHeight - 3;
+                int top = y + height - 3, bottom = y + bodyHeight - 3;
                 c.fill(left, top, right, bottom, PHASE_GLASS);
                 c.outline(left, top, right - left, bottom - top, PHASE_FRAME);
                 c.fill(left, top, left + 2, bottom, Palette.TEAL);
@@ -365,7 +368,9 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
         var names = m.wrap(header.name(), nameRight - nameX);
         for (int row = 0; row < names.size(); row++)
             captions.add(new TextAt(names.get(row), nameX, titleY + row * pitch, Palette.TEXT));
-        int quantityY = sizes.stacked() ? titleY + pitch * names.size() : titleY;
+        int copyHeight = compact ? 13 : 16;
+        // The readings under the name start below the Copy key, which stands at the name's right.
+        int quantityY = sizes.stacked() ? Math.max(titleY + pitch * names.size(), 1 + copyHeight + 1) : titleY;
         int temperatureY = quantityY;
         if (stateLeft < INSET) {
             quantityRight = end;
@@ -389,7 +394,7 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
             captions.add(new TextAt(header.reference(), referenceRight - m.width(header.reference()), quantityY, Palette.MUTED));
         int titleHeight = Math.max(compact ? 15 : 19, pressureY + m.height() + 2);
         var copy = new Action<K, P>(card.key(), null, true, card.copy().available(),
-                new Rect(copyX, y + 1, sizes.copyWidth(), compact ? 13 : 16), card.copy().hint());
+                new Rect(copyX, y + 1, sizes.copyWidth(), copyHeight), card.copy().hint());
         int divider = y + titleHeight;
         var tabs = placePhases(card, y, divider + 1 + TAB_GAP, end, m, compact, captions);
         // Leave the same breathing room above both the full-width table and the phase inset.

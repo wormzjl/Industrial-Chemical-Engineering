@@ -278,6 +278,16 @@ class ColumnTagsTest {
         System.out.printf(Locale.ROOT,"CONTENTS_COLUMN distillate sulfur %.4f wt%%, bottoms sulfur %.4f wt%% nickel %.2f mg/kg salt %.2f mg NaCl/kg; carriers %d and %d%n",
                 top.reading().sulfur(),foot.reading().sulfur(),foot.reading().nickel(),foot.reading().salt(),top.carriers().size(),foot.carriers().size());
         assertTrue(foot.reading().sulfur()>top.reading().sulfur(),"the bottoms hold more sulfur than the distillate");
+        // The feed reads what the last cycle took of it, also where the cycle left nothing in the port (owner, 2026-12-31: "not showing feed's tags").
+        var feedKind=com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.FEED;
+        var before=shown.stream().filter(x->x.kind()==feedKind).findFirst().orElseThrow();
+        assertEquals(100*feedRatio,before.reading().sulfur(),.02*100*feedRatio,"the feed's sulfur, wt%");
+        var full=world.ledger.column(r.unit());var drained=new ArrayList<ColumnUnit.Station>();
+        for(var s:full.stations())drained.add(s.port()==Port.FEED?s.withAccount(Account.empty(mw.length)).withTags(null):s);
+        world.ledger.column(full.withStations(true,drained));
+        var after=r.ops().contents(r.unit(),FluidWorldAuthority.contentsAxis(world.catalog,model)).stream().filter(x->x.kind()==feedKind).findFirst();
+        world.ledger.column(full);
+        assertEquals(before,after.orElse(null),"the feed's contents with nothing in its port");
         assertTrue(foot.carriers().stream().anyMatch(c->c.tags().stream().anyMatch(s->s.id().equals("salt"))),"the bottoms carry the salt");
         assertTrue(top.carriers().stream().noneMatch(c->c.tags().stream().anyMatch(s->s.id().equals("salt"))),"a dissolved tag in no product but the bottoms");
         // A plant whose stated contents still replace its start-up stocks plans other contents each slice: its outlets certify

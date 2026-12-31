@@ -12,6 +12,8 @@ The owner reported, with a picture of U-300's big screen: "DCS page is messed up
 
 - 2026-12-31: the six pages arranged as flow diagrams (`UnitPages`); the lines of a DCS sheet laid by a router, its tees drawn as dots, its instruments and controllers placed by cost; reactors and purifiers drawn on a DCS; the trickle bed's symbol at a column's height.
 
+- 2026-12-31: the column's Operation page, Compositions (owner: "Column GUI stream not showing feed's tags? Also this contents part needs to be encircled in stream's case. Check what else are wrong"): the feed reads what the last cycle took, the liquids of water trays read as free water, a stream's frame closes round its Contents, no reading lies under the Copy key.
+
 ## Code areas
 
 `client/gui/flowsheet` (`DcsPipeRoute`, `SheetLayout`, `SheetPainter`, `Symbol`), `client/gui/control` (`PlantOverlay`, `WallPainter`), `runtime/control` (`PlantKinds`, `PlantSheet`, `PlantSources`), `testworld` (`UnitPage`, `UnitPages`, `UnitSheet`, the rigs), `tools/heat-gui-renders`.
