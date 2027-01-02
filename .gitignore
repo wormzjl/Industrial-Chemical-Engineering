@@ -57,6 +57,8 @@ CLAUDE.md
 !/.claude/skills/
 !/.claude/skills/**/scripts/
 !/.claude/settings.json
+/.claude/
+/.codex/
 
 # Local branch handoffs and standalone diagnostic tools
 /BRANCH_HANDOFF.md
@@ -87,7 +89,7 @@ CLAUDE.md
 /examples/crude-assays/test_quality.py
 
 # Large files stay out of documentation/ (AGENTS.md): they live in the main checkout's research/<batch>/.
-/documentation/**/*.png
+
 /documentation/**/*.jpg
 /documentation/**/*.jpeg
 /documentation/**/*.gif
@@ -133,4 +135,3 @@ CLAUDE.md
 /oracleJdk-25/
 # Scratch output (owner rule: <repo root>/tmp/<name>/, indexed in tmp/INDEX.md)
 /tmp/
-

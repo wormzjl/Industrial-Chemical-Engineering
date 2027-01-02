@@ -1,23 +1,54 @@
 # Industrial Chemical Engineering (IChemE)
 
-## Intent
+The **Industrial Chemical Engineering (IChemE)** mod aims to introduce scientifically accurate chemical process simulation to Minecraft, starting with common crude oil refining processes. It is built with both education and entertainment in mind. While having some fundamental knowledge of chemical engineering is preferable, you can still dive right in by following the **built-in tutorial**, which guides you through your first plant step by step.
 
-Industrial Chemical Engineering (IChemE, formerly CreateChemE) is a Minecraft 1.21.1 NeoForge mod that aims to turn chemical and petroleum processing into playable factory systems. Its scientific model is intended to be lightweight enough for real-time game simulation while retaining consistent component, mass, element, phase, and energy balances.
+**Join the discussion on Discord:** [discord.gg/HHNZzUVBhZ](https://discord.gg/HHNZzUVBhZ)
 
-The planned material system combines real chemical species with petroleum pseudocomponents, phase equilibrium, heat transfer, fluid transport, reaction kinetics, catalyst state, and conservative coupling between reaction and separation processes. Public thermodynamic and process data will provide the scientific basis, with clearly identified gameplay approximations where industrial data are unavailable.
+> **Alpha Testing Notice:** This mod has been under development since mid-2026. Its principal features are done and ready for broader alpha testing, though due to its complexity I do expect it to bug out quite often—please report an issue on GitHub if your build gets stuck or enters a hold. A **beta release** is expected in **Q1 2027** with some survival elements implemented.
 
-Planned equipment includes storage drums, pumps, compressors, heat exchangers, boilers, furnaces, generic reactors, gas-liquid separators, three-phase separators, air coolers, distillation columns, pressure-swing adsorption units, and stirred-tank reactors. The mod needs no other mod. Its machines will run on their own drivers (electric motors on FE, steam turbines) joined by shafts; Create, when installed, will be an optional power source that turns those shafts through a coupling. JEI and KubeJS, also optional, will support discovery and configurable content.
+---
 
-## Current status
+## Currently Implemented Features
 
-Version 0.14.0, early development (see [CHANGELOG.md](CHANGELOG.md)). From 0.13.0 a world keeps its fluid network and placed equipment across updates, and from 0.13.1 its installed gauges and pipe fittings. A world saved by 0.12.4 or older resets its fluid network once: inventories, controls and pending fluid events are discarded, and placed devices rebuild on chunk load. Column calculator blocks lose their input when their format changes.
+- **Async Simulation Engine** — Updates every 5 seconds off the main thread, making mechanistic simulation possible while preventing it from lagging or hanging the game. Multi-core CPUs and servers will benefit from this significantly.
+- **Realistic Fluid System** — Features a flexible, easy-to-use pipe-laying tool where flow is driven by pressure differences. Lines and equipment have realistic pressure drops, and solid particles in your fluid can clog pipes if not handled properly. Compatible with Forge/NeoForge fluids via converters.
+- **Thermodynamic Engine** — Uses real physics to calculate how mixtures *(yes, everything is a mixture)* boil and condense, with support for solid and supercritical phases where data are available.
+- **Simulated Equipment** — From distillation columns *(a full MESH solver)* and multi-zone trickle-bed reactors with custom catalysts *(modeled reaction kinetics)* to pumps, compressors, vacuum pumps, furnaces, boilers, heat exchangers, air coolers, PSAs, and more—each with its own mechanistic model and role within the mod's framework. Equipment is subject to fouling and corrosion, and things can go horribly wrong if your plant is not well designed and operated.
+- **Flexible Equipment Construction** — Every piece of equipment comes in varying sizes and capacities. Players can use the **Equipment Constructor** to build custom-designed units suited to their process, ranging from a few meters to over **100 m tall**.
+- **Process Simulator & Plant Control** — Includes an integrated **Process Simulator** to simulate and size your equipment and pipelines before construction, along with a **DCS (Distributed Control System)** and programmable control systems to help you run the entire plant.
+- **Rotating Equipment & Mod Compatibility** — Includes engines, turbines, and motors compatible with **Create** *(not ready for Aeronautics, though)*. More mod integrations are planned, and suggestions are welcome.
 
-- **Distillation column calculator:** solves a crude column with side draws, steam and pumparounds.
-- **Fluid network:** pipes, tanks, pumps, compressors and valves with multiphase flow and equilibrium.
-- **Pipe laying tool and pipe racks:** lays a whole pipe line along a searched route between two clicks, on layered pipe racks where they stand, in a primary and a secondary paint.
-- **Equipment constructor:** builds drums, columns and process units in the world; drums join the fluid network.
+---
 
-Not implemented yet: reactions, and process models for the other units.
+## Available Units & Test Worlds
+
+At the current stage, **crude oil distillation** and **hydrotreating** are the two main refinery units you can build. To help you get started, I've included **two test worlds** in the **World Type** selector.
+
+*Note: World generation and unit startup will take some time.*
+
+---
+
+## Planned Refinery Processes
+
+- Steam-methane reforming
+- Steam cracking
+- Delayed coking
+- Fluid catalytic cracking
+- Ebullated-bed / slurry-bed hydrocracking
+- Coal and biomass combustion and gasification
+
+And once the refinery is feature-complete, I plan to move on to **bulk and fine chemicals**, with much more to come!
+
+
+---
+
+## For those who are interested about how this mod functions:
+
+- **Fluid Network** — Compiles piping into independent hydraulic islands solved off-tick on a bounded worker pool (with linear-replay steady-state certificates and barrier-coupled heat exchangers). Advances via adaptive backward Euler using a simultaneous active-set damped sparse Newton solver (Gilbert–Peierls up-looking LU, block-tangent/coloured Jacobians, smooth 100 m/s velocity saturation, NPSH3 suction floors), followed by an implicit upwind linear booking step for exact mass, component, energy, and solid conservation.
+- **Thermodynamic Engine** — Allocation-free Peng–Robinson 1978 cubic EOS with volume translation, analytic derivatives, Huron–Vidal (NRTL) and classical/E-PPR78 k_ij(T) mixing rules, plus IAPWS-IF97 Region 1 liquid water and Region 2 second-virial steam corrections on the enthalpy/entropy/volume balance. Solves TP, PH, and UV flashes across up to three fluid phases plus pure crystals (ice Ih, CO₂-I) via Michelsen TPD stability, Venkatarathnam–Oellrich PIP, and Newton-finished multiphase Rachford–Rice, smoothly extrapolating outside fitted ranges.
+- **Column Solver**— Simultaneous steady-state MESH solver (square and structurally full-rank proven via Kuhn's matching) in log-flow and Kelvin coordinates using damped Newton, tri-block Jacobians, and pivoted banded LU, seeded by a bundled Transformer or classical/Kremser initializers with stage, pressure, duty, and homotopy continuations. Supports crude/vacuum columns (free water, sieve-tray hydraulics) and rate-based aqueous/amine columns (Murphree efficiencies, foaming); built columns execute audited split tables behind port accounts and re-solve asynchronously on drift.
+- **Reaction & Catalyst System**— Tracks 39 carrier-bound solute tags in a post-interval pass, settling aqueous electrolyte speciation (pH, amine loading), salt/coke precipitation, electrostatic desalting, thermal cracking (stiff plug-flow coils), and 9-step combustion/decoking kinetics. Trickle-bed reactors march lumped kinetics across multi-zone beds around PH flashes (Larachi hydraulics, Al-Dahhan wetting, Korsten–Hoffmann solubility, Stangeland hydrocracking) coupled to a pellet-scale catalyst model with bimodal hindered pore diffusion (tanh(φ)/φ), reversible/hardening coking, pore-mouth Ni/V plugging, sintering, sulfiding, and oxidative regeneration (plus a 20-cell cyclic PSA solver for H₂ purification).
+
 
 ## Building and verification
 
