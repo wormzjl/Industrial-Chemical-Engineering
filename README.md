@@ -6,6 +6,8 @@ The **Industrial Chemical Engineering (IChemE)** mod aims to introduce scientifi
 
 > **Alpha Testing Notice:** This mod has been under development since mid-2026. Its principal features are done and ready for broader alpha testing, though due to its complexity I do expect it to bug out quite often—please report an issue on GitHub if your build gets stuck or enters a hold. A **beta release** is expected in **Q1 2027** with some survival elements implemented.
 
+![Hydroprocessing unit](https://github.com/wormzjl/Industrial-Chemical-Engineering/blob/472168a910dee3d4c44e5d8238f19e0b2348fd6b/documentation/screenshots/2027-01-02_21.34.40.png?raw=true)
+
 ---
 
 ## Currently Implemented Features
@@ -17,6 +19,10 @@ The **Industrial Chemical Engineering (IChemE)** mod aims to introduce scientifi
 - **Flexible Equipment Construction** — Every piece of equipment comes in varying sizes and capacities. Players can use the **Equipment Constructor** to build custom-designed units suited to their process, ranging from a few meters to over **100 m tall**.
 - **Process Simulator & Plant Control** — Includes an integrated **Process Simulator** to simulate and size your equipment and pipelines before construction, along with a **DCS (Distributed Control System)** and programmable control systems to help you run the entire plant.
 - **Rotating Equipment & Mod Compatibility** — Includes engines, turbines, and motors compatible with **Create** *(not ready for Aeronautics, though)*. More mod integrations are planned, and suggestions are welcome.
+
+![CDU](https://github.com/wormzjl/Industrial-Chemical-Engineering/blob/472168a910dee3d4c44e5d8238f19e0b2348fd6b/documentation/screenshots/2027-01-02_21.36.34.png?raw=true)
+
+![PIPES](https://github.com/wormzjl/Industrial-Chemical-Engineering/blob/472168a910dee3d4c44e5d8238f19e0b2348fd6b/documentation/screenshots/2027-01-02_21.51.40.png?raw=true)
 
 ---
 
@@ -38,6 +44,8 @@ At the current stage, **crude oil distillation** and **hydrotreating** are the t
 - Coal and biomass combustion and gasification
 
 And once the refinery is feature-complete, I plan to move on to **bulk and fine chemicals**, with much more to come!
+
+![CDU](https://github.com/wormzjl/Industrial-Chemical-Engineering/blob/472168a910dee3d4c44e5d8238f19e0b2348fd6b/documentation/screenshots/2027-01-02_20.45.02.png?raw=true)
 
 
 ---
