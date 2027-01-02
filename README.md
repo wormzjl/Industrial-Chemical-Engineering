@@ -50,7 +50,7 @@ And once the refinery is feature-complete, I plan to move on to **bulk and fine 
 
 ---
 
-## For those who are interested about how this mod functions:
+## For those who are interested to how this mod functions:
 
 - **Fluid Network** — Compiles piping into independent hydraulic islands solved off-tick on a bounded worker pool (with linear-replay steady-state certificates and barrier-coupled heat exchangers). Advances via adaptive backward Euler using a simultaneous active-set damped sparse Newton solver (Gilbert–Peierls up-looking LU, block-tangent/coloured Jacobians, smooth 100 m/s velocity saturation, NPSH3 suction floors), followed by an implicit upwind linear booking step for exact mass, component, energy, and solid conservation.
 - **Thermodynamic Engine** — Allocation-free Peng–Robinson 1978 cubic EOS with volume translation, analytic derivatives, Huron–Vidal (NRTL) and classical/E-PPR78 k_ij(T) mixing rules, plus IAPWS-IF97 Region 1 liquid water and Region 2 second-virial steam corrections on the enthalpy/entropy/volume balance. Solves TP, PH, and UV flashes across up to three fluid phases plus pure crystals (ice Ih, CO₂-I) via Michelsen TPD stability, Venkatarathnam–Oellrich PIP, and Newton-finished multiphase Rachford–Rice, smoothly extrapolating outside fitted ranges.
